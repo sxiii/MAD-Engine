@@ -5,6 +5,10 @@ what changes for someone who uses the engine.
 
 ## Unreleased
 
+- The request body limit is now `AMD_ENGINE_BODY_LIMIT_MB` (default 128 MiB, was a fixed 64 MiB):
+  a large file (a 70 MB book, say) posts to `/v1/chat/completions` in one request instead of
+  being read in client-side chunks. A prompt past the context is still refused cleanly with
+  `exceed_context_size_error` before any GPU work.
 - Added LoRA support: `--lora FILE` loads a GGUF adapter (`adapter.type = "lora"`) and applies
   `scale · B (Aᵀ x)` after the `attn_output`, `ssm_out`, `ffn_down_shexp` and `ffn_down_exps`
   products of every block the adapter has tensors for, in decode, speculation, prefill and the

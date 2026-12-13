@@ -93,6 +93,8 @@ Environment
   AMD_ENGINE_MODEL     path of the model's first shard (see --model)
   AMD_ENGINE_NGRAM     optional host table, overridden by --ngram
   AMD_ENGINE_DEVICE    the card to open (see --device)
+  AMD_ENGINE_BODY_LIMIT_MB   request body limit in MiB (default 128); a large file posts
+                       directly, not in client chunks
   PF_MAX_TOK           prompt tokens per prefill chunk, a multiple of 64 up to 2048.
                        Default 2048 on RX 7900 XTX with f16 and enough VRAM, otherwise 1024.
 
