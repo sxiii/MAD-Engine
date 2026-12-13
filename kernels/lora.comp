@@ -10,7 +10,7 @@ layout(local_size_x = 256) in;
 // Argument struct (engine::lora::LoraArgs): 96 bytes. Strides are in bytes.
 layout(push_constant, scalar) uniform P {
     uint64_t a;         // f16 [k, rank] per expert: rank columns of k f16
-    uint64_t b;         // f16 [rows, rank] per expert: rank columns of rows f16
+    uint64_t b;         // f16 [rank, rows] per expert: rank values consecutive per output row
     uint64_t x;         // f32 activations
     uint64_t y;         // f32 outputs, updated in place
     uint64_t ids;       // u32[slots] expert ids, 0 = the single dense matrix
@@ -59,7 +59,7 @@ void main() {
     uint j = gl_WorkGroupID.x * 256u + t;
     if (j < p.rows) {
         float s = 0.0;
-        for (uint r = 0u; r < p.rank; r++) s += z[r] * float(B.v[j + r * p.rows]);
+        for (uint r = 0u; r < p.rank; r++) s += z[r] * float(B.v[j * p.rank + r]);
         Y.v[j] += p.scale * s;
     }
 }
