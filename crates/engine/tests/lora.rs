@@ -59,7 +59,7 @@ fn half(bits: u16) -> f32 {
 
 #[allow(clippy::too_many_arguments)]
 /// The oracle increment of one matrix application: `y[j] += scale · Σ_r (Aᵀ x)_r · B[r][j]`,
-/// A and B as f16 columns (`a[r * k + i]`, `b[r * rows + j]`).
+/// A as f16 columns (`a[r * k + i]`), B with rank innermost (`b[j * rank + r]`).
 fn increment(
     y: &mut [f32],
     x: &[f32],
@@ -79,7 +79,7 @@ fn increment(
     for j in 0..rows {
         let mut s = 0f64;
         for r in 0..rank {
-            s += z[r] * half(b[r * rows + j]) as f64;
+            s += z[r] * half(b[j * rank + r]) as f64;
         }
         y[j] += (scale as f64 * s) as f32;
     }

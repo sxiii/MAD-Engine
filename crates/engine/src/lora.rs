@@ -56,7 +56,7 @@ pub struct LoraExperts {
 }
 
 /// The adapter matrix of `base` (the full tensor name, e.g. `blk.4.attn_output.weight`), if the
-/// loaded adapter has one: A is f16 `[k, rank]`, B f16 `[rows, rank]` (GGUF dims innermost first).
+/// loaded adapter has one: A is f16 `[k, rank]` (k innermost), B f16 `[rank, rows]` (rank innermost).
 pub fn dense(w: &DeviceWeights, base: &str, k: u64, rows: u32) -> Option<LoraMat> {
     let (a, b) = pair(w, base)?;
     let (rank, scale) = check(w, a, b, k, rows as u64);
@@ -69,7 +69,7 @@ pub fn dense(w: &DeviceWeights, base: &str, k: u64, rows: u32) -> Option<LoraMat
 }
 
 /// [`dense`] for a 3-D expert tensor of `n` matrices (`ffn_down_exps`): A `[k, rank, n]`, B
-/// `[rows, rank, n]`; the strides are per expert.
+/// `[rank, rows, n]`; the strides are per expert.
 pub fn experts(w: &DeviceWeights, base: &str, k: u64, rows: u32, n: u64) -> Option<LoraExperts> {
     let (a, b) = pair(w, base)?;
     let (rank, scale) = check(w, a, b, k, rows as u64);
@@ -99,8 +99,9 @@ fn check(w: &DeviceWeights, a: &DeviceTensor, b: &DeviceTensor, k: u64, rows: u6
     assert_eq!(a.ty, GgmlType::F16, "{}: A must be f16", a.name);
     assert_eq!(b.ty, GgmlType::F16, "{}: B must be f16", b.name);
     assert_eq!(a.dims[0], k, "{}: A input dim", a.name);
-    assert_eq!(b.dims[0], rows, "{}: B output dim", b.name);
-    let rank = b.dims[1];
+    // B is [rank, rows] with rank innermost: every output row holds its rank values together.
+    let rank = b.dims[0];
+    assert_eq!(b.dims[1], rows, "{}: B output dim", b.name);
     assert!(
         (1..=8).contains(&rank),
         "{}: rank {rank} out of 1..=8",
