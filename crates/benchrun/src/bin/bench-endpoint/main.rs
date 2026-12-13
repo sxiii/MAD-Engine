@@ -8,13 +8,12 @@
 //!       [--expect-prompt-tokens 1328,20043,410] [--warm]
 //!       [--two-turn [--n1 8192] [--tool-result FILE] [--followup TEXT]]
 //!
-//! `--two-turn` (TODO B7): per seed a cold turn 1 with `--n1` tokens of room,
-//! then turn 2 on the warm prefix (`two_turn.rs`); both turns are reported apart.
-//! `--expect-prompt-tokens` checks turn 1.
+//! `--two-turn` (TODO B7): per seed a cold turn 1 with `--n1` tokens of room, then turn 2 on the warm
+//! prefix (`two_turn.rs`); both turns are reported apart. `--expect-prompt-tokens` checks turn 1.
+//! `--warm` (TODO M2): `cache_prompt: true`, so every seed after a workload's first reuses the prompt and
+//! the run is nearly all decode. With `--expect-prompt-tokens` check the total and require
+//! one new token per repeat on the engine.
 //!
-//! `--warm` (TODO M2): `cache_prompt: true`, so every seed after a workload's
-//! first reuses the prompt and the run is nearly all decode; `--expect-prompt-tokens`
-//! then checks cached + new tokens.
 //!
 //! See `bench/PROTOCOL.md` for request settings and `bench/workloads/README.md`
 //! for prompt lookup. The first JSONL line captures the server config from
@@ -39,10 +38,22 @@ bench-endpoint: the benchmark requests of bench/PROTOCOL.md against an OpenAI en
 
 --url      the server (amd-engine-server listens on port 8090 by default)
 --model    the model name sent in each request
+--ngram FILE  local copy of the server's replacement table. Overrides AMD_ENGINE_NGRAM.
 --prompts  names of files in bench/workloads/ (NAME.json or NAME.txt), or paths with a /;
            AMD_ENGINE_WORKLOADS names another directory to look in first
 --no-warmup  skip the warm-up request (novel.txt, 64 tokens) before the measured ones
+--warm       reuse prompts. With --expect-prompt-tokens, require one new token after seed 1
 ";
+
+fn prompt_count(warm: bool, seed: u32, new: Option<u64>, cached: Option<u64>) -> Option<u64> {
+    let (n, c) = (new?, cached?);
+    match (warm, seed) {
+        (false, _) if c == 0 => Some(n),
+        (true, 1) => n.checked_add(c),
+        (true, _) if n == 1 && c > 0 => n.checked_add(c),
+        _ => None,
+    }
+}
 
 fn die(msg: String) -> ! {
     eprintln!("bench-endpoint: {msg}");
@@ -130,7 +141,8 @@ fn main() {
     if a.iter().any(|x| x == "--help" || x == "-h") {
         return print!("{USAGE}");
     }
-    const VALUES: [&str; 12] = [
+    const VALUES: [&str; 13] = [
+        "--ngram",
         "--url",
         "--model",
         "--prompts",
@@ -148,8 +160,12 @@ fn main() {
     const FLAGS: [&str; 3] = ["--no-warmup", "--two-turn", "--warm"];
 
     let mut i = 0;
+    let mut table = None;
     while i < a.len() {
         if VALUES.contains(&a[i].as_str()) && i + 1 < a.len() {
+            if a[i] == "--ngram" && table.replace(a[i + 1].clone().into()).is_some() {
+                die("duplicate --ngram".into());
+            }
             i += 2;
         } else if FLAGS.contains(&a[i].as_str()) {
             i += 1;
@@ -162,7 +178,7 @@ fn main() {
             ));
         }
     }
-
+    let table = model::ngram::resolve(table).unwrap_or_else(|e| die(e.to_string()));
     let arg = |k: &str, d: &str| {
         a.iter()
             .position(|x| x == k)
@@ -329,9 +345,8 @@ fn main() {
         "gpu_before_warmup": gpu_before,
     });
     let model_path = default_model();
-    let mut j =
-        Jsonl::create(&out, &model_path, run).unwrap_or_else(|e| die(format!("{out}: {e}")));
-
+    let mut j = Jsonl::endpoint(&out, &model_path, table.as_deref(), run)
+        .unwrap_or_else(|e| die(format!("{out}: {e}")));
     match warmup_result {
         Some(Ok((_, s))) => eprintln!("warm-up: {s:.2} s"),
         Some(Err(error)) => {
@@ -391,20 +406,18 @@ fn main() {
 
             let t = &v["timings"];
             let (new, cached) = (t["prompt_n"].as_u64(), t["cache_n"].as_u64());
-
-            let counted = if reuse {
-                new.zip(cached).map(|(n, c)| n + c)
-            } else {
-                new.filter(|_| cached == Some(0))
-            };
-
+            let counted = prompt_count(reuse, seed, new, cached);
             if let Some(expected) = &expected
                 && counted != Some(expected[i])
             {
                 let error = format!(
                     "{name} seed {seed}: expected {} {} prompt tokens, got prompt_n={} cache_n={}",
                     expected[i],
-                    if reuse { "cached + new" } else { "uncached" },
+                    match (reuse, seed) {
+                        (false, _) => "uncached",
+                        (true, 1) => "cached + new",
+                        (true, _) => "total (one new)",
+                    },
                     t["prompt_n"],
                     t["cache_n"]
                 );
@@ -421,4 +434,15 @@ fn main() {
 
     let path = j.end(json!({"summary": summary})).unwrap();
     eprintln!("wrote {}", path.display());
+}
+
+#[test]
+fn cache_misses_cannot_pass_as_warm_repeats() {
+    assert_eq!(prompt_count(true, 1, Some(100), Some(0)), Some(100));
+    assert_eq!(prompt_count(true, 2, Some(1), Some(99)), Some(100));
+    assert_eq!(prompt_count(true, 2, Some(100), Some(0)), None);
+    assert_eq!(prompt_count(true, 2, Some(2), Some(98)), None);
+    assert_eq!(prompt_count(true, 2, Some(1), None), None);
+    assert_eq!(prompt_count(false, 2, Some(100), Some(0)), Some(100));
+    assert_eq!(prompt_count(false, 2, Some(1), Some(99)), None);
 }

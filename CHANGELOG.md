@@ -5,6 +5,59 @@ what changes for someone who uses the engine.
 
 ## Unreleased
 
+- Added experimental `--seqs 2` for two resident conversations and overlapping
+  text generation. The default remains one. At `--ctx 262144` each conversation
+  keeps the full context. Smaller contexts are split between the two.
+- Fixed stale pending-request counts after worker loss and preserved the original
+  engine error for queued work held by a preloaded worker. A cancelled prefill
+  counts only the prompt tokens actually decoded. Added
+  `amd_engine_requests_disconnected_total` and [multi-agent release checks](tools/multiagent/README.md).
+
+- A refused park leaves other conversations and their checkpoints intact. A successful
+  park removes only the checkpoints needed after accounting for evictions. System
+  headers and recent prompt ends stay with each conversation across resident switches
+  and restores.
+- Added optional `--host-cache-budget GIB` for host KV and checkpoint buffers.
+  `--park-budget` keeps its existing scope. Chat timings now include `cache_memory`
+  and ordered `cache_events`, including work before a cold request and both stages
+  of a response with a reasoning budget.
+
+- The server stops decoding if a GPU error occurs while parking a conversation, including
+  before a request with `cache_prompt: false`. Insufficient parking space still allows
+  the request to run and sets `timings.park_refused`. Rust callers of `Session::park_live`
+  now receive `gpu::Result<ParkOutcome>` with `Skipped`, `Refused` or `Parked` on success.
+
+- Added `--park` and `--park-budget` to configure how many conversations the server keeps
+  in host memory and how much memory they share. Defaults remain 3 conversations and 4 GiB.
+  Thanks to [@matthewlenz](https://github.com/matthewlenz) for the implementation and
+  multi-agent benchmarks in [PR #9](https://github.com/Maggus407/AMD-XTX-Qwen4-Engine/pull/9).
+
+- Added a [resumable kernel tuner](tools/tune/README.md) and a trace reader for cold
+  prefill. The experimental `engine/xtx-sparse` feature stays off by default. In
+  [XTX tests](research/2026-12-12-xtx-release.md), it improved decode throughput
+  but slowed cold prefill. The GPU measurements used a development build that also
+  contained separate, unpublished multi-sequence changes.
+
+- Added an opt-in `gpu/blocking-wait` build feature for CPU-limited rentals. The default
+  still polls GPU fences. [Testing on a second XTX](bench/PROTOCOL.md#testing-on-a-second-xtx)
+  covers the portable test bundle and cloud baseline comparisons.
+
+- `amd-engine --model FILE quant-check` compares a candidate GGUF against the current
+  UD-IQ4_XS layout without a GPU. The loader now checks each tensor's role, shape and shard.
+  `tools/compare-xtx.py` compares matched XTX benchmark runs offline.
+
+- Experimental `--host-expert-layers N` moves selected routed experts to system memory for
+  smaller RDNA3 cards. The XTX default remains zero. The server checks weight budgets before
+  prefetching the lookup table.
+- POST requests share eight slots. Excess requests return HTTP 503. Images are limited to
+  16,384 embeddings per request. Fractional token limits are rejected.
+- Cold requests bypass shared image embeddings. Prefix matching uses the full image ID and
+  grid. Usage accounts for the forced end of reasoning.
+- Updated `serde_json` to 1.0.157. Model metadata now reports `mmproj` and `round_log` as
+  true or null and only the executable filename in `binary`.
+
+## 0.2.0 (2026-12-12)
+
 - Prefill attention reads the K/V cells of two adjacent prompt positions in one product
   (`pf_pair_union`, `pf_attn_pair`): cold prefill about 7 % faster (4,874 → 5,199–5,244 prompt tok/s on a
   19.5K prompt, 4,676 → 5,024–5,031 on a 128K prompt). Queries, cells and weights enter these products as

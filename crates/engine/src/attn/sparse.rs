@@ -4,11 +4,12 @@ use super::slots::SLOTS_MIN;
 use super::*;
 
 /// The highest end (position + cells written) of a submission whose kernels may be the plain forms on
-/// a tiered cache with a ring of `hot` cells (TODO T3). Up to there no cell is cold by the ring forms'
-/// rule (`cell + HOT < position of column 0 + HOT_AHEAD`), every cell's ring slot is its index, and
-/// `attn_topk` holds the blocks (≤ 32,768): the plain forms read and write the same bytes.
+/// a tiered cache. Before the first wrap each cell's slot is its index.
+/// Tier::before refills the entire prefix and still mirrors the lookahead
+/// for a paired submission that needs the ring kernels. The single-pass
+/// top-k can cover at most 32,768 four-cell blocks.
 pub fn shallow_limit(hot: u32) -> u32 {
-    hot.saturating_sub(HOT_AHEAD).min(131072)
+    hot.min(131072)
 }
 
 /// Whether the submission that ends at cell `end` records the plain forms, given what the last one did.
@@ -34,6 +35,12 @@ impl AttnKernels {
             return Ok(());
         }
         assert!(!self.xp_sparse, "xp_attn_sparse has no tiered form");
+        #[cfg(feature = "kernel-tuning")]
+        self.trials.set_tier(gpu, hot, slots)?;
+        #[cfg(all(feature = "xtx-sparse", not(feature = "kernel-tuning")))]
+        if let Some(xtx) = &mut self.xtx {
+            xtx.set_ring(gpu, hot, slots)?;
+        }
         for k in self.ring.take().into_iter().flatten().flatten() {
             gpu.destroy_kernel(k);
         }
@@ -84,6 +91,11 @@ impl AttnKernels {
         self.hot != 0 && self.shallow
     }
 
+    /// Also covers the interval after the ring wraps and before slicing.
+    pub(super) fn single_pass(&self) -> bool {
+        self.hot != 0 && (self.shallow || self.topk_one)
+    }
+
     fn form(&self, i: usize, q8: bool) -> &Kernel {
         match &self.ring {
             Some(ring) if !self.shallow() => &ring[i][q8 as usize],
@@ -115,7 +127,7 @@ impl AttnKernels {
         stride: u32,
         cols: u32,
     ) {
-        if !self.shallow() && !(self.hot != 0 && self.topk_one) {
+        if !self.single_pass() {
             return self.record_topk(r, step, score, sel, nsel, stride, cols);
         }
         let args = TopkArgs {
@@ -176,8 +188,25 @@ impl AttnKernels {
         part: u64,
         cols: u32,
     ) {
+        let kernel = self.sparse_k(q8);
+        #[cfg(all(feature = "xtx-sparse", not(feature = "kernel-tuning")))]
+        let kernel = match &self.xtx {
+            Some(xtx) if q8 && self.hot != 0 && !self.shallow() => {
+                xtx.ring.as_ref().expect("tiered XTX kernel")
+            }
+            Some(xtx) if q8 => &xtx.plain,
+            _ => kernel,
+        };
+        #[cfg(feature = "kernel-tuning")]
+        let kernel = if q8 && !self.xp_sparse {
+            self.trials
+                .sparse(self.hot != 0 && !self.shallow())
+                .unwrap_or(kernel)
+        } else {
+            kernel
+        };
         r.dispatch(
-            self.sparse_k(q8),
+            kernel,
             [N_CHUNKS, 2 * cols, 1],
             &SparseArgs {
                 step,
@@ -190,7 +219,7 @@ impl AttnKernels {
                 scale: 1.0 / 16.0,
                 chunk: CHUNK,
                 sel_stride: TOP_BLOCKS + 4,
-                pad: 0,
+                ring_end: 0,
                 kh,
                 vh,
                 smap,
@@ -203,7 +232,22 @@ impl AttnKernels {
     /// Merges `attn_sparse`'s partials `part` [cols][16][N_CHUNKS][258] and gates with `qf` [cols][8192]
     /// into `o` [cols][4096].
     pub fn record_combine(&self, r: &mut Recorder<'_>, part: u64, qf: u64, o: u64, cols: u32) {
+        self.record_combine_n(r, part, qf, o, cols, N_CHUNKS);
+    }
+
+    /// The prefill-only independent query kernel packs 128 cells per partial.
+    #[inline]
+    pub(crate) fn record_combine_n(
+        &self,
+        r: &mut Recorder<'_>,
+        part: u64,
+        qf: u64,
+        o: u64,
+        cols: u32,
+        nch: u32,
+    ) {
         const { assert!(N_CHUNKS <= 256) };
+        debug_assert!((1..=N_CHUNKS).contains(&nch));
         r.dispatch(
             &self.combine,
             [16, cols, 1],
@@ -211,7 +255,7 @@ impl AttnKernels {
                 part,
                 qf,
                 o,
-                nch: N_CHUNKS,
+                nch,
                 pad: 0,
             },
         );
@@ -274,6 +318,15 @@ impl AttnKernels {
     }
 
     pub fn destroy(self, gpu: &Gpu) {
+        #[cfg(feature = "kernel-tuning")]
+        self.trials.destroy(gpu);
+        #[cfg(all(feature = "xtx-sparse", not(feature = "kernel-tuning")))]
+        if let Some(xtx) = self.xtx {
+            gpu.destroy_kernel(xtx.plain);
+            if let Some(k) = xtx.ring {
+                gpu.destroy_kernel(k);
+            }
+        }
         let (ring, win, sliced) = (self.ring, self.score_win, self.topk_sliced);
         let mm = self.iq16.into_iter().chain(self.score_mm);
         let ring = ring.into_iter().flatten().flatten();
@@ -289,4 +342,58 @@ impl AttnKernels {
             gpu.destroy_kernel(k);
         }
     }
+}
+
+/// Dedicated decode kernels. Keep the existing sparse pipelines for prefill and F16.
+#[cfg(all(feature = "xtx-sparse", not(feature = "kernel-tuning")))]
+pub(super) struct XtxSparse {
+    plain: Kernel,
+    ring: Option<Kernel>,
+}
+
+#[cfg(all(feature = "xtx-sparse", not(feature = "kernel-tuning")))]
+impl XtxSparse {
+    pub(super) fn new(gpu: &Gpu, xp: bool) -> Result<Option<Self>> {
+        if xp || !eligible(&gpu.name) || std::env::var_os("ATTN_SPARSE_AHEAD").is_some() {
+            return Ok(None);
+        }
+        let plain = Self::pipeline(gpu, 0, 0)?;
+        eprintln!("engine: RX 7900 XTX Q8 sparse decode s256x4 enabled");
+        Ok(Some(Self { plain, ring: None }))
+    }
+
+    fn pipeline(gpu: &Gpu, hot: u32, slots: u32) -> Result<Kernel> {
+        gpu.kernel(
+            "attn_sparse",
+            kernels::XP_SPARSE_GRID,
+            32,
+            &[1, hot, slots, 4, 256],
+        )
+    }
+
+    fn set_ring(&mut self, gpu: &Gpu, hot: u32, slots: u32) -> Result<()> {
+        let next = (hot != 0)
+            .then(|| Self::pipeline(gpu, hot, slots))
+            .transpose()?;
+        if let Some(old) = std::mem::replace(&mut self.ring, next) {
+            gpu.destroy_kernel(old);
+        }
+        Ok(())
+    }
+}
+
+#[cfg(all(feature = "xtx-sparse", not(feature = "kernel-tuning")))]
+fn eligible(name: &str) -> bool {
+    name.split_once(" (")
+        .map_or(name, |(model, _)| model)
+        .ends_with("RX 7900 XTX")
+}
+
+#[cfg(all(test, feature = "xtx-sparse", not(feature = "kernel-tuning")))]
+#[test]
+fn xtx_only() {
+    assert!(eligible("AMD Radeon RX 7900 XTX (RADV NAVI31)"));
+    assert!(!eligible("AMD Radeon RX 7900 XT (RADV NAVI31)"));
+    assert!(!eligible("AMD Radeon RX 7800 XT (RADV NAVI32)"));
+    assert!(!eligible("AMD Radeon RX 7900 XTXM"));
 }

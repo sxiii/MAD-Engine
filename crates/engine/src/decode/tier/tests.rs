@@ -34,7 +34,7 @@ impl Model {
     }
 
     /// One submission at `pos`: `n` cells written, then columns at `pos + col` (col < `n`) read
-    /// every cell up to their own position by the kernels' rule with column 0 at `base`.
+    /// every cell up to their own position using the same cutoff for every round.
     fn run(&mut self, pos: u32, n: u32, bases: &[u32]) {
         assert_eq!(self.seq.len() as u32, pos);
         let next = crate::attn::shallow_next(self.shallow, self.hot, pos + n);
@@ -58,8 +58,13 @@ impl Model {
             for c in 0..=last {
                 let got = if self.shallow {
                     self.seen[3] += 1;
+                    // A deeper second seat can force this same submission
+                    // to read the oldest cells from the host instead.
+                    if c + self.hot < ring_end(pos, n) {
+                        assert_eq!(self.host[c as usize], self.ring[c as usize]);
+                    }
                     self.ring[c as usize]
-                } else if c + self.hot < base + HOT_AHEAD {
+                } else if c + self.hot < ring_end(pos, n) {
                     self.seen[0] += 1;
                     self.host[c as usize]
                 } else {
@@ -78,6 +83,71 @@ impl Model {
     fn cut(&mut self, len: u32) {
         self.seq.truncate(len as usize);
     }
+}
+
+#[test]
+fn returned_payload_keeps_only_unwritten_cells() {
+    let mut prefix = 4093;
+    for (pos, n, expected) in [
+        (4093, 3, 4093),
+        (4090, 4, 4090),
+        (2001, 64, 2001),
+        (3000, 4, 2001),
+        (4093, 4, 0),
+        (100, 1, 0),
+    ] {
+        prefix = retained_prefix(prefix, 4096, pos, n);
+        assert_eq!(prefix, expected);
+    }
+}
+
+#[test]
+fn plain_through_last_slot_and_mirror_for_mixed_pairs() {
+    use crate::attn::{shallow_limit, shallow_next};
+    for hot in [41984, 106496, 131072, 147456] {
+        let limit = hot.min(131072);
+        assert_eq!(shallow_limit(hot), limit);
+        assert!(shallow_next(true, hot, limit));
+        assert!(!shallow_next(true, hot, limit + 1));
+        assert!(!shallow_next(false, hot, limit - 4095));
+        assert!(shallow_next(false, hot, limit - 4096));
+        // A cut after a wrap must restore slot zero for plain attention.
+        let mut cut = Tier::replaced(hot + 1);
+        assert_eq!(cut.before(hot, limit - 1, 1).0, Some((0, limit - 1)));
+        assert!(Tier::covers(&[cut, cut], limit));
+        assert!(!Tier::covers(&[cut, Tier::replaced(limit)], limit));
+        if hot == limit {
+            let mut direct = Tier::restored_ring(hot - 1);
+            assert_eq!(direct.before(hot, hot - 1, 1), (None, Some((0, HOT_AHEAD))));
+            assert!(Tier::covers(&[direct, cut], hot));
+            direct.before(hot, hot, 1);
+            assert!(!Tier::covers(&[direct, cut], hot));
+        }
+    }
+}
+
+#[test]
+fn restored_ring_mirrors_only_when_needed() {
+    let mut t = Tier::restored_ring(3000);
+    assert_eq!(t.before(8192, 3000, 4), (None, None));
+    // A cut followed by a full ring write evicts the entire kept prefix.
+    assert_eq!(t.before(8192, 2999, 8192), (None, Some((0, 2999))));
+    assert_eq!(t.before(8192, 2500, 1), (Some((0, 2500)), None));
+    assert_eq!(t.sync(2501), Some((0, 2501)));
+    assert_eq!(t.before(8192, 0, 2048), (None, None));
+    assert_eq!(t.before(8192, 2048, 1), (None, Some((0, 2048))));
+}
+
+#[test]
+fn full_ring_at_a_partial_grain_then_cut_back() {
+    let mut t = Tier::default();
+    assert_eq!(t.before(4096, 0, 1001), (None, None));
+    // The first round will need the whole prefix after the ring turns over.
+    assert_eq!(t.before(4096, 1001, 4096), (None, Some((0, 1001))));
+    // Treat the last 63 cells as padding. A restore into the old prefix
+    // must read the mirror even though it ended inside the first grain.
+    assert_eq!(t.before(4096, 1001 + 4033, 1), (None, Some((1001, 4096))));
+    assert_eq!(t.before(4096, 999, 1), (Some((0, 999)), None));
 }
 
 #[test]
@@ -105,9 +175,13 @@ fn ring_and_host_hold_what_the_kernels_read() {
         for _ in 0..6000 {
             let pos = m.seq.len() as u32;
             match rnd(100) {
-                // prefill chunk of 1 … 1024 tokens, rounds of 64 columns
-                0..=9 if pos + 1100 < ctx => {
-                    let n = 1 + rnd(1024);
+                // Include unaligned starts, partial rounds and complete ring overwrites.
+                0..=9 if pos + 4096 <= ctx => {
+                    let n = match rnd(4) {
+                        0 => 4096,
+                        1 => 2048,
+                        _ => 1 + rnd(4096),
+                    };
                     let bases: Vec<u32> = (0..n).step_by(64).map(|b| pos + b).collect();
                     m.run(pos, n, &bases);
                 }
@@ -156,6 +230,16 @@ fn ring_and_host_hold_what_the_kernels_read() {
                         // its host blocks take the place of the decoder's
                         m.host = cells;
                         m.t = Tier::replaced(seq.len() as u32);
+                        m.seq = seq;
+                        let keep = rnd(m.seq.len() as u32 + 1);
+                        m.cut(keep);
+                    }
+                    Some((seq, cells, false)) if cells.len() <= hot as usize => {
+                        // Packed restoration replaces the ring, leaving the
+                        // previous session's host bytes unusable.
+                        m.host.fill((u32::MAX, 0));
+                        m.ring[..cells.len()].copy_from_slice(&cells);
+                        m.t = Tier::restored_ring(cells.len() as u32);
                         m.seq = seq;
                         let keep = rnd(m.seq.len() as u32 + 1);
                         m.cut(keep);

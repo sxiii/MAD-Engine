@@ -149,6 +149,9 @@ impl<'g> Decoder<'g> {
         for b in &self.host_spare {
             add("K/V history (host, spare)", b);
         }
+        for b in &self.packed_spare {
+            add("packed K/V (host, spare)", b);
+        }
         for b in &self.slotbufs {
             add("K/V slots", b);
         }
@@ -165,6 +168,9 @@ impl<'g> Decoder<'g> {
         }
         for b in &self.slot_free {
             add("checkpoints (free)", b);
+        }
+        for (c, b) in self.seats_rows() {
+            add(c, b);
         }
         let e = self.elog_bytes();
         if e > 0 {

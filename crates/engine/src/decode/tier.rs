@@ -1,26 +1,14 @@
-//! Tiered K/V cache (TODO T2): the planes on the card are rings of `kv_hot` cells, host memory holds
-//! every cell, and the kernels read a cell from host memory once it lies `kv_hot` − [`HOT_AHEAD`]
-//! positions behind the position of their column 0 (`attn_sparse.comp`). This file keeps both sides
-//! valid for that rule: cells are copied card → host before the ring can overwrite them, and ring slots
-//! are filled back from host memory when the sequence is cut back.
+//! Tiered K/V cache (TODO T2). Each cache group (trunk or MTP) keeps cells below `m` on
+//! the host and cells `lo .. hi` in a ring on the card, cell `c` in slot `c % hot`.
 //!
-//! Per cache group (the 10 trunk caches, which are written together, and the MTP cache, which has its
-//! own position): host memory holds the sequence's cells `< m`; the ring holds the cells `lo .. hi`
-//! (cell `c` in slot `c % hot`), at most `hot` of them. Before a kernel runs at `pos` and writes `n`
-//! cells ([`Decoder::tier_before`]), with `t = pos + HOT_AHEAD − hot`:
-//!
-//! - the ring must hold `t .. pos`. It does while positions only grow. After a cut back the cells below
-//!   `lo` are missing (later cells took their slots) and `t .. lo` is filled back from host memory;
-//! - host memory must hold the cells below `t`. Kept by mirroring in grains of 1,024 cells, so that
-//!   `m > pos − 1024`, with a ring of at least [`crate::attn::HOT_MIN`] = 4,096 cells.
-//!
-//! The write of `pos .. pos + n` then takes the slots of the cells below `pos + n − hot`, which are
-//! below `m` for `n` ≤ 1,088 (a padded chunk), so `lo ≤ m` always: what leaves the ring is in host
-//! memory.
+//! Before writing `pos .. pos + n`, refill missing ring cells from the host after a cut
+//! or restore. The ring must cover `t .. pos` where `t = ring_end(pos, n) − hot`
+//! (saturating). Mirror through at least `t` before any writes. This covers every
+//! cell the writes evict, even for an unaligned chunk as large as the entire ring.
+//! Normally copy whole grains to amortize the transfer over many decode steps.
 //!
 //! The kernels are the plain ones while a submission ends at or below [`crate::attn::shallow_limit`]
-//! (TODO T3): no cell is cold by the rule above and cell `c` is in slot `c` there, so nothing changes
-//! for this file.
+//! (TODO T3). They need the entire prefix in the ring at its original offsets.
 //!
 //! Parking (TODO T5): a sequence longer than the ring is parked by handing its host blocks over
 //! ([`Decoder::park`]) — the cells are not copied. The decoder goes on with other host blocks (the
@@ -38,12 +26,31 @@ pub(super) struct Tier {
     m: u32,
     lo: u32,
     hi: u32,
+    // A copied park was restored straight into the ring. Delay rebuilding
+    // its host history until a submission can actually read or evict it.
+    from_ring: bool,
 }
 
 /// A range of cells to copy.
 type Cells = Option<(u32, u32)>;
 
+/// Exclusive end used to locate the oldest readable ring cell. All prefill rounds
+/// see the writes of the entire padded chunk. Decode uses the fixed shader lookahead.
+pub(super) fn ring_end(pos: u32, n: u32) -> u32 {
+    pos + n.max(HOT_AHEAD)
+}
+
+// A rejected speculative column is still a write. After wrap even the
+// first cell can differ, so the entire returned payload needs refreshing.
+fn retained_prefix(prefix: u32, hot: u32, pos: u32, n: u32) -> u32 {
+    if pos + n > hot { 0 } else { prefix.min(pos) }
+}
+
 impl Tier {
+    pub(super) fn covers(groups: &[Tier; 2], len: u32) -> bool {
+        groups.iter().all(|t| t.lo == 0 && t.hi >= len)
+    }
+
     /// The copies to make before kernels run at `pos ..` and write `pos .. pos + n`: (host → ring,
     /// ring → host), in that order. The state is advanced as if they and the write were made.
     fn before(&mut self, hot: u32, pos: u32, n: u32) -> (Cells, Cells) {
@@ -55,13 +62,28 @@ impl Tier {
             self.lo = pos;
         }
         self.hi = pos;
-        let t = (pos + HOT_AHEAD).saturating_sub(hot);
+        assert!(n <= hot);
+        let t = ring_end(pos, n).saturating_sub(hot);
         let mut refill = None;
-        if self.lo > t {
-            refill = Some((t, self.lo));
-            self.lo = t;
+        // After a cut, previously evicted cells can be needed by the plain
+        // form. Keep the mirror cutoff t for mixed-depth pairs and the next wrap.
+        let first = if pos + n <= crate::attn::shallow_limit(hot) {
+            0
+        } else {
+            t
+        };
+        if self.lo > first {
+            refill = Some((first, self.lo));
+            self.lo = first;
         }
-        let grain = pos / GRAIN * GRAIN;
+        if pos == 0 {
+            self.from_ring = false;
+        }
+        let grain = if self.from_ring {
+            t.next_multiple_of(GRAIN).min(pos)
+        } else {
+            (pos / GRAIN * GRAIN).max(t)
+        };
         let mut mirror = None;
         if grain > self.m.max(self.lo) {
             mirror = Some((self.m.max(self.lo), grain));
@@ -74,7 +96,7 @@ impl Tier {
 
     /// The ring → host copy after which host memory holds the cells below `len` (those of them the
     /// ring has: the others were never written).
-    fn sync(&mut self, len: u32) -> Cells {
+    pub(super) fn sync(&mut self, len: u32) -> Cells {
         let r = (self.m.max(self.lo), len.min(self.hi));
         self.m = self.m.max(len);
         (r.0 < r.1).then_some(r)
@@ -84,8 +106,15 @@ impl Tier {
     fn replaced(len: u32) -> Tier {
         Tier {
             m: len,
-            lo: 0,
-            hi: 0,
+            ..Tier::default()
+        }
+    }
+
+    fn restored_ring(len: u32) -> Tier {
+        Tier {
+            hi: len,
+            from_ring: true,
+            ..Tier::default()
         }
     }
 
@@ -144,6 +173,19 @@ impl<'g> Decoder<'g> {
     /// Copies the K and V cells `from .. to` (at most a ring) of the group's caches between ring and
     /// host memory.
     fn tier_copy(&self, which: usize, from: u32, to: u32, to_host: bool) -> Result<()> {
+        self.tier_copy_on(&self.caches, &self.hosts, which, from, to, to_host)
+    }
+
+    /// [`Decoder::tier_copy`] on the caches and host blocks of any resident sequence.
+    pub(super) fn tier_copy_on(
+        &self,
+        caches: &[Buffer],
+        hosts: &[Buffer],
+        which: usize,
+        from: u32,
+        to: u32,
+        to_host: bool,
+    ) -> Result<()> {
         if from >= to {
             return Ok(());
         }
@@ -158,11 +200,11 @@ impl<'g> Decoder<'g> {
             pieces.push((at, n));
             at += n;
         }
-        let n = self.caches.len();
+        let n = caches.len();
         let group = if which == TRUNK { 0..n - 1 } else { n - 1..n };
         self.gpu.once(|r| {
             for i in group {
-                let (card, host) = (&self.caches[i], &self.hosts[i]);
+                let (card, host) = (&caches[i], &hosts[i]);
                 for (co, ho) in [(c.k(), c.hk()), (c.v(), c.hv())] {
                     for &(at, n) in &pieces {
                         let (a, b) = (co + u64::from(at % hot) * cell, ho + u64::from(at) * cell);
@@ -184,13 +226,13 @@ impl<'g> Decoder<'g> {
         if self.kv_hot == self.ctx {
             return Ok(());
         }
+        self.packed_prefix = retained_prefix(self.packed_prefix, self.kv_hot, pos, n);
         let t0 = super::trace::mono();
         // TODO T3: the plain kernels while they are the same bits; a change of form drops the recordings
         let a = &mut self.k.attn;
         let shallow = !a.shallow_off && crate::attn::shallow_next(a.shallow, self.kv_hot, pos + n);
         // TODO DC5: the one-pass top-k up to 131,072 cells (exact there) also in the ring forms
-        let one =
-            a.topk_one_on && crate::attn::shallow_next(a.topk_one, 131072 + HOT_AHEAD, pos + n);
+        let one = a.topk_one_on && crate::attn::shallow_next(a.topk_one, 131072, pos + n);
         if shallow != a.shallow || one != a.topk_one {
             a.shallow = shallow;
             a.topk_one = one;
@@ -281,9 +323,22 @@ impl<'g> Decoder<'g> {
     /// Host memory was given the cells below `len` of another sequence ([`Decoder::unpark`]): the
     /// rings hold nothing of it.
     pub(super) fn tier_replaced(&mut self, len: u32) {
+        self.packed_prefix = 0;
         // the slots hold blocks of the sequence that was replaced: the next submission empties the maps
         self.slot_top = [u32::MAX; 2];
         self.tier = [Tier::replaced(len); 2];
+    }
+
+    /// Both groups must cover the entire prefix, even after a cut or a seat switch.
+    pub(super) fn ring_covers(&self, len: u32) -> bool {
+        len <= self.kv_hot && Tier::covers(&self.tier, len)
+    }
+
+    pub(super) fn tier_restored_ring(&mut self, len: u32) {
+        self.packed_prefix = 0;
+        assert!(len <= self.kv_hot);
+        self.slot_top = [u32::MAX; 2];
+        self.tier = [Tier::restored_ring(len); 2];
     }
 
     /// The host blocks were handed over with the sequence ([`Decoder::park`]) and the ones in
@@ -331,8 +386,8 @@ impl<'g> Decoder<'g> {
 
     /// Releases the spare host blocks.
     pub fn host_spare_drop(&mut self) {
-        for b in self.host_spare.drain(..) {
-            self.gpu.free(b);
+        for b in std::mem::take(&mut self.host_spare) {
+            self.free_cache(b);
         }
     }
 }

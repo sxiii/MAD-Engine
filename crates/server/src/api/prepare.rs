@@ -22,8 +22,10 @@ pub struct Prepared {
     pub call_seed: Option<String>,
     /// The request's images; their cells are in `ids`.
     pub images: Vec<ImageInput>,
-    /// The tokenizer's span cache as this request would leave it: commit it once the request is
-    /// accepted (dropped, the cache stays as it was).
+    /// Actual image cells after resizing, including cached images. Also available
+    /// to /apply-template, which skips tokenization and expansion.
+    pub image_tokens: usize,
+    /// Commit pending tokenizer spans only once the request is accepted.
     pub spans: Option<prompt_tokens::Pending>,
 }
 
@@ -44,8 +46,9 @@ pub fn prepare(app: &App, req: &Value) -> Result<Prepared, ApiError> {
     Ok(p)
 }
 
-pub(super) fn render_prompt(app: &App, req: &Value) -> Result<String, ApiError> {
-    Ok(prepare_with(app, req, |_| Vec::new())?.prompt)
+pub(super) fn render_prompt(app: &App, req: &Value) -> Result<(String, usize), ApiError> {
+    let p = prepare_with(app, req, |_| Vec::new())?;
+    Ok((p.prompt, p.image_tokens))
 }
 
 fn prepare_with(
@@ -74,6 +77,7 @@ fn prepare_with(
         }
     }
     let images = images::collect(app.vision.as_ref(), msgs)?;
+    let image_tokens = images.iter().map(|(px, _)| px.grid.tokens() as usize).sum();
     let effort = effort::from_request(req)?;
     let choice = req.get("tool_choice");
     let tools = match choice.and_then(Value::as_str) {
@@ -118,15 +122,12 @@ fn prepare_with(
             let t = p.trim_end().ends_with("<think>");
             (p, t, t, false)
         }
-        // As llama-server (`common/parsers/qwen3-coder.cpp`): the messages before the last one, then
-        // the assistant turn up to where it stops. The template always opens the turn with `<think>`
-        // (thinking off: `<think></think>`), so the same text serves every effort; reasoning and
-        // content go in as they are.
+        // As in llama-server's qwen3-coder.cpp, render the earlier turns and append the
+        // assistant's partial reply verbatim. Every effort starts the turn with <think>.
         Some((part, reasoning, content)) => {
             let mut p = render(&msgs[..msgs.len() - 1])?;
             let on = !p.ends_with("<think></think>");
-            // `true`: the content, unless there is reasoning only; an empty message is the turn's
-            // ordinary start
+            // With `true`, continue content if present. An empty message starts a normal turn.
             let part = part.unwrap_or(if !content.is_empty() || (reasoning.is_empty() && !on) {
                 Part::Content
             } else {
@@ -146,9 +147,8 @@ fn prepare_with(
             (p, part == Part::Reasoning, on, open)
         }
     };
-    // A forced call (`tool_choice` "required" or a named function): the answer is started for the
-    // model, with the function name where it is known. Only without thinking — the reasoning comes
-    // first otherwise, and the call is then up to the model.
+    // Seed a required call with its name if known. With thinking enabled the model
+    // must emit reasoning first and decide whether to call a tool.
     let forced = match choice {
         Some(Value::String(s)) if s == "required" => Some(None),
         Some(Value::Object(_)) => choice
@@ -199,6 +199,7 @@ fn prepare_with(
         ids,
         sys_end,
         images,
+        image_tokens,
         thinking,
         think_mode,
         continues,
@@ -238,6 +239,9 @@ pub(super) fn chat_params(app: &App, req: &Value, p: &Prepared) -> Result<ChatPa
         return Err(ApiError::bad("only \"n\": 1 is supported"));
     }
     let np = p.ids.len();
+    if np == 0 {
+        return Err(ApiError::bad("the rendered prompt is empty"));
+    }
     if np >= app.ctx {
         return Err(ApiError {
             status: StatusCode::BAD_REQUEST,
@@ -252,6 +256,9 @@ pub(super) fn chat_params(app: &App, req: &Value, p: &Prepared) -> Result<ChatPa
     let mut max_tokens = room;
     for key in ["max_completion_tokens", "max_tokens", "n_predict"] {
         if let Some(n) = num(req, key)? {
+            if n.fract() != 0.0 {
+                return Err(ApiError::bad(format!("{key} must be a whole number")));
+            }
             if n == 0.0 {
                 return Err(ApiError::bad(format!("\"{key}\" must be at least 1")));
             }
@@ -261,9 +268,8 @@ pub(super) fn chat_params(app: &App, req: &Value, p: &Prepared) -> Result<ChatPa
             break;
         }
     }
-    // The model card's defaults (thinking / non-thinking). Its presence penalty of 1.5 without
-    // thinking is meant for prose: a forced tool call is all structure (every quote and brace it has
-    // written would be penalised), so that one keeps 0 unless the request asks.
+    // Default to zero presence penalty for forced calls so repeated quotes and braces
+    // escape the model card's 1.5 penalty for prose. Explicit overrides still apply.
     let card = match (p.think_mode, &p.call_seed) {
         (true, _) => Sampling::THINKING,
         (false, None) => Sampling::PLAIN,
@@ -273,7 +279,14 @@ pub(super) fn chat_params(app: &App, req: &Value, p: &Prepared) -> Result<ChatPa
         },
     };
     let d = app.defaults.apply(card);
-    let get = |key: &str, d: f32| Ok::<f32, ApiError>(num(req, key)?.map_or(d, |v| v as f32));
+    let get = |key: &str, d: f32| {
+        let v = num(req, key)?.map_or(d, |v| v as f32);
+        if v.is_finite() {
+            Ok(v)
+        } else {
+            Err(ApiError::bad(format!("{key} is out of range")))
+        }
+    };
     let sampling = Sampling {
         temp: get("temperature", d.temp)?,
         top_p: get("top_p", d.top_p)?,

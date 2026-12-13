@@ -2,6 +2,8 @@
 
 use super::*;
 
+mod grids;
+
 /// Operands of the routed experts in two f16 parts ([`prefill_format`] split or dense). The scratch is
 /// laid out for this form.
 fn split() -> bool {
@@ -17,21 +19,6 @@ fn dense_split() -> bool {
 /// `PF_MTP_BATCH=0` = one `mtp_in` dispatch per token.
 fn mtp_batch() -> bool {
     std::env::var("PF_MTP_BATCH").map_or(true, |v| v == "1")
-}
-
-/// The prefill scratch for chunks of `t` tokens (TODO B9): each region with its bytes, then the
-/// candidates of the family region (one per sublayer family; the region is the largest).
-#[derive(Clone, Debug)]
-pub struct PrefillPlan {
-    pub tokens: u32,
-    pub regions: Vec<(&'static str, u64)>,
-    pub families: Vec<(&'static str, u64)>,
-}
-
-impl PrefillPlan {
-    pub fn bytes(&self) -> u64 {
-        self.regions.iter().map(|r| r.1).sum()
-    }
 }
 
 impl Prefill {
@@ -135,6 +122,8 @@ impl Prefill {
         let (mut a, plan) = Self::plan(ctx, pf_max());
         let bytes = plan.bytes();
         let (t, split) = (pf_max() as u64, split());
+        #[cfg(feature = "kernel-tuning")]
+        let use_prep = format::check_experiments(t, split, hot, a.fam_bytes)?;
         let pstep_bytes = PS_ROUND + 16 * u64::from(pf_max() / ATT_ROUND);
         let ple_bytes = t * 2048 * 4;
         let buf = gpu.buffer(Heap::Device, bytes)?;
@@ -233,9 +222,11 @@ impl Prefill {
         let exp_gu = (!std::env::var("PF_EXP_GU").is_ok_and(|v| v == "0")
             && !split
             && !std::env::var("PF_EXACT").is_ok_and(|v| v == "1"))
-        .then(|| gpu.kernel("gemm_expgu_iq4_xs", kernels::GEMM_EXPGU_IQ4_XS, 32, &[]))
+        .then(|| grids::gate_up(gpu))
         .transpose()?;
         Ok(Prefill {
+            #[cfg(feature = "kernel-tuning")]
+            delta_prep: use_prep.then(|| gdn::prep_kernels(gpu)).transpose()?,
             gemm,
             upmix,
             exp_gu,
@@ -244,13 +235,13 @@ impl Prefill {
             post: k("pf_hc_post", kernels::PF_HC_POST)?,
             comb: k("pf_combine", kernels::PF_COMBINE)?,
             conv: k("pf_gdn_conv", kernels::PF_GDN_CONV)?,
-            delta: k("pf_gdn_delta", kernels::PF_GDN_DELTA)?,
+            delta: grids::delta(gpu)?,
             ple_mix: k("pf_ple_mix", kernels::PF_PLE_MIX)?,
             ple_conv: k("pf_ple_conv", kernels::PF_PLE_CONV)?,
             mtp_in_batch: mtp_batch()
                 .then(|| k("pf_mtp_in", kernels::PF_MTP_IN))
                 .transpose()?,
-            sort: k("pf_moe_sort", kernels::PF_MOE_SORT)?,
+            sort: grids::sort(gpu)?,
             gather: k("pf_moe_gather", kernels::PF_MOE_GATHER)?,
             attn_q8: gpu.kernel("pf_attn_q8", kernels::PF_ATTN_Q8, 32, &[0, 0])?,
             attn_q8_ring: (hot != 0)
@@ -343,13 +334,17 @@ impl Prefill {
 
     pub(in crate::decode) fn destroy(self, gpu: &Gpu) {
         self.gemm.destroy(gpu);
+        #[cfg(feature = "kernel-tuning")]
+        for k in self.delta_prep.into_iter().flatten() {
+            gpu.destroy_kernel(k);
+        }
         for k in [
             self.pre,
             self.mid,
             self.post,
             self.comb,
             self.conv,
-            self.delta,
+            self.delta.0,
             self.ple_mix,
             self.ple_conv,
             self.sort,
@@ -362,7 +357,7 @@ impl Prefill {
         {
             gpu.destroy_kernel(k);
         }
-        if let Some(k) = self.exp_gu {
+        if let Some((k, _)) = self.exp_gu {
             gpu.destroy_kernel(k);
         }
         if let Some((k, _)) = self.upmix {

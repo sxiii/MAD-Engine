@@ -16,20 +16,22 @@ use crate::decode::{CKPT_SLOTS, Decoder, MAX_COLS, Parked};
 use crate::sample::N_VOCAB;
 use crate::sample::{Mt19937, SampleParams};
 use gpu::Result;
-use rayon::prelude::*;
 use std::time::Instant;
 
 mod chunks;
 use chunks::{Chunks, chunk_min};
-mod generate;
 mod header;
 mod images;
+mod machine;
 pub use images::ImageCells;
 mod resume;
-pub use generate::*;
+mod route;
+pub use machine::*;
 use resume::begin;
 mod timeline;
 pub use timeline::Timeline;
+mod events;
+pub use events::{CacheEvent, CacheMemory, ParkAttempt};
 mod stats;
 pub use stats::*;
 mod depth;
@@ -37,9 +39,10 @@ pub use depth::Depth;
 mod accept;
 pub use accept::{Verdict, column_draws, commit_draws, verdict};
 mod session;
+mod shelf;
 pub mod suffix;
-pub use session::Session;
-use session::{SWAP_MIN, Shelved, checkpoint};
+pub use session::{ParkOutcome, Session};
+use session::{SWAP_MIN, checkpoint};
 use timeline::{Probe, Side};
 
 /// Token ids ranked by frequency in local source code and documentation (`data/draft_vocab.u32`, made by
@@ -58,6 +61,38 @@ pub fn draft_vocab(special: &[u32], n: usize) -> Vec<u32> {
             .take(n),
     );
     v
+}
+
+/// Recent-token slots in the serving draft head, in addition to the static IDs.
+pub const SHORTLIST_RING: u32 = 8192;
+
+/// Check the server and benchmark option before opening the model or GPU.
+/// Without MTP the option is inactive, even when the default is supplied.
+pub fn parse_shortlist(value: &str, drafts: usize) -> std::result::Result<usize, String> {
+    let n: usize = value
+        .parse()
+        .map_err(|_| "--shortlist expects a nonnegative integer".to_string())?;
+    if drafts == 0 || n == 0 {
+        return Ok(0);
+    }
+    let slice = crate::sample::SLICE as usize;
+    if n < slice {
+        return Err(format!(
+            "--shortlist {n} needs at least {slice} static tokens. Use 0 for the full vocabulary."
+        ));
+    }
+    Ok(n)
+}
+
+/// Requested static IDs including control tokens. Zero disables the shortlist.
+/// The decoder filters duplicates and rounds down to complete sampler slices.
+pub fn shortlist_ids(special: &[u32], requested: usize) -> Vec<u32> {
+    if requested == 0 {
+        return Vec::new();
+    }
+    let mut ids = draft_vocab(special, requested.saturating_sub(special.len()));
+    ids.truncate(requested);
+    ids
 }
 
 /// `p` for the token that follows `seq` and then `more`, with the draw `rnd`: `hist` = their last
@@ -83,7 +118,8 @@ fn with_hist(mut p: SampleParams, rnd: f64, seq: &[u32], more: &[u32]) -> Sample
 }
 
 fn common(a: &[u32], b: &[u32]) -> usize {
-    a.iter().zip(b).take_while(|(a, b)| a == b).count()
+    let n = a.iter().zip(b).take_while(|(a, b)| a == b).count();
+    images::complete_prefix(&a[..n])
 }
 
 /// Test hook of [`Config`]: gets the round index and may change that round's drafts.
@@ -148,6 +184,8 @@ impl Config<'_> {
     pub const CKPT_EVERY: usize = 2048;
     pub const CKPT_GEN: usize = 256;
     pub const PARK: usize = 3;
+    /// Default byte budget for parked conversations, configurable via [`Session::set_park_budget`].
+    pub const PARK_BUDGET: u64 = 4 << 30;
 }
 
 /// Feeds `prompt` from an empty sequence (token by token: there is no prefill path yet) and produces up
@@ -165,6 +203,46 @@ pub fn generate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shortlist_option_with_and_without_drafts() {
+        for v in ["1", "33", "34", "1024", "4095"] {
+            assert!(parse_shortlist(v, 2).is_err());
+            assert_eq!(parse_shortlist(v, 0), Ok(0));
+        }
+        for v in ["-1", "1.5", "bad"] {
+            assert!(parse_shortlist(v, 2).is_err());
+        }
+        assert_eq!(parse_shortlist("0", 2), Ok(0));
+        assert_eq!(parse_shortlist("40960", 0), Ok(0));
+        assert!(shortlist_ids(&[1, 2], 0).is_empty());
+    }
+
+    #[test]
+    fn shortlist_static_count_includes_controls_and_stops_at_available_ids() {
+        let special = [N_VOCAB - 1, N_VOCAB - 2];
+        for (requested, expected) in [
+            (4096, 4096),
+            (4097, 4096),
+            (8191, 4096),
+            (8192, 8192),
+            (40959, 36864),
+            (40960, 40960),
+            (40961, 40960),
+        ] {
+            let size = parse_shortlist(&requested.to_string(), 2).unwrap();
+            let ids = shortlist_ids(&special, size);
+            assert!(ids.starts_with(&special));
+            assert_eq!(
+                Decoder::shortlist_static_len(&ids, SHORTLIST_RING).unwrap(),
+                expected
+            );
+        }
+        let all = shortlist_ids(&special, usize::MAX);
+        assert!(all.len() <= DRAFT_VOCAB.len() / 4 + special.len());
+        let n = Decoder::shortlist_static_len(&all, SHORTLIST_RING).unwrap();
+        assert!(n <= all.len() && n.is_multiple_of(crate::sample::SLICE as usize));
+    }
 
     #[test]
     fn penalty_history() {

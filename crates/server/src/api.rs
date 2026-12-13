@@ -20,13 +20,13 @@
 
 use crate::text::{CallPart, Delta, TextStream, ToolCall, ToolTypes};
 use crate::worker::{Failure, GenRequest, GenStats, ImageInput, Job, Sampling, Sink};
-use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::StatusCode;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Json, Response};
 use axum::routing::{get, post};
+use axum::{Extension, Router};
 use futures_util::stream::{self, StreamExt};
 use serde_json::{Value, json};
 use std::convert::Infallible;
@@ -74,6 +74,8 @@ pub fn model_id_of(m: &model::gguf::Model) -> Option<String> {
 pub struct Metrics {
     pub requests: AtomicU64,
     pub failures: AtomicU64,
+    /// The client had left when the worker finished the job without an engine error.
+    pub disconnected: AtomicU64,
     /// Queued or running.
     pub pending: AtomicU64,
     pub prompt_tokens: AtomicU64,
@@ -178,19 +180,33 @@ impl App {
         })
     }
 
-    /// The text bytes of produced tokens (nothing from an end-of-generation token on).
-    fn bytes(&self, toks: &[u32]) -> Vec<u8> {
-        let mut b = Vec::new();
-        for &t in toks {
-            if self.eog.contains(&t) {
-                break;
-            }
-            if !self.hidden[t as usize] {
-                b.extend(self.tok.token_bytes(t));
-            }
-        }
-        b
+    /// Keep token boundaries through chat parsing, including speculative groups.
+    fn visible<'a>(&'a self, toks: &'a [u32]) -> impl Iterator<Item = u32> + 'a {
+        toks.iter()
+            .copied()
+            .take_while(|t| !self.eog.contains(t))
+            .filter(|&t| !self.hidden[t as usize])
     }
+}
+
+// Shared across the POST routes. Keep a permit through preparation, queueing and
+// generation, even if a streaming client gets headers early or disconnects.
+type Admission = Arc<tokio::sync::OwnedSemaphorePermit>;
+const MAX_PENDING: usize = 8;
+
+async fn admit(
+    State(slots): State<Arc<tokio::sync::Semaphore>>,
+    mut request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    let Ok(slot) = slots.try_acquire_owned() else {
+        return ApiError::from(Failure::Unavailable("request queue full".into())).into_response();
+    };
+    let slot = Arc::new(slot);
+    request.extensions_mut().insert(slot.clone());
+    let response = next.run(request).await;
+    drop(slot);
+    response
 }
 
 pub fn router(app: Arc<App>) -> Router {
@@ -199,6 +215,13 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/chat/completions", post(chat))
         .route("/v1/messages", post(anthropic::messages))
         .route("/v1/messages/count_tokens", post(anthropic::count_tokens))
+        .route("/tokenize", post(tokenize))
+        .route("/detokenize", post(detokenize))
+        .route("/apply-template", post(apply_template))
+        .route_layer(axum::middleware::from_fn_with_state(
+            Arc::new(tokio::sync::Semaphore::new(MAX_PENDING)),
+            admit,
+        ))
         .route("/slots", get(slots))
         .route("/v1/models", get(models))
         .route("/models", get(models))
@@ -207,9 +230,6 @@ pub fn router(app: Arc<App>) -> Router {
         // chat request loads the model
         .route("/", get(health))
         .route("/metrics", get(metrics))
-        .route("/tokenize", post(tokenize))
-        .route("/detokenize", post(detokenize))
-        .route("/apply-template", post(apply_template))
         // a full context of text is a few MB of JSON; tool results are escaped on top
         .layer(DefaultBodyLimit::max(64 << 20))
         .with_state(app)
@@ -269,6 +289,15 @@ fn parse(body: &Bytes) -> Result<Value, ApiError> {
 }
 
 async fn models(State(app): State<Arc<App>>) -> Json<Value> {
+    // Listing models must not commit a lazy server to a chunk before it sees the GPU.
+    let mut config = app.config.clone();
+    if config.get("prefill_chunk_tokens").is_some()
+        && let Some(n) = engine::decode::Decoder::prefill_chunk()
+    {
+        config["prefill_chunk_tokens"] = json!(n);
+        config["prefill_scratch_bytes"] =
+            json!(engine::decode::Decoder::prefill_plan(app.ctx as u32, n).bytes());
+    }
     Json(json!({
         "object": "list",
         "data": [{
@@ -276,7 +305,7 @@ async fn models(State(app): State<Arc<App>>) -> Json<Value> {
             "object": "model",
             "created": app.started,
             "owned_by": "amd-engine",
-            "meta": {"n_ctx": app.ctx, "n_vocab": app.tok.tokens.len(), "engine": app.config},
+            "meta": {"n_ctx": app.ctx, "n_vocab": app.tok.tokens.len(), "engine": config},
         }],
     }))
 }
@@ -342,5 +371,10 @@ async fn detokenize(State(app): State<Arc<App>>, body: Bytes) -> Result<Json<Val
 
 async fn apply_template(State(app): State<Arc<App>>, body: Bytes) -> Result<Json<Value>, ApiError> {
     let req = parse(&body)?;
-    Ok(Json(json!({"prompt": render_prompt(&app, &req)?})))
+    let (prompt, image_tokens) = render_prompt(&app, &req)?;
+    let mut result = json!({"prompt": prompt});
+    if image_tokens > 0 {
+        result["image_tokens"] = json!(image_tokens);
+    }
+    Ok(Json(result))
 }

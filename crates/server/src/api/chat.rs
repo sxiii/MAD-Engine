@@ -5,7 +5,7 @@ use super::*;
 enum Msg {
     Delta(Delta),
     Done {
-        stats: GenStats,
+        stats: Box<GenStats>,
         stopped: bool,
         /// The answer has tool calls.
         calls: bool,
@@ -18,13 +18,25 @@ struct ChatSink {
     app: Arc<App>,
     text: TextStream,
     tx: UnboundedSender<Msg>,
+    _slot: Admission,
+    finished: bool,
+}
+
+impl Drop for ChatSink {
+    fn drop(&mut self) {
+        // A dead worker drops its receiver (including queued jobs), and a
+        // failed send returns the job. Neither path calls Sink::finish.
+        if !self.finished {
+            self.app.metrics.complete(None, false);
+        }
+    }
 }
 
 impl Sink for ChatSink {
     fn tokens(&mut self, toks: &[u32]) -> bool {
         let live = &self.app.metrics.live_tokens;
         live.fetch_add(toks.len() as u64, Ordering::Relaxed);
-        let d = self.text.push(&self.app.bytes(toks));
+        let d = self.text.push_tokens(&self.app.tok, self.app.visible(toks));
         if !d.is_empty() && self.tx.send(Msg::Delta(d)).is_err() {
             return false;
         }
@@ -32,35 +44,23 @@ impl Sink for ChatSink {
     }
 
     fn finish(mut self: Box<Self>, result: Result<GenStats, Failure>) {
-        let m = &self.app.metrics;
-        m.pending.fetch_sub(1, Ordering::Relaxed);
+        self.finished = true;
+        self.app
+            .metrics
+            .complete(result.as_ref().ok(), self.tx.is_closed());
         match result {
             Ok(stats) => {
-                m.prompt_tokens
-                    .fetch_add(stats.prompt_n as u64, Ordering::Relaxed);
-                m.cached_tokens
-                    .fetch_add(stats.cache_n as u64, Ordering::Relaxed);
-                m.predicted_tokens
-                    .fetch_add(stats.predicted_n as u64, Ordering::Relaxed);
-                m.prompt_us
-                    .fetch_add((stats.prompt_s * 1e6) as u64, Ordering::Relaxed);
-                m.predicted_us
-                    .fetch_add((stats.predicted_s * 1e6) as u64, Ordering::Relaxed);
-                m.drafted.fetch_add(stats.draft_n as u64, Ordering::Relaxed);
-                m.accepted
-                    .fetch_add(stats.draft_n_accepted as u64, Ordering::Relaxed);
                 let d = self.text.finish();
                 if !d.is_empty() {
                     let _ = self.tx.send(Msg::Delta(d));
                 }
                 let _ = self.tx.send(Msg::Done {
-                    stats,
+                    stats: Box::new(stats),
                     stopped: self.text.stopped(),
                     calls: self.text.tool_calls() > 0,
                 });
             }
             Err(f) => {
-                m.failures.fetch_add(1, Ordering::Relaxed);
                 let _ = self.tx.send(Msg::Failed(f));
             }
         }
@@ -76,21 +76,25 @@ impl Drop for CancelOnDrop {
     }
 }
 
-pub(super) async fn chat(State(app): State<Arc<App>>, body: Bytes) -> Response {
-    match chat_inner(app, body).await {
+pub(super) async fn chat(
+    State(app): State<Arc<App>>,
+    Extension(slot): Extension<Admission>,
+    body: Bytes,
+) -> Response {
+    match chat_inner(app, slot, body).await {
         Ok(r) => r,
         Err(e) => e.into_response(),
     }
 }
 
-async fn chat_inner(app: Arc<App>, body: Bytes) -> Result<Response, ApiError> {
+async fn chat_inner(app: Arc<App>, slot: Admission, body: Bytes) -> Result<Response, ApiError> {
     let req = parse(&body)?;
     // rendering and tokenizing a long conversation takes tens of milliseconds
-    let (req, prep) = {
+    let (req, prep, slot) = {
         let app = app.clone();
         tokio::task::spawn_blocking(move || {
             let p = prepare(&app, &req);
-            (req, p)
+            (req, p, slot)
         })
         .await
         .map_err(|e| ApiError::from(Failure::Internal(e.to_string())))?
@@ -106,6 +110,7 @@ async fn chat_inner(app: Arc<App>, body: Bytes) -> Result<Response, ApiError> {
         ids,
         sys_end,
         images,
+        image_tokens,
         thinking,
         continues,
         tools,
@@ -156,11 +161,13 @@ async fn chat_inner(app: Arc<App>, body: Bytes) -> Result<Response, ApiError> {
             app: app.clone(),
             text,
             tx,
+            _slot: slot.clone(),
+            finished: false,
         }),
         cancel,
+        queued: std::time::Instant::now(),
     };
     if app.jobs.send(job).is_err() {
-        app.metrics.pending.fetch_sub(1, Ordering::Relaxed);
         return Err(Failure::Unavailable("the engine thread is gone".into()).into());
     }
     let gone = || ApiError::from(Failure::Internal("the engine thread is gone".into()));
@@ -228,7 +235,7 @@ async fn chat_inner(app: Arc<App>, body: Bytes) -> Result<Response, ApiError> {
             "created": created,
             "model": app.model_id,
             "choices": [{"index": 0, "message": message, "finish_reason": finish_reason(&stats, stopped, calls)}],
-            "usage": usage(&stats),
+            "usage": usage(&stats, image_tokens),
             "timings": timings(&stats),
         }))
         .into_response());
@@ -241,6 +248,7 @@ async fn chat_inner(app: Arc<App>, body: Bytes) -> Result<Response, ApiError> {
         done: bool,
         include_usage: bool,
         include_timings: bool,
+        image_tokens: usize,
         n_calls: usize,
         /// JSON mode: the content passes through this ([`json_mode::JsonStream`]).
         json: Option<json_mode::JsonStream>,
@@ -251,6 +259,7 @@ async fn chat_inner(app: Arc<App>, body: Bytes) -> Result<Response, ApiError> {
         created: u64,
         model: String,
         _guard: CancelOnDrop,
+        _slot: Admission,
     }
     impl St {
         fn chunk(&self, choices: Value) -> Value {
@@ -292,6 +301,7 @@ async fn chat_inner(app: Arc<App>, body: Bytes) -> Result<Response, ApiError> {
         done: false,
         include_usage: par.include_usage,
         include_timings: par.include_timings,
+        image_tokens,
         n_calls: 0,
         json: par.json.then(json_mode::JsonStream::new),
         head: [Some(String::new()), Some(String::new())],
@@ -299,6 +309,7 @@ async fn chat_inner(app: Arc<App>, body: Bytes) -> Result<Response, ApiError> {
         created,
         model: app.model_id.clone(),
         _guard: guard,
+        _slot: slot,
     };
     let events = stream::unfold(st, |mut st| async move {
         if st.done {
@@ -351,7 +362,7 @@ async fn chat_inner(app: Arc<App>, body: Bytes) -> Result<Response, ApiError> {
                 out.push(last.to_string());
                 if st.include_usage {
                     let mut u = st.chunk(json!([]));
-                    u["usage"] = usage(&stats);
+                    u["usage"] = usage(&stats, st.image_tokens);
                     out.push(u.to_string());
                 }
                 out.push("[DONE]".into());

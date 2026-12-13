@@ -1,10 +1,19 @@
-//! Prefill attention with two queries per WMMA tile (TODO D2; the default on the Q8_0 cache since
-//! 2026-12-10, `PF_ATTN_PAIR=0` = `attn_sparse` or `pf_attn_q8`):
-//! `pf_pair_union` writes, per pair of columns, the union of the blocks both read; `pf_attn_pair` runs
-//! the products once per union cell for both columns and writes the partials `attn_combine` merges.
+//! Q8 WMMA prefill. Pair queries only while the visible blocks form a dense prefix.
+//! Once top-k can omit blocks, merging a neighbor's selection changes which cells
+//! share a 128-cell partial, even when those extra cells are masked before softmax.
+//! Use each query's own ordered selection then. The independent-prefill feature
+//! forces that path even for dense rounds. The causal-prefill experiment
+//! pairs only fully shared partials and computes each boundary separately.
 
 use super::*;
 use crate::attn::{pair_union_shared, pair_union_words};
+
+pub(super) const PARTIALS: u32 = crate::attn::MAX_CELLS.div_ceil(128);
+
+/// The last query sees `end / 4` complete blocks plus up to three tail cells.
+fn dense_round(end: u32) -> bool {
+    end / 4 <= TOP_BLOCKS
+}
 
 /// u32 words per pair in the union scratch (`USTRIDE` of both kernels).
 const USTRIDE: u64 = 1028;
@@ -40,14 +49,15 @@ struct PairArgs {
     sk: u64,
     sv: u64,
     slots: u32,
-    pad: u32,
+    ring_end: u32,
 }
 unsafe impl Args for PairArgs {}
 
 #[repr(C)]
 #[derive(Clone, Copy)]
 struct StageArgs {
-    step: u64,
+    ring_end: u32,
+    pad: u32,
     sel: u64,
     map: u64,
     count: u64,
@@ -121,10 +131,15 @@ impl Stage {
     }
 }
 
-pub(super) struct Pair {
-    union: Kernel,
+struct Dense {
+    union: Option<Kernel>,
     attn: Kernel,
-    /// `pf_attn_pair` for a tiered cache (`HOT` = the ring), used unless the chunk is shallow.
+}
+
+pub(super) struct Pair {
+    dense: Option<Dense>,
+    attn: Kernel,
+    /// Independent queries for a tiered cache (`HOT` = the ring), used unless the chunk is shallow.
     ring: Option<Kernel>,
     /// `pf_stage` for a tiered cache (TODO DC3).
     stage: Option<Kernel>,
@@ -146,11 +161,25 @@ impl Pair {
         if pair_union_shared(ctx) > 65_536 {
             return Ok(None);
         }
+        let (name, spv) = ("pf_attn_independent", kernels::PF_ATTN_INDEPENDENT);
+        let dense = if cfg!(feature = "independent-prefill") {
+            None
+        } else if cfg!(feature = "causal-prefill") {
+            Some(Dense {
+                union: None,
+                attn: gpu.kernel("pf_attn_causal", kernels::XP_PF_ATTN_CAUSAL, 32, &[0, 0])?,
+            })
+        } else {
+            Some(Dense {
+                union: Some(gpu.kernel("pf_pair_union", kernels::PF_PAIR_UNION, 32, &[words])?),
+                attn: gpu.kernel("pf_attn_pair", kernels::PF_ATTN_PAIR, 32, &[0, 0])?,
+            })
+        };
         Ok(Some(Pair {
-            union: gpu.kernel("pf_pair_union", kernels::PF_PAIR_UNION, 32, &[words])?,
-            attn: gpu.kernel("pf_attn_pair", kernels::PF_ATTN_PAIR, 32, &[0, 0])?,
+            dense,
+            attn: gpu.kernel(name, spv, 32, &[0, 0])?,
             ring: (hot != 0)
-                .then(|| gpu.kernel("pf_attn_pair", kernels::PF_ATTN_PAIR, 32, &[0, hot]))
+                .then(|| gpu.kernel(name, spv, 32, &[0, hot]))
                 .transpose()?,
             stage: (hot != 0)
                 .then(|| gpu.kernel("pf_stage", kernels::PF_STAGE, 32, &[hot]))
@@ -159,19 +188,23 @@ impl Pair {
     }
 
     pub(super) fn kernels(self) -> impl Iterator<Item = Kernel> {
-        [self.union, self.attn]
-            .into_iter()
+        std::iter::once(self.attn)
+            .chain(
+                self.dense
+                    .into_iter()
+                    .flat_map(|d| d.union.into_iter().chain([d.attn])),
+            )
             .chain(self.ring)
             .chain(self.stage)
     }
 
     /// `pf_stage` over the selections of the chunk's `cols` columns (`sel`, column stride
-    /// `TOP_BLOCKS + 4`) into `st`, whose map is empty and count zero. `step` = the chunk's position word.
+    /// `TOP_BLOCKS + 4`) into `st`, whose map is empty and count zero.
     pub(super) fn record_stage(
         &self,
         r: &mut Recorder,
         cache: &AttnCache,
-        step: u64,
+        ring_end: u32,
         sel: u64,
         cols: u32,
         st: &Stage,
@@ -180,7 +213,8 @@ impl Pair {
             self.stage.as_ref().expect("a tiered cache"),
             [cols, 1, 1],
             &StageArgs {
-                step,
+                ring_end,
+                pad: 0,
                 sel,
                 map: st.map,
                 count: st.count,
@@ -195,7 +229,7 @@ impl Pair {
     }
 
     /// The sparse attention of `cols` columns of a round: the selection `sel` / `nsel` (column stride
-    /// `TOP_BLOCKS + 4`) and the queries `q` [cols][4096] → `part` [cols][16][N_CHUNKS][258]. `uni` is
+    /// `TOP_BLOCKS + 4`) and the queries `q` [cols][4096] → `part` [cols][16][PARTIALS][258]. `uni` is
     /// [`UNION_BYTES`] of scratch; `deep` = the ring form on a tiered cache; `stage`: the cold cells
     /// `pf_stage` put on the card (TODO DC3).
     #[allow(clippy::too_many_arguments)]
@@ -205,6 +239,8 @@ impl Pair {
         cache: &AttnCache,
         deep: bool,
         step: u64,
+        end: u32,
+        ring_end: u32,
         sel: u64,
         q: u64,
         uni: u64,
@@ -212,32 +248,43 @@ impl Pair {
         cols: u32,
         stage: Option<&Stage>,
     ) {
-        // 33 chunks of 32 records hold the 2 · 512 selected and 2 tail blocks of a pair
-        const { assert!(N_CHUNKS as u64 * 32 >= USTRIDE - 2) };
-        let pairs = cols.div_ceil(2);
-        r.dispatch(
-            &self.union,
-            [pairs, 1, 1],
-            &UnionArgs {
-                step,
-                sel,
-                nsel: sel + TOP_BLOCKS as u64 * 4,
-                u: uni,
-                sel_stride: TOP_BLOCKS + 4,
-                cols,
-            },
-        );
-        r.barrier();
-        let attn = match &self.ring {
-            Some(ring) if deep => ring,
-            _ => &self.attn,
+        const { assert!(TOP_BLOCKS == 512 && PARTIALS <= N_CHUNKS) };
+        let dense = self
+            .dense
+            .as_ref()
+            .filter(|_| dense_round(end) && !(deep && self.ring.is_some()));
+        let (attn, tiles, records, groups) = if let Some(d) = dense {
+            let pairs = cols.div_ceil(2);
+            if let Some(union) = &d.union {
+                r.dispatch(
+                    union,
+                    [pairs, 1, 1],
+                    &UnionArgs {
+                        step,
+                        sel,
+                        nsel: sel + TOP_BLOCKS as u64 * 4,
+                        u: uni,
+                        sel_stride: TOP_BLOCKS + 4,
+                        cols,
+                    },
+                );
+                r.barrier();
+                (&d.attn, pairs, uni, PARTIALS)
+            } else {
+                // No union records on dense prefixes. One extra workgroup
+                // writes the second query's boundary into its usual slot.
+                (&d.attn, pairs, sel, PARTIALS + 1)
+            }
+        } else {
+            let kernel = self.ring.as_ref().filter(|_| deep).unwrap_or(&self.attn);
+            (kernel, cols, sel, PARTIALS)
         };
         r.dispatch(
             attn,
-            [N_CHUNKS, 2 * pairs, 1],
+            [groups, 2 * tiles, 1],
             &PairArgs {
                 step,
-                u: uni,
+                u: records,
                 q,
                 kc: cache.k(),
                 vc: cache.v(),
@@ -250,8 +297,16 @@ impl Pair {
                 sk: stage.map_or(0, |s| s.sk),
                 sv: stage.map_or(0, |s| s.sv),
                 slots: stage.map_or(0, |s| s.slots),
-                pad: 0,
+                ring_end,
             },
         );
     }
+}
+
+#[test]
+fn first_sparse_round() {
+    assert!(dense_round(2048));
+    assert!(dense_round(2051)); // 512 complete blocks and three tail cells
+    assert!(!dense_round(2052)); // 513 complete blocks, at least one omitted
+    assert!(!dense_round(262144));
 }

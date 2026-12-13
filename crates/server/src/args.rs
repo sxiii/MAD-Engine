@@ -5,17 +5,23 @@ pub const USAGE: &str = "\
 amd-engine-server: Qwen4-35B-A3B (UD-IQ4_XS) on a Radeon RX 7900 XTX behind an OpenAI-compatible endpoint
 
   amd-engine-server [--model FILE] [--model-id NAME] [--host 127.0.0.1] [--port 8090] [--ctx 131072]
-      [--device INDEX|NAME] [--list-devices]
-      [--mmproj FILE [--image-min-tokens 1024] [--image-max-tokens 1024] [--vision-reserve 256]]
+      [--device INDEX|NAME] [--list-devices] [--seqs 1] [--kv-hot N] [--ngram FILE]
+      [--mmproj FILE [--image-min-tokens 1024] [--image-max-tokens 1024] [--image-strict-max]
+      [--vision-reserve 256]]
       [--preload] [--idle-unload SECONDS] [--kv q8|f16] [--spec 2] [--margins 0.5,1[,m3] | --no-margins] [--call-margins 0.5,1,2 | --no-call-margins]
       [--suffix auto|K | --no-suffix] [--shortlist 40960] [--prefill f16|dense|split]
       [--hud | --no-hud] [--round-log FILE] [--alias NAME] [--temp N] [--top-p N]
       [--top-k N] [--presence-penalty N] [--reasoning-budget N] [--no-tools-note]
+      [--park 3] [--park-budget 4] [--host-cache-budget GIB] [--host-expert-layers N]
+      [--hash-weights] [--print-config]
 
 Model and endpoint
   --model FILE         first shard of the model (…-00001-of-00002.gguf; the second lies beside it).
                        Default: AMD_ENGINE_MODEL, else that file in ./models/,
                        ~/.local/share/amd-engine/ or ~/Downloads/
+  --ngram FILE         replace the host table (IQ4_NL or experimental BF16). Requires both base shards.
+  --hash-weights       compute SHA-256 of the selected weights at startup for benchmarks
+  --print-config       print the host table and settings as JSON and exit without using the GPU
   --model-id NAME      the name the endpoint reports in /v1/models and every answer (any requested
                        model name is still accepted). Default: the GGUF's general.name, else amd-engine
   --host ADDR          address to listen on (127.0.0.1)
@@ -23,14 +29,29 @@ Model and endpoint
   --ctx N              context in tokens: 65536, 131072, 262144, 307200, 524288 or 1048576
                        (131072); 16384 and 32768 leave more VRAM to the desktop and have not been
                        measured yet; above 262144 the K/V history grows in host RAM (TODO LW)
+  --seqs N             conversations kept on the card side by side, 1 or 2 (1). With 2 a request
+                       that continues either of them starts without a copy, and two requests are
+                       served at once (a long answer and the request behind it share the card;
+                       a third request waits). They share the card memory of one: at --ctx 262144
+                       each keeps 262144 tokens with a smaller part of them on the card, below
+                       that each has half of --ctx
   --device INDEX|NAME  the card to open, by its index in --list-devices or a part of its name.
                        Default: the RDNA3 Radeon card with the most VRAM. Any other card is
                        opened as asked and is unverified
+  --host-expert-layers N  experimental, store routed experts of the first N trunk layers in RAM
+                          (0 to 40, default 0). GPU reads over PCIe can be much slower.
   --list-devices       print the cards the Vulkan loader offers, and exit
   --mmproj FILE        vision projector: accept images in requests
   --image-min-tokens N, --image-max-tokens N
-                       tokens per image, 8 to 4096 (1024 both)
+                       resize targets, 8 to 4096 (1024 both). Grid rounding can exceed the target.
+  --image-strict-max   fit oversized grids within --image-max-tokens, even below the minimum target
   --vision-reserve MIB VRAM to keep free when the projector's weights go on the card (256)
+  --park N             conversations parked in host memory, 0 to 64 (3). Zero disables parking.
+  --park-budget GIB    shared budget for parked conversations, 1 to 1024 GiB (4).
+                       Free host memory can further limit parking.
+  --host-cache-budget GIB  cap all host KV and checkpoint buffers, including resident and spare
+                       planes, 1 to 1024 GiB. By default only heap headroom limits these buffers.
+                       Model pages, token IDs and other process memory are separate.
   --preload            load the model into VRAM at start instead of with the first chat request
   --idle-unload SEC    free the card after SEC seconds without a request
   --alias NAME         the model name in responses (amd-engine)
@@ -45,13 +66,17 @@ Requests (both off by default)
                        no tools (else the model now and then makes up tool calls as text)
 
 Generation (the defaults are the measured configuration)
-  --kv q8|f16          format of the K/V cache (q8 above a context of 65536, f16 at 65536)
+  --kv q8|f16          K/V format. Defaults to f16 through --ctx 65536, q8 above it,
+                       before dividing the context between sequences. Pin for comparisons.
+  --kv-hot N           GPU ring tokens per sequence at --ctx 262144. Multiple of 1024
+                       from 4096 to 261120. Larger rings require more VRAM.
   --spec N             draft tokens per round, 0 to 3 (2)
   --margins A,B[,C]    acceptance margins of the drafts (0.5,1); --no-margins: none
   --call-margins A,B,C inside tool calls: 3 MTP drafts verified by these margins (0.5,1,2 with --suffix
                        auto); --no-call-margins: the --spec / --margins policy there too
   --suffix auto|K      draft from an earlier occurrence of the last K tokens (auto); --no-suffix: never
-  --shortlist N        size of the draft vocabulary (40960)
+  --shortlist N        static draft tokens (40960), rounded down in groups of 4096
+                       0 for full vocabulary, otherwise at least 4096. Ignored with --spec 0
   --prefill FORMAT     number format of the prompt pass: f16, dense or split (f16)
   --round-log FILE     append one JSON line per generation round to FILE
   --hud | --no-hud     the control-center screen of the server's own terminal (auto when both stdin
@@ -63,15 +88,22 @@ Generation (the defaults are the measured configuration)
 
 Environment
   AMD_ENGINE_MODEL     path of the model's first shard (see --model)
+  AMD_ENGINE_NGRAM     optional host table, overridden by --ngram
   AMD_ENGINE_DEVICE    the card to open (see --device)
-  PF_MAX_TOK           prompt tokens per prefill chunk, a multiple of 64 up to 2048 (1024);
-                       2048 is faster on a long prompt and needs more VRAM
+  PF_MAX_TOK           prompt tokens per prefill chunk, a multiple of 64 up to 2048.
+                       Default 2048 on RX 7900 XTX with f16 and enough VRAM, otherwise 1024.
 
 The model is opened at start and loaded into VRAM by the first chat request (--preload: at start).
 ";
 
 /// Options that take a value.
-const VALUES: [&str; 25] = [
+const VALUES: [&str; 32] = [
+    "--ngram",
+    "--park",
+    "--park-budget",
+    "--host-cache-budget",
+    "--host-expert-layers",
+    "--seqs",
     "--reasoning-budget",
     "--model",
     "--model-id",
@@ -79,6 +111,7 @@ const VALUES: [&str; 25] = [
     "--port",
     "--ctx",
     "--kv",
+    "--kv-hot",
     "--spec",
     "--margins",
     "--call-margins",
@@ -99,7 +132,10 @@ const VALUES: [&str; 25] = [
     "--presence-penalty",
 ];
 /// Options without one.
-const FLAGS: [&str; 8] = [
+const FLAGS: [&str; 11] = [
+    "--print-config",
+    "--hash-weights",
+    "--image-strict-max",
     "--no-tools-note",
     "--no-margins",
     "--no-suffix",
@@ -109,6 +145,22 @@ const FLAGS: [&str; 8] = [
     "--hud",
     "--no-hud",
 ];
+
+/// Iterate over checked options without mistaking a value such as an alias for a flag.
+pub fn options(a: &[String]) -> impl Iterator<Item = (&str, Option<&str>)> {
+    let mut args = a.iter().map(String::as_str);
+    std::iter::from_fn(move || {
+        let key = args.next()?;
+        Some((
+            key,
+            if VALUES.contains(&key) {
+                args.next()
+            } else {
+                None
+            },
+        ))
+    })
+}
 
 /// What the command line asks for before the server starts.
 #[derive(Debug, PartialEq, Eq)]
@@ -122,23 +174,25 @@ pub enum Early {
 
 /// Checks that every argument is known and every option has its value.
 pub fn check(a: &[String]) -> Result<Early, String> {
-    let mut i = 0;
-    while i < a.len() {
-        let k = a[i].as_str();
+    let mut ngram = false;
+    for (k, value) in options(a) {
         if k == "--help" || k == "-h" {
             return Ok(Early::Help);
         } else if k == "--version" {
             return Ok(Early::Version);
         } else if VALUES.contains(&k) {
-            if i + 1 >= a.len() {
+            if value.is_none() || (k == "--ngram" && value.is_some_and(|v| v.starts_with("--"))) {
                 return Err(format!("{k} needs a value"));
             }
-            i += 2;
+            if k == "--ngram" && std::mem::replace(&mut ngram, true) {
+                return Err("duplicate --ngram".into());
+            }
         } else if k == "--list-devices" {
+            if options(a).any(|(key, _)| key == "--print-config") {
+                return Err("use either --list-devices or --print-config".into());
+            }
             return Ok(Early::ListDevices);
-        } else if FLAGS.contains(&k) {
-            i += 1;
-        } else {
+        } else if !FLAGS.contains(&k) {
             return Err(format!("unknown argument {k:?}; --help lists the options"));
         }
     }
@@ -160,12 +214,89 @@ pub fn check_prefill_chunk() -> Result<(), String> {
     }
 }
 
+pub fn kv_format(ctx: u32, explicit: Option<&str>) -> Result<bool, String> {
+    match explicit {
+        None => Ok(ctx > 65536),
+        Some("q8") => Ok(true),
+        Some("f16") => Ok(false),
+        Some(o) => Err(format!("--kv {o}: q8 or f16")),
+    }
+}
+
+pub fn kv_hot(ctx: u32, value: &str) -> Result<u32, String> {
+    if ctx != 262144 {
+        return Err("--kv-hot requires --ctx 262144".into());
+    }
+    value
+        .parse::<u32>()
+        .ok()
+        .filter(|&n| (engine::attn::HOT_MIN..ctx).contains(&n) && n.is_multiple_of(1024))
+        .ok_or_else(|| format!("--kv-hot {value}: expected a multiple of 1024 from 4096 to 261120"))
+}
+
+/// Validate against the mandatory resident planes before opening the model or device.
+pub fn host_cache_budget(gib: &str, resident: u64) -> Result<u64, String> {
+    let n = gib
+        .parse::<u64>()
+        .ok()
+        .filter(|v| (1..=1024).contains(v))
+        .ok_or("--host-cache-budget: GiB, 1 to 1024")?
+        << 30;
+    if n < resident {
+        return Err(format!(
+            "--host-cache-budget {gib} GiB cannot fit the resident KV planes ({} MiB required before checkpoints)",
+            resident.div_ceil(1 << 20)
+        ));
+    }
+    Ok(n)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn args(s: &str) -> Vec<String> {
         s.split_whitespace().map(String::from).collect()
+    }
+
+    #[test]
+    fn kv_boundaries() {
+        assert_eq!(kv_format(65536, None), Ok(false));
+        assert_eq!(kv_format(98304, None), Ok(true));
+        for ctx in [65536, 98304, 131072, 262144] {
+            assert_eq!(kv_format(ctx, Some("q8")), Ok(true));
+            assert_eq!(kv_format(ctx, Some("f16")), Ok(false));
+        }
+        assert!(kv_format(65536, Some("q4")).is_err());
+        assert_eq!(
+            check(&args("--ctx 262144 --seqs 2 --kv-hot 98304")),
+            Ok(Early::Serve)
+        );
+        assert!(check(&args("--kv-hot")).is_err());
+        for n in [4096, 41984, 98304, 106496, 131072, 261120] {
+            assert_eq!(kv_hot(262144, &n.to_string()), Ok(n));
+        }
+        for bad in ["0", "3072", "4097", "262144", "-1", "abc"] {
+            assert!(kv_hot(262144, bad).is_err());
+        }
+        assert!(kv_hot(131072, "65536").is_err());
+    }
+
+    #[test]
+    fn host_cache_limits() {
+        assert_eq!(check(&args("--host-cache-budget 8")), Ok(Early::Serve));
+        assert!(check(&args("--host-cache-budget")).is_err());
+        for v in ["0", "-1", "1.5", "junk", "1025", "18446744073709551615"] {
+            assert!(host_cache_budget(v, 0).is_err());
+        }
+        let planes = 5984 << 20;
+        assert!(
+            host_cache_budget("5", planes)
+                .unwrap_err()
+                .contains("5984 MiB")
+        );
+        assert_eq!(host_cache_budget("6", planes), Ok(6 << 30));
+        assert_eq!(host_cache_budget("1024", 0), Ok(1 << 40));
     }
 
     #[test]

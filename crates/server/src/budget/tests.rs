@@ -87,3 +87,98 @@ fn tokens_after_the_end_in_the_same_slice_are_kept() {
     assert_eq!(t.step(&[end + 1, end, end + 2, end + 3]), (4, false));
     assert_eq!(t.step(&[end + 4]), (1, false));
 }
+
+#[test]
+fn usage_matches_the_output_across_a_forced_close() {
+    #[derive(Default)]
+    struct Capture(Vec<u32>);
+    impl Sink for Capture {
+        fn tokens(&mut self, toks: &[u32]) -> bool {
+            self.0.extend(toks);
+            true
+        }
+        fn finish(
+            self: Box<Self>,
+            _: std::result::Result<crate::worker::GenStats, crate::worker::Failure>,
+        ) {
+        }
+    }
+    let mut sink = Capture::default();
+    let g = run(
+        &[8],
+        &budget(1),
+        6,
+        &AtomicBool::new(false),
+        &mut sink,
+        |prompt, n, emit| {
+            let tokens = if prompt.len() == 1 {
+                vec![3, 4, 5]
+            } else {
+                assert_eq!(prompt, [8, 3, 1, END, 2]);
+                assert_eq!(n, 2);
+                vec![6, 7]
+            };
+            let cancelled = !emit(&tokens);
+            Ok(spec::Generated {
+                tokens,
+                cancelled,
+                stats: Default::default(),
+                drafts: vec![],
+                eog: false,
+                first_logits: None,
+            })
+        },
+    )
+    .unwrap();
+    assert_eq!(sink.0, [3, 1, END, 2, 6, 7]);
+    assert_eq!(g.tokens, sink.0);
+}
+
+#[test]
+fn second_stage_preserves_the_original_resume_and_all_parking_events() {
+    let run = |first| spec::Generated {
+        tokens: Vec::new(),
+        eog: false,
+        drafts: Vec::new(),
+        first_logits: None,
+        cancelled: false,
+        stats: spec::Stats {
+            reused: if first { 45 } else { 51 },
+            prefix: if first { 49 } else { 53 },
+            resume: if first {
+                spec::Resume::Live
+            } else {
+                spec::Resume::Parked
+            },
+            parked: first,
+            unparked: !first,
+            park_refused: !first,
+            switched: !first,
+            forked: !first,
+            switch_s: 0.25,
+            swap_s: 0.5,
+            thinned: 2,
+            evicted: 1,
+            ckpts: 3,
+            ckpt_s: 0.125,
+            cache_events: vec![spec::CacheEvent::Evict {
+                tokens: if first { 123 } else { 456 },
+                handed: first,
+                reason: "shelf_count",
+            }],
+            ..Default::default()
+        },
+    };
+    let s = merge(run(true), run(false)).stats;
+    assert_eq!((s.reused, s.prefix, s.resume), (45, 49, spec::Resume::Live));
+    assert!(s.parked && s.unparked && s.park_refused && s.switched && s.forked);
+    assert_eq!((s.thinned, s.evicted, s.ckpts), (4, 2, 6));
+    assert_eq!((s.switch_s, s.swap_s, s.ckpt_s), (0.5, 1.0, 0.25));
+    assert!(matches!(
+        s.cache_events.as_slice(),
+        [
+            spec::CacheEvent::Evict { tokens: 123, .. },
+            spec::CacheEvent::Evict { tokens: 456, .. }
+        ]
+    ));
+}
