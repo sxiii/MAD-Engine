@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Send the first slice of a big book (PDF or text) to the engine in ONE request — no client
 # chunking (the server takes AMD_ENGINE_BODY_LIMIT_MB, default 128 MiB). A 1M-token context
-# holds ≈ 3.5–4 MB of text; the default slice is 3.2 MB, which stays under 1,048,576 tokens
-# with room for the template and system message. PDFs are extracted with pdftotext.
+# holds ≈ 3.5 MB of text and the template + system message eat into it: the default slice is
+# 3.0 MB, measured to stay under 1,048,576 tokens with room for those (3.2 MB did not).
+# PDFs are extracted with pdftotext.
 #
 #   tools/book-prompt.sh BOOK.pdf [URL] [MAX_BYTES]
 #
@@ -12,7 +13,7 @@ set -Eeuo pipefail
 
 BOOK="${1:?usage: book-prompt.sh BOOK.pdf [URL] [MAX_BYTES]}"
 URL="${2:-http://127.0.0.1:18090}"
-MAX_BYTES="${3:-3200000}"
+MAX_BYTES="${3:-3000000}"
 SLICE="/tmp/book-prompt-$$.txt"
 BODY="/tmp/book-prompt-$$.json"
 
