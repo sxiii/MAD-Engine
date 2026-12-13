@@ -9,6 +9,16 @@ Number close to ~475 tok/s peak (!) and ~270-370 tok/s stable on tests and actua
 
 Most of the commits in this repo are made with this engine & qwen4 itself, while ideas for improvement came from original author, me, and also AI itself. Originally this is a fork of [AMD-XTX-Qwen4-Engine](https://github.com/Maggus407/AMD-XTX-Qwen4-Engine). This repo adds more interesting name, as well as TUI, and some extra things.
 
+## Improvements over upstream
+
+Compared to the original [AMD-XTX-Qwen4-Engine](https://github.com/Maggus407/AMD-XTX-Qwen4-Engine), this fork keeps merging upstream's engine work and adds on top of it:
+
+- **LoRA support** — `--lora FILE` applies a GGUF adapter (`adapter.type = "lora"`) on top of the model: `attn_output`, `ssm_out` and both `ffn_down` products get the adapter's increment in decode, speculation, prefill and the MTP draft. No upstream equivalent.
+- **TUI / HUD** — `--hud` draws the server's control center in its own terminal: load progress, tokens per second, live requests and memory report (`--no-hud` for piped setups).
+- **`--model-id NAME`** — report any model name in `/v1/models` and answers, handy for llama-swap style routing.
+- **Developer CLI** — `amd-engine` inspects the model without a GPU: `quant-check`, `info`, `tokenize`, `render`.
+- A long tail of engine tuning, benchmarks and tools (`bench/`, `tools/`) that upstream does not carry.
+
 ## Tools it was tried with
 It works nicely pretty much with everything, but this is the list of what I tried so far:
 * OpenCode (both CLI and GUI)
@@ -346,6 +356,9 @@ target/release/amd-engine info
 
 # The server. Nothing touches the GPU until the first chat request, which loads the model.
 target/release/amd-engine-server --port 8090 --ctx 131072
+
+# ...or with a LoRA adapter on top (one adapter per server; see "Improvements over upstream")
+target/release/amd-engine-server --port 8090 --ctx 131072 --lora /path/to/adapter.gguf
 ```
 
 ```sh
