@@ -171,6 +171,12 @@ impl<'g> Decoder<'g> {
         g.record_pack(r, s.o, 4096, 4096, n, s.o16, s.o16_lo);
         r.barrier();
         self.pf_mul(r, pf, &out, n);
+        if let Some(l) = &w.out_lora {
+            self.k
+                .attn
+                .lora
+                .dense_mat(r, l, s.o, a.out, 4096, 2048, n, 4096, 2048);
+        }
     }
 
     /// Indexer scores and top-k of attention round `b` (64 columns) into `sel`; the debug copy of them.

@@ -25,6 +25,7 @@ pub struct GdnKernels {
     pub(crate) norm: Kernel,
     pub(crate) conv_win: Kernel,
     pub(crate) delta_win: Kernel,
+    pub(crate) lora: crate::lora::LoraKernels,
     #[cfg(feature = "kernel-tuning")]
     trials: Vec<(String, Kernel, Grid)>,
     #[cfg(feature = "kernel-tuning")]
@@ -43,6 +44,7 @@ impl GdnKernels {
             norm: gpu.kernel("gdn_gnorm", kernels::GDN_GNORM, 32, &[])?,
             conv_win: gpu.kernel("gdn_conv_win", kernels::GDN_CONV_WIN, 32, &[])?,
             delta_win: gpu.kernel("gdn_delta_win", kernels::GDN_DELTA_WIN, 32, &[])?,
+            lora: crate::lora::LoraKernels::new(gpu)?,
         };
         #[cfg(feature = "kernel-tuning")]
         let kernels = {
@@ -150,6 +152,10 @@ impl GdnKernels {
         );
         r.barrier();
         mv.record(r, w.out_ty, w.out, 4096, 2048, s.y, out);
+        if let Some(l) = &w.out_lora {
+            self.lora
+                .dense_mat(r, l, s.y, out, 4096, 2048, 1, 4096, 2048);
+        }
     }
 
     /// Records one GDN layer for a verify window of `cols` columns (1..=4, TODO 6.3 / 6.4): `x` / `out`
@@ -283,6 +289,10 @@ impl GdnKernels {
         }
         r.barrier();
         mv.record_batch(r, w.out_ty, w.out, 4096, 2048, s.y, out, &bt(2048, 4096));
+        if let Some(l) = &w.out_lora {
+            self.lora
+                .dense_mat(r, l, s.y, out, 4096, 2048, cols, 4096, 2048);
+        }
     }
 
     /// Records only the lazy commit of one layer (TODO 6.4): the first `step word 2` columns of the last
@@ -349,5 +359,6 @@ impl GdnKernels {
         ] {
             gpu.destroy_kernel(k);
         }
+        self.lora.destroy(gpu);
     }
 }

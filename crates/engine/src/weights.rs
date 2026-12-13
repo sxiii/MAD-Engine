@@ -42,6 +42,8 @@ pub struct DeviceWeights {
     pub arenas: Vec<Arena>,
     pub tensors: Vec<DeviceTensor>,
     index: HashMap<String, usize>,
+    /// `adapter.lora.alpha` of the LoRA adapter merged in ([`load_adapter`]); 0 = no adapter.
+    pub lora_alpha: f32,
 }
 
 impl DeviceWeights {
@@ -52,6 +54,23 @@ impl DeviceWeights {
         for a in self.arenas {
             gpu.free(a.buffer);
         }
+    }
+
+    /// Adds every tensor and arena of `other` (a [`load_adapter`] result) to this one; the adapter's
+    /// alpha becomes [`DeviceWeights::lora_alpha`].
+    pub fn merge(&mut self, mut other: DeviceWeights) {
+        assert!(self.lora_alpha == 0.0, "two LoRA adapters cannot be merged");
+        let arena_base = self.arenas.len();
+        let tensor_base = self.tensors.len();
+        self.arenas.append(&mut other.arenas);
+        for t in other.tensors.iter_mut() {
+            t.arena += arena_base;
+        }
+        self.tensors.append(&mut other.tensors);
+        for (i, t) in self.tensors[tensor_base..].iter().enumerate() {
+            self.index.insert(t.name.clone(), tensor_base + i);
+        }
+        self.lora_alpha = other.lora_alpha;
     }
 }
 
@@ -164,9 +183,32 @@ fn load_planned(gpu: &Gpu, model: &Model, p: Plan) -> Result<(DeviceWeights, Loa
             arenas,
             tensors,
             index,
+            lora_alpha: 0.0,
         },
         report,
     ))
+}
+
+/// Loads a LoRA adapter GGUF (`adapter.type = "lora"`) into device arenas for [`DeviceWeights::merge`].
+/// The whole adapter is small (tens of MB of f16); no BAR or host placement is involved.
+pub fn load_adapter(gpu: &Gpu, model: &Model) -> Result<DeviceWeights> {
+    match model.kv("adapter.type") {
+        Some(gguf::Value::Str(s)) if s == "lora" => {}
+        _ => {
+            return Err(gpu::Error::Missing(
+                "not a LoRA adapter: adapter.type is missing or not \"lora\"".into(),
+            ));
+        }
+    }
+    let p = plan(model);
+    let mut need = p.bytes(Heap::Device);
+    if gpu.heap_index(Heap::Bar)? == gpu.heap_index(Heap::Device)? {
+        need += p.bytes(Heap::Bar);
+    }
+    gpu.check_budget(Heap::Device, need, 0)?;
+    let (mut dw, _) = load_planned(gpu, model, p)?;
+    dw.lora_alpha = model.kv_f64("adapter.lora.alpha").unwrap_or(1.0) as f32;
+    Ok(dw)
 }
 
 fn upload(

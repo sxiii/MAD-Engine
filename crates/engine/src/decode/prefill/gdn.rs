@@ -177,6 +177,12 @@ impl<'g> Decoder<'g> {
         g.record_pack(r, s.y, 4096, 4096, rows, s.y16, s.y16_lo);
         r.barrier();
         self.pf_mul(r, pf, &out, n);
+        if let Some(l) = &w.out_lora {
+            self.k
+                .gdn
+                .lora
+                .dense_mat(r, l, s.y, a.out, 4096, 2048, n, 4096, 2048);
+        }
     }
 }
 

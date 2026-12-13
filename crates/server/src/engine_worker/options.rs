@@ -37,6 +37,8 @@ pub struct Options {
     pub host_cache_budget: Option<u64>,
     /// Number of trunk blocks with routed experts in host memory.
     pub host_expert_layers: usize,
+    /// LoRA adapter GGUF applied on top of the model (`--lora`); `None` = the plain model.
+    pub lora: Option<std::path::PathBuf>,
     /// Append one JSON line per generation round to this file (TODO B6); `None` = off.
     pub round_log: Option<std::path::PathBuf>,
     /// Image input (TODO V7): the mmproj file; `None` = text only, nothing of vision is built.
@@ -69,6 +71,7 @@ impl Options {
             park_budget: spec::Config::PARK_BUDGET,
             host_cache_budget: None,
             host_expert_layers: 0,
+            lora: None,
             round_log: None,
             vision: None,
             turn_start: None,

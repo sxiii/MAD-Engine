@@ -12,6 +12,7 @@ pub mod decode;
 pub mod gdn;
 pub mod gemm;
 pub mod hc;
+pub mod lora;
 pub mod matvec;
 pub mod moe;
 pub mod ple;

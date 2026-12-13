@@ -17,8 +17,7 @@ struct SwigluPackArgs {
 unsafe impl Args for SwigluPackArgs {}
 
 impl<'g> Decoder<'g> {
-    /// MoE block of a chunk: `mixed` → `out`. Router, shared expert and gate logit are GEMMs; the routed
-    /// experts run as f32 mat-vecs over the hit lists (slot = token × 8 + hit).
+    /// MoE block of a chunk: `mixed` → `out`; the routed experts run as mat-vecs over the hit lists.
     pub(super) fn pf_moe(
         &self,
         r: &mut Recorder<'g>,
@@ -27,7 +26,6 @@ impl<'g> Decoder<'g> {
         padded: u32,
         real: u32,
     ) {
-        // Keep the diagnostic mat-vec batch width (including wave selection).
         let n = if pf.exact || pf.moe_mv {
             padded
         } else {
@@ -113,15 +111,16 @@ impl<'g> Decoder<'g> {
         r.barrier();
         g.record_pack(r, s.sh, FF, FF, n, s.sh16, s.sh16_lo);
         let exp_kernel = |ty: GgmlType| pf.exp.iter().find(|e| e.0 == ty).map(|e| &e.1);
+        // With a LoRA adapter the downs stay on the mat-vec path, whose layout the lora kernel reads.
+        let lora = w.down_lora.is_some() || w.sh_lora.is_some();
         let kernels = (
             exp_kernel(w.gate.ty),
             exp_kernel(w.up.ty),
             exp_kernel(w.down.ty),
         );
         let (kg, ku, kd) = match kernels {
-            (Some(a), Some(b), Some(c)) if !pf.moe_mv => (a, b, c),
+            (Some(a), Some(b), Some(c)) if !pf.moe_mv && !lora => (a, b, c),
             _ => {
-                // routed experts as f32 mat-vecs over the hit lists (slot = token × 8 + hit)
                 let gu = |m: &crate::moe::Mat| Batch {
                     slots: n * N_USED,
                     ids: s.ids,
@@ -163,6 +162,9 @@ impl<'g> Decoder<'g> {
                         ..Batch::ONE
                     },
                 );
+                let sh = w.sh_lora.as_ref().map(|l| (l, s.sh, a.out));
+                let ex = w.down_lora.as_ref().map(|l| (l, s.h, s.ys, s.ids));
+                self.k.moe.lora.moe(r, sh, ex, n);
                 r.barrier();
                 r.dispatch(
                     &self.k.moe.combine,

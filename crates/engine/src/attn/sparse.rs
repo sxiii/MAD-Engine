@@ -341,6 +341,7 @@ impl AttnKernels {
         {
             gpu.destroy_kernel(k);
         }
+        self.lora.destroy(gpu);
     }
 }
 

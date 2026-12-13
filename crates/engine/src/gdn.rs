@@ -127,6 +127,8 @@ pub struct GdnW {
     pub out_ty: GgmlType,
     /// 2048 × 4096 (`ssm_out`).
     pub out: u64,
+    /// The `ssm_out` adapter matrix, if the loaded LoRA has one.
+    pub out_lora: Option<crate::lora::LoraMat>,
 }
 
 impl GdnW {
@@ -157,6 +159,7 @@ impl GdnW {
             norm: f32t("ssm_norm.weight", &[128]),
             out_ty: out.ty,
             out: out.addr,
+            out_lora: crate::lora::dense(w, &format!("blk.{il}.ssm_out.weight"), 4096, 2048),
         }
     }
 }

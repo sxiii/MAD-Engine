@@ -192,12 +192,11 @@ pub struct Mat {
 pub struct AttnW {
     /// 8192 × 2048, q | gate interleaved per head.
     pub q: Mat,
-    /// 512 × 2048
     pub k: Mat,
-    /// 512 × 2048
     pub v: Mat,
-    /// 2048 × 4096
     pub out: Mat,
+    /// The adapter matrix for `out`, if the loaded LoRA has one.
+    pub out_lora: Option<crate::lora::LoraMat>,
     /// 512 × 2048 (indexer queries, 4 × 128)
     pub iq: Mat,
     /// 128 × 2048 (indexer raw key)
@@ -235,6 +234,7 @@ impl AttnW {
             k: mat("attn_k.weight", &[2048, 512]),
             v: mat("attn_v.weight", &[2048, 512]),
             out: mat("attn_output.weight", &[4096, 2048]),
+            out_lora: crate::lora::dense(w, &format!("blk.{il}.attn_output.weight"), 4096, 2048),
             iq: mat("indexer.q_proj.weight", &[2048, 512]),
             ik: mat("indexer.k_proj.weight", &[2048, 128]),
             q_norm: f32t("attn_q_norm.weight", 256),

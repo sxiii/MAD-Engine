@@ -5,6 +5,10 @@ what changes for someone who uses the engine.
 
 ## Unreleased
 
+- Added LoRA support: `--lora FILE` loads a GGUF adapter (`adapter.type = "lora"`) and applies
+  `scale · B (Aᵀ x)` after the `attn_output`, `ssm_out`, `ffn_down_shexp` and `ffn_down_exps`
+  products of every block the adapter has tensors for, in decode, speculation, prefill and the
+  MTP draft. One adapter per server; layers without adapter tensors keep the plain product.
 - Added experimental `--seqs 2` for two resident conversations and overlapping
   text generation. The default remains one. At `--ctx 262144` each conversation
   keeps the full context. Smaller contexts are split between the two.

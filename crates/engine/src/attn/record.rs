@@ -57,6 +57,8 @@ pub struct AttnKernels {
     /// [cell][4]` = (t, y, x, -) that `attn_prep` rotates by; 0 = the cell index (text, the kernels as built
     /// without it).
     pub mpos: u64,
+    /// The LoRA post-pass of the output projection (`attn_output.weight.lora_a/b`).
+    pub(crate) lora: crate::lora::LoraKernels,
 }
 
 /// `pf_attn_score`: pairs of key tiles a workgroup scores (32 blocks each). 1 is the fastest of 1–16 at
@@ -167,6 +169,7 @@ impl AttnKernels {
             topk_one: false,
             topk_one_on: !std::env::var("TOPK_ONE").is_ok_and(|v| v == "0"),
             mpos: 0,
+            lora: crate::lora::LoraKernels::new(gpu)?,
         })
     }
 

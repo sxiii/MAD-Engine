@@ -123,8 +123,24 @@ fn serve(
     let t_load = Instant::now();
     hud::update(&opt.hud, |s| s.phase = hud::Phase::Loading);
     let g = Gpu::new().map_err(failure)?;
-    let (dw, _) = engine::weights::load_experts(&g, &w.model, opt.reserve, opt.host_expert_layers)
-        .map_err(failure)?;
+    let (mut dw, _) =
+        engine::weights::load_experts(&g, &w.model, opt.reserve, opt.host_expert_layers)
+            .map_err(failure)?;
+    if let Some(p) = &opt.lora {
+        let am = model::gguf::Model::open(p).map_err(|e| {
+            failure(gpu::Error::Missing(format!(
+                "cannot open {}: {e}",
+                p.display()
+            )))
+        })?;
+        match engine::weights::load_adapter(&g, &am) {
+            Ok(adw) => dw.merge(adw),
+            Err(e) => {
+                dw.free(&g);
+                return Err(failure(e));
+            }
+        }
+    }
     let mut dec = match Decoder::with_seqs(
         &g,
         &dw,

@@ -51,6 +51,7 @@ most often needed:
 | `--host ADDR`, `--port N` | where to listen (127.0.0.1, 8090) |
 | `--device INDEX\|NAME`, `--list-devices` | which card to open, if the default (the RDNA3 card with the most VRAM) is not the right one |
 | `--host-expert-layers N` | experimental host placement for routed expert weights, 0 to 40 (default 0) |
+| `--lora FILE` | LoRA adapter GGUF (`adapter.type = "lora"`) applied on top of the model (no per-request selection) |
 | `--spec 0…3` | speculation depth with the model's own MTP block (default 2) |
 | `--shortlist N` | Static draft tokens, including control tokens (default 40,960). Use 0 for the full vocabulary or at least 4,096. The server rounds available unique IDs down to whole groups of 4,096 and reports the effective count in `/v1/models` under `meta.engine.shortlist`. The 8,192 recent-token slots are separate. With `--spec 0` the count is zero. |
 | `--preload` | load the model into VRAM at start instead of with the first chat request |
