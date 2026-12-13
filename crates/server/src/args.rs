@@ -5,7 +5,7 @@ pub const USAGE: &str = "\
 amd-engine-server: Qwen4-35B-A3B (UD-IQ4_XS) on a Radeon RX 7900 XTX behind an OpenAI-compatible endpoint
 
   amd-engine-server [--model FILE] [--model-id NAME] [--host 127.0.0.1] [--port 8090] [--ctx 131072]
-      [--device INDEX|NAME] [--list-devices] [--seqs 1] [--kv-hot N] [--ngram FILE]
+      [--device INDEX|NAME] [--list-devices] [--seqs 1] [--kv-hot N] [--ngram FILE] [--lora FILE]
       [--mmproj FILE [--image-min-tokens 1024] [--image-max-tokens 1024] [--image-strict-max]
       [--vision-reserve 256]]
       [--preload] [--idle-unload SECONDS] [--kv q8|f16] [--spec 2] [--margins 0.5,1[,m3] | --no-margins] [--call-margins 0.5,1,2 | --no-call-margins]
@@ -20,6 +20,9 @@ Model and endpoint
                        Default: AMD_ENGINE_MODEL, else that file in ./models/,
                        ~/.local/share/amd-engine/ or ~/Downloads/
   --ngram FILE         replace the host table (IQ4_NL or experimental BF16). Requires both base shards.
+  --lora FILE          LoRA adapter GGUF (adapter.type = lora) applied on top of the model: the
+                       engine adds scale · B (Aᵀ x) after the attn_output, ssm_out and ffn_down
+                       products it has adapter tensors for. No per-request adapter selection.
   --hash-weights       compute SHA-256 of the selected weights at startup for benchmarks
   --print-config       print the host table and settings as JSON and exit without using the GPU
   --model-id NAME      the name the endpoint reports in /v1/models and every answer (any requested
@@ -97,8 +100,9 @@ The model is opened at start and loaded into VRAM by the first chat request (--p
 ";
 
 /// Options that take a value.
-const VALUES: [&str; 32] = [
+const VALUES: [&str; 33] = [
     "--ngram",
+    "--lora",
     "--park",
     "--park-budget",
     "--host-cache-budget",

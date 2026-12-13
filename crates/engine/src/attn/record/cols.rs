@@ -225,6 +225,10 @@ impl AttnKernels {
             out,
             &Batch::cols(cols, 4096, 2048),
         );
+        if let Some(l) = &w.out_lora {
+            self.lora
+                .dense_mat(r, l, s.o, out, 4096, 2048, cols, 4096, 2048);
+        }
     }
 }
 

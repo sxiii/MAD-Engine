@@ -23,7 +23,6 @@
 //! `--mmproj FILE` enables base64 images. Both resize targets default to 1024 tokens.
 //! `--image-strict-max` enforces the upper limit. The vision tower streams any weights
 //! that do not fit above `--vision-reserve MIB` (minimum 256 MiB) from host memory.
-//!
 //! Startup reads the tokenizer and template from the model. The first chat request
 //! loads the weights after a VRAM budget check unless `--preload` was requested.
 
@@ -181,6 +180,7 @@ fn main() {
         .map(|gib| args::host_cache_budget(&gib, resident).unwrap_or_else(|e| die(e)));
     opt.preload = flag("--preload");
     opt.round_log = arg("--round-log").map(std::path::PathBuf::from);
+    opt.lora = arg("--lora").map(std::path::PathBuf::from);
     let format = parsed("--prefill", "f16");
     engine::decode::set_prefill_format(
         engine::decode::PrefillFormat::parse(&format)

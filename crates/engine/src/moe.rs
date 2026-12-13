@@ -89,6 +89,10 @@ pub struct MoeW {
     pub sh_up: Mat,
     /// 2048 × 512.
     pub sh_down: Mat,
+    /// The `ffn_down_exps` adapter matrices (one pair per expert), if the loaded LoRA has them.
+    pub down_lora: Option<crate::lora::LoraExperts>,
+    /// The `ffn_down_shexp` adapter matrix, if the loaded LoRA has one.
+    pub sh_lora: Option<crate::lora::LoraMat>,
 }
 
 impl MoeW {
@@ -112,6 +116,14 @@ impl MoeW {
             sh_gate: get("ffn_gate_shexp", &[2048, 512]),
             sh_up: get("ffn_up_shexp", &[2048, 512]),
             sh_down: get("ffn_down_shexp", &[512, 2048]),
+            down_lora: crate::lora::experts(
+                w,
+                &format!("{prefix}.ffn_down_exps.weight"),
+                512,
+                2048,
+                256,
+            ),
+            sh_lora: crate::lora::dense(w, &format!("{prefix}.ffn_down_shexp.weight"), 512, 2048),
         }
     }
 }
@@ -170,6 +182,7 @@ pub struct MoeKernels {
     /// `swiglu` writing f16 tiles for the prefill GEMM (`swiglu_pack16.comp`, TODO F11).
     pub(crate) swiglu_pack: Kernel,
     pub(crate) combine: Kernel,
+    pub(crate) lora: crate::lora::LoraKernels,
 }
 
 impl MoeKernels {
@@ -181,6 +194,7 @@ impl MoeKernels {
             swiglu: gpu.kernel("swiglu", kernels::SWIGLU, 32, &[])?,
             swiglu_pack: gpu.kernel("swiglu_pack16", kernels::SWIGLU_PACK16, 32, &[])?,
             combine: gpu.kernel("moe_combine", kernels::MOE_COMBINE, 32, &[])?,
+            lora: crate::lora::LoraKernels::new(gpu)?,
         })
     }
 
@@ -302,6 +316,10 @@ impl MoeKernels {
         }
         if shared {
             one(r, &w.sh_down, FF as u64, 2048, s.sh, s.sy);
+            if let Some(l) = &w.sh_lora {
+                self.lora
+                    .dense_mat(r, l, s.sh, s.sy, FF, 2048, cols, FF, 2048);
+            }
         }
         r.barrier();
         // 4. routed activation
@@ -329,6 +347,10 @@ impl MoeKernels {
                     ..Batch::ONE
                 },
             );
+            if let Some(l) = &w.down_lora {
+                self.lora
+                    .expert_mat(r, l, s.h, s.ys, FF, 2048, cols * N_USED, FF, 2048, 1, s.ids);
+            }
         }
         r.barrier();
         // 6. weighted sum + gated shared expert
@@ -351,6 +373,7 @@ impl MoeKernels {
     pub fn destroy(self, gpu: &Gpu) {
         #[cfg(feature = "kernel-tuning")]
         self.trials.destroy(gpu);
+        self.lora.destroy(gpu);
         for k in [self.route, self.swiglu, self.swiglu_pack, self.combine] {
             gpu.destroy_kernel(k);
         }
