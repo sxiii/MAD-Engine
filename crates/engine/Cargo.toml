@@ -6,6 +6,16 @@ version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# Opt-in RX 7900 XTX Q8 decode pipeline. The tuning harness takes precedence.
+xtx-sparse = []
+# Test-only shape switches used by tools/tune.sh.
+kernel-tuning = []
+# Force independent Q8 queries even in dense rounds, for comparison.
+independent-prefill = []
+# Keep dense Q8 boundary partials causal. This can change seeded output.
+causal-prefill = []
+
 [dependencies]
 gguf = { path = "../gguf" }
 gpu = { path = "../gpu" }

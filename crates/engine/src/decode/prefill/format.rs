@@ -1,16 +1,18 @@
 //! Chunk size and number format of the prefill, per process.
 
 /// Hard limit on the configured prefill chunk size.
-pub const PF_MAX: u32 = 2048;
+pub const PF_MAX: u32 = if cfg!(feature = "kernel-tuning") {
+    4096
+} else {
+    2048
+};
 
-/// Largest chunk of this process. `PF_MAX_TOK` sets a multiple of 64 up to [`PF_MAX`].
-/// The default fits the serving configuration beside the desktop.
-pub fn pf_max() -> u32 {
-    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
-    *M.get_or_init(|| {
-        let n = std::env::var("PF_MAX_TOK")
-            .ok()
-            .map_or(1024u32, |v| v.parse().expect("PF_MAX_TOK"));
+// The layout, dispatches and prompt scheduler must agree for the entire process.
+pub(super) static CHUNK: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+
+pub(super) fn configured_chunk() -> Option<u32> {
+    std::env::var("PF_MAX_TOK").ok().map(|v| {
+        let n: u32 = v.parse().expect("PF_MAX_TOK");
         assert!(
             n.is_multiple_of(64) && (64..=PF_MAX).contains(&n),
             "PF_MAX_TOK = {n}"
@@ -18,6 +20,12 @@ pub fn pf_max() -> u32 {
         n
     })
 }
+
+/// The server selects a chunk at load. Standalone library users keep the 1,024-token baseline.
+pub fn pf_max() -> u32 {
+    *CHUNK.get_or_init(|| configured_chunk().unwrap_or(1024))
+}
+
 /// Number format of the prefill products (TODO F7).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PrefillFormat {
@@ -61,4 +69,40 @@ pub fn prefill_format() -> PrefillFormat {
         Ok(v) => PrefillFormat::parse(&v).unwrap_or_else(|| panic!("PF_F16 = {v}")),
         Err(_) => PF_FORMAT.get().copied().unwrap_or(PrefillFormat::Split),
     }
+}
+
+/// Check the tuning paths before allocating buffers. Return whether D3 was requested.
+#[cfg(feature = "kernel-tuning")]
+pub(super) fn check_experiments(t: u64, split: bool, hot: u32, family: u64) -> gpu::Result<bool> {
+    use super::{exp_fuse, gdn, gdn_s};
+    if hot != 0 && t > u64::from(hot) {
+        return Err(gpu::Error::Shader("prefill chunk exceeds KV ring".into()));
+    }
+    // Without fused packing the routed SwiGLU grid can exceed 65535 workgroups.
+    let enabled = |key| std::env::var(key).is_ok_and(|v| v == "1");
+    if t > 2048 && (!exp_fuse(split) || enabled("PF_MOE_MV") || enabled("PF_EXACT")) {
+        return Err(gpu::Error::Shader(
+            "chunks above 2048 require single f16 and fused expert packing".into(),
+        ));
+    }
+    if !enabled("PF_GDN_PREP") {
+        return Ok(false);
+    }
+    if split || enabled("PF_EXACT") {
+        return Err(gpu::Error::Shader(
+            "PF_GDN_PREP requires single f16 prefill".into(),
+        ));
+    }
+    let used = gdn_s(0, t, 0, split).1;
+    if used + t / 16 * gdn::PREP_BYTES > family {
+        return Err(gpu::Error::Shader("GDN prep exceeds family scratch".into()));
+    }
+    Ok(true)
+}
+
+#[cfg(all(test, feature = "kernel-tuning"))]
+#[test]
+fn large_chunks_must_fit_ring_and_use_single_f16() {
+    assert!(check_experiments(4096, false, 2048, u64::MAX).is_err());
+    assert!(check_experiments(4096, true, 0, u64::MAX).is_err());
 }

@@ -2,6 +2,21 @@
 
 use super::*;
 
+/// The prefill scratch for chunks of `t` tokens (TODO B9): each region with its bytes, then the
+/// candidates of the family region (one per sublayer family; the region is the largest).
+#[derive(Clone, Debug)]
+pub struct PrefillPlan {
+    pub tokens: u32,
+    pub regions: Vec<(&'static str, u64)>,
+    pub families: Vec<(&'static str, u64)>,
+}
+
+impl PrefillPlan {
+    pub fn bytes(&self) -> u64 {
+        self.regions.iter().map(|r| r.1).sum()
+    }
+}
+
 /// Bump allocation of 256-byte aligned pieces.
 pub(super) struct Bump(pub(super) u64);
 impl Bump {
@@ -198,7 +213,11 @@ pub(super) fn attn_s(base: u64, t: u64, ctx: u32) -> (AttnS, u64) {
         iq: b.take(t * 512 * 4),
         score: round,
         sel: b.take(if staged(ctx) { t } else { rb } * (TOP_BLOCKS as u64 + 4) * 4),
-        uni: b.take(pair::UNION_BYTES),
+        uni: if cfg!(feature = "causal-prefill") {
+            0
+        } else {
+            b.take(pair::UNION_BYTES)
+        },
         part: round,
         o: kf,
         o16: qf,
@@ -366,5 +385,24 @@ mod tests {
             assert!(bytes < 600 << 20, "{t} tokens plan {bytes} B");
             prev = bytes;
         }
+    }
+}
+
+// Both stable sorts scan 16 slots at a time. Only the dense products need
+// a 64-column tile. Keep at most one dummy token after the real hits.
+pub(super) fn routed_tokens(real: u32) -> u32 {
+    real.next_multiple_of(16 / N_USED)
+}
+
+#[test]
+fn tail_sort_fits_dense_scratch() {
+    for real in 1..=4096u32 {
+        let n = routed_tokens(real);
+        assert!(n == real || n == real + 1);
+        assert!((n * N_USED).is_multiple_of(16));
+        let padded = real.next_multiple_of(64);
+        assert_eq!(gemm::pad(n), padded);
+        assert!(max_pairs(n) <= max_pairs(padded));
+        assert!(max_items(n) <= max_items(padded));
     }
 }

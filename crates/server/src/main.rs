@@ -1,10 +1,17 @@
-//! amd-engine-server: the engine behind an OpenAI-compatible endpoint.
+//! OpenAI-compatible inference server. See `--help` for options.
 //!
-//! `amd-engine-server --help` prints the options (`args::USAGE`); an argument the server does not know
-//! is refused.
+//! `--spec 3` takes three margins. `--suffix K` verifies the continuation of a previous
+//! match of K ≥ 3 tokens. The default `auto` requires eight tokens in answers and six in
+//! tool calls, and skips thinking. `--no-suffix` uses only MTP. In tool calls, auto drafts
+//! three tokens with margins 0.5, 1, 2. Use `--call-margins` to change them or
+//! `--no-call-margins` to retain the request's depth.
 //!
 //! `--hud` / `--no-hud` (TODO U1): the control-center screen of the server's own terminal. It runs
 //! by default when both stdin and stdout are a terminal; a piped route (llama-swap) never sees it.
+//!
+//! `--prefill` selects single f16 products (default), split operands (`split`), or
+//! single f16 for dense products only (`dense`). `PF_F16` overrides the option.
+//! `--round-log FILE` records draft sources, counts, margins and timings as JSONL.
 //!
 //! `--margins` takes three numbers with `--spec 3` (TODO S2). `--suffix K` (TODO C3): a round whose last
 //! K ≥ 3 tokens occurred earlier in the sequence verifies the tokens that followed instead of MTP drafts;
@@ -13,27 +20,15 @@
 //! call draft 3 and verify them by margins 0.5,1,2 (TODO Z6); `--call-margins a,b,c` sets others,
 //! `--no-call-margins` keeps the request's depth there too.
 //!
-//! `--prefill` (TODO F7): the number format of the prompt pass. `f16` (the default since 2026-12-09) = one
-//! product on f16 operands per multiply; `split` = operands in two f16 parts (the default before, about
-//! 1.4× slower on a cold prompt); `dense` = single f16 for the dense products only. `PF_F16` in the
-//! environment overrides it.
+//! `--mmproj FILE` enables base64 images. Both resize targets default to 1024 tokens.
+//! `--image-strict-max` enforces the upper limit. The vision tower streams any weights
+//! that do not fit above `--vision-reserve MIB` (minimum 256 MiB) from host memory.
 //!
-//! `--round-log FILE` (TODO B6): append one JSON line per generation round (draft source, drafts made /
-//! verified / accepted, their margins, certain rejection by the draft shortlist, draft / verify / round
-//! ms) to FILE.
-//!
-//! `--mmproj FILE` (TODO V): image input. `image_url` parts (data: URIs, base64) are encoded by the vision
-//! tower of FILE into 8 … 4096 embeddings each (`--image-min-tokens` / `--image-max-tokens`, both 1024 by
-//! default as on the llama.cpp route). Without it nothing of vision is built and an image part is refused.
-//! `--vision-reserve MIB` (TODO V11): the tower's weights (849 MiB) go on the card as far as the device
-//! heap, after the model is loaded, has more than MIB free (at least 256); the rest is copied from host
-//! memory for every image that is encoded. A value above the free heap keeps all of them in host memory.
-//!
-//! The model (`--model`, `AMD_ENGINE_MODEL`, or the places `gguf::locate` looks in) is opened at start for the
-//! tokenizer and the chat template; it is loaded into VRAM by the first chat request, and only if the
-//! card has room (the same budget check as every engine run). Nothing touches the GPU before that.
+//! Startup reads the tokenizer and template from the model. The first chat request
+//! loads the weights after a VRAM budget check unless `--preload` was requested.
 
 mod args;
+mod ngram;
 
 use server::api::{App, router};
 use server::engine_worker::{self, Options};
@@ -59,22 +54,33 @@ fn main() {
     }
     args::check_prefill_chunk().unwrap_or_else(|e| die(e));
     let arg = |k: &str| {
-        a.iter().position(|x| x == k).map(|i| {
-            a.get(i + 1)
-                .cloned()
-                .unwrap_or_else(|| die(format!("{k} needs a value")))
-        })
+        args::options(&a)
+            .find(|(key, _)| *key == k)
+            .and_then(|(_, v)| v.map(str::to_owned))
     };
+    let flag = |k: &str| args::options(&a).any(|(key, _)| key == k);
     let parsed = |k: &str, d: &str| arg(k).unwrap_or_else(|| d.to_string());
     let mut opt = Options::serving();
     if let Some(d) = arg("--device") {
         gpu::select_device(&d);
+    }
+    opt.host_expert_layers = parsed("--host-expert-layers", "0")
+        .parse()
+        .ok()
+        .filter(|&n| n <= engine::decode::N_LAYER)
+        .unwrap_or_else(|| die("--host-expert-layers: 0 to 40".into()));
+    if opt.host_expert_layers > 0 {
+        eprintln!(
+            "amd-engine-server: experimental host experts in {} layers, expect slower inference",
+            opt.host_expert_layers
+        );
     }
     opt.ctx = match parsed("--ctx", "131072").as_str() {
         // smaller than every measured configuration: for a desktop that needs the VRAM
         "16384" => 16384,
         "32768" => 32768,
         "65536" => 65536,
+        "98304" => 98304,
         "131072" => 131072,
         // tiered K/V cache (TODO T2): the K/V history in host memory, a ring of it on the card
         "262144" => 262144,
@@ -83,14 +89,34 @@ fn main() {
         "524288" => 524288,
         "1048576" => 1048576,
         o => die(format!(
-            "--ctx {o}: 16384, 32768, 65536, 131072, 262144, 307200, 524288 or 1048576"
+            "--ctx {o}: 16384, 32768, 65536, 98304, 131072, 262144, 307200, 524288 or 1048576"
         )),
     };
-    opt.kv_q8 = match parsed("--kv", if opt.ctx > 65536 { "q8" } else { "f16" }).as_str() {
-        "q8" => true,
-        "f16" => false,
-        o => die(format!("--kv {o}: q8 or f16")),
+    let kv = arg("--kv");
+    opt.kv_q8 = args::kv_format(opt.ctx, kv.as_deref()).unwrap_or_else(|e| die(e));
+    // TODO MA2: resident sequences share the card memory of one context
+    opt.seqs = match parsed("--seqs", "1").as_str() {
+        "1" => 1,
+        "2" => 2,
+        o => die(format!("--seqs {o}: 1 or 2")),
     };
+    let ctx_class = opt.ctx;
+    if let Some(value) = arg("--kv-hot") {
+        if std::env::var_os("KV_HOT").is_some() {
+            die("use either --kv-hot or KV_HOT".into());
+        }
+        opt.hot = args::kv_hot(ctx_class, &value).unwrap_or_else(|e| die(e));
+    } else {
+        (opt.ctx, opt.hot) = engine::decode::seq_room(ctx_class, opt.kv_q8, opt.seqs);
+    }
+    eprintln!(
+        "amd-engine-server: --ctx {ctx_class}, KV {} ({}), {} sequence(s), {} tokens each, {} on GPU per sequence",
+        if opt.kv_q8 { "q8" } else { "f16" },
+        if kv.is_some() { "explicit" } else { "auto" },
+        opt.seqs,
+        opt.ctx,
+        opt.hot
+    );
     let n: usize = match parsed("--spec", "2").parse() {
         Ok(d) if d <= 3 => d,
         _ => die("--spec: 0 to 3".into()),
@@ -98,7 +124,7 @@ fn main() {
     // margins: two gate depth 2 (default 0.5,1), three gate depth 3 (TODO S2); a count that does not
     // match the depth is ignored
     let mut margins = if n == 2 { opt.depth.margins() } else { None };
-    if a.iter().any(|x| x == "--no-margins") {
+    if flag("--no-margins") {
         margins = None;
     } else if let Some(m) = arg("--margins") {
         let v: Vec<f32> = m.split(',').filter_map(|x| x.parse().ok()).collect();
@@ -109,7 +135,7 @@ fn main() {
     }
     opt.depth = engine::spec::Depth::from_parts(n, margins.as_deref());
     // `auto` (the default since TODO C4) needs the marker ids: resolved once the model file is open
-    let suffix_arg = if a.iter().any(|x| x == "--no-suffix") {
+    let suffix_arg = if flag("--no-suffix") {
         None
     } else {
         Some(arg("--suffix").unwrap_or_else(|| "auto".into()))
@@ -126,16 +152,34 @@ fn main() {
             });
         opt.suffix = Some(engine::spec::suffix::SuffixPolicy::uniform(k));
     }
-    opt.shortlist = parsed("--shortlist", "40960")
-        .parse()
-        .unwrap_or_else(|_| die("--shortlist: a number".into()));
+    let shortlist = parsed("--shortlist", &opt.shortlist.to_string());
+    opt.shortlist =
+        engine::spec::parse_shortlist(&shortlist, opt.depth.drafts()).unwrap_or_else(|e| die(e));
     opt.idle = arg("--idle-unload").map(|s| {
         Duration::from_secs(
             s.parse()
                 .unwrap_or_else(|_| die("--idle-unload: seconds".into())),
         )
     });
-    opt.preload = a.iter().any(|x| x == "--preload");
+    if let Some(n) = arg("--park") {
+        opt.park = n
+            .parse()
+            .ok()
+            .filter(|n| *n <= 64)
+            .unwrap_or_else(|| die("--park: a number from 0 to 64".into()));
+    }
+    if let Some(gib) = arg("--park-budget") {
+        opt.park_budget = gib
+            .parse::<u64>()
+            .ok()
+            .filter(|g| (1..=1024).contains(g))
+            .unwrap_or_else(|| die("--park-budget: GiB, 1 to 1024".into()))
+            << 30;
+    }
+    let resident = engine::decode::resident_host_bytes(opt.ctx, opt.hot, opt.kv_q8, opt.seqs);
+    opt.host_cache_budget = arg("--host-cache-budget")
+        .map(|gib| args::host_cache_budget(&gib, resident).unwrap_or_else(|e| die(e)));
+    opt.preload = flag("--preload");
     opt.round_log = arg("--round-log").map(std::path::PathBuf::from);
     let format = parsed("--prefill", "f16");
     engine::decode::set_prefill_format(
@@ -151,6 +195,7 @@ fn main() {
             .unwrap_or_else(|| die(format!("{flag}: a number from 8 to 4096")))
     };
     let (image_min, image_max) = (tokens("--image-min-tokens"), tokens("--image-max-tokens"));
+    let image_strict_max = flag("--image-strict-max");
     if image_min > image_max {
         die("--image-min-tokens is above --image-max-tokens".into());
     }
@@ -160,7 +205,9 @@ fn main() {
     opt.vision = arg("--mmproj").map(|p| {
         let m = model::gguf::Model::open(&p).unwrap_or_else(|e| die(format!("cannot open {p}: {e}")));
         let cfg = vision::Config::from_gguf(&m).unwrap_or_else(|e| die(e.to_string()));
-        let room = engine::decode::Decoder::prefill_plan_bytes(opt.ctx);
+        // Validate against the smaller guaranteed plan before the GPU is opened.
+        let chunk = engine::decode::Decoder::prefill_chunk().unwrap_or(1024);
+        let room = engine::decode::Decoder::prefill_plan(opt.ctx, chunk).bytes();
         let fits = |t: u32| engine::vit::work_bytes(&m, &cfg, t, engine::vit::Home::Stream) <= room;
         image_cap = (1..=vision::MAX_TOKENS / 64).rev().map(|k| 64 * k).find(|&t| fits(t)).unwrap_or(0);
         if image_cap < image_max {
@@ -211,23 +258,8 @@ fn main() {
     });
     opt.hud = hud_state.clone();
 
-    let path = arg("--model").map_or_else(
-        || model::gguf::locate::find_model().unwrap_or_else(|e| die(e)),
-        std::path::PathBuf::from,
-    );
+    let (w, mtp) = ngram::load(arg("--model"), arg("--ngram")).unwrap_or_else(|e| die(e));
     let model_id = arg("--model-id");
-    let w = Arc::new(
-        model::Weights::open(&path)
-            .unwrap_or_else(|e| die(format!("cannot open {}: {e}", path.display()))),
-    );
-    let mtp = model::verify::mtp_revision(&w.model, w.cfg.n_layer);
-    if mtp != model::verify::MtpRevision::Update20261207 {
-        eprintln!(
-            "amd-engine-server: the MTP block of {} is the {}; the measured speeds need the update of 2026-12-07 (fewer drafts are accepted otherwise)",
-            path.display(),
-            mtp.name()
-        );
-    }
     if suffix_arg.as_deref() == Some("auto") {
         let tok = tokenizer::Tokenizer::from_gguf(&w.model).unwrap_or_else(|e| die(e));
         let id = |s: &str| {
@@ -241,7 +273,7 @@ fn main() {
             id("</tool_call>"),
         ]));
     }
-    if a.iter().any(|x| x == "--no-call-margins") {
+    if flag("--no-call-margins") {
         if let Some(p) = opt.suffix.as_mut() {
             p.call_depth = None;
         }
@@ -290,7 +322,7 @@ fn main() {
             .filter(|&n| n > 0)
             .unwrap_or_else(|| die("--reasoning-budget: a number of tokens".into()))
     });
-    app.no_tools_note = a.iter().any(|x| x == "--no-tools-note");
+    app.no_tools_note = flag("--no-tools-note");
     if let Some(v) = &opt.vision {
         let m = model::gguf::Model::open(&v.mmproj)
             .unwrap_or_else(|e| die(format!("cannot open {}: {e}", v.mmproj.display())));
@@ -298,36 +330,64 @@ fn main() {
             cfg: vision::Config::from_gguf(&m).unwrap_or_else(|e| die(e.to_string())),
             min_tokens: image_min,
             max_tokens: image_max,
+            strict_max: image_strict_max,
             cap: image_cap,
         });
     }
+    let special = app.tok.special_ids();
+    let effective = if opt.shortlist == 0 {
+        0
+    } else {
+        engine::decode::Decoder::shortlist_static_len(
+            &engine::spec::shortlist_ids(&special, opt.shortlist),
+            engine::spec::SHORTLIST_RING,
+        )
+        .unwrap_or_else(|e| die(format!("--shortlist {shortlist} failed validation. {e}")))
+    };
+    if effective != opt.shortlist {
+        eprintln!("amd-engine-server: --shortlist {shortlist} uses {effective} static tokens");
+    }
     let exe = std::env::current_exe().ok();
     app.config = serde_json::json!({
-        "mmproj": opt.vision.as_ref().map(|v| v.mmproj.display().to_string()),
+        "ngram": ngram::metadata(&w, flag("--hash-weights")),
+        "mmproj": opt.vision.as_ref().map(|_| true),
         "image_tokens": opt.vision.as_ref().map(|_| [image_min, image_max, image_cap]),
+        "image_strict_max": opt.vision.as_ref().map(|_| image_strict_max),
         "mtp_block": mtp.name(),
         "reasoning_budget": app.reasoning_budget,
         "no_tools_note": app.no_tools_note,
         "kv": if opt.kv_q8 { "q8_0" } else { "f16" },
+        "seqs": opt.seqs,
+        "host_expert_layers": opt.host_expert_layers,
+        "seq_ctx": opt.ctx,
+        "kv_hot": opt.hot,
         "spec_depth": opt.depth.drafts(),
         "margins": opt.depth.margins(),
         "suffix": opt.suffix.map(|p| p.min_k),
         "call_margins": opt.suffix.and_then(|p| p.call_depth).and_then(|d| d.margins()),
-        "shortlist": opt.shortlist,
-        "prefill_chunk_tokens": engine::decode::pf_max(),
+        "shortlist": effective,
+        "prefill_chunk_tokens": null,
         "prefill_format": engine::decode::prefill_format().name(),
-        "prefill_scratch_bytes": engine::decode::Decoder::prefill_plan_bytes(opt.ctx),
+        "prefill_scratch_bytes": null,
         "prefill_dense_correction": std::env::var("PF_DENSE_CORRECTION").as_deref().unwrap_or("both"),
         "prefill_expert_correction": std::env::var("PF_EXPERT_CORRECTION").as_deref().unwrap_or("both"),
+        "park": opt.park,
+        "park_budget_bytes": opt.park_budget,
+        "host_cache_budget_bytes": opt.host_cache_budget,
+        "resident_host_kv_bytes": resident,
         "idle_unload_s": opt.idle.map(|d| d.as_secs()),
-        "round_log": opt.round_log.as_ref().map(|p| p.display().to_string()),
-        "binary": exe.as_ref().map(|p| p.to_string_lossy().into_owned()),
+        "round_log": opt.round_log.as_ref().map(|_| true),
+        "binary": exe.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy()),
         "binary_mtime": exe
             .and_then(|p| std::fs::metadata(p).ok()?.modified().ok())
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
             .map(|d| d.as_secs()),
     });
-    let (eog, special) = (app.eog.clone(), app.tok.special_ids());
+    if flag("--print-config") {
+        println!("{}", serde_json::to_string_pretty(&app.config).unwrap());
+        return;
+    }
+    let eog = app.eog.clone();
     opt.turn_start = app.tok.token_id("<|im_start|>");
     opt.system_role = match app.tok.encode("system", false)[..] {
         [id] => Some(id),
@@ -354,6 +414,9 @@ fn main() {
         let listener = tokio::net::TcpListener::bind(&addr)
             .await
             .unwrap_or_else(|e| die(format!("cannot listen on {addr}: {e}")));
+        if !listener.local_addr().is_ok_and(|a| a.ip().is_loopback()) {
+            eprintln!("amd-engine-server: warning: non-loopback listener without authentication. Restrict access to trusted clients.");
+        }
         eprintln!("amd-engine-server: listening on http://{addr}");
         let serve = axum::serve(listener, router(Arc::new(app)));
         let mut term =

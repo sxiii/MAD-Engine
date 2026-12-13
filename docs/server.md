@@ -1,0 +1,183 @@
+# Server guide
+
+[Quick start](../README.md#quick-start) · [Options](#server-options) · [Cache sizing](#sizing-the-multi-agent-cache) · [Qwen Code](#qwen-code)
+
+**Keep the service on `127.0.0.1` for trusted local clients.** It has no authentication and
+shares prompt and image caches within the process. `"cache_prompt": false` bypasses reuse for
+that request. It does not erase earlier conversations. Use separate processes for separate
+trust domains.
+
+## API
+
+The model reasons before it answers: the reasoning comes in `reasoning_content` and counts against
+`max_tokens`, so a small limit can end the reply before any `content` (`finish_reason: "length"`).
+`"chat_template_kwargs": {"enable_thinking": false}` in the request skips the reasoning, and
+`"reasoning_effort"` (`low`, `high`, `xhigh`), top level or inside `chat_template_kwargs`, sets how
+much of it there is.
+
+`"response_format": {"type": "json_object"}` (or `json_schema`) does not constrain the model, but the
+answer is cut down to the JSON itself, streamed or not: no code fence, nothing after it.
+
+Endpoints: `/v1/chat/completions` (streaming and tool calls), `/v1/models`, `/tokenize`,
+`/apply-template`, `/metrics`, `/slots`, and Anthropic's `/v1/messages` (with `count_tokens`), which
+Claude Code speaks. `thinking_budget_tokens` caps the reasoning, as in llama-server. `--reasoning-budget N` gives a
+request without one a budget of N tokens, at most three quarters of its `max_tokens`, and `--no-tools-note`
+tells a request that has neither tools nor a system message that it has none.
+
+The default is one generation at a time. Experimental `--seqs 2` lets two cached text
+requests run together. Image requests and requests with `"cache_prompt": false` run
+alone. See [sizing the multi-agent cache](#sizing-the-multi-agent-cache) before
+enabling the second slot.
+
+The server admits eight concurrent POST requests across routes, including queued jobs
+and open chat streams. When full it returns HTTP 503. Each request may contain at most
+16,384 image embeddings in total.
+
+## Server options
+
+`amd-engine-server --help` lists every option; an option it does not know is refused. The ones
+most often needed:
+
+| Flag | Meaning |
+| --- | --- |
+| `--model FILE` | the first shard, if it is not in one of the places the engine looks in |
+| `--ngram FILE` | Override the [host n-gram table](setup.md#choosing-the-host-n-gram-table). Takes priority over `AMD_ENGINE_NGRAM`. |
+| `--hash-weights` | Read the effective weights at startup to report SHA-256 values for benchmarks. Off by default. |
+| `--print-config` | preview the host table and settings without loading the GPU |
+| `--ctx 65536 \| 98304 \| 131072 \| 262144` | context size (default 131072). `16384` and `32768` also leave more VRAM to the desktop. |
+| `--kv q8 \| f16` | Defaults to F16 through 65,536 tokens and Q8 above that, before dividing the context between sequences. Pin the same format for comparisons. |
+| `--kv-hot N` | With `--ctx 262144`, set the number of GPU ring positions **per sequence**. Accepts multiples of 1,024 from 4,096 to 261,120. Leave unset for the shared VRAM budget. |
+| `--seqs 1 \| 2` | resident conversations (default 1). Experimental two-slot mode can run two text generations together. At 262144 each keeps the full context. Smaller contexts are split in half. |
+| `--host ADDR`, `--port N` | where to listen (127.0.0.1, 8090) |
+| `--device INDEX\|NAME`, `--list-devices` | which card to open, if the default (the RDNA3 card with the most VRAM) is not the right one |
+| `--host-expert-layers N` | experimental host placement for routed expert weights, 0 to 40 (default 0) |
+| `--spec 0…3` | speculation depth with the model's own MTP block (default 2) |
+| `--shortlist N` | Static draft tokens, including control tokens (default 40,960). Use 0 for the full vocabulary or at least 4,096. The server rounds available unique IDs down to whole groups of 4,096 and reports the effective count in `/v1/models` under `meta.engine.shortlist`. The 8,192 recent-token slots are separate. With `--spec 0` the count is zero. |
+| `--preload` | load the model into VRAM at start instead of with the first chat request |
+| `--park N` | keep up to N conversations in host memory alongside the resident conversations (0–64, default 3). Set to 0 to disable parking. |
+| `--park-budget GIB` | shared budget for parked token IDs, checkpoints and packed caches (1–1024 GiB, default 4). Tiered host planes are separate. |
+| `--host-cache-budget GIB` | optional limit on host KV and checkpoint buffers (1–1024 GiB), including resident and parked planes, packed caches, spares and temporary overlap. The Vulkan heap reserve still applies. |
+| `--idle-unload SECONDS` | free the card after this long without a request |
+| `--alias NAME` | the model name in responses (default `amd-engine`), for clients that expect a particular one |
+| `--temp`, `--top-p`, `--top-k`, `--presence-penalty` | sampling defaults for requests that leave the field out (otherwise the model card's values) |
+| `PF_MAX_TOK` (environment) | override the automatic prefill chunk size with a multiple of 64 from 64 to 2,048 in the standard build |
+| `--mmproj FILE` | Enables `image_url` parts with base64 data URIs. The server keeps as many projector weights as fit on the card while leaving `--vision-reserve` MiB (default 256) free. It streams the rest from host memory. |
+| `--image-min-tokens N`, `--image-max-tokens N` | Per-image resize targets from 8 to 4,096. Both default to 1,024. The default llama.cpp rounding can cross either target. |
+| `--image-strict-max` | Enforce the upper target on each image. Off by default. See [image token counts](#image-token-counts). |
+
+### Image token counts
+
+The projector uses one token per 32 × 32 pixels of the resized image. With the
+default targets, a 1360 × 768 image rounds up to 43 × 25 cells (1,075 tokens).
+A 1361 × 768 image rounds down to 42 × 24 cells (1,008 tokens).
+
+Use `--image-strict-max` for a hard limit. Both examples then use 1,008 tokens.
+Only images above the upper target are resized differently. The server fits
+the original aspect ratio to the token budget and rounds each side down to
+whole cells. This can go below the lower target and change the model's answer.
+If the shorter side would have zero cells, the server returns HTTP 400.
+
+To check a request before generation, send its messages to `POST /apply-template`.
+For requests with images, `image_tokens` gives the total number of image cells.
+Chat completions report the same count in `usage.prompt_tokens_details.image_tokens`.
+For streams, set `stream_options.include_usage` to `true`. This count includes
+cached images and already contributes to `usage.prompt_tokens`. It excludes the
+surrounding vision tags and any `<|image_pad|>` written as text.
+
+In `GET /v1/models`, `meta.engine.image_tokens` lists the minimum target,
+maximum target and tower capacity. `meta.engine.image_strict_max` shows whether
+the upper target is enforced. The tower capacity and the per-request limit of
+16,384 image cells apply in both modes.
+
+### Comparing context sizes
+
+The startup log shows the configured context, the effective KV format, and the
+context and GPU capacity of each sequence. For example, use `--kv q8 --seqs 1`
+with both `--ctx 98304` and `--ctx 131072` for the same prompt. Keep the
+prefill chunk size and cache reuse fixed as well.
+
+At `--ctx 262144 --kv q8` one sequence gets a 106,496-token GPU ring by
+default. Two sequences get 41,984 each. With spare VRAM, adding
+`--seqs 2 --kv-hot 65536` increases each ring to 65,536 positions at a
+combined cost of about 538 MiB extra VRAM. Host history still covers the
+full context. Larger rings also move the length at which parking hands
+over the host planes. The server can fail to load if the extra buffers
+exceed the GPU budget. Do not combine `--kv-hot` with the test variable
+`KV_HOT`.
+
+### Prefill chunk size
+
+On the RX 7900 XTX the server selects **2,048 tokens** for F16 prefill when the
+remaining VRAM budget allows it. After loading the decoder and draft shortlist,
+it checks the device and BAR heaps and keeps the 256 MiB device reserve.
+It uses **1,024** when space is tight, on other cards or with split or dense prefill.
+An explicit `PF_MAX_TOK` takes precedence. The allocation checks still apply.
+
+The selection lasts for the process lifetime, including idle unloads. Restart the
+server to reassess the budget. Before the first load, `/v1/models` reports
+`prefill_chunk_tokens` and `prefill_scratch_bytes` as `null` for automatic selection.
+After loading, check both fields under `data[0].meta.engine`. To reproduce the
+older 1,024-token runs, use `PF_MAX_TOK=1024 target/release/amd-engine-server`.
+
+### Sizing the multi-agent cache
+
+Each request has its own token allowance. A child can fill its context even if the
+parent is near its limit. The parent still needs room for the child's result when
+you send that result back. At the limit the server returns HTTP 400. With one
+position left it allows one output token.
+
+If `cache_events` shows evictions with `reason: "shelf_budget"` and you have
+RAM to spare, try `--park-budget 16`. Raise `--park` for `"shelf_count"` evictions.
+[Matthew Lenz (@matthewlenz)](https://github.com/matthewlenz) contributed both
+options in [PR #9](https://github.com/Maggus407/AMD-Engine/pull/9).
+In his single-card test with three sub-agents, raising the budget from 4 to
+16 GiB reduced full rereads of the main 95K-token prompt from three to zero.
+
+With one resident slot, two conversations longer than the on-card KV ring can
+trade places directly. Only one such conversation fits on the shelf at once.
+An unrelated third request can evict the parked parent even with unused shelf
+space. Its next turn then has to read the prompt again. Look for an `evict`
+event with `reason: "handover"`. Increasing `--park` alone cannot prevent it.
+For two long conversations and occasional side requests, see the
+[one-slot and two-slot tests](../tools/multiagent/README.md).
+
+At `--ctx 262144 --kv q8 --seqs 2` the resident KV planes alone require 5,984 MiB
+of RAM. A parked long conversation or a spare set of planes adds another 2,992 MiB.
+Allow room for checkpoints and copies on top of that. The server rejects a host cache
+limit below the resident minimum before loading the model. During a request it can
+release unused buffers, skip a checkpoint or decline to park a conversation. A
+refused park leaves the other parked conversations intact. Later requests may
+have to read more prompt tokens again.
+
+The two budgets overlap. `--park-budget` counts the contents of the shelf, including
+the parked token IDs. `--host-cache-budget` counts the requested sizes of Vulkan host
+cache buffers. Leave additional RAM for model pages, the n-gram table, token IDs,
+allocation overhead and other processes.
+
+Check `/v1/models` under `data[0].meta.engine` for `park`, `park_budget_bytes`,
+`resident_host_kv_bytes` and `host_cache_budget_bytes` (null when omitted).
+Chat responses include the following fields under `timings`, also in the last
+streamed chunk.
+
+- `cache_events` lists parking attempts, evictions and restores in order. A park
+  reports its reason, sequence length, unthinned charge, previous shelf bytes,
+  handover mode and whether it changed older entries. An eviction identifies the
+  victim length. A restore with `branch: true` and `retained: false` consumed the
+  original entry even if `evicted_n` is zero.
+- `cache_memory` is a snapshot for the whole decoder. `total_bytes` includes the
+  resident, spare and parked planes, active and free checkpoints and packed
+  payloads with parked checkpoints. `shelf_bytes` counts the parked payloads and
+  token IDs. `peak_bytes`, `reclaimed_bytes` and host cache cap `refusals` cover
+  the time since the model loaded. `park_refused` applies to this request.
+
+When a client disconnects, the worker releases its share of the admission
+permit when it handles the cancellation.
+`/metrics` reports queued or running jobs in `amd_engine_requests_pending`.
+`amd_engine_requests_disconnected_total` counts jobs whose client was gone when
+the worker finished successfully. Engine failures are counted separately.
+
+## Qwen Code
+
+[Example provider configuration](../tools/qwen-code/settings.json) for the `qwen` CLI.
+The example uses a router on port 8080. For a direct connection change the base URL
+to `http://127.0.0.1:8090/v1`.
