@@ -80,9 +80,9 @@ fn main() {
             "base model: {} tensors, {count} layout mismatches",
             m.tensors().len()
         );
-        model::Weights::from_gguf(m, ngram.as_deref())
+        model::Weights::from_gguf(m, ngram.as_deref(), false)
     } else {
-        model::Weights::open_with_ngram(&model_path, ngram.as_deref())
+        model::Weights::open_with_ngram(&model_path, ngram.as_deref(), false)
     };
     let w = weights.unwrap_or_else(|e| {
         eprintln!("cannot open model {}: {e}", model_path.display());

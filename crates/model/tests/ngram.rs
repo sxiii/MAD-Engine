@@ -200,7 +200,7 @@ fn native_and_standalone_bf16_keep_the_same_trunk_and_gather() {
     fixture(&other, STANDALONE, &[NAME], GgmlType::BF16, ROWS);
     let native = Weights::open(&first).unwrap();
     let stock = Weights::open(locate::model().unwrap()).unwrap();
-    let swapped = Weights::open_with_ngram(locate::model().unwrap(), Some(&other)).unwrap();
+    let swapped = Weights::open_with_ngram(locate::model().unwrap(), Some(&other), false).unwrap();
     assert!(!native.ngram.replacement && swapped.ngram.replacement);
     assert_eq!(swapped.model.files[1].path, other);
     let mut indices = [0; 16];
@@ -225,7 +225,7 @@ fn native_and_standalone_bf16_keep_the_same_trunk_and_gather() {
         ple::embedding(&swapped, &indices)
     );
     let original = &stock.model.files[1].path;
-    let restored = Weights::open_with_ngram(&first, Some(original)).unwrap();
+    let restored = Weights::open_with_ngram(&first, Some(original), false).unwrap();
     assert_eq!(restored.ngram.format, stock.ngram.format);
     for rows in ple::rows_for_sequence(
         &stock.cfg,
@@ -245,7 +245,7 @@ fn a_valid_replacement_cannot_repair_invalid_base_shards() {
     let second = &shard_paths(&first)[1];
     let other = dir.0.join("valid.gguf");
     fixture(&other, STANDALONE, &[NAME], GgmlType::BF16, ROWS);
-    let check = || assert!(Weights::open_with_ngram(&first, Some(&other)).is_err());
+    let check = || assert!(Weights::open_with_ngram(&first, Some(&other), false).is_err());
     check();
     for (split, names, ty, rows) in [
         (PAIR, vec![], GgmlType::IQ4_NL, ROWS),

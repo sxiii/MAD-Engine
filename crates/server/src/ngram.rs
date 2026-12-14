@@ -7,11 +7,12 @@ use std::sync::Arc;
 pub fn load(
     explicit: Option<String>,
     table: Option<String>,
+    mtp_q4k: bool,
 ) -> Result<(Arc<Weights>, model::verify::MtpRevision), String> {
     let replacement = model::ngram::resolve(table.map(Into::into)).map_err(|e| e.to_string())?;
     let path = explicit.map_or_else(model::gguf::locate::find_model, |p| Ok(p.into()))?;
     let w = Arc::new(
-        Weights::open_with_ngram(&path, replacement.as_deref())
+        Weights::open_with_ngram(&path, replacement.as_deref(), mtp_q4k)
             .map_err(|e| format!("cannot open {}: {e}", path.display()))?,
     );
     eprintln!("amd-engine-server: n-gram {}", w.ngram);

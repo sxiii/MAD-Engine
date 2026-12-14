@@ -24,7 +24,7 @@ pub(super) fn manifest(
         info["ngram"] = server.clone();
         return Ok(info);
     }
-    let w = model::Weights::open_with_ngram(path, replacement).map_err(|e| e.to_string())?;
+    let w = model::Weights::open_with_ngram(path, replacement, false).map_err(|e| e.to_string())?;
     let t = w.ngram;
     if server["source"] != t.source()
         || server["format"] != t.format.name()

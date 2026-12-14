@@ -116,22 +116,67 @@ fn layer(m: &Model, cfg: &Config, il: usize) -> Result<Layer> {
     })
 }
 
+/// `--mtp-q4k`: repack the MTP block's routed-expert tensors from Q5_K to Q4_K in memory (the
+/// Strata recipe's drafter repack, adapted to this engine: the proven 4-bit expert kernel here is
+/// Q4_K, `mvr_q4_k`, which the trunk's down-projections already run). Drafts are speculative — a
+/// slightly worse draft head costs acceptance, never quality. The hyper-connection, attention and
+/// nextn tensors stay Q5_K: their fused kernels have no Q4_K variant. Returns how many tensors it
+/// repacked.
+pub fn repack_mtp_experts(model: &mut Model, n_layer: usize) -> usize {
+    let mut n = 0;
+    for role in [
+        "ffn_gate_exps.weight",
+        "ffn_up_exps.weight",
+        "ffn_down_exps.weight",
+    ] {
+        let name = format!("blk.{n_layer}.{role}");
+        if !model.tensor(&name).is_some_and(|t| t.ty == GgmlType::Q5_K) {
+            continue;
+        }
+        let bytes = {
+            let t = model.tensor(&name).unwrap();
+            quant::repack::q5_k_to_q4_k(model.data(t))
+        };
+        if model.replace_owned(&name, GgmlType::Q4_K, bytes).is_ok() {
+            n += 1;
+        }
+    }
+    n
+}
+
 impl Weights {
     pub fn open(path: impl AsRef<std::path::Path>) -> Result<Weights> {
-        Self::open_with_ngram(path, None)
+        Self::open_with_ngram(path, None, false)
     }
 
     pub fn open_with_ngram(
         path: impl AsRef<std::path::Path>,
         replacement: Option<&std::path::Path>,
+        mtp_q4k: bool,
     ) -> Result<Weights> {
-        Self::from_gguf(Model::open(path)?, replacement)
+        Self::from_gguf(Model::open(path)?, replacement, mtp_q4k)
     }
 
     /// Also used by quant-check after reporting individual layout differences.
-    pub fn from_gguf(mut model: Model, replacement: Option<&std::path::Path>) -> Result<Weights> {
+    pub fn from_gguf(
+        mut model: Model,
+        replacement: Option<&std::path::Path>,
+        mtp_q4k: bool,
+    ) -> Result<Weights> {
         let cfg = Config::from_gguf(&model)?;
         let layout = crate::verify::check(&model)?;
+        // after the layout check: the file's Q5_K contract is verified before anything is repacked
+        let repacked = if mtp_q4k {
+            repack_mtp_experts(&mut model, cfg.n_layer)
+        } else {
+            0
+        };
+        if repacked > 0 {
+            eprintln!(
+                "amd-engine: MTP experts repacked Q5_K → Q4_K in memory ({repacked} tensors); \
+                 the draft path runs the trunk's Q4_K kernels"
+            );
+        }
         let ngram = ngram::select(&mut model, replacement)?;
         let layers = (0..cfg.n_layer)
             .map(|il| layer(&model, &cfg, il))

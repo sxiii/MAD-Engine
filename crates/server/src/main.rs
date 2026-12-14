@@ -221,7 +221,8 @@ fn main() {
     });
     opt.hud = hud_state.clone();
 
-    let (w, mtp) = ngram::load(arg("--model"), arg("--ngram")).unwrap_or_else(|e| die(e));
+    let (w, mtp) =
+        ngram::load(arg("--model"), arg("--ngram"), flag("--mtp-q4k")).unwrap_or_else(|e| die(e));
     let model_id = arg("--model-id");
     if suffix_arg.as_deref() == Some("auto") {
         let tok = tokenizer::Tokenizer::from_gguf(&w.model).unwrap_or_else(|e| die(e));
@@ -320,6 +321,7 @@ fn main() {
     let exe = std::env::current_exe().ok();
     app.config = serde_json::json!({
         "ngram": ngram::metadata(&w, flag("--hash-weights")),
+        "mtp_q4k": flag("--mtp-q4k"),
         "mmproj": opt.vision.as_ref().map(|_| true),
         "image_tokens": opt.vision.as_ref().map(|_| [images.min, images.max, images.cap]),
         "image_strict_max": opt.vision.as_ref().map(|_| images.strict_max),

@@ -7,6 +7,9 @@
 
 use gguf::GgmlType;
 
+pub mod repack;
+pub use repack::q5_k_to_q4_k;
+
 pub const QK_K: usize = 256;
 
 /// Non-linear 4-bit grid shared by IQ4_NL and IQ4_XS (`kvalues_iq4nl` in ggml-common.h).

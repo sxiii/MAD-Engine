@@ -19,6 +19,7 @@ mod config;
 pub use config::*;
 pub mod draft;
 mod load;
+pub use load::repack_mtp_experts;
 pub mod verify;
 
 #[derive(Debug)]

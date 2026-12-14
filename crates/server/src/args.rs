@@ -24,6 +24,9 @@ Model and endpoint
                        engine adds scale · B (Aᵀ x) after the attn_output, ssm_out and ffn_down
                        products it has adapter tensors for. No per-request adapter selection.
   --hash-weights       compute SHA-256 of the selected weights at startup for benchmarks
+  --mtp-q4k            repack the MTP block's expert tensors Q5_K → Q4_K in memory at start: the draft path
+                       runs the trunk's proven Q4_K expert kernels on 4.5 instead of 5.5 bits per weight.
+                       Drafts are verified, so quality cannot change; acceptance may dip a little
   --print-config       print the host table and settings as JSON and exit without using the GPU
   --model-id NAME      the name the endpoint reports in /v1/models and every answer (any requested
                        model name is still accepted). Default: the GGUF's general.name, else amd-engine
@@ -140,7 +143,7 @@ const VALUES: [&str; 33] = [
     "--presence-penalty",
 ];
 /// Options without one.
-const FLAGS: [&str; 12] = [
+const FLAGS: [&str; 13] = [
     "--print-config",
     "--hash-weights",
     "--image-strict-max",
@@ -153,6 +156,7 @@ const FLAGS: [&str; 12] = [
     "--hud",
     "--no-hud",
     "--spec-adaptive",
+    "--mtp-q4k",
 ];
 
 /// Iterate over checked options without mistaking a value such as an alias for a flag.
