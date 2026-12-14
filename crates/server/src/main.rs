@@ -34,7 +34,6 @@ use server::api::{App, router};
 use server::engine_worker::{self, Options};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
-use std::time::Duration;
 
 fn die(msg: String) -> ! {
     eprintln!("amd-engine-server: {msg}");
@@ -45,7 +44,7 @@ fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     match args::check(&a).unwrap_or_else(|e| die(e)) {
         args::Early::Help => return print!("{}", args::USAGE),
-        args::Early::Version => return println!("amd-engine-server {}", env!("CARGO_PKG_VERSION")),
+        args::Early::Version => return println!("amd-engine-server {}", env!("ENGINE_VERSION")),
         args::Early::ListDevices => {
             let all = gpu::devices().unwrap_or_else(|e| die(e.to_string()));
             return all.iter().for_each(|d| println!("{d}"));
@@ -155,12 +154,7 @@ fn main() {
     let shortlist = parsed("--shortlist", &opt.shortlist.to_string());
     opt.shortlist =
         engine::spec::parse_shortlist(&shortlist, opt.depth.drafts()).unwrap_or_else(|e| die(e));
-    opt.idle = arg("--idle-unload").map(|s| {
-        Duration::from_secs(
-            s.parse()
-                .unwrap_or_else(|_| die("--idle-unload: seconds".into())),
-        )
-    });
+    opt.idle = args::wait_seconds("--idle-unload", arg("--idle-unload")).unwrap_or_else(|e| die(e));
     if let Some(n) = arg("--park") {
         opt.park = n
             .parse()
@@ -197,11 +191,7 @@ fn main() {
     // image input (TODO V7): the tower's file, and the tokens per image
     let images = mmproj::plan(&a, opt.ctx).unwrap_or_else(|e| die(e));
     opt.vision = images.options;
-    let addr = format!(
-        "{}:{}",
-        parsed("--host", "127.0.0.1"),
-        parsed("--port", "8090")
-    );
+    let addr = args::address(&parsed("--host", "127.0.0.1"), &parsed("--port", "8090"));
     // The control center (TODO U1): a redrawn screen when the server runs in a terminal; the
     // llama-swap route pipes its output and never sees it. `--hud` / `--no-hud` override the check.
     let hud_on = if a.iter().any(|x| x == "--no-hud") {
@@ -274,6 +264,7 @@ fn main() {
     if let Some(id) = model_id {
         app.model_id = id;
     }
+    app.chunk = opt.chunk.clone();
     if let Some(name) = arg("--alias") {
         app.model_id = name;
     }
@@ -294,16 +285,12 @@ fn main() {
         }),
         present: number("--presence-penalty"),
     };
-    app.reasoning_budget = arg("--reasoning-budget").map(|s| {
-        s.parse()
-            .ok()
-            .filter(|&n| n > 0)
-            .unwrap_or_else(|| die("--reasoning-budget: a number of tokens".into()))
-    });
+    app.reasoning_budget = args::budget(arg("--reasoning-budget")).unwrap_or_else(|e| die(e));
+    app.unload_timeout =
+        args::wait_seconds("--unload-timeout", arg("--unload-timeout")).unwrap_or_else(|e| die(e));
     app.no_tools_note = flag("--no-tools-note");
     if let Some(v) = &opt.vision {
-        let m = model::gguf::Model::open(&v.mmproj)
-            .unwrap_or_else(|e| die(format!("cannot open {}: {e}", v.mmproj.display())));
+        let m = model::gguf::Model::open(&v.mmproj).unwrap_or_else(|e| die(e.to_string()));
         app.vision = Some(server::api::VisionApi {
             cfg: vision::Config::from_gguf(&m).unwrap_or_else(|e| die(e.to_string())),
             min_tokens: images.min,
@@ -369,6 +356,8 @@ fn main() {
         println!("{}", serde_json::to_string_pretty(&app.config).unwrap());
         return;
     }
+    gpu::validate_device().unwrap_or_else(|e| die(e.to_string()));
+    let stopped = app.stopped.clone();
     let eog = app.eog.clone();
     opt.turn_start = app.tok.token_id("<|im_start|>");
     opt.system_role = match app.tok.encode("system", false)[..] {
@@ -377,7 +366,7 @@ fn main() {
     };
     let worker = std::thread::Builder::new()
         .name("engine".into())
-        .spawn(move || engine_worker::run(rx, w, eog, special, opt, loaded))
+        .spawn(move || engine_worker::run(rx, w, eog, special, opt, loaded, stopped))
         .unwrap();
     // the control center's thread (TODO U1): `x` on its keyboard ends the server like Ctrl-C
     let (hud_shutdown_tx, mut hud_shutdown_rx) = tokio::sync::mpsc::channel(1);

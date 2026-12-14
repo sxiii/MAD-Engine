@@ -38,7 +38,7 @@ pub fn plan(a: &[String], ctx: u32) -> Result<Plan, String> {
     let options = match arg(a, "--mmproj") {
         None => None,
         Some(p) => {
-            let m = model::gguf::Model::open(&p).map_err(|e| format!("cannot open {p}: {e}"))?;
+            let m = model::gguf::Model::open(&p).map_err(|e| e.to_string())?;
             let cfg = vision::Config::from_gguf(&m).map_err(|e| e.to_string())?;
             // Validate against the smaller guaranteed plan before the GPU is opened.
             let chunk = engine::decode::Decoder::prefill_chunk().unwrap_or(1024);
