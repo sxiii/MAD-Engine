@@ -102,6 +102,27 @@ The two regimes split. Family ablation (window GPU span, 24 positions), 15K vs 2
 - The per-dispatch top-16 overstates small kernels (the example's own header); the ablation rows
   are the citable numbers.
 
+### 2.3 The bandwidth-vs-compute verdict (depth sweep 15K → 240K)
+
+The attn family delta over four depths (2 columns, window span): 1115 µs at 15K, 1242 at 64K,
+1836 at 131K, 2178 at 240K. A line through the last three has a slope of ≈ 5.3 µs per 1K context
+tokens and an intercept of ≈ 900 µs (derived): the family is **mixed-bound** — a constant compute
+part (score, top-k, sparse over the on-card ring) plus a part that grows with the context, which is
+the gather of the host K/V. The magnitude is consistent with the gather: at 240K the default ring
+(`attn/room.rs:11-23`, ≈ 115K cells at ctx 262144) leaves ≈ 125K tokens in host memory; the
+indexer's K at ~128 B per token over 10 QSA layers is ≈ 160 MB per round, ≈ 2.5 ms at the PCIe 4.0
+x16 rate (derived).
+
+Both levers follow, in cost order:
+
+1. **Tier policy, zero code**: a larger ring moves the gather onto the card. `KV_HOT=n` (the test
+   env, `attn/room.rs:12`) re-runs the profile with a bigger ring at the same depth; the attn delta
+   should fall by ≈ 5.3 µs × (the cells moved). If it does, the default ring at 262144+ is simply
+   too small for the serving length and the fix is a policy change, not a kernel.
+2. **Split-K gather/score kernel (§3a)** for the constant ≈ 900 µs and for whatever gather remains
+   after the policy change — radiance's prefetch-into-idle-window idea and the LDS-staged paged
+   blocks are the shapes to copy.
+
 ## 3. The candidates (primary sources)
 
 ### 3a. QSA sparse attention: split-K gather + score, scalar first
