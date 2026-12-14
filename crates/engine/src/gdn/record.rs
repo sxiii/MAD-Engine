@@ -221,7 +221,11 @@ impl GdnKernels {
             s.qkvz,
             &bt(12288, 2048),
         );
+        // the three matvecs of the layer get their own timing labels (the recorded commands are
+        // unchanged): round_profile and Timings::by_label can then split qkvz, beta/alpha and out
+        r.relabel("gdn_qkvz");
         mv.record_batch(r, w.ba_ty, w.ba, 2048, 64, x, s.ba, &bt(64, 2048));
+        r.relabel("gdn_ba");
         r.barrier();
         // the sequences' dispatches of one stage touch disjoint memory: no barrier between them
         for q in seqs {
@@ -289,6 +293,7 @@ impl GdnKernels {
         }
         r.barrier();
         mv.record_batch(r, w.out_ty, w.out, 4096, 2048, s.y, out, &bt(2048, 4096));
+        r.relabel("gdn_out");
         if let Some(l) = &w.out_lora {
             self.lora
                 .dense_mat(r, l, s.y, out, 4096, 2048, cols, 4096, 2048);

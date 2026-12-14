@@ -47,6 +47,33 @@ is left alone. If attention's gather is at the PCIe ceiling (derived check: top-
 Δt vs ~64 GB/s PCIe 4.0 x16), no kernel helps and the lever is the tier policy, not the kernel —
 stage 0 says which world we are in.
 
+### 2.1 Stage-0 result (2026-12-14, XTX, 20K-context bench)
+
+Baseline `trunk_wait` per round: 6773 µs (copy) / 7103 (long) / 6786 (reason). Deltas with one
+family skipped:
+
+| Family | Δ trunk_wait (µs, copy/long/reason) | share |
+| --- | --- | --- |
+| `gdn` | 2576 / 2575 / 2861 | **38 / 36 / 42 %** |
+| `attn` | 2073 / 1985 / 2464 | **31 / 28 / 36 %** |
+| rest | ≈ 2125 | ≈ 31 % |
+
+`attn` also cut `draft_wait` by ≈ 345 µs (the MTP attention over context is in the same family):
+an attention win pays twice. The two families together hold 66–78% — the gate is met.
+
+Two corrections fall out:
+
+- **§3c was wrong about GDN**: it is the largest family, not a small one (derived: ~86 µs per
+  layer per window across the 30 GDN layers). It is the first target.
+- `DECODE_SKIP=moe` and `=routed` **kill the engine thread** (stale buffers drive the router and
+  sampler to garbage; the request fails with "the engine thread is gone"). The moe/shared shares
+  stay unmeasured by this tool; a safe ablation would need the families' outputs zeroed instead of
+  skipped — a tooling fix, noted, not done.
+
+The 267K-serving regime (host K/V, the PCIe question above) is **not** measured yet: these runs are
+20K-context, where the K/V fits the device. The kernel targets below are chosen from the 20K
+numbers; the serving-length check stays open (§6).
+
 ## 3. The candidates (primary sources)
 
 ### 3a. QSA sparse attention: split-K gather + score, scalar first
@@ -83,22 +110,60 @@ activations in registers; the 2–4 row verify shape is where a shared int8 acti
 pays (the trunk's prefill path already has an int2/int8 experiment path, `PF_INT2_OFF`-gated).
 Stage 0's `routed`/`shared` deltas say whether this is worth it at the serving length.
 
-### 3c. Not candidates (pending stage 0)
+### 3c. GDN window kernels: the fusion set (first target — §2.1)
 
-GDN state updates (states resident, 62.8 MiB) and the head/sampler are expected to be small shares;
-`draft_wait` (0.71 ms, 9.5%) is attention-over-context + `eh_proj` bound, not expert bound
-(research/11 §5) — a draft-side project would target the MTP attention, a different shape.
+The largest family (38–42% of `trunk_wait`). MAD records the conv, the delta rule, the gnorm and
+the store copy as separate dispatches per GDN layer per window
+(`crates/engine/src/gdn/record.rs:168-200`, kernels `gdn_conv*`, `gdn_delta*`, `gdn_gnorm`). The
+Strata recipe's patch 0007 is the validated fusion set for exactly this shape on RDNA3
+(`patches/hip/0007`, read 2026-12-14):
+
+- a 2D-grid a/b kernel (`grid(2*h_v, T) × 32` threads, 512 workgroups over 96 CUs, no VGPR spill,
+  **100% bit-exact**): the 30-layer a/b 0.608 → 0.135 ms, 4.50×;
+- conv + L2 + a/b fused into one 128-thread launch (−30 graph nodes, 0 bit diffs);
+- a split rec kernel (separate `red_kv`/`red_o`, −2 barriers per token) and a 128-thread out-norm
+  (−384 idle threads per workgroup, 4× occupancy);
+- runtime toggles, verified bit-exact on short and 18K runs at 279 tok/s peak.
+
+The mechanisms transfer as shape, not code (HIP vs Vulkan GLSL, their graph nodes vs MAD's
+recorded commands): the 2D grid mapping, the fusion of conv with the a/b projections, and the
+barrier cuts are the ideas; MAD's `gdn_ab` A/B test (KT2, `crates/engine/src/decode/prefill/tune.rs`
+family) and the `kernel-tuning` feature are the existing harness for the A/B. Bit-exactness is
+achievable here exactly as Strata verified it (same arithmetic, different launch geometry) — unlike
+the WMMA attention variant, this is a bit-exact-first project.
+
+### 3d. Not candidates (after §2.1)
+
+The head/sampler share is inside the ≈ 31% remainder together with moe/shared (unmeasurable by
+skip, §2.1) and mixers/hc; `draft_wait` (0.71 ms, 9.5%) is attention-over-context + `eh_proj`
+bound, not expert bound (research/11 §5) — the `attn` win of §2.1 already covers its attention
+part.
 
 ## 4. Plan and gates
 
 1. **Stage 0** (maintainer, XTX): `DECODE_SKIP` ablation at 267K and at 20K; the family shares of
    `trunk_wait`; the PCIe-ceiling check above. Go/no-go and target choice.
-2. **Stage 1**: one kernel variant behind an env flag (the repo's `MVR_Q4B`-style pattern), scalar
-   split-K for the sparse attention first; bit-exact against the incumbent on the token gate
-   (`cargo test`, the spec tests) plus the `#[ignore = "needs the GPU"]` convention for the kernel
-   itself.
+2. **Stage 1**: measure inside the family first, then one kernel variant behind an env flag (the
+   repo's `MVR_Q4B`-style pattern). `round_profile` (B8, `crates/engine/examples/round_profile.rs`)
+   is the tool: per-dispatch GPU µs per kernel label, plus its own safe family ablation (the
+   `DECODE_SKIP` server-side crash of §2.1 does not happen there — it profiles window spans with
+   `accept(0)`). The three GDN matvecs now carry their own labels (`gdn_qkvz`, `gdn_ba`,
+   `gdn_out`, 2026-12-14; the recorded commands are unchanged), so the GDN share splits into
+   qkvz / beta-alpha / out matvecs and the conv / delta / norm kernels:
+
+   ```
+   cargo run -p engine --release --example round_profile -- --depths 19000 --prompt long --reps 24
+   cargo run -p engine --release --example round_profile -- --depths 262144 --ctx 262144 \
+       --prompt long250k --reps 24
+   ```
+
+   The first run is the 20K regime of §2.1; the second is the serving regime (tiered cache, host
+   K/V) that §2.1 could not measure. The kernel target is the stage with the largest share of the
+   2.6 ms; the Strata-0007 fusion set (§3c) applies to whichever of conv / delta / norm and the
+   matvecs that is. Bit-exact against the incumbent on the token gate (`cargo test`, the spec
+   tests) plus the `#[ignore = "needs the GPU"]` convention for the kernel itself.
 3. **Stage 2**: XTX A/B at 20K and 267K (`bench-endpoint`, B7 protocol); expected payoff = the
-   stage-0 share of the targeted family.
+   stage-0 share of the targeted family (GDN: up to ~2.5 ms/round at 20K).
 4. **Stage 3**: default-on if it wins at both lengths; the WMMA variant only with the KL gate.
 
 ## 5. Risks
@@ -118,6 +183,8 @@ GDN state updates (states resident, 62.8 MiB) and the head/sampler are expected 
 
 ## 6. What this needs from the maintainer
 
-1. Stage-0 ablation numbers at 267K and 20K (one server run per `DECODE_SKIP` family, bench logs).
+1. Stage-0 ablation numbers at 267K and 20K: `round_profile` at both regimes (§4 stage 1 — its
+   built-in ablation is the safe replacement for the `DECODE_SKIP` server runs, which crash on
+   `moe`/`routed`); the bench-endpoint runs of §2.1 already cover the two big families.
 2. The PCIe-ceiling verdict (bandwidth-bound → tier policy project; compute-bound → §3a/§3b).
 3. A decision per target: bit-exact scalar first (recommended) vs quality-gated WMMA.
