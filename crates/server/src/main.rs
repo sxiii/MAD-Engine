@@ -27,6 +27,7 @@
 //! loads the weights after a VRAM budget check unless `--preload` was requested.
 
 mod args;
+mod mmproj;
 mod ngram;
 
 use server::api::{App, router};
@@ -186,47 +187,9 @@ fn main() {
         engine::decode::PrefillFormat::parse(&format)
             .unwrap_or_else(|| die(format!("--prefill {format}: f16, dense or split"))),
     );
-    // image input (TODO V7): the tower's file, and the tokens per image (the llama.cpp route's setting)
-    let tokens = |flag: &str| -> u32 {
-        parsed(flag, "1024")
-            .parse()
-            .ok()
-            .filter(|n| (vision::MIN_TOKENS..=vision::MAX_TOKENS).contains(n))
-            .unwrap_or_else(|| die(format!("{flag}: a number from 8 to 4096")))
-    };
-    let (image_min, image_max) = (tokens("--image-min-tokens"), tokens("--image-max-tokens"));
-    let image_strict_max = flag("--image-strict-max");
-    if image_min > image_max {
-        die("--image-min-tokens is above --image-max-tokens".into());
-    }
-    // The tower is built for the largest image whose scratch fits the prefill scratch it borrows: more
-    // than --image-max-tokens, which an upscaled image can pass (see `VisionApi::cap`).
-    let mut image_cap = 0;
-    opt.vision = arg("--mmproj").map(|p| {
-        let m = model::gguf::Model::open(&p).unwrap_or_else(|e| die(format!("cannot open {p}: {e}")));
-        let cfg = vision::Config::from_gguf(&m).unwrap_or_else(|e| die(e.to_string()));
-        // Validate against the smaller guaranteed plan before the GPU is opened.
-        let chunk = engine::decode::Decoder::prefill_chunk().unwrap_or(1024);
-        let room = engine::decode::Decoder::prefill_plan(opt.ctx, chunk).bytes();
-        let fits = |t: u32| engine::vit::work_bytes(&m, &cfg, t, engine::vit::Home::Stream) <= room;
-        image_cap = (1..=vision::MAX_TOKENS / 64).rev().map(|k| 64 * k).find(|&t| fits(t)).unwrap_or(0);
-        if image_cap < image_max {
-            die(format!(
-                "--image-max-tokens {image_max}: the prefill scratch ({} MiB) has room for images of {image_cap} tokens",
-                room >> 20
-            ));
-        }
-        server::tower::VisionOptions {
-            mmproj: p.into(),
-            max_tokens: image_cap,
-            reserve: parsed("--vision-reserve", "256")
-                .parse::<u64>()
-                .ok()
-                .filter(|&mib| mib <= 1 << 20)
-                .unwrap_or_else(|| die("--vision-reserve: MiB".into()))
-                << 20,
-        }
-    });
+    // image input (TODO V7): the tower's file, and the tokens per image
+    let images = mmproj::plan(&a, opt.ctx).unwrap_or_else(|e| die(e));
+    opt.vision = images.options;
     let addr = format!(
         "{}:{}",
         parsed("--host", "127.0.0.1"),
@@ -328,10 +291,10 @@ fn main() {
             .unwrap_or_else(|e| die(format!("cannot open {}: {e}", v.mmproj.display())));
         app.vision = Some(server::api::VisionApi {
             cfg: vision::Config::from_gguf(&m).unwrap_or_else(|e| die(e.to_string())),
-            min_tokens: image_min,
-            max_tokens: image_max,
-            strict_max: image_strict_max,
-            cap: image_cap,
+            min_tokens: images.min,
+            max_tokens: images.max,
+            strict_max: images.strict_max,
+            cap: images.cap,
         });
     }
     let special = app.tok.special_ids();
@@ -351,8 +314,8 @@ fn main() {
     app.config = serde_json::json!({
         "ngram": ngram::metadata(&w, flag("--hash-weights")),
         "mmproj": opt.vision.as_ref().map(|_| true),
-        "image_tokens": opt.vision.as_ref().map(|_| [image_min, image_max, image_cap]),
-        "image_strict_max": opt.vision.as_ref().map(|_| image_strict_max),
+        "image_tokens": opt.vision.as_ref().map(|_| [images.min, images.max, images.cap]),
+        "image_strict_max": opt.vision.as_ref().map(|_| images.strict_max),
         "mtp_block": mtp.name(),
         "reasoning_budget": app.reasoning_budget,
         "no_tools_note": app.no_tools_note,
