@@ -74,6 +74,34 @@ The 267K-serving regime (host K/V, the PCIe question above) is **not** measured 
 20K-context, where the K/V fits the device. The kernel targets below are chosen from the 20K
 numbers; the serving-length check stays open (§6).
 
+### 2.2 The serving regime (2026-12-14, `round_profile` at depth 240000, ctx 262144, tiered)
+
+The two regimes split. Family ablation (window GPU span, 24 positions), 15K vs 240K, 2 columns:
+
+| family | 15K | 240K |
+| --- | --- | --- |
+| attn | 1115 µs (16.5%) | **2178 µs (27.9%)** |
+| routed | 1532 (22.6%) | 771 (9.9%) |
+| gdn | 1335 (19.7%) | 477 (6.1%) |
+| mixers | 861 (12.7%) | −457 (artifact) |
+| head | 416 (6.1%) | 647 (8.3%) |
+
+- **At serving length the target is the attn family**: its share grows with the context
+  (`attn_score_win` 648 µs over 10 dispatches at 240K, absent from the 15K top-16) — the
+  score/gather path over the host K/V is the growth, directionally confirming the PCIe-gather
+  hypothesis. The bandwidth-vs-compute verdict (§2 gate) is still open and decides between the
+  split-K kernel (§3a) and the tier policy.
+- **GDN is a short-regime target**: 1335 µs at 15K, 477 µs at 240K (its work is context-free; the
+  window just grows around it). The §3c fusion set stays the plan for ≤20K workloads — the bench
+  regime — not for the 267K serving one.
+- The negative deltas at 240K (mixers −5.8%, shared −9.7%) are ablation artifacts: removing compute
+  changes how the remaining memory stalls overlap. They are not "remove the family" wins.
+- Both runs printed `power level auto`; the 2026-12-12 audits measured up to −40% on small kernels
+  at auto. Part of the 240K spread is clock noise — re-run with
+  `amdgpu-perf-high.service` before drawing finer conclusions.
+- The per-dispatch top-16 overstates small kernels (the example's own header); the ablation rows
+  are the citable numbers.
+
 ## 3. The candidates (primary sources)
 
 ### 3a. QSA sparse attention: split-K gather + score, scalar first
@@ -143,13 +171,16 @@ part.
 
 1. **Stage 0** (maintainer, XTX): `DECODE_SKIP` ablation at 267K and at 20K; the family shares of
    `trunk_wait`; the PCIe-ceiling check above. Go/no-go and target choice.
-2. **Stage 1**: measure inside the family first, then one kernel variant behind an env flag (the
-   repo's `MVR_Q4B`-style pattern). `round_profile` (B8, `crates/engine/examples/round_profile.rs`)
-   is the tool: per-dispatch GPU µs per kernel label, plus its own safe family ablation (the
-   `DECODE_SKIP` server-side crash of §2.1 does not happen there — it profiles window spans with
-   `accept(0)`). The three GDN matvecs now carry their own labels (`gdn_qkvz`, `gdn_ba`,
-   `gdn_out`, 2026-12-14; the recorded commands are unchanged), so the GDN share splits into
-   qkvz / beta-alpha / out matvecs and the conv / delta / norm kernels:
+2. **Stage 1**: one kernel variant behind an env flag (the repo's `MVR_Q4B`-style pattern), target
+   chosen per regime after §2.2: **the sparse-attention score/gather path at serving length**
+   (§3a — 25–28% of the window at 240K and growing), then the GDN fusion set (§3c) for the ≤20K
+   regime. The bandwidth-vs-compute gate (§2) is the first measurement: it decides between the
+   split-K kernel and the tier policy. `round_profile` (B8) is the tool: per-dispatch GPU µs per
+   kernel label, plus its own safe family ablation (the `DECODE_SKIP` server-side crash of §2.1 does
+   not happen there — it profiles window spans with `accept(0)`). The three GDN matvecs now carry
+   their own labels (`gdn_qkvz`, `gdn_ba`, `gdn_out`, 2026-12-14; the recorded commands are
+   unchanged), so the GDN share splits into qkvz / beta-alpha / out matvecs and the conv / delta /
+   norm kernels:
 
    ```
    cargo run -p engine --release --example round_profile -- --depths 19000 --prompt long --reps 24
