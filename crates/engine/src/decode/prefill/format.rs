@@ -26,6 +26,43 @@ pub fn pf_max() -> u32 {
     *CHUNK.get_or_init(|| configured_chunk().unwrap_or(1024))
 }
 
+/// Sets this process's chunk size at start (the server's `--prefill-chunk`); before the first use,
+/// once. `PF_MAX_TOK` wins when it names the same value; a different one is an error, as with
+/// `--kv-hot` / `KV_HOT`. Larger chunks raise prefill throughput (the Strata recipe's `--prefill
+/// 8192` was +60% there, on their GEMM library) at the cost of scratch and scheduling granularity.
+pub fn set_prefill_chunk(n: u32) -> Result<(), String> {
+    if n == 0 || !n.is_multiple_of(64) || n > PF_MAX {
+        return Err(format!("chunk {n}: a multiple of 64 from 64 to {PF_MAX}"));
+    }
+    if let Ok(v) = std::env::var("PF_MAX_TOK")
+        && v.parse::<u32>().ok() != Some(n)
+    {
+        return Err(format!(
+            "use either --prefill-chunk {n} or PF_MAX_TOK = {v}"
+        ));
+    }
+    CHUNK.set(n).map_err(|_| {
+        format!(
+            "the prefill chunk is already in use ({})",
+            CHUNK.get().unwrap()
+        )
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chunk_validation_rejects_before_anything_is_set() {
+        // every failure path returns before CHUNK is touched, so the process default stays intact
+        assert!(set_prefill_chunk(0).is_err());
+        assert!(set_prefill_chunk(63).is_err());
+        assert!(set_prefill_chunk(65).is_err());
+        assert!(set_prefill_chunk(PF_MAX + 64).is_err());
+    }
+}
+
 /// Number format of the prefill products (TODO F7).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PrefillFormat {

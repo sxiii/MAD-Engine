@@ -7,6 +7,9 @@ pub struct Model {
     pub files: Vec<GgufFile>,
     index: BTreeMap<String, usize>,
     tensors: Vec<TensorInfo>,
+    /// In-memory replacements ([`Model::replace_owned`], the `--mtp-q4k` repack): a tensor with
+    /// one here is read as these bytes and this type everywhere; the file is untouched.
+    owned: Vec<Option<Box<[u8]>>>,
 }
 
 /// Paths of all shards, given the path of any shard. Non-split files return themselves.
@@ -81,8 +84,20 @@ impl Model {
         Ok(Model {
             files,
             index,
+            owned: vec![None; tensors.len()],
             tensors,
         })
+    }
+
+    /// Replace a tensor's bytes and type in memory. Every reader (`data`, `rows`, `read_at`) sees
+    /// the new bytes; the shard file on disk is untouched.
+    pub fn replace_owned(&mut self, name: &str, ty: GgmlType, bytes: Vec<u8>) -> Result<()> {
+        let Some(&i) = self.index.get(name) else {
+            return bad(format!("missing tensor {name}"));
+        };
+        self.tensors[i].ty = ty;
+        self.owned[i] = Some(bytes.into_boxed_slice());
+        Ok(())
     }
 
     /// Replace an entire single-tensor data shard in an already opened model.
@@ -137,8 +152,12 @@ impl Model {
     pub fn tensor(&self, name: &str) -> Option<&TensorInfo> {
         self.index.get(name).map(|&i| &self.tensors[i])
     }
-    /// Raw bytes of a tensor (mmapped; pages are read on first touch).
+    /// Raw bytes of a tensor (mmapped; pages are read on first touch), or its [`replace_owned`]
+    /// bytes when it has them.
     pub fn data(&self, t: &TensorInfo) -> &[u8] {
+        if let Some(Some(b)) = self.index.get(&t.name).map(|&i| self.owned[i].as_deref()) {
+            return b;
+        }
         let f = &self.files[t.shard];
         let start = (f.data_offset + t.offset) as usize;
         &f.mmap[start..start + t.n_bytes() as usize]
@@ -160,6 +179,10 @@ impl Model {
             "{}: read out of bounds",
             t.name
         );
+        if let Some(Some(b)) = self.index.get(&t.name).map(|&i| self.owned[i].as_deref()) {
+            dst.copy_from_slice(&b[off as usize..off as usize + dst.len()]);
+            return Ok(());
+        }
         let f = &self.files[t.shard];
         f.lanes[lane % f.lanes.len()].read_exact_at(dst, f.data_offset + t.offset + off)
     }

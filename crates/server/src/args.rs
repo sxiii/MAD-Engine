@@ -24,6 +24,9 @@ Model and endpoint
                        engine adds scale · B (Aᵀ x) after the attn_output, ssm_out and ffn_down
                        products it has adapter tensors for. No per-request adapter selection.
   --hash-weights       compute SHA-256 of the selected weights at startup for benchmarks
+  --mtp-q4k            repack the MTP block's expert tensors Q5_K → Q4_K in memory at start: the draft path
+                       runs the trunk's proven Q4_K expert kernels on 4.5 instead of 5.5 bits per weight.
+                       Drafts are verified, so quality cannot change; acceptance may dip a little
   --print-config       print the host table and settings as JSON and exit without using the GPU
   --model-id NAME      the name the endpoint reports in /v1/models and every answer (any requested
                        model name is still accepted). Default: the GGUF's general.name, else amd-engine
@@ -74,6 +77,8 @@ Generation (the defaults are the measured configuration)
   --kv-hot N           GPU ring tokens per sequence at --ctx 262144. Multiple of 1024
                        from 4096 to 261120. Larger rings require more VRAM.
   --spec N             draft tokens per round, 0 to 3 (2)
+  --spec-adaptive      cap the draft depth per position by its measured acceptance, probing to recover;
+                       like every depth choice it cannot change the produced tokens, only the cost
   --margins A,B[,C]    acceptance margins of the drafts (0.5,1); --no-margins: none
   --call-margins A,B,C inside tool calls: 3 MTP drafts verified by these margins (0.5,1,2 with --suffix
                        auto); --no-call-margins: the --spec / --margins policy there too
@@ -93,14 +98,20 @@ Environment
   AMD_ENGINE_MODEL     path of the model's first shard (see --model)
   AMD_ENGINE_NGRAM     optional host table, overridden by --ngram
   AMD_ENGINE_DEVICE    the card to open (see --device)
+  AMD_ENGINE_BODY_LIMIT_MB   request body limit in MiB (default 128); a large file posts
+                       directly, not in client chunks
   PF_MAX_TOK           prompt tokens per prefill chunk, a multiple of 64 up to 2048.
                        Default 2048 on RX 7900 XTX with f16 and enough VRAM, otherwise 1024.
+  --prefill-chunk N    PF_MAX_TOK as a command line option; both with different values is an error
+  --expert-heat FILE   write the expert-heat profile at shutdown: per layer and expert, how often
+                       the router picked it (every 8th window is sampled) — for expert caches and
+                       the choice of --host-expert-layers
 
 The model is opened at start and loaded into VRAM by the first chat request (--preload: at start).
 ";
 
 /// Options that take a value.
-const VALUES: [&str; 33] = [
+const VALUES: [&str; 35] = [
     "--ngram",
     "--lora",
     "--park",
@@ -122,8 +133,10 @@ const VALUES: [&str; 33] = [
     "--shortlist",
     "--idle-unload",
     "--round-log",
+    "--expert-heat",
     "--suffix",
     "--prefill",
+    "--prefill-chunk",
     "--mmproj",
     "--image-min-tokens",
     "--image-max-tokens",
@@ -136,7 +149,7 @@ const VALUES: [&str; 33] = [
     "--presence-penalty",
 ];
 /// Options without one.
-const FLAGS: [&str; 11] = [
+const FLAGS: [&str; 13] = [
     "--print-config",
     "--hash-weights",
     "--image-strict-max",
@@ -148,6 +161,8 @@ const FLAGS: [&str; 11] = [
     "--list-devices",
     "--hud",
     "--no-hud",
+    "--spec-adaptive",
+    "--mtp-q4k",
 ];
 
 /// Iterate over checked options without mistaking a value such as an alias for a flag.

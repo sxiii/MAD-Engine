@@ -7,7 +7,7 @@
 
 use crate::hud;
 use crate::tower::Tower;
-use crate::worker::{Failure, GenStats, Job};
+use crate::worker::{Command, Failure, GenStats};
 use engine::decode::Decoder;
 use engine::spec::{self, Session};
 use gpu::Gpu;
@@ -43,7 +43,7 @@ impl Drop for Unload<'_> {
 /// Serves `rx` until every sender is gone. `eog` = the end-of-generation tokens, `special` = the
 /// control tokens for the draft shortlist, `loaded` mirrors whether the model sits in VRAM.
 pub fn run(
-    rx: Receiver<Job>,
+    rx: Receiver<Command>,
     w: Arc<model::Weights>,
     eog: Vec<u32>,
     special: Vec<u32>,
@@ -58,10 +58,13 @@ pub fn run(
         };
         // Even a preloaded worker can hold a queued job behind a running
         // generation when that generation fails. Preserve the actual error.
-        if let Err(e) = &result
-            && let Some(j) = next
-        {
-            j.sink.finish(Err(e.clone()));
+        match (next, &result) {
+            (Some(Command::Gen(j)), Err(e)) => j.sink.finish(Err(e.clone())),
+            // The session has dropped its GPU resources and the health flag is clear.
+            (Some(Command::Unload { done, .. }), Ok(())) => {
+                let _ = done.send(());
+            }
+            _ => {}
         }
         result
     };
@@ -82,7 +85,15 @@ pub fn run(
             Err(e) => eprintln!("engine: preload: {e:?}"),
         }
     }
-    while let Ok(job) = rx.recv() {
+    while let Ok(cmd) = rx.recv() {
+        let job = match cmd {
+            // the card is already free — an unload landed between sessions
+            Command::Unload { done, .. } => {
+                let _ = done.send(());
+                continue;
+            }
+            Command::Gen(job) => job,
+        };
         if let Some(why) = &broken {
             job.sink.finish(Err(Failure::Unavailable(format!(
                 "the engine stopped after a GPU error ({why}); check the kernel log and restart the server"
@@ -93,7 +104,7 @@ pub fn run(
             job.sink.finish(Ok(GenStats::default()));
             continue;
         }
-        if let Err(e) = attempt(Some(job)) {
+        if let Err(e) = attempt(Some(Command::Gen(job))) {
             eprintln!("engine: {e:?}");
             hud::update(&opt.hud, |s| {
                 s.phase = hud::Phase::Error;
@@ -112,8 +123,8 @@ pub fn run(
 /// Loads, serves `next` and what follows, unloads. `Err` = a failure of the job still in `next`
 /// (loading) — failures of a generation are reported to their job and returned as well.
 fn serve(
-    rx: &Receiver<Job>,
-    next: &mut Option<Job>,
+    rx: &Receiver<Command>,
+    next: &mut Option<Command>,
     w: &Arc<model::Weights>,
     eog: &[u32],
     special: &[u32],
@@ -234,6 +245,10 @@ fn serve(
         }));
     }
     if result.is_ok() {
+        // expert heat (TODO B5 companion): sample every 8th window, write the profile at shutdown
+        if opt.expert_heat.is_some() && dec.set_expert_log(8).is_ok() {
+            dec.set_expert_heat(true);
+        }
         let mut shop = run::Shop {
             g: &g,
             w,
@@ -247,6 +262,16 @@ fn serve(
             promoted_last: [0; 2],
         };
         result = jobs::serve_jobs(&mut shop, rx, next, opt.idle);
+    }
+    if let Some(p) = opt.expert_heat.as_deref()
+        && let Some(h) = dec.expert_heat()
+    {
+        crate::rounds::write_heat(p, &h);
+        eprintln!(
+            "engine: expert heat profile ({} sampled windows) written to {}",
+            h.windows,
+            p.display()
+        );
     }
     sess.destroy(&mut dec);
     if let Some(t) = tower {

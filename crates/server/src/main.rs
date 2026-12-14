@@ -27,6 +27,7 @@
 //! loads the weights after a VRAM budget check unless `--preload` was requested.
 
 mod args;
+mod mmproj;
 mod ngram;
 
 use server::api::{App, router};
@@ -180,53 +181,22 @@ fn main() {
         .map(|gib| args::host_cache_budget(&gib, resident).unwrap_or_else(|e| die(e)));
     opt.preload = flag("--preload");
     opt.round_log = arg("--round-log").map(std::path::PathBuf::from);
+    opt.expert_heat = arg("--expert-heat").map(std::path::PathBuf::from);
     opt.lora = arg("--lora").map(std::path::PathBuf::from);
     let format = parsed("--prefill", "f16");
     engine::decode::set_prefill_format(
         engine::decode::PrefillFormat::parse(&format)
             .unwrap_or_else(|| die(format!("--prefill {format}: f16, dense or split"))),
     );
-    // image input (TODO V7): the tower's file, and the tokens per image (the llama.cpp route's setting)
-    let tokens = |flag: &str| -> u32 {
-        parsed(flag, "1024")
+    if let Some(c) = arg("--prefill-chunk") {
+        let n: u32 = c
             .parse()
-            .ok()
-            .filter(|n| (vision::MIN_TOKENS..=vision::MAX_TOKENS).contains(n))
-            .unwrap_or_else(|| die(format!("{flag}: a number from 8 to 4096")))
-    };
-    let (image_min, image_max) = (tokens("--image-min-tokens"), tokens("--image-max-tokens"));
-    let image_strict_max = flag("--image-strict-max");
-    if image_min > image_max {
-        die("--image-min-tokens is above --image-max-tokens".into());
+            .unwrap_or_else(|_| die(format!("--prefill-chunk {c}: a number")));
+        engine::decode::set_prefill_chunk(n).unwrap_or_else(|e| die(e));
     }
-    // The tower is built for the largest image whose scratch fits the prefill scratch it borrows: more
-    // than --image-max-tokens, which an upscaled image can pass (see `VisionApi::cap`).
-    let mut image_cap = 0;
-    opt.vision = arg("--mmproj").map(|p| {
-        let m = model::gguf::Model::open(&p).unwrap_or_else(|e| die(format!("cannot open {p}: {e}")));
-        let cfg = vision::Config::from_gguf(&m).unwrap_or_else(|e| die(e.to_string()));
-        // Validate against the smaller guaranteed plan before the GPU is opened.
-        let chunk = engine::decode::Decoder::prefill_chunk().unwrap_or(1024);
-        let room = engine::decode::Decoder::prefill_plan(opt.ctx, chunk).bytes();
-        let fits = |t: u32| engine::vit::work_bytes(&m, &cfg, t, engine::vit::Home::Stream) <= room;
-        image_cap = (1..=vision::MAX_TOKENS / 64).rev().map(|k| 64 * k).find(|&t| fits(t)).unwrap_or(0);
-        if image_cap < image_max {
-            die(format!(
-                "--image-max-tokens {image_max}: the prefill scratch ({} MiB) has room for images of {image_cap} tokens",
-                room >> 20
-            ));
-        }
-        server::tower::VisionOptions {
-            mmproj: p.into(),
-            max_tokens: image_cap,
-            reserve: parsed("--vision-reserve", "256")
-                .parse::<u64>()
-                .ok()
-                .filter(|&mib| mib <= 1 << 20)
-                .unwrap_or_else(|| die("--vision-reserve: MiB".into()))
-                << 20,
-        }
-    });
+    // image input (TODO V7): the tower's file, and the tokens per image
+    let images = mmproj::plan(&a, opt.ctx).unwrap_or_else(|e| die(e));
+    opt.vision = images.options;
     let addr = format!(
         "{}:{}",
         parsed("--host", "127.0.0.1"),
@@ -258,7 +228,8 @@ fn main() {
     });
     opt.hud = hud_state.clone();
 
-    let (w, mtp) = ngram::load(arg("--model"), arg("--ngram")).unwrap_or_else(|e| die(e));
+    let (w, mtp) =
+        ngram::load(arg("--model"), arg("--ngram"), flag("--mtp-q4k")).unwrap_or_else(|e| die(e));
     let model_id = arg("--model-id");
     if suffix_arg.as_deref() == Some("auto") {
         let tok = tokenizer::Tokenizer::from_gguf(&w.model).unwrap_or_else(|e| die(e));
@@ -288,6 +259,13 @@ fn main() {
             die("--call-margins needs --suffix auto".into());
         }
         p.call_depth = Some(engine::spec::Depth::Margins3([a, b, c]));
+    }
+    // the online depth cap: every margin policy of this run gains it together
+    if flag("--spec-adaptive") {
+        opt.depth = opt.depth.adaptive(true);
+        if let Some(p) = opt.suffix.as_mut() {
+            p.call_depth = p.call_depth.map(|d| d.adaptive(true));
+        }
     }
     let (tx, rx) = std::sync::mpsc::channel();
     let loaded = Arc::new(AtomicBool::new(false));
@@ -328,10 +306,10 @@ fn main() {
             .unwrap_or_else(|e| die(format!("cannot open {}: {e}", v.mmproj.display())));
         app.vision = Some(server::api::VisionApi {
             cfg: vision::Config::from_gguf(&m).unwrap_or_else(|e| die(e.to_string())),
-            min_tokens: image_min,
-            max_tokens: image_max,
-            strict_max: image_strict_max,
-            cap: image_cap,
+            min_tokens: images.min,
+            max_tokens: images.max,
+            strict_max: images.strict_max,
+            cap: images.cap,
         });
     }
     let special = app.tok.special_ids();
@@ -350,23 +328,26 @@ fn main() {
     let exe = std::env::current_exe().ok();
     app.config = serde_json::json!({
         "ngram": ngram::metadata(&w, flag("--hash-weights")),
+        "mtp_q4k": flag("--mtp-q4k"),
         "mmproj": opt.vision.as_ref().map(|_| true),
-        "image_tokens": opt.vision.as_ref().map(|_| [image_min, image_max, image_cap]),
-        "image_strict_max": opt.vision.as_ref().map(|_| image_strict_max),
+        "image_tokens": opt.vision.as_ref().map(|_| [images.min, images.max, images.cap]),
+        "image_strict_max": opt.vision.as_ref().map(|_| images.strict_max),
         "mtp_block": mtp.name(),
         "reasoning_budget": app.reasoning_budget,
         "no_tools_note": app.no_tools_note,
         "kv": if opt.kv_q8 { "q8_0" } else { "f16" },
         "seqs": opt.seqs,
         "host_expert_layers": opt.host_expert_layers,
+        "ctx": ctx_class,
         "seq_ctx": opt.ctx,
         "kv_hot": opt.hot,
         "spec_depth": opt.depth.drafts(),
+        "spec_adaptive": opt.depth.is_adaptive(),
         "margins": opt.depth.margins(),
         "suffix": opt.suffix.map(|p| p.min_k),
         "call_margins": opt.suffix.and_then(|p| p.call_depth).and_then(|d| d.margins()),
         "shortlist": effective,
-        "prefill_chunk_tokens": null,
+        "prefill_chunk_tokens": engine::decode::pf_max(),
         "prefill_format": engine::decode::prefill_format().name(),
         "prefill_scratch_bytes": null,
         "prefill_dense_correction": std::env::var("PF_DENSE_CORRECTION").as_deref().unwrap_or("both"),
@@ -377,6 +358,7 @@ fn main() {
         "resident_host_kv_bytes": resident,
         "idle_unload_s": opt.idle.map(|d| d.as_secs()),
         "round_log": opt.round_log.as_ref().map(|_| true),
+        "expert_heat": opt.expert_heat.as_ref().map(|_| true),
         "binary": exe.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy()),
         "binary_mtime": exe
             .and_then(|p| std::fs::metadata(p).ok()?.modified().ok())

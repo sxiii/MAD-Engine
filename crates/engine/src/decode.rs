@@ -22,7 +22,10 @@ use gpu::{Arena, Args, Buffer, Commands, Gpu, Heap, Kernel, Recorder, Result, ke
 use std::collections::HashMap;
 
 mod prefill;
-pub use prefill::{PF_MAX, PrefillFormat, PrefillPlan, pf_max, prefill_format, set_prefill_format};
+pub use prefill::{
+    PF_MAX, PrefillFormat, PrefillPlan, pf_max, prefill_format, set_prefill_chunk,
+    set_prefill_format,
+};
 
 mod cache;
 pub use cache::{HostCacheMemory, resident_host_bytes};
@@ -38,7 +41,7 @@ mod debug;
 pub use debug::Snapshots;
 use debug::{SNAP_IQ, SNAP_IQ_BYTES, SNAP_SEL, SNAP_SEL_BYTES};
 mod experts;
-pub use experts::ExpertIds;
+pub use experts::{ExpertIds, Heat};
 mod memory;
 mod mixer;
 pub use memory::MemoryReport;
