@@ -136,6 +136,34 @@ gdn 16.4%, mixers 8.4%.
 Verdict: the tier policy is a minor lever; **the split-K score/gather kernel is the target** — it
 attacks both the constant compute part and the ring-form gather that the policy cannot reach.
 
+### 2.5 Correction: the split-K plan is invalidated by reading the kernels (2026-12-14)
+
+The §3a plan was written from radiance's shape before reading this engine's kernels. Both are
+already what the plan proposed:
+
+- `attn_sparse` **is** flash-decoding split over cell chunks: a workgroup owns a 64-cell chunk ×
+  (2·column + kv head), partial `(m, l, acc)` per chunk, `attn_combine` merges; the Q8 path has the
+  AHEAD multi-cell load prefetch and a wave-pair tune form (`kernels/inc/attn_sparse.glsl:1-11`).
+  The header even records the failed first version (one wave per q head, instruction-bound) — the
+  kernel is the product of earlier tuning, not a naive one.
+- `attn_score_win` reads every pooled key **once for all columns**, queries in registers, the same
+  expressions as the per-column form (`kernels/attn_score_win.comp:1-9`).
+
+What grows with depth is structural, not a missing split: the score is a dense scan of all `nv`
+blocks per round (∝ depth — the indexer has no cross-round cache because the queries move), and
+the sparse gather reads the selected cells wherever they live (`cell_at` → host planes below the
+ring). The slot cache (T3) is already on by default (4096 blocks above 131072, `KV_SLOTS`,
+`attn/slots.rs:30-38`), and the ring A/B (§2.4) showed residency moves little.
+
+So a blind split-K variant of a tuned, already-split kernel is the wrong move — the read-before-write
+rule cancels it. The remaining attention levers are research-grade (hierarchical or incremental
+indexer scoring, selection stability across rounds), not a prototype. **The concrete kernel project
+that survives is the GDN fusion set (§3c)** for the ≤20K regime: 1335 µs at 15K, a validated
+bit-exact recipe (Strata 0007), and no existing implementation to compete with.
+
+A cheap user-side experiment remains: `KV_SLOTS=16384` (power of two, valid) at the serving length —
+if the attn delta moves, promotion frequency, not residency, is the gather's shape.
+
 ## 3. The candidates (primary sources)
 
 ### 3a. QSA sparse attention: split-K gather + score, scalar first
