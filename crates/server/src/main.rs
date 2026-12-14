@@ -252,6 +252,13 @@ fn main() {
         }
         p.call_depth = Some(engine::spec::Depth::Margins3([a, b, c]));
     }
+    // the online depth cap: every margin policy of this run gains it together
+    if flag("--spec-adaptive") {
+        opt.depth = opt.depth.adaptive(true);
+        if let Some(p) = opt.suffix.as_mut() {
+            p.call_depth = p.call_depth.map(|d| d.adaptive(true));
+        }
+    }
     let (tx, rx) = std::sync::mpsc::channel();
     let loaded = Arc::new(AtomicBool::new(false));
     let mut app =
@@ -326,6 +333,7 @@ fn main() {
         "seq_ctx": opt.ctx,
         "kv_hot": opt.hot,
         "spec_depth": opt.depth.drafts(),
+        "spec_adaptive": opt.depth.is_adaptive(),
         "margins": opt.depth.margins(),
         "suffix": opt.suffix.map(|p| p.min_k),
         "call_margins": opt.suffix.and_then(|p| p.call_depth).and_then(|d| d.margins()),

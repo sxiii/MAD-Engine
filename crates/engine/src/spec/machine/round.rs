@@ -102,6 +102,11 @@ impl<'a> Gen<'a> {
             .suffix
             .map_or(cfg.depth, |p| p.depth(self.region, cfg.depth));
         r.cap = r.dpol.drafts().min(left - 1).min(room - 1).min(most);
+        // the online cap (Stats::adapt): stop asking for MTP drafts whose positions barely survive;
+        // suffix proposals keep their own length, gated by the policy's minimum
+        if r.dpol.is_adaptive() && r.proposal.is_none() {
+            r.cap = r.cap.min(self.st.adapt.cap(r.cap));
+        }
         // with a proposal the MTP cache still takes this position's cell (and the last window's
         // accepted columns), so that a later MTP round finds it level with the sequence
         r.n_mtp = if r.proposal.is_some() { 0 } else { r.cap };
@@ -215,6 +220,10 @@ impl<'a> Gen<'a> {
         }
         for n in &mut self.st.accepted_at[..v.confirmed] {
             *n += 1;
+        }
+        // the online cap measures the same reached/confirmed counts, MTP rounds only
+        if cfg.depth.is_adaptive() && source == DraftSource::Mtp {
+            self.st.adapt.observe(v.taken.len().min(depth), v.confirmed);
         }
         // the shortlist is still the one the drafts came from: the ring takes new tokens below
         let short_miss = source == DraftSource::Mtp

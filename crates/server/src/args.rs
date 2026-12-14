@@ -74,6 +74,8 @@ Generation (the defaults are the measured configuration)
   --kv-hot N           GPU ring tokens per sequence at --ctx 262144. Multiple of 1024
                        from 4096 to 261120. Larger rings require more VRAM.
   --spec N             draft tokens per round, 0 to 3 (2)
+  --spec-adaptive      cap the draft depth per position by its measured acceptance, probing to recover;
+                       like every depth choice it cannot change the produced tokens, only the cost
   --margins A,B[,C]    acceptance margins of the drafts (0.5,1); --no-margins: none
   --call-margins A,B,C inside tool calls: 3 MTP drafts verified by these margins (0.5,1,2 with --suffix
                        auto); --no-call-margins: the --spec / --margins policy there too
@@ -138,7 +140,7 @@ const VALUES: [&str; 33] = [
     "--presence-penalty",
 ];
 /// Options without one.
-const FLAGS: [&str; 11] = [
+const FLAGS: [&str; 12] = [
     "--print-config",
     "--hash-weights",
     "--image-strict-max",
@@ -150,6 +152,7 @@ const FLAGS: [&str; 11] = [
     "--list-devices",
     "--hud",
     "--no-hud",
+    "--spec-adaptive",
 ];
 
 /// Iterate over checked options without mistaking a value such as an alias for a flag.
