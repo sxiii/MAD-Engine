@@ -55,7 +55,7 @@ fn fits_large(gpu: &Gpu, scratch: u64) -> Result<bool> {
 // The token positions and host-written PLE rows live in BAR. With resizable BAR these
 // can share the same heap as scratch. Always leave the allocator's device reserve.
 fn has_room(scratch: u64, device_free: u64, bar_free: Option<u64>) -> bool {
-    let bar = PS_ROUND + 16 * u64::from(LARGE / ATT_ROUND) + u64::from(LARGE) * 2048 * 4;
+    let bar = PS_ROUND + 16 * u64::from(LARGE / att_round()) + u64::from(LARGE) * 2048 * 4;
     let device = scratch + gpu::DEVICE_KEEP;
     match bar_free {
         None => device_free >= device + bar,

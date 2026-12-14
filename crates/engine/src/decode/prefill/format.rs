@@ -49,6 +49,25 @@ pub fn set_prefill_chunk(n: u32) -> Result<(), String> {
     })
 }
 
+/// Attention columns scored / attended per round (bounds the per-column scratch: scores, partial
+/// sums). `ATT_ROUND` raises it — research/09 L3's cheap partial version: 128 / 256 amortise the
+/// score, top-k and combine over more queries (19 ms of a 64 ms attention family at shallow depth),
+/// and the round buffers grow with it. Power of two, 64..=256; per-column arithmetic is unchanged.
+pub(super) fn att_round() -> u32 {
+    static R: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *R.get_or_init(|| match std::env::var("ATT_ROUND") {
+        Ok(v) => {
+            let n: u32 = v.parse().unwrap_or_else(|_| panic!("ATT_ROUND = {v}"));
+            assert!(
+                n.is_power_of_two() && (64..=256).contains(&n),
+                "ATT_ROUND = {n}: 64, 128 or 256"
+            );
+            n
+        }
+        Err(_) => 64,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

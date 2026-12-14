@@ -190,9 +190,9 @@ impl<'g> Decoder<'g> {
                 let t = toks.get(i).copied().unwrap_or(last);
                 b[4 + 4 * i..8 + 4 * i].copy_from_slice(&t.to_le_bytes());
             }
-            for rb in 0..n.div_ceil(ATT_ROUND) {
+            for rb in 0..n.div_ceil(att_round()) {
                 let o = (PS_ROUND + 16 * rb as u64) as usize;
-                b[o..o + 4].copy_from_slice(&(pos + rb * ATT_ROUND).to_le_bytes());
+                b[o..o + 4].copy_from_slice(&(pos + rb * att_round()).to_le_bytes());
             }
             let e = unsafe { pf.ple_emb.bytes_mut() };
             // SAFETY: plain f32 → bytes

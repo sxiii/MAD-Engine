@@ -62,7 +62,7 @@ pub(super) struct AttnS {
     pub(super) iq: u64,
     pub(super) score: u64,
     pub(super) sel: u64,
-    /// Union lists of a round's column pairs (`pair::UNION_BYTES`).
+    /// Union lists of a round's column pairs (`pair::union_bytes()`).
     pub(super) uni: u64,
     pub(super) part: u64,
     pub(super) o: u64,
@@ -178,7 +178,7 @@ pub(super) fn staged(ctx: u32) -> bool {
 }
 pub(super) fn attn_s(base: u64, t: u64, ctx: u32) -> (AttnS, u64) {
     let mut b = Bump(base);
-    let rb = ATT_ROUND as u64;
+    let rb = att_round() as u64;
     let qf_bytes = t * 8192 * 4;
     let kf_bytes = t * 4096 * 4;
     let o_bytes = t * 4096 * 4; // what `o` (f32[t][4096]) needs, and what stands where kf was
@@ -216,7 +216,7 @@ pub(super) fn attn_s(base: u64, t: u64, ctx: u32) -> (AttnS, u64) {
         uni: if cfg!(feature = "causal-prefill") {
             0
         } else {
-            b.take(pair::UNION_BYTES)
+            b.take(pair::union_bytes())
         },
         part: round,
         o: kf,
