@@ -1,0 +1,123 @@
+# 12 — Verify-window kernels: the trunk_wait lever
+
+Written 2026-12-14 from reading source and from measurements cited below; **nothing was built or
+run** for this document. Citations at the current master unless marked `rad:` (radiance, codeberg
+`StillDeadcode/radiance`, clone of 2026-12-14) or `hip:` (hipfire, github `warpfront/hipfire`,
+clone of 2026-12-14) or "derived". The stage-0 numbers that motivate this are in
+[11-on-card-acceptance.md](11-on-card-acceptance.md) §5.
+
+## 0. Why this document exists
+
+Stage 0 of the on-card-acceptance design measured the loop on the XTX: of a ~7.5 ms round,
+`trunk_wait` is 6.7–7.1 ms (≈ 90%), `draft_wait` 0.71 ms, and all host work together ≈ 20 µs.
+The host is not the bottleneck; the verify window's trunk forward is. This document is the design
+for attacking `trunk_wait` itself, kernel by kernel.
+
+A serving-length session on the XTX (HUD, 2026-12-14): prompt 267,910 tokens at `--ctx 1048576`,
+456 tok/s, 64.2% acceptance, K/V history 11.97 GiB in host memory (tiered cache, TODO T2), device
+K/V 1.26 GiB, GDN states 62.8 MiB resident. At that length the verify window's cost is not one
+kernel but the interaction of three: QSA sparse attention gathering its top-k blocks from host
+K/V, the GDN state updates, and the MoE products over 2–4 rows.
+
+## 1. What the window runs (source)
+
+`Decoder::record_window` (`crates/engine/src/decode/window.rs:13`) records the whole window: PLE
+embed, then per layer the mixer (GDN on 30 layers, QSA attention on the 10 `i % 4 == 3` layers),
+the hyper-connection combine, the MoE (routed + shared) and finally the head/sampler. On a tiered
+cache the attention runs in its ring forms over a device ring of `hot` cells plus the host history
+(`crates/engine/src/attn/sparse.rs:1-30`); the sparse path scores blocks (`attn_score*`), selects
+top-k (`attn_topk*`) and gathers the selected (`attn_sparse*`) — the gather reads host K/V over
+PCIe at serving length (derived: 11.97 GiB cannot sit in 24 GiB device memory beside the weights).
+
+The window has 1–4 columns (MAX_COLS = 4, `crates/engine/src/decode/layout.rs:18`): few query rows
+over many key cells — the same shape radiance's and hipfire's verify kernels are built for.
+
+## 2. Stage 0 — what is inside trunk_wait (measurement, existing tooling)
+
+No new code needed. `Decoder::set_skip` (`crates/engine/src/decode/debug.rs:70`, env `DECODE_SKIP`)
+drops a kernel family from the recordings for timing ablation; the families seen in the recorder are
+`attn`, `gdn`, `mixers`, `moe`, `routed`, `shared`, `q5_k`, `q8_0`, `head`, `ple`, `sampler`.
+Run the server once per family at the serving length (267K prompt, `bench-endpoint`, seeds 1–5) and
+diff `trunk_wait` against the full run. Two caveats: the ablated runs produce garbage answers (the
+skipped families' buffers keep stale values) — timing only, never quality; and a skipped family
+also removes its dependencies' work, so read the deltas as shares, not isolated costs.
+
+Gate: the two families that together hold ≥ 60% of `trunk_wait` get a kernel project (§3); the rest
+is left alone. If attention's gather is at the PCIe ceiling (derived check: top-k blocks × bytes ÷
+Δt vs ~64 GB/s PCIe 4.0 x16), no kernel helps and the lever is the tier policy, not the kernel —
+stage 0 says which world we are in.
+
+## 3. The candidates (primary sources)
+
+### 3a. QSA sparse attention: split-K gather + score, scalar first
+
+radiance's verify attention is **scalar**, not WMMA — its header is explicit: "Scalar, for decode
+and verify: a workgroup owns one (sequence, KV head, slice of BQ query positions, split of the key
+range); each wave owns RW of the tile's R = BQ*gqa query rows. K/V go through LDS one or two paged
+blocks at a time, prefetched into registers while the previous tile is consumed. Dot products are
+scalar FMAs with a butterfly reduce-scatter that leaves key j's score in lane j; online softmax in
+the log2 domain. Memory-bound at decode." (`rad: libr3d/r3dh_attn_window.hip:12-20`). WMMA appears
+there only for prefill-shaped launches. The transferable parts to MAD's `attn_sparse*` at 1–4 rows:
+the key-range split (split-K across waves instead of one wave walking all top-k blocks), the
+LDS staging of paged blocks with register prefetch of the next, and the log2-domain online softmax.
+A bit-exact scalar variant is achievable: same FMA order as the incumbent kernel's, only the
+reduction tree changes — and MAD's gate culture (`research/00`, the `vs_ggml` tests) prefers that
+over numerics drift.
+
+hipfire's `attention_verify_wmma.gfx1100.hip` is the aggressive variant: exact-gfx1100 WMMA
+split-K, Q8_0 KV, 24q/4kv/head_dim 256, 1–8 rows, "Q/K/V/P are f16 WMMA operands with f32
+accumulation (the FA2 numerics class), so the output is **not byte-identical** to the incumbent
+routes" (`hip: kernels/src/attention_verify_wmma.gfx1100.hip:6-11`). It is a quality-gated project,
+not a bit-exact one: MAD would need the KL gate from `research/03`'s methodology (KL ≤ 0.005 class)
+before it ships. Try the scalar split-K first; the WMMA variant only if stage 0 shows the gather is
+compute- not bandwidth-bound.
+
+### 3b. MoE verify products: int8-activation GEMV over the routed experts
+
+hipfire's `Q8X` verify GEMV (`hip: kernels/src/gemv_mq4g256v2_q8x.hip`,
+`crates/rdna-compute/src/gemv_q8x.rs`): for 2–5 verify rows, quantize the FWHT-rotated activations
+to int8 once (per-32 scale), then dot 4-bit weight codes against int8 with `v_dot4_i32_iu8` —
+exact integer sums, one weight read per row set, 1.14–1.23× decode. MAD's routed-expert rows
+kernels (`mvr_q4_k`, `mvr_iq4_xs`, `crates/engine/src/matvec/rows.rs`) already walk rows with
+activations in registers; the 2–4 row verify shape is where a shared int8 activation quantization
+pays (the trunk's prefill path already has an int2/int8 experiment path, `PF_INT2_OFF`-gated).
+Stage 0's `routed`/`shared` deltas say whether this is worth it at the serving length.
+
+### 3c. Not candidates (pending stage 0)
+
+GDN state updates (states resident, 62.8 MiB) and the head/sampler are expected to be small shares;
+`draft_wait` (0.71 ms, 9.5%) is attention-over-context + `eh_proj` bound, not expert bound
+(research/11 §5) — a draft-side project would target the MTP attention, a different shape.
+
+## 4. Plan and gates
+
+1. **Stage 0** (maintainer, XTX): `DECODE_SKIP` ablation at 267K and at 20K; the family shares of
+   `trunk_wait`; the PCIe-ceiling check above. Go/no-go and target choice.
+2. **Stage 1**: one kernel variant behind an env flag (the repo's `MVR_Q4B`-style pattern), scalar
+   split-K for the sparse attention first; bit-exact against the incumbent on the token gate
+   (`cargo test`, the spec tests) plus the `#[ignore = "needs the GPU"]` convention for the kernel
+   itself.
+3. **Stage 2**: XTX A/B at 20K and 267K (`bench-endpoint`, B7 protocol); expected payoff = the
+   stage-0 share of the targeted family.
+4. **Stage 3**: default-on if it wins at both lengths; the WMMA variant only with the KL gate.
+
+## 5. Risks
+
+- **Bandwidth ceiling**: if the sparse gather is already at PCIe speed, kernel work is pointless
+  (stage 0 decides; the tier policy is the alternative lever).
+- **Numerics**: the WMMA/FA2 route is not bit-exact by construction (`hip:` header); the scalar
+  route must keep the incumbent's FMA order or the bit-exact gate fails.
+- **RADV**: all of this is Vulkan/RADV on Mesa, not ROCm — hipfire's exact-gfx1100 tuning does not
+  transfer as code, only as shape.
+- **Spec depth interaction**: at 267K the acceptance is 64.2% (HUD) vs ~75% at 20K (bench) — fewer
+  accepted tokens per round raises the share of plain rounds; a kernel win must be measured at the
+  serving length, not only at 20K.
+- **Shortlist**: the same HUD session shows 44/651 drafts rejected as short-miss (6.8%) — the head
+  could not propose them at all; `--shortlist` tuning is a separate, cheaper lever worth an A/B
+  alongside.
+
+## 6. What this needs from the maintainer
+
+1. Stage-0 ablation numbers at 267K and 20K (one server run per `DECODE_SKIP` family, bench logs).
+2. The PCIe-ceiling verdict (bandwidth-bound → tier policy project; compute-bound → §3a/§3b).
+3. A decision per target: bit-exact scalar first (recommended) vs quality-gated WMMA.
