@@ -187,6 +187,12 @@ fn main() {
         engine::decode::PrefillFormat::parse(&format)
             .unwrap_or_else(|| die(format!("--prefill {format}: f16, dense or split"))),
     );
+    if let Some(c) = arg("--prefill-chunk") {
+        let n: u32 = c
+            .parse()
+            .unwrap_or_else(|_| die(format!("--prefill-chunk {c}: a number")));
+        engine::decode::set_prefill_chunk(n).unwrap_or_else(|e| die(e));
+    }
     // image input (TODO V7): the tower's file, and the tokens per image
     let images = mmproj::plan(&a, opt.ctx).unwrap_or_else(|e| die(e));
     opt.vision = images.options;
@@ -340,7 +346,7 @@ fn main() {
         "suffix": opt.suffix.map(|p| p.min_k),
         "call_margins": opt.suffix.and_then(|p| p.call_depth).and_then(|d| d.margins()),
         "shortlist": effective,
-        "prefill_chunk_tokens": null,
+        "prefill_chunk_tokens": engine::decode::pf_max(),
         "prefill_format": engine::decode::prefill_format().name(),
         "prefill_scratch_bytes": null,
         "prefill_dense_correction": std::env::var("PF_DENSE_CORRECTION").as_deref().unwrap_or("both"),
