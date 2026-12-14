@@ -110,12 +110,47 @@ Gate: B7 A/B on the XTX, expected payoff = the stage-0 gap.
 - **Park / checkpoint**: `round_begin` can checkpoint mid-answer; a pipelined round must not
   checkpoint state the card still reads.
 
-## 5. What this needs from the maintainer
+## 5. Stage-0 result (2026-12-14, RX 7900 XTX): the gate fails, the project stops here
 
-1. Stage 0 numbers from the XTX (round-log + timeline on 3-4 B7 workloads) — the go/no-go.
-2. A decision on double-buffering vs scoped waits for stage 1 (the audit decides; both are in the
-   diff of stage 1).
-3. XTX time for the stage-2 equivalence gate and the stage-3 A/B.
+Measured on the XTX with `bench-endpoint` (copy 1307 / long 19505 / reason 407, 5 seeds each),
+server without the 2026-12-14 flags, `--round-log` on. Per MTP round (jq over the round log,
+grouped by prompt):
 
-Stages 1 and 2 are host-side code that can be written and unit-tested without the card (the kernel
-itself lands with an `#[ignore = "needs the GPU"]` test, the repo's convention for GPU gates).
+| Workload | rounds | round_ms | draft_ms | verify_ms | gap_ms | gap % |
+| --- | --- | --- | --- | --- | --- | --- |
+| copy (1307) | 1120 | 7.492 | 0.718 | 6.765 | **0.009** | 0.1 |
+| long (19505) | 219 | 7.806 | 0.760 | 7.037 | **0.009** | 0.1 |
+| reason (407, short) | 26 | 8.383 | 0.890 | 7.466 | **0.027** | 0.3 |
+
+`bench-endpoint`'s own per-round timeline agrees: of a 7.48 ms round, `draft_wait` 711 µs +
+`trunk_wait` 6736 µs is the card, and every host phase together (ple 4.9, params 0.3, write 1.7,
+sync 0.4, readback 10.1, compare 0.2, commit 0.2, stream 1.9 µs) is ≈ 20 µs.
+
+**The gap is 0.1–0.3% against a 1 ms gate (§2). There is no host stall to hide.** The loop is
+already GPU-bound; stages 1–3 are not worth their risk. Verdict: STOP, as §2 anticipated.
+
+Two corrections to §1 and §3 fall out of the same data:
+
+- `draft_wait` (0.71 ms, 9.5% of the round) is not expert-bound: eight experts at ~2.1 MB each
+  over ~500 GB/s is ≈ 25 µs per draft (derived). It is the MTP attention over the context and
+  `eh_proj`. So `--mtp-q4k` is a VRAM saving (~100 MB), not a speed lever here — the Strata recipe's
+  +6–8% came from a drafter whose bytes were expert-dominated; this one's are not.
+- `trunk_wait` (6.7–7.1 ms, ≈ 90%) is the verify window's trunk forward. That is the lever the
+  data points at, and it is kernel work, not host work: radiance's WMMA split-K verify attention
+  (`research/04` survey, §10) and hipfire's Q8X int8-activation verify GEMV are aimed exactly
+  there. A separate design would be needed; this document's pipeline does not apply to it.
+
+The same run with `--mtp-q4k --spec-adaptive --prefill-chunk 2048` showed no decode or prefill
+change within noise (copy 303.4 vs 302.9 tok/s median, long TTFT 4264 vs 4266 ms): the adaptive
+cap never fires at ~75% acceptance by design, and the repack is the VRAM saving above.
+
+## 6. Closure
+
+The stage-0 gate (§5) was measured on the XTX and fails by a factor of ~40: the host stall this
+document was written to remove does not exist in this engine's loop. Stages 1–3 are cancelled; no
+code was written for them, and none should be. The document stays as the record of why: the flow
+analysis (§1), the design that would have been (§3), and the measurement that killed it (§5).
+
+The lever the data points at instead — the verify window's `trunk_wait`, ≈ 90% of a round — is
+kernel work (WMMA split-K verify attention, int8-activation verify GEMV) and deserves its own
+design document if pursued.
