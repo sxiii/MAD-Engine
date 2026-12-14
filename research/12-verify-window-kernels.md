@@ -143,11 +143,25 @@ part.
 
 1. **Stage 0** (maintainer, XTX): `DECODE_SKIP` ablation at 267K and at 20K; the family shares of
    `trunk_wait`; the PCIe-ceiling check above. Go/no-go and target choice.
-2. **Stage 1**: one kernel variant behind an env flag (the repo's `MVR_Q4B`-style pattern). Order
-   after §2.1: **GDN fusion first** (§3c — largest share, bit-exact by construction, existing A/B
-   harness), then the scalar split-K sparse attention (§3a — pays on trunk and draft). Bit-exact
-   against the incumbent on the token gate (`cargo test`, the spec tests) plus the
-   `#[ignore = "needs the GPU"]` convention for the kernel itself.
+2. **Stage 1**: measure inside the family first, then one kernel variant behind an env flag (the
+   repo's `MVR_Q4B`-style pattern). `round_profile` (B8, `crates/engine/examples/round_profile.rs`)
+   is the tool: per-dispatch GPU µs per kernel label, plus its own safe family ablation (the
+   `DECODE_SKIP` server-side crash of §2.1 does not happen there — it profiles window spans with
+   `accept(0)`). The three GDN matvecs now carry their own labels (`gdn_qkvz`, `gdn_ba`,
+   `gdn_out`, 2026-12-14; the recorded commands are unchanged), so the GDN share splits into
+   qkvz / beta-alpha / out matvecs and the conv / delta / norm kernels:
+
+   ```
+   cargo run -p engine --release --example round_profile -- --depths 19000 --prompt long --reps 24
+   cargo run -p engine --release --example round_profile -- --depths 262144 --ctx 262144 \
+       --prompt long250k --reps 24
+   ```
+
+   The first run is the 20K regime of §2.1; the second is the serving regime (tiered cache, host
+   K/V) that §2.1 could not measure. The kernel target is the stage with the largest share of the
+   2.6 ms; the Strata-0007 fusion set (§3c) applies to whichever of conv / delta / norm and the
+   matvecs that is. Bit-exact against the incumbent on the token gate (`cargo test`, the spec
+   tests) plus the `#[ignore = "needs the GPU"]` convention for the kernel itself.
 3. **Stage 2**: XTX A/B at 20K and 267K (`bench-endpoint`, B7 protocol); expected payoff = the
    stage-0 share of the targeted family (GDN: up to ~2.5 ms/round at 20K).
 4. **Stage 3**: default-on if it wins at both lengths; the WMMA variant only with the KL gate.
@@ -169,6 +183,8 @@ part.
 
 ## 6. What this needs from the maintainer
 
-1. Stage-0 ablation numbers at 267K and 20K (one server run per `DECODE_SKIP` family, bench logs).
+1. Stage-0 ablation numbers at 267K and 20K: `round_profile` at both regimes (§4 stage 1 — its
+   built-in ablation is the safe replacement for the `DECODE_SKIP` server runs, which crash on
+   `moe`/`routed`); the bench-endpoint runs of §2.1 already cover the two big families.
 2. The PCIe-ceiling verdict (bandwidth-bound → tier policy project; compute-bound → §3a/§3b).
 3. A decision per target: bit-exact scalar first (recommended) vs quality-gated WMMA.
