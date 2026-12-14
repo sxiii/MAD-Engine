@@ -13,7 +13,7 @@ set -Eeuo pipefail
 
 BOOK="${1:?usage: book-prompt.sh BOOK.pdf [URL] [MAX_BYTES]}"
 URL="${2:-http://127.0.0.1:18090}"
-MAX_BYTES="${3:-3000000}"
+MAX_BYTES="${3:-2500000}"
 SLICE="/tmp/book-prompt-$$.txt"
 BODY="/tmp/book-prompt-$$.json"
 
