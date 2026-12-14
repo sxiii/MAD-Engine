@@ -21,6 +21,50 @@ pub(super) struct ExpertLog<'g> {
     /// Window commands with the copies, for 1..=4 columns, recorded on first use.
     cmd: [Option<(Commands<'g>, u64)>; MAX_COLS],
     last: Option<ExpertIds>,
+    /// Heat counts when [`Decoder::set_expert_heat`] is on; `None` = off.
+    heat: Option<Heat>,
+}
+
+/// How often each routed expert was picked, per trunk layer, over the sampled windows
+/// ([`Decoder::set_expert_heat`]). A profile of the routing, not of one request: what an expert
+/// cache or a host-expert choice would want to know (the PolyStrata `expert_heat` idea).
+#[derive(Clone, Debug)]
+pub struct Heat {
+    /// [layer][expert] picks; every layer routes over 256 experts.
+    pub counts: Vec<[u64; 256]>,
+    /// Sampled windows behind the counts.
+    pub windows: u64,
+}
+
+impl Heat {
+    pub fn new(n_layer: usize) -> Heat {
+        Heat {
+            counts: vec![[0u64; 256]; n_layer],
+            windows: 0,
+        }
+    }
+
+    /// Books one sampled window's picks.
+    pub fn add(&mut self, ids: &ExpertIds) {
+        self.windows += 1;
+        let per = 8 * ids.cols as usize;
+        for (il, row) in self.counts.iter_mut().enumerate() {
+            for &e in &ids.ids[il * per..(il + 1) * per] {
+                row[e as usize] += 1;
+            }
+        }
+    }
+
+    /// The layer's experts, most picked first; ties keep the expert order.
+    pub fn rank(&self, il: usize) -> Vec<(u32, u64)> {
+        let mut v: Vec<(u32, u64)> = self.counts[il]
+            .iter()
+            .enumerate()
+            .map(|(e, &n)| (e as u32, n))
+            .collect();
+        v.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        v
+    }
 }
 
 /// The routed experts of one sampled window.
@@ -78,15 +122,38 @@ impl<'g> Decoder<'g> {
                     n: 0,
                     cmd: [None, None, None, None],
                     last: None,
+                    heat: None,
                 })
             }
         }
         Ok(())
     }
 
-    /// The experts of the last sampled window, if one ran since the last call.
+    /// The experts of the last sampled window, if one ran since the last call. With the heat on
+    /// ([`Decoder::set_expert_heat`]), the window's picks are booked into it first.
     pub fn take_expert_ids(&mut self) -> Option<ExpertIds> {
-        self.elog.as_mut().and_then(|l| l.last.take())
+        let l = self.elog.as_mut()?;
+        let ids = l.last.take()?;
+        if let Some(h) = &mut l.heat {
+            h.add(&ids);
+        }
+        Some(ids)
+    }
+
+    /// Expert-heat counts (the PolyStrata profile idea, host-side): book the experts of every
+    /// sampled window into [`Decoder::expert_heat`]. Needs the log on
+    /// ([`Decoder::set_expert_log`]) — with no log there is nothing to sample; `false` drops the
+    /// counts. The sampling makes the counts an unbiased picture of the routing at a fraction of
+    /// the log's overhead.
+    pub fn set_expert_heat(&mut self, on: bool) {
+        if let Some(l) = &mut self.elog {
+            l.heat = if on { Some(Heat::new(N_LAYER)) } else { None };
+        }
+    }
+
+    /// A snapshot of the heat counts, if on.
+    pub fn expert_heat(&self) -> Option<Heat> {
+        self.elog.as_ref().and_then(|l| l.heat.clone())
     }
 
     /// Host bytes of the expert log (0 when off).
@@ -195,5 +262,33 @@ mod tests {
         assert_eq!(d[0], 8);
         assert_eq!(d[1], 16);
         assert!(d[2..].iter().all(|&n| n == 12));
+    }
+
+    #[test]
+    fn heat_books_picks_and_ranks() {
+        let mut ids = Vec::new();
+        for il in 0..N_LAYER {
+            // layer 0 always picks expert 7, layer 1 the top band once each, the rest expert 5
+            let a: Vec<u32> = match il {
+                0 => vec![7; 8],
+                1 => (248..256).collect(),
+                _ => vec![5; 8],
+            };
+            ids.extend(a);
+        }
+        let e = ExpertIds { cols: 1, ids };
+        let mut h = Heat::new(N_LAYER);
+        h.add(&e);
+        h.add(&e);
+        assert_eq!(h.windows, 2);
+        assert_eq!(h.counts[0][7], 16);
+        assert_eq!(h.counts[0][6], 0);
+        assert_eq!(h.counts[1][255], 2);
+        assert_eq!(h.counts[2][5], 16);
+        let r0 = h.rank(0);
+        assert_eq!(r0[0], (7, 16));
+        assert!(r0.windows(2).all(|w| w[0].1 >= w[1].1));
+        // ties keep the expert order
+        assert_eq!(h.rank(1)[0], (248, 2));
     }
 }

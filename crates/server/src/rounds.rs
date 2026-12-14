@@ -15,6 +15,25 @@ pub fn open(p: &Path) -> Option<std::io::BufWriter<std::fs::File>> {
         .map(std::io::BufWriter::new)
 }
 
+/// The expert-heat profile of [`Options::expert_heat`], written at shutdown: every layer's 256
+/// experts with their pick counts, most picked first, and the sampled windows behind them. The
+/// profile is a picture of the routing over the whole run — what an expert cache or the choice of
+/// `--host-expert-layers` would want to know. Errors are reported, not fatal.
+pub fn write_heat(p: &Path, h: &engine::decode::Heat) {
+    let layers: Vec<Vec<[u64; 2]>> = (0..h.counts.len())
+        .map(|il| h.rank(il).into_iter().map(|(e, n)| [e as u64, n]).collect())
+        .collect();
+    let json = serde_json::json!({ "windows": h.windows, "layers": layers });
+    match serde_json::to_vec(&json) {
+        Ok(bytes) => {
+            if let Err(e) = std::fs::write(p, bytes) {
+                eprintln!("engine: expert heat {}: {e}", p.display());
+            }
+        }
+        Err(e) => eprintln!("engine: expert heat: {e}"),
+    }
+}
+
 /// One JSON line per round of `g`: request time (Unix seconds), prompt length, seed, then the
 /// fields of [`spec::RoundLog`]. Write errors are reported once per request and otherwise ignored.
 pub fn write_rounds(f: &mut impl std::io::Write, prompt: &[u32], seed: u32, g: &spec::Generated) {

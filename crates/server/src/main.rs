@@ -181,6 +181,7 @@ fn main() {
         .map(|gib| args::host_cache_budget(&gib, resident).unwrap_or_else(|e| die(e)));
     opt.preload = flag("--preload");
     opt.round_log = arg("--round-log").map(std::path::PathBuf::from);
+    opt.expert_heat = arg("--expert-heat").map(std::path::PathBuf::from);
     opt.lora = arg("--lora").map(std::path::PathBuf::from);
     let format = parsed("--prefill", "f16");
     engine::decode::set_prefill_format(
@@ -357,6 +358,7 @@ fn main() {
         "resident_host_kv_bytes": resident,
         "idle_unload_s": opt.idle.map(|d| d.as_secs()),
         "round_log": opt.round_log.as_ref().map(|_| true),
+        "expert_heat": opt.expert_heat.as_ref().map(|_| true),
         "binary": exe.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy()),
         "binary_mtime": exe
             .and_then(|p| std::fs::metadata(p).ok()?.modified().ok())

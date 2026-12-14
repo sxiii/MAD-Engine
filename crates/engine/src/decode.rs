@@ -41,7 +41,7 @@ mod debug;
 pub use debug::Snapshots;
 use debug::{SNAP_IQ, SNAP_IQ_BYTES, SNAP_SEL, SNAP_SEL_BYTES};
 mod experts;
-pub use experts::ExpertIds;
+pub use experts::{ExpertIds, Heat};
 mod memory;
 mod mixer;
 pub use memory::MemoryReport;

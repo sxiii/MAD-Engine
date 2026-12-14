@@ -41,6 +41,9 @@ pub struct Options {
     pub lora: Option<std::path::PathBuf>,
     /// Append one JSON line per generation round to this file (TODO B6); `None` = off.
     pub round_log: Option<std::path::PathBuf>,
+    /// Write the expert-heat profile (pick counts per layer and expert, sampled every 8th window)
+    /// to this file at shutdown; `None` = off.
+    pub expert_heat: Option<std::path::PathBuf>,
     /// Image input (TODO V7): the mmproj file; `None` = text only, nothing of vision is built.
     pub vision: Option<VisionOptions>,
     /// `<|im_start|>` and the token of the role `system` behind it: where a prompt's system part ends,
@@ -73,6 +76,7 @@ impl Options {
             host_expert_layers: 0,
             lora: None,
             round_log: None,
+            expert_heat: None,
             vision: None,
             turn_start: None,
             system_role: None,

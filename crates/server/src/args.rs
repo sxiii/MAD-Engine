@@ -103,12 +103,15 @@ Environment
   PF_MAX_TOK           prompt tokens per prefill chunk, a multiple of 64 up to 2048.
                        Default 2048 on RX 7900 XTX with f16 and enough VRAM, otherwise 1024.
   --prefill-chunk N    PF_MAX_TOK as a command line option; both with different values is an error
+  --expert-heat FILE   write the expert-heat profile at shutdown: per layer and expert, how often
+                       the router picked it (every 8th window is sampled) — for expert caches and
+                       the choice of --host-expert-layers
 
 The model is opened at start and loaded into VRAM by the first chat request (--preload: at start).
 ";
 
 /// Options that take a value.
-const VALUES: [&str; 34] = [
+const VALUES: [&str; 35] = [
     "--ngram",
     "--lora",
     "--park",
@@ -130,6 +133,7 @@ const VALUES: [&str; 34] = [
     "--shortlist",
     "--idle-unload",
     "--round-log",
+    "--expert-heat",
     "--suffix",
     "--prefill",
     "--prefill-chunk",

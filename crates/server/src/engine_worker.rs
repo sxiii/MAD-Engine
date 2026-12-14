@@ -245,6 +245,10 @@ fn serve(
         }));
     }
     if result.is_ok() {
+        // expert heat (TODO B5 companion): sample every 8th window, write the profile at shutdown
+        if opt.expert_heat.is_some() && dec.set_expert_log(8).is_ok() {
+            dec.set_expert_heat(true);
+        }
         let mut shop = run::Shop {
             g: &g,
             w,
@@ -258,6 +262,16 @@ fn serve(
             promoted_last: [0; 2],
         };
         result = jobs::serve_jobs(&mut shop, rx, next, opt.idle);
+    }
+    if let Some(p) = opt.expert_heat.as_deref()
+        && let Some(h) = dec.expert_heat()
+    {
+        crate::rounds::write_heat(p, &h);
+        eprintln!(
+            "engine: expert heat profile ({} sampled windows) written to {}",
+            h.windows,
+            p.display()
+        );
     }
     sess.destroy(&mut dec);
     if let Some(t) = tower {
