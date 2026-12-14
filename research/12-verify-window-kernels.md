@@ -123,6 +123,19 @@ Both levers follow, in cost order:
    after the policy change — radiance's prefetch-into-idle-window idea and the LDS-staged paged
    blocks are the shapes to copy.
 
+### 2.4 The ring A/B (2026-12-14, `KV_HOT=199680`, depth 240000, high clocks)
+
+The larger ring moved ≈ 85K cells from host to device; the attn family delta fell from 2178 µs
+(auto clocks) to 2008 µs — ≈ 170 µs against the ≈ 450 µs the gather estimate predicted, and the
+two runs mix clock levels, so the signal is weak. The structural reason is `shallow_limit`
+(`crates/engine/src/attn/sparse.rs:7-11`): the single-pass top-k covers at most 131072 cells
+regardless of the ring, so beyond that the ring forms run and a bigger ring does not remove the
+depth-growing part. Within one high-clock run the family order is stable: attn 26.2%, routed 18.6%,
+gdn 16.4%, mixers 8.4%.
+
+Verdict: the tier policy is a minor lever; **the split-K score/gather kernel is the target** — it
+attacks both the constant compute part and the ring-form gather that the policy cannot reach.
+
 ## 3. The candidates (primary sources)
 
 ### 3a. QSA sparse attention: split-K gather + score, scalar first
