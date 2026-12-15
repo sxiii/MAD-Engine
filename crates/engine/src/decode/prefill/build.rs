@@ -124,7 +124,7 @@ impl Prefill {
         let (t, split) = (pf_max() as u64, split());
         #[cfg(feature = "kernel-tuning")]
         let use_prep = format::check_experiments(t, split, hot, a.fam_bytes)?;
-        let pstep_bytes = PS_ROUND + 16 * u64::from(pf_max() / ATT_ROUND);
+        let pstep_bytes = PS_ROUND + 16 * u64::from(pf_max() / att_round());
         let ple_bytes = t * 2048 * 4;
         let buf = gpu.buffer(Heap::Device, bytes)?;
         let o = buf.addr;

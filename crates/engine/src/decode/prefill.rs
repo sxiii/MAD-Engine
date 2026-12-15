@@ -39,8 +39,8 @@ mod mtp;
 mod pair;
 mod ple;
 
-/// Attention columns scored / attended per round (bounds the per-column scratch: scores, partial sums).
-pub(super) const ATT_ROUND: u32 = 64;
+// Attention columns per round: `ATT_ROUND` env, research/09 L3's cheap partial version (format.rs).
+use format::att_round;
 /// Bytes of one half of the decoded-weight scratch (largest set: GDN qkvz + beta/alpha).
 const W_BYTES: u64 = 49 << 20;
 /// `pstep` layout: word 0 = position of token 0, words 1.. = token ids; from byte `PS_ROUND` one position

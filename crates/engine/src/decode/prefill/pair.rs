@@ -18,7 +18,9 @@ fn dense_round(end: u32) -> bool {
 /// u32 words per pair in the union scratch (`USTRIDE` of both kernels).
 const USTRIDE: u64 = 1028;
 /// Bytes of the union scratch of a round.
-pub(super) const UNION_BYTES: u64 = ATT_ROUND as u64 / 2 * USTRIDE * 4;
+pub(super) fn union_bytes() -> u64 {
+    att_round() as u64 / 2 * USTRIDE * 4
+}
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -230,7 +232,7 @@ impl Pair {
 
     /// The sparse attention of `cols` columns of a round: the selection `sel` / `nsel` (column stride
     /// `TOP_BLOCKS + 4`) and the queries `q` [cols][4096] → `part` [cols][16][PARTIALS][258]. `uni` is
-    /// [`UNION_BYTES`] of scratch; `deep` = the ring form on a tiered cache; `stage`: the cold cells
+    /// [`union_bytes`] of scratch; `deep` = the ring form on a tiered cache; `stage`: the cold cells
     /// `pf_stage` put on the card (TODO DC3).
     #[allow(clippy::too_many_arguments)]
     pub(super) fn record(

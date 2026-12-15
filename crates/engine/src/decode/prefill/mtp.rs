@@ -19,7 +19,7 @@ impl<'g> Decoder<'g> {
                 r.barrier();
             }
             let real = tile.min(nr - offset);
-            self.pf_mtp_tile(r, pf, real.next_multiple_of(ATT_ROUND), real, h, offset);
+            self.pf_mtp_tile(r, pf, real.next_multiple_of(att_round()), real, h, offset);
         }
         pf.gemm.correction.set(correction);
     }
@@ -154,7 +154,7 @@ impl<'g> Decoder<'g> {
             self.k.attn.prep_k(m.cache.q8),
             [23, nr, 1],
             &PrepArgs {
-                step: pf.pstep.addr + PS_ROUND + 16 * u64::from(offset / ATT_ROUND),
+                step: pf.pstep.addr + PS_ROUND + 16 * u64::from(offset / att_round()),
                 qf: s.mres,
                 kf: s.kf,
                 vf: s.vf,

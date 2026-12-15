@@ -115,7 +115,7 @@ impl<'g> Decoder<'g> {
         // only the real tokens wrote cells and attend (the padding's rows keep whatever they held)
         assert_eq!(CHUNK, 64);
         let deep = !self.k.attn.shallow();
-        let rounds = nr.div_ceil(ATT_ROUND);
+        let rounds = nr.div_ceil(att_round());
         let ring_end = tier::ring_end(pos0, n);
         // TODO DC3: on a tiered cache `sel` has every column's selection; a deep chunk scores and selects
         // all rounds first, stages the layer's cold blocks once, then attends round by round
@@ -125,7 +125,7 @@ impl<'g> Decoder<'g> {
         let sel_of = |b: u32| {
             s.sel
                 + if all {
-                    (b * ATT_ROUND) as u64 * SEL_COL_BYTES
+                    (b * att_round()) as u64 * SEL_COL_BYTES
                 } else {
                     0
                 }
@@ -193,12 +193,12 @@ impl<'g> Decoder<'g> {
         ia: usize,
         sel: u64,
     ) {
-        let cols = ATT_ROUND.min(nr - b * ATT_ROUND);
-        let c0 = (b * ATT_ROUND) as u64;
+        let cols = att_round().min(nr - b * att_round());
+        let c0 = (b * att_round()) as u64;
         let rstep = pf.pstep.addr + PS_ROUND + 16 * b as u64;
         let blocks = cache.ctx / 4;
         // complete blocks at the round's last position
-        let nv = (pos0 + b * ATT_ROUND + cols) / 4;
+        let nv = (pos0 + b * att_round() + cols) / 4;
         if let Some(split) = pf.score_mm {
             self.k.attn.record_score_mm(
                 r,
@@ -261,14 +261,14 @@ impl<'g> Decoder<'g> {
         sel: u64,
         stage: Option<&pair::Stage>,
     ) {
-        let cols = ATT_ROUND.min(nr - b * ATT_ROUND);
-        let c0 = (b * ATT_ROUND) as u64;
+        let cols = att_round().min(nr - b * att_round());
+        let c0 = (b * att_round()) as u64;
         let rstep = pf.pstep.addr + PS_ROUND + 16 * b as u64;
         let mut chunks = N_CHUNKS;
         if let Some(pair) = pf.pair.as_ref().filter(|_| cache.q8) {
             chunks = pair::PARTIALS;
             let q = s.q + c0 * 4096 * 4;
-            let end = pos0 + b * ATT_ROUND + cols;
+            let end = pos0 + b * att_round() + cols;
             pair.record(
                 r, cache, deep, rstep, end, ring_end, sel, q, s.uni, s.part, cols, stage,
             );
@@ -368,8 +368,8 @@ impl<'g> Decoder<'g> {
         Ok((0..self.pf_last.0 as usize)
             .map(|c| {
                 std::array::from_fn(|ia| {
-                    let at = sel_dump_at(ia, c / ATT_ROUND as usize) as usize
-                        + c % ATT_ROUND as usize * SEL_COL_BYTES as usize;
+                    let at = sel_dump_at(ia, c / att_round() as usize) as usize
+                        + c % att_round() as usize * SEL_COL_BYTES as usize;
                     let n = word(at + 4 * TOP_BLOCKS as usize) as usize;
                     assert!(n <= TOP_BLOCKS as usize, "{n} selected blocks");
                     (0..n).map(|i| word(at + 4 * i)).collect()
@@ -384,5 +384,5 @@ const SEL_COL_BYTES: u64 = (TOP_BLOCKS as u64 + 4) * 4;
 
 /// Offset of attention layer `ia`'s round `b` in the selection dump (`[layer][round][column]`).
 fn sel_dump_at(ia: usize, b: usize) -> u64 {
-    ((ia * (pf_max() / ATT_ROUND) as usize + b) as u64) * ATT_ROUND as u64 * SEL_COL_BYTES
+    ((ia * (pf_max() / att_round()) as usize + b) as u64) * att_round() as u64 * SEL_COL_BYTES
 }

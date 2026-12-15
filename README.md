@@ -7,6 +7,11 @@ Tested on 3 models - "Normal" Qwen4-35B-A3B-UD (Unsloth), as well as Obliterated
 
 Number close to ~475 tok/s peak (!) and ~270-370 tok/s stable on tests and actual use (depending on the use-case, context window and settings). My local Qwen4 model is continuing on work and improvement on itself at this pace. Crazy! The latest versions include a lot of changes from "normal" Qwen4-35B-A3B model as well as Qwen4-35B-A3B-ABLITERATED-IQ4_XS and heretic versions. It works well with both "normal" Qwen4 (Unsloth) and Abliterated one. Tried the same quants. Context windows up to 1M tokens tested. On contexts of 300K and above you got results close to 300 tokens/s instead of 400; however I've seen highest peak speeds at 1M context.
 
+RX 7900 XTX · F16 prefill with 2,048-token chunks · December 12, 2026 · [Benchmark settings and results](docs/benchmarks.md)
+
+The server selects 2,048 tokens on this card when F16 prefill fits in memory.
+Otherwise it uses 1,024 unless you set `PF_MAX_TOK`.
+
 Most of the commits in this repo are made with this engine & qwen4 itself, while ideas for improvement came from original author, me, and also AI itself. Originally this is a fork of [AMD-XTX-Qwen4-Engine](https://github.com/Maggus407/AMD-XTX-Qwen4-Engine). This repo adds more interesting name, as well as TUI, and some extra things.
 
 ## Improvements over upstream
@@ -336,6 +341,24 @@ names the Vulkan loader it `dlopen`s, because no package manager can see that.
 On Nix, `nix run github:sxiii/MAD-Engine` builds the engine from source (`flake.nix`); the plain
 tarball and its `SHA256SUMS` are on the same release page. What each package contains, and how it
 is built, is in [distribution/README.md](distribution/README.md).
+
+### Where the engine looks
+
+The server and CLI use the first matching **Part 1** file in this order and look for **Part 2** beside it.
+
+1. `./models/` in the directory where you run the command
+2. `models/` in the checkout used to build the binary
+3. `$XDG_DATA_HOME/amd-engine/` (usually `~/.local/share/amd-engine/`)
+4. `~/Downloads/`
+
+For any other folder, or to choose between multiple copies, set `AMD_ENGINE_MODEL` to the **Part 1 file**
+before running the quick start. Replace `/path/to` with your directory.
+
+```sh
+export AMD_ENGINE_MODEL="/path/to/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf"
+```
+
+For one command, `--model FILE` takes priority over `AMD_ENGINE_MODEL`. Either setting skips the automatic search.
 
 ## Quick start
 

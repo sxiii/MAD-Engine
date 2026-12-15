@@ -1,4 +1,4 @@
-//! Chunk size and number format of the prefill, per process.
+//! Chunk size and number format of the prefill, per decoder thread.
 
 /// Hard limit on the configured prefill chunk size.
 pub const PF_MAX: u32 = if cfg!(feature = "kernel-tuning") {
@@ -7,8 +7,38 @@ pub const PF_MAX: u32 = if cfg!(feature = "kernel-tuning") {
     2048
 };
 
-// The layout, dispatches and prompt scheduler must agree for the entire process.
-pub(super) static CHUNK: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+// A worker owns one decoder and its scratch for the lifetime of a load.
+// Other threads must never change the layout under a recorded dispatch.
+thread_local! {
+    static SERVING: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
+}
+static CONFIGURED: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
+
+pub(super) struct Load(std::marker::PhantomData<std::rc::Rc<()>>);
+impl Load {
+    pub(super) fn start(n: u32) -> Self {
+        assert!(
+            SERVING.get().is_none(),
+            "a server decoder is already active on this thread"
+        );
+        SERVING.set(Some(n));
+        Self(std::marker::PhantomData)
+    }
+}
+impl Drop for Load {
+    fn drop(&mut self) {
+        SERVING.set(None);
+    }
+}
+
+#[test]
+fn reload_can_shrink_and_grow() {
+    for n in [2048, 1024, 2048] {
+        let _load = Load::start(n);
+        assert_eq!(pf_max(), n);
+    }
+    assert_eq!(SERVING.get(), None);
+}
 
 pub(super) fn configured_chunk() -> Option<u32> {
     std::env::var("PF_MAX_TOK").ok().map(|v| {
@@ -23,7 +53,10 @@ pub(super) fn configured_chunk() -> Option<u32> {
 
 /// The server selects a chunk at load. Standalone library users keep the 1,024-token baseline.
 pub fn pf_max() -> u32 {
-    *CHUNK.get_or_init(|| configured_chunk().unwrap_or(1024))
+    SERVING
+        .get()
+        .or_else(|| *CONFIGURED.get_or_init(configured_chunk))
+        .unwrap_or(1024)
 }
 
 /// Sets this process's chunk size at start (the server's `--prefill-chunk`); before the first use,
@@ -41,11 +74,30 @@ pub fn set_prefill_chunk(n: u32) -> Result<(), String> {
             "use either --prefill-chunk {n} or PF_MAX_TOK = {v}"
         ));
     }
-    CHUNK.set(n).map_err(|_| {
+    CONFIGURED.set(Some(n)).map_err(|_| {
         format!(
-            "the prefill chunk is already in use ({})",
-            CHUNK.get().unwrap()
+            "the prefill chunk is already in use ({:?})",
+            CONFIGURED.get().unwrap()
         )
+    })
+}
+
+/// Attention columns scored / attended per round (bounds the per-column scratch: scores, partial
+/// sums). `ATT_ROUND` raises it — research/09 L3's cheap partial version: 128 / 256 amortise the
+/// score, top-k and combine over more queries (19 ms of a 64 ms attention family at shallow depth),
+/// and the round buffers grow with it. Power of two, 64..=256; per-column arithmetic is unchanged.
+pub(super) fn att_round() -> u32 {
+    static R: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *R.get_or_init(|| match std::env::var("ATT_ROUND") {
+        Ok(v) => {
+            let n: u32 = v.parse().unwrap_or_else(|_| panic!("ATT_ROUND = {v}"));
+            assert!(
+                n.is_power_of_two() && (64..=256).contains(&n),
+                "ATT_ROUND = {n}: 64, 128 or 256"
+            );
+            n
+        }
+        Err(_) => 64,
     })
 }
 
