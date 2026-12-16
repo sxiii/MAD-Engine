@@ -337,7 +337,14 @@ pub fn verify(gpu: &Gpu, model: &Model, w: &DeviceWeights) -> Result<VerifyRepor
     let want: Vec<[u32; 2]> = w
         .tensors
         .par_iter()
-        .map(|t| cpu_hash(model.data(model.tensor(&t.name).expect("tensor"))))
+        .map(|t| {
+            let ft = model.tensor(&t.name).expect("tensor");
+            let d = model.data(ft);
+            // MAD-FWSP: the device copy of an AQ tensor skips its 32 B MFAQ header
+            // (addr = offset + HEADER_BYTES), so hash the payload only.
+            let d = if ft.aq.is_some() { &d[32..] } else { d };
+            cpu_hash(d)
+        })
         .collect();
     let cpu_s = t1.elapsed().as_secs_f64();
     let mut mismatches = Vec::new();

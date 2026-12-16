@@ -71,7 +71,17 @@ impl<'g> Decoder<'g> {
             );
         };
         if nanchk {
-            r.fill(&self.step, STEP_NANCHK, 32, u32::MAX);
+            r.fill(&self.step, STEP_NANCHK, 64, u32::MAX);
+            r.barrier();
+            // MAD-FWSP: scan every mixer's gamma (the F32 hc-norm weight) at window start. If a
+            // GPU copy holds NaN/Inf, hc_norm poisons xn from a clean residual — and the poison
+            // would be in the weights, not in the activations. Slot 8, tags as usual.
+            for (il, l) in self.layers.iter().enumerate() {
+                for (mw, side) in [(&l.hc_attn, 0u32), (&l.hc_ffn, 1u32)] {
+                    nanchk_buf(&mut r, mw.norm, 8192, il as u32 * 2 + side, 8);
+                }
+            }
+            nanchk_buf(&mut r, self.head.mixer.norm, 8192, 80, 8);
             r.barrier();
         }
         let (mut cur, mut m) = (0usize, 0usize);
@@ -417,7 +427,7 @@ impl<'g> Decoder<'g> {
                 // SAFETY: the run completed; the GPU is idle here.
                 let b = unsafe { self.step.bytes_mut() };
                 let o = STEP_NANCHK as usize;
-                let mut f = [u32::MAX; 8];
+                let mut f = [u32::MAX; 16];
                 for (i, w) in f.iter_mut().enumerate() {
                     *w = u32::from_le_bytes(b[o + 4 * i..o + 4 * i + 4].try_into().unwrap());
                 }
@@ -460,8 +470,17 @@ impl<'g> Decoder<'g> {
                     format!("NaN in {name} of layer {} side {}", t / 2, t % 2)
                 }
             };
+            let gamma = |t: u32, head: u32| match t {
+                u32::MAX => "clean".to_string(),
+                x if x == head => "NaN in a mixer gamma (hc-norm weight, HEAD)".to_string(),
+                x => format!(
+                    "NaN in the gamma (hc-norm weight) of layer {} side {}",
+                    x / 2,
+                    x % 2
+                ),
+            };
             eprintln!(
-                "nan_first window cols={cols} pos={pos} quiet={quiet}: res={} | mixed={} | out={} | gdn_state={} | xn={} | li={} | lo={} | g={}",
+                "nan_first window cols={cols} pos={pos} quiet={quiet}: res={} | mixed={} | out={} | gdn_state={} | xn={} | li={} | lo={} | g={} | gamma={}",
                 res_desc(flags[0], 80),
                 mixed(flags[1]),
                 out(flags[2]),
@@ -470,6 +489,7 @@ impl<'g> Decoder<'g> {
                 chain(flags[5], "hc li (down out)"),
                 chain(flags[6], "hc lo (act out)"),
                 chain(flags[7], "hc g (up out)"),
+                gamma(flags[8], 80),
             );
             if !quiet {
                 // MAD_KTRACE: residual vs logits vs PLE statistics on the first sampled windows —

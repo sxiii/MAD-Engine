@@ -163,6 +163,43 @@ fn serve(
     let (mut dw, _) =
         engine::weights::load_experts(&g, &w.model, opt.reserve, opt.host_expert_layers)
             .map_err(failure)?;
+    // MAD-FWSP diagnostics: MAD_VERIFY=1 hashes every resident tensor copy on the GPU and
+    // compares it with the file bytes (AQ tensors: the GPU copy excludes the 32 B MFAQ header).
+    // A mismatch pins NaN-poisoning weights to upload/placement; also prints where the first
+    // hc-norm gammas landed, to correlate with the MAD_KTRACE dispatch addresses.
+    if std::env::var_os("MAD_VERIFY").is_some() {
+        for name in [
+            "blk.0.hc_attn_norm.weight",
+            "blk.0.hc_ffn_norm.weight",
+            "token_embd.weight",
+        ] {
+            if let Some(t) = dw.get(name) {
+                eprintln!(
+                    "MAD_VERIFY place {name}: addr={:#x} bytes={} heap={:?} arena={} offset={:#x}",
+                    t.addr,
+                    t.bytes,
+                    t.heap,
+                    t.arena,
+                    t.offset
+                );
+            }
+        }
+        match engine::weights::verify(&g, &w.model, &dw) {
+            Ok(v) => {
+                eprintln!(
+                    "MAD_VERIFY: {} tensors, {:.2} GiB, gpu {:.1} s, mismatches {}",
+                    v.checked,
+                    v.bytes as f64 / 1e9,
+                    v.gpu_s,
+                    v.mismatches.len()
+                );
+                for m in v.mismatches.iter().take(64) {
+                    eprintln!("MAD_VERIFY mismatch: {m}");
+                }
+            }
+            Err(e) => eprintln!("MAD_VERIFY: verify failed: {e}"),
+        }
+    }
     if let Some(p) = &opt.lora {
         let am = model::gguf::Model::open(p).map_err(|e| {
             failure(gpu::Error::Missing(format!(
