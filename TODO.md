@@ -1190,7 +1190,6 @@ measurement decides.
   74.5 %) → 319.0 at 200K (9.38, 70.2 %) → 304.5 at 245K (9.43, 64.5 %), the 4,096-token decode 290.4
   (9.57, 61.9 %); its e=50K edit landed the full-restart case — cache 0, resume reset, 206,075 tokens in
   64.6 s with two tier flips (0.6 ms) and 102 checkpoints (527.8 ms).
-- [ ] DC3 (deferred behind section LW, 2026-12-11) **Prefill reads cold K/V cells over PCIe once per query pair, never staged.** `pf_attn_pair` picks
   **Done 2026-12-10 (`bench/results/DC2-20261210/`, `run.sh` + `summary.py`; two card runs of 1,224 s and
   130 s beside a desktop of 1,836–1,840 MiB, level `high`, 0 kernel amdgpu lines).** Host: the replayer (G2c's
   60 turns of tool results built in, text cut from long250k, `--dry` checks through `/apply-template` and
@@ -1230,6 +1229,8 @@ measurement decides.
   19 ms at 128K, 30–34 ms at 200–247K (70–75 % of its 41–44 ms TTFT); a prefill chunk hides it otherwise.
   GTT read 9.2–10.4 GiB inside every server (G3). Against the bars (each box has its line): DC7 not met
   (closed), DC8 not met (closed), DC9 met, DC10 not met (closed), DC11 met, DC12 not reproduced (closed).
+- [ ] DC3 (deferred behind section LW, 2026-12-11) **The card half of DC3 — the KV_HOT curve at depth 126K and whether a re-read costs once in L2 or 32×, of the [x] DC3 box below — is subsumed by section LW** (its intro: "takes precedence over DC3, which it subsumes"); LW3 / LW4 carry the depth measurements, and nothing of DC3 is planned outside that section.
+
 - [x] DC3 **Prefill reads cold K/V cells over PCIe once per query pair, never staged.** `pf_attn_pair` picks
   host or ring per cell (`kernels/pf_attn_pair.comp:43-49`), has no slot fields (`decode/prefill/pair.rs:25-39`),
   and prefill never runs `attn_promote`: a 64-query round reads ≈ 32 × 730 blocks against ≈ 4.9K unique, at
@@ -1360,7 +1361,6 @@ measurement decides.
   256K live sequence costs 823.5 / 430.9 ms (host-block allocation; T5 estimated 0.5 s), every later
   park / unpark 22.4–35.6 ms with up to 102 checkpoints (ckpt_ms up to 527.8); `pre_ms.resume` peaks at
   837.0 / 444.3 ms on the two first handovers.
-- [ ] DC9 **Checkpoints: few restore points near the end, none at the header.** Prompt every 2,048 tokens,
   **DC1:** a flip at 104,448 inside a prefill chunk takes 0.17–0.49 ms (`pf_trace flip`); windows and drafts
   re-record on first use, +0.4–1.4 ms on the first round after a prefill. Cut-backs across the band, parks
   and unparks are DC2's.
@@ -1439,7 +1439,6 @@ measurement decides.
   23b319a: the loop now covers `prompt[start..]` only, so a resumed request pays O(prompt_n) instead of
   O(prompt) — a 245K resume with ~5K new tokens drops ~245K `shortlist_add` calls. The rest of the
   ~34 ms floor is GPU-side (chunk submission and the first round), DC3 / DC4 territory.
-- [ ] DC12 **`Fence fallback timer expired on ring comp_1.x`** during deep prefills: the tool-calling set's
   **DC2: bar met by the suffix index alone.** `pre_ms.suffix_join` on requests with ≤ 1 new token (rewrites,
   a return from the shelf): 8–10 ms at 65K, 19 ms at 128K, 30–34 ms at 200–247K, 70–75 % of their 41–44 ms
   TTFT; behind a prefill chunk (≥ 40 new tokens) it is 0. `shortlist` ≤ 0.65 ms and a live `resume`
@@ -5604,3 +5603,4 @@ marked built or closed without a new measurement.
 | 2026-12-13 | `tools/lint-lines.baseline` rewritten after the merge (`--update`): layout.rs 408, machine.rs 412, run.rs 431, main.rs 440, bench-endpoint 448; `spec/generate.rs` and `attn.rs` leave the baseline | the merge put both sides' code in five files; the split of each is its own change, gated like the rest |
 | 2026-12-16 | Outside proposal of 2026-12-16 (Gemini 4 Neon) triaged into section I: I1 measures `--spec-adaptive` (shipped 2026-12-14, never run) and I2 measures depth 3 on code prose (long80k / long128k / qwen-patch); the rest of the proposal is built (suffix routing, prompt cache, 2,048-token chunks, DC6), closed by measurement (DFlash2, the on-card-acceptance stall, causal depth controllers) or already an open box (S5(c), GDN fusion) | user forwarded the note; checked against the records the same day |
 | 2026-12-16 | Outside proposal of 2026-12-16 (2), the Muse experiment list, triaged into section O: O1 measures the draft-tree headroom from an extended round log (the one first step R3 never tried) and O2 sizes the routed experts' remaining load waits before any warming dispatch; the other eighteen items are built, closed by measurement (K9 / N3 int-dot, F9 / F20 selection reuse, X1 dense dequant, R1 state traffic, E1's head / QSA geometry), or already open levers (1–3, S5(c), I1) | user forwarded the note; checked against the records the same day |
+| 2026-12-16 | `TODO.md` repaired: the 2026-12-13 merge (`2fa4b6e`) had left three measurement records orphaned under stray unchecked headers, making three closed boxes look open — DC2's first-run record under a `- [ ] DC3` line, DC8's DC1-flip record under a `- [ ] DC9` line, DC11's suffix-index record under a `- [ ] DC12` line. Each record is back in its box, verbatim from the merge's parents; the DC3 deferral keeps a one-line note (section LW subsumes its card half) | found while triaging the outside proposals; every restored paragraph was checked against `92cf572` / `c6c6b28` before the move |
