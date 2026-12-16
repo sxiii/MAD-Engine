@@ -197,18 +197,65 @@ impl Gpu {
             ),
             _ => String::new(),
         };
-        // attribute the fault: dump the live allocation map (sorted), marking neighbours of the fault
+        // MAD_KTRACE=1: everything the driver reports about the fault. radv names the offending
+        // shader in its vendor info/binary, which is the one thing static analysis cannot give.
+        let ktrace = std::env::var("MAD_KTRACE").is_ok_and(|v| v == "1");
+        if ktrace {
+            eprintln!("gpu fault query: {r:?}, {} address(es), {} vendor info(s), {} B binary",
+                counts.address_info_count, counts.vendor_info_count, counts.vendor_binary_size);
+            for a in &addrs {
+                eprintln!("  addr {:#018x} type={:?} precision={:?}",
+                    a.reported_address, a.address_type, a.address_precision);
+            }
+            for vinfo in &vendor {
+                eprintln!(
+                    "  vendor desc={:?} code={:#x} data={:?}",
+                    vinfo.description, vinfo.vendor_fault_code, vinfo.vendor_fault_data
+                );
+            }
+            // printable strings from the vendor binary, then the raw bytes
+            let mut run: Vec<u8> = Vec::new();
+            for (i, b) in binary.iter().enumerate() {
+                if b.is_ascii_graphic() || *b == b' ' {
+                    run.push(*b);
+                } else {
+                    if run.len() >= 4 {
+                        eprintln!("  bin+{i:06}: {}", String::from_utf8_lossy(&run));
+                    }
+                    run.clear();
+                }
+            }
+            if run.len() >= 4 {
+                eprintln!("  bin+{:06}: {}", binary.len() - run.len(), String::from_utf8_lossy(&run));
+            }
+            for chunk in binary.chunks(32) {
+                let mut hex = String::new();
+                for b in chunk {
+                    hex.push_str(&format!("{b:02x}"));
+                }
+                eprintln!("  bin {hex}");
+            }
+            eprintln!("last dispatches before the fault:");
+            for line in super::record::recent_dispatches() {
+                eprintln!("  {line}");
+            }
+        }
+        // attribute the fault: dump the live allocation map (sorted). Faults on this driver have all
+        // equalled a valid in-buffer address with bit 32 set, so mark those variants too.
         if let Some(fa) = addrs.first().map(|a| a.reported_address) {
+            let variants = [fa, fa ^ (1u64 << 32), fa.wrapping_add(1u64 << 32), fa.wrapping_sub(1u64 << 32)];
             let mut v: Vec<(u64, u64, Heap, String)> = self.allocs.borrow().clone();
             v.sort_by_key(|(a, ..)| *a);
             eprintln!("gpu fault at {fa:#x}; live allocations:");
             for (lo, sz, h, label) in &v {
-                let mark = if fa >= *lo && fa < *lo + *sz {
-                    "  <== CONTAINS FAULT"
-                } else if fa >= lo.saturating_sub(1 << 20) && fa < *lo + *sz + (1 << 20) {
-                    "  (neighbour)"
-                } else {
-                    ""
+                let hit = variants.iter().position(|x| *x >= *lo && *x < *lo + *sz);
+                let mark = match hit {
+                    Some(0) => "  <== CONTAINS FAULT",
+                    Some(i) => "  <== CONTAINS FAULT±2^32",
+                    None if fa >= lo.saturating_sub(1 << 20) && fa < *lo + *sz + (1 << 20) => {
+                        "  (neighbour)"
+                    }
+                    _ => "",
                 };
                 eprintln!("  {lo:#018x}..{:018x} {sz:>12} {h:?} {label}{mark}", lo + sz);
             }

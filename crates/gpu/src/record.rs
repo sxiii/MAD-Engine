@@ -43,10 +43,26 @@ fn trace_dispatch(name: &str, groups: [u32; 3], bytes: &[u8]) {
         use std::fmt::Write;
         let _ = write!(args, "{:016x} ", u64::from_le_bytes(w));
     }
-    eprintln!(
+    let line = format!(
         "ktrace t={t:.6} {name} g={}x{}x{} args={}",
         groups[0], groups[1], groups[2], args.trim_end()
     );
+    eprintln!("{line}");
+    // keep the tail for the fault report: the last dispatches submitted before a page fault are
+    // the suspects, and re-finding them in a 3000-line log after a reset is painful
+    let mut recent = RECENT.lock().unwrap();
+    recent.push_back(line);
+    if recent.len() > 64 {
+        recent.pop_front();
+    }
+}
+
+static RECENT: std::sync::Mutex<std::collections::VecDeque<String>> =
+    std::sync::Mutex::new(std::collections::VecDeque::new());
+
+/// The last 64 traced dispatches, oldest first (only populated with `MAD_KTRACE=1`).
+pub fn recent_dispatches() -> Vec<String> {
+    RECENT.lock().unwrap().iter().cloned().collect()
 }
 
 /// Push-constant argument structs must be plain data: `#[repr(C)]`, only `u32`/`f32`/`u64` fields,
