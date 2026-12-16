@@ -10,11 +10,13 @@ layout(push_constant, scalar) uniform P {
     U32Buf step;   // u32[1] = token id
     U8Buf emb;     // token_embd, 1408 B per row
     F32Buf res;    // out f32[4 × 2048]
+    uint rows;     // MAD-FWSP: number of embedding rows (token bound)
 } p;
 void main() {
     // verify window: grid y = column; token of column c = step word 1 + c, res [c][8192]
     uint col = gl_WorkGroupID.y;
-    uint tok = p.step.v[1u + col];
+    // MAD-FWSP fault guard: an out-of-range id (an empty sampler pick) decodes row 0, never OOB
+    uint tok = p.step.v[1u + col] < p.rows ? p.step.v[1u + col] : 0u;
     uint sb = gl_WorkGroupID.x, j = gl_LocalInvocationIndex;
     uint64_t row = uint64_t(p.emb) + uint64_t(tok) * 1408ul + uint64_t(sb) * 176ul;
     U8Buf b = U8Buf(row);

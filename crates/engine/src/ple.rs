@@ -10,6 +10,7 @@
 //! 4 dispatches, 2 barriers (embed, then key ‖ value → mix).
 
 use crate::matvec::MatVec;
+use crate::sample::N_VOCAB;
 use crate::weights::DeviceWeights;
 use gguf::GgmlType;
 use gpu::{Args, Gpu, Kernel, Recorder, Result, kernels};
@@ -23,6 +24,8 @@ pub(crate) struct EmbedArgs {
     pub(crate) step: u64,
     pub(crate) emb: u64,
     pub(crate) res: u64,
+    /// MAD-FWSP: number of embedding rows — the kernel's token bound (fault guard).
+    pub(crate) rows: u32,
 }
 unsafe impl Args for EmbedArgs {}
 
@@ -34,7 +37,8 @@ pub struct EmbedAqArgs {
     pub emb: u64,
     pub res: u64,
     pub row_bytes: u32,
-    pub pad0: u32,
+    /// MAD-FWSP: number of embedding rows — the kernel's token bound (fault guard).
+    pub rows: u32,
     pub pad1: u32,
     pub pad2: u32,
 }
@@ -226,7 +230,7 @@ impl PleKernels {
                     emb: w.emb,
                     res,
                     row_bytes: w.emb_rb as u32,
-                    pad0: 0,
+                    rows: N_VOCAB,
                     pad1: 0,
                     pad2: 0,
                 },
@@ -239,6 +243,7 @@ impl PleKernels {
                     step,
                     emb: w.emb,
                     res,
+                    rows: N_VOCAB,
                 },
             );
         }

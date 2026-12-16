@@ -70,7 +70,7 @@ impl<'g> Decoder<'g> {
                     emb: self.ple.emb,
                     res: a.res,
                     row_bytes: self.ple.emb_rb as u32,
-                    pad0: 0,
+                    rows: N_VOCAB,
                     pad1: 0,
                     pad2: 0,
                 },
@@ -83,6 +83,7 @@ impl<'g> Decoder<'g> {
                     step: pf.pstep.addr,
                     emb: self.ple.emb,
                     res: a.res,
+                    rows: N_VOCAB,
                 },
             );
         }

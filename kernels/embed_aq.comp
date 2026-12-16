@@ -13,7 +13,7 @@ layout(push_constant, scalar) uniform P {
     U8Buf emb;    // token_embd (AQ), row_bytes на строку
     F32Buf res;   // out f32[4 × 2048]
     uint row_bytes;
-    uint pad0;
+    uint rows;    // MAD-FWSP: число строк эмбеддинга (граница токена)
     uint pad1;
     uint pad2;
 } p;
@@ -27,7 +27,8 @@ uint bytes_at(uint64_t a, uint n) {
 
 void main() {
     uint col = gl_WorkGroupID.y;
-    uint tok = p.step.v[1u + col];
+    // MAD-FWSP fault guard: пустой пик сэмплера (id вне словаря) декодирует строку 0, не OOB
+    uint tok = p.step.v[1u + col] < p.rows ? p.step.v[1u + col] : 0u;
     uint i = gl_WorkGroupID.x * 256u + gl_LocalInvocationIndex; // 0..2047
     uint64_t base = uint64_t(p.emb) + uint64_t(tok) * uint64_t(p.row_bytes);
     uint wbytes = 2048u * AQ_BITS / 8u;

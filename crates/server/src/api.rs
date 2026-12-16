@@ -192,11 +192,13 @@ impl App {
     }
 
     /// Keep token boundaries through chat parsing, including speculative groups.
+    /// MAD-FWSP: the bounds check is the last line of defence — an out-of-vocabulary token
+    /// (an empty sampler pick leaking past the engine's guards) is dropped, not a panic.
     fn visible<'a>(&'a self, toks: &'a [u32]) -> impl Iterator<Item = u32> + 'a {
         toks.iter()
             .copied()
             .take_while(|t| !self.eog.contains(t))
-            .filter(|&t| !self.hidden[t as usize])
+            .filter(|&t| (t as usize) < self.hidden.len() && !self.hidden[t as usize])
     }
 }
 

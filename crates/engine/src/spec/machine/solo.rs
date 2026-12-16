@@ -58,6 +58,14 @@ impl<'a> Gen<'a> {
             }
             lap(&mut t);
         }
+        // MAD-FWSP: an out-of-vocabulary token means the sampler saw no candidate (all logits
+        // NaN); fail cleanly instead of pushing it into the token stream.
+        if o.token >= crate::sample::N_VOCAB {
+            return Err(gpu::Error::Missing(format!(
+                "the sampler produced no candidate (all logits NaN?); token {:#x} at pos {pos0}",
+                o.token
+            )));
+        }
         self.seq.push(o.token);
         dec.shortlist_add(o.token);
         self.eog = cfg.eog.contains(&o.token);

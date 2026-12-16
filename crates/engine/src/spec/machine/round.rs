@@ -137,6 +137,14 @@ impl<'a> Gen<'a> {
             }
             None if r.cap == 0 => (Vec::new(), 0, 0, 0),
             None => {
+                // MAD-FWSP: an empty pick (n = 0: the sampler saw no candidate, token = 0xFFFFFFFF)
+                // is not a draft — feeding it to the window would embed an out-of-vocabulary row.
+                let d: Vec<crate::sample::Pick> = d
+                    .iter()
+                    .filter(|o| o.n != 0 && o.token < crate::sample::N_VOCAB)
+                    .copied()
+                    .collect();
+                let d: &[crate::sample::Pick] = &d;
                 let drafts: Vec<u32> = d.iter().map(|o| o.token).collect();
                 self.drafts_log.push((r.pos0 as u32, drafts.clone()));
                 for (m, o) in mg.iter_mut().zip(d) {
@@ -231,6 +239,17 @@ impl<'a> Gen<'a> {
                 .is_some_and(|tk| dec.in_shortlist(tk) == Some(false));
         self.st.short_miss += short_miss as usize;
         let taken = v.taken;
+        // MAD-FWSP: an out-of-vocabulary token here means the target sampler saw no candidate
+        // (all logits NaN); fail cleanly instead of pushing it into the token stream.
+        if let Some(&bad) = taken
+            .iter()
+            .find(|&&t| t >= crate::sample::N_VOCAB)
+        {
+            return Err(gpu::Error::Missing(format!(
+                "the target sampler produced no candidate (all logits NaN?); bad token {bad:#x} at pos {}",
+                self.pos0
+            )));
+        }
         self.tl.compare_s += lap(&mut t);
         // columns that became part of the sequence: id_last and the confirmed drafts before the last sample
         let n_cols = taken.len();
