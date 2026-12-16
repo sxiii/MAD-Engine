@@ -11,7 +11,7 @@ use engine::sample::{Mt19937, SampleParams};
 use engine::spec::{self, Duo, Gen, Generated, Hooks, ImageCells, Phase, Session, Settings};
 use gpu::Gpu;
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 /// What the jobs of one load share.
@@ -115,6 +115,12 @@ impl<'w> Run<'w> {
         job: Job,
         beside: Option<&Gen<'_>>,
     ) -> Start<'w> {
+        // MAD-FWSP DIAG: the very first line — before anything can drop the sink
+        eprintln!(
+            "engine: DIAG Run::start: entered (prompt {} tokens, cancel={})",
+            job.req.prompt.len(),
+            job.cancel.load(Ordering::Relaxed)
+        );
         let Job {
             req,
             sink,
@@ -441,5 +447,7 @@ impl<'w> Run<'w> {
 
 /// What a finished job without a generation reports.
 pub(super) fn nothing(job: Job) {
+    // MAD-FWSP DIAG
+    eprintln!("engine: DIAG nothing(): finishing sink with Ok(default)");
     job.sink.finish(Ok(GenStats::default()));
 }

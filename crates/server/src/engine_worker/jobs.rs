@@ -73,7 +73,13 @@ pub(super) fn serve_jobs(
                     },
                 },
                 1 if shop.dec.seq_count() >= 2 => rx.try_recv().ok(),
-                _ => None,
+                _ => {
+                    // MAD-FWSP DIAG: a Gen sits in `next` but is not ready to take up
+                    if matches!(next, Some(Command::Gen(_))) {
+                        eprintln!("engine: DIAG serve_jobs: Gen in next NOT ready (active={active})");
+                    }
+                    None
+                }
             };
         }
         let running = runs.iter().flatten().next();
@@ -102,7 +108,15 @@ pub(super) fn serve_jobs(
             _ => false,
         };
         if ready && let Some(Command::Gen(job)) = next.take() {
+            // MAD-FWSP DIAG: the job left `next` — Run::start is next
+            eprintln!(
+                "engine: DIAG serve_jobs: took Gen (cancel={}, prompt {} tokens)",
+                job.cancel.load(Ordering::Relaxed),
+                job.req.prompt.len()
+            );
             if job.cancel.load(Ordering::Relaxed) {
+                // MAD-FWSP DIAG
+                eprintln!("engine: DIAG serve_jobs: Gen was cancelled → nothing()");
                 nothing(job);
                 continue;
             }
