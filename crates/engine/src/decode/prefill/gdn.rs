@@ -108,7 +108,7 @@ impl<'g> Decoder<'g> {
                 &pf.buf,
                 s.ba - pf.buf.addr,
                 &self.step,
-                STEP_NANCHK + 8448 - self.step.addr,
+                STEP_NANCHK + 8448,
                 16 * 64 * 4,
             );
         }
@@ -200,14 +200,14 @@ impl<'g> Decoder<'g> {
                 &pf.buf,
                 s.o + 4096 * 5 * 4 - pf.buf.addr,
                 &self.step,
-                STEP_NANCHK + 9472 - self.step.addr,
+                STEP_NANCHK + 9472,
                 1024,
             );
             r.copy(
                 &self.states.buffer,
                 state - self.states.buffer.addr + 16384 * 4,
                 &self.step,
-                STEP_NANCHK + 10496 - self.step.addr,
+                STEP_NANCHK + 10496,
                 1024,
             );
         }
@@ -239,7 +239,7 @@ impl<'g> Decoder<'g> {
                 &pf.buf,
                 s.y + 4096 * 5 * 4 - pf.buf.addr,
                 &self.step,
-                STEP_NANCHK + 11520 - self.step.addr,
+                STEP_NANCHK + 11520,
                 1024,
             );
         }
@@ -250,7 +250,7 @@ impl<'g> Decoder<'g> {
                 &pf.buf,
                 a.out + 2048 * 5 * 4 - pf.buf.addr,
                 &self.step,
-                STEP_NANCHK + 12544 - self.step.addr,
+                STEP_NANCHK + 12544,
                 1024,
             );
         }

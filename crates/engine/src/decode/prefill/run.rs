@@ -141,7 +141,7 @@ impl<'g> Decoder<'g> {
                         &pf.buf,
                         a.res + 8192 * 5 * 4 - pf.buf.addr,
                         &self.step,
-                        STEP_NANCHK + 13568 - self.step.addr,
+                        STEP_NANCHK + 13568,
                         1024,
                     );
                 }
