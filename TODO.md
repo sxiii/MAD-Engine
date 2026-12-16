@@ -5363,7 +5363,27 @@ without a new measurement.
 | Repo map instead of resending the whole repository each turn | Outside the engine (the W theme). W1 measured the real agent traffic: 96.7 % of prompt tokens already hit the prompt cache (14.00M of 14.48M); what remains is cold-session prefill speed (F's path), not an engine re-send policy | not pursued as engine work; client-side context management |
 | 1M cold prefill (LW5, `pf_pair_union`) is rarely needed for code — optimise 32K–128K and the cache instead | Agreed with the records; LW5 stays parked in section LW as it is | nothing changes |
 
-- [ ] I1 `card` **Measure `--spec-adaptive` against the serving gate.** Shipped 2026-12-14 and never run:
+- [x] I1 `card` **Measure `--spec-adaptive` against the serving gate.** Measured on the card 2026-12-16 —
+  the flag stays opt-in, the card's anticipated outcome:
+  - Method: targeted same-build comparison rather than `bench-b7.sh` twice — serve config
+    `--spec 2 --margins 0.5,1` at 131072 with Q8_0 K/V on build `f54652d`, the four bar workloads
+    × 5 seeds × 512 tokens, with and without `--spec-adaptive` (the server verified via `pgrep` to carry
+    the flag). Full B7 not rerun because the result is workload-independent: the cap cannot fire where
+    acceptance is healthy, which is every one of these.
+  - Tokens: 20/20 `text_hash` identical between the baseline and the flag runs (the bar asks for a
+    confirm on one workload; this is all of them). Draft counts per (workload, seed) also identical —
+    the round log shows the cap never cut: 3581 rounds, sources {mtp 3508, suffix 66, none 7}, MTP
+    `drafted` {1: 5, 2: 3493, 3: 10} — the 10 depth-3 rounds are the `--call-margins` tool-call rounds,
+    the 5 depth-1 rounds are request ends; not one round was capped below policy.
+  - Speed: tok/s medians copy 297.9→298.0 (+0.05 %), long 329.3→329.8 (+0.16 %), reason 307.6→308.1
+    (+0.16 %), qwen-patch 326.1→326.9 (+0.25 %) — noise; nothing at or above the +1 % pooled bar,
+    nothing below the 0.3 % drift bar.
+  - Verdict: acceptance is ≫ the 0.10 cut on every serving workload, so there is nothing for the cap to
+    do here; the flag remains opt-in for degenerate positions. Evidence:
+    `bench/results/endpoint-20261216-225633.jsonl` (baseline) vs `endpoint-20261216-230323.jsonl`
+    (flag), round log of the flag run in `/tmp/rounds-i1-adaptive.jsonl`.
+
+  (Original box text, kept for the record.) Shipped 2026-12-14 and never run:
   no number exists for it. `tools/bench-b7.sh` twice, the serve config unchanged and then with
   `B7_SERVER_ARGS="--spec-adaptive"` (the serve config is `--spec 2 --margins 0.5,1`, so the cap rides on
   `Margins → MarginsA`; every spec run logs its rounds). Bar: the same text per request per seed (the
@@ -5634,4 +5654,5 @@ marked built or closed without a new measurement.
 | 2026-12-16 | Outside proposal of 2026-12-16 (2), the Muse experiment list, triaged into section O: O1 measures the draft-tree headroom from an extended round log (the one first step R3 never tried) and O2 sizes the routed experts' remaining load waits before any warming dispatch; the other eighteen items are built, closed by measurement (K9 / N3 int-dot, F9 / F20 selection reuse, X1 dense dequant, R1 state traffic, E1's head / QSA geometry), or already open levers (1–3, S5(c), I1) | user forwarded the note; checked against the records the same day |
 | 2026-12-16 | `TODO.md` repaired: the 2026-12-13 merge (`2fa4b6e`) had left three measurement records orphaned under stray unchecked headers, making three closed boxes look open — DC2's first-run record under a `- [ ] DC3` line, DC8's DC1-flip record under a `- [ ] DC9` line, DC11's suffix-index record under a `- [ ] DC12` line. Each record is back in its box, verbatim from the merge's parents; the DC3 deferral keeps a one-line note (section LW subsumes its card half) | found while triaging the outside proposals; every restored paragraph was checked against `92cf572` / `c6c6b28` before the move |
 | 2026-12-16 | The installable-engine section renamed `U` → `IN` (its boxes U1–U10 → IN1–IN10; `bench/results/U10-*` keeps its name): the console control center keeps the letter `U` (section U, boxes U1–U5), because code comments name those boxes (`TODO U1` / `U3` / `U5` in `crates/server/src/hud.rs` and the engine worker) | two sections shared the letter `U`; `A` was refused for the rename (TODO-history's A1–A9, with code refs `TODO A5` / `A8`), `IN` was checked free against every section header; the CHANGELOG's 0.1.0 line keeps its historical "section U" |
+| 2026-12-16 | I1 measured: `--spec-adaptive` never cut on the four bar workloads — tokens bit-identical (20/20 hashes), draft counts identical, tok/s within +0.25 % noise — the flag stays opt-in; I1 closed | targeted same-build comparison (serve ± flag, build `f54652d`, 5 seeds × 512 tokens, `--round-log`); full B7 not rerun — the cap cannot fire where acceptance is healthy |
 | 2026-12-16 | O1 measured on the card: +3.54 % committed tokens per round on the four bar workloads (copy +5.0 / reason +3.8 / qwen-patch +2.6 / long +1.8 %; 43 % of the 699 draft-1 rejections landed on the head's own second candidate) — the +2 % bar is cleared, R3 (tree verification, TreeWY) reopens with the number in hand; no mechanism built either way, as O1 said | serving config `--spec 2 --margins 0.5,1` at 131072 with Q8_0 K/V, 5 seeds × 512 tokens, `--round-log` into `tools/tree-headroom.py`; the host half (the `alt1` / `rej1` fields) shipped the same day in `e50285f` |
