@@ -60,6 +60,9 @@ fn trace_dispatch(name: &str, groups: [u32; 3], bytes: &[u8]) {
 static RECENT: std::sync::Mutex<std::collections::VecDeque<String>> =
     std::sync::Mutex::new(std::collections::VecDeque::new());
 
+/// MAD_SYNC=1: serialized per-dispatch submission (see [`Recorder::dispatch`]).
+static SYNC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
 /// The last 64 traced dispatches, oldest first (only populated with `MAD_KTRACE=1`).
 pub fn recent_dispatches() -> Vec<String> {
     RECENT.lock().unwrap().iter().cloned().collect()
@@ -165,6 +168,44 @@ impl<'g> Recorder<'g> {
         }
         self.n_dispatch += 1;
         self.after(k.name);
+        // MAD_SYNC=1: diagnose a page fault by making this dispatch the only work in flight - end,
+        // submit, wait, then re-begin the same command buffer. The last traced dispatch when the
+        // fault is reported is then the culprit with certainty, and with a single dispatch in
+        // flight the driver's queue-level reset usually succeeds (no MODE1, desktop survives).
+        if *SYNC.get_or_init(|| std::env::var("MAD_SYNC").is_ok_and(|v| v == "1")) {
+            self.sync_flush();
+        }
+    }
+
+    fn sync_flush(&mut self) {
+        unsafe {
+            let d = &self.gpu.device;
+            let _ = d.end_command_buffer(self.cb);
+            if let Ok(fence) = d.create_fence(&vk::FenceCreateInfo::default(), None) {
+                let _ = d.queue_submit(
+                    self.gpu.queue_handle(),
+                    &[vk::SubmitInfo::default().command_buffers(&[self.cb])],
+                    fence,
+                );
+                // poll like Gpu::run: blocking waits may not be compiled in
+                loop {
+                    match d.get_fence_status(fence) {
+                        Ok(true) => break,
+                        Ok(false) => std::hint::spin_loop(),
+                        Err(_) => break,
+                    }
+                }
+                d.destroy_fence(fence, None);
+            }
+            let _ = d.reset_command_buffer(self.cb, vk::CommandBufferResetFlags::RELEASE_RESOURCES);
+            let _ = d.begin_command_buffer(
+                self.cb,
+                &vk::CommandBufferBeginInfo::default(),
+            );
+            self.bound = vk::Pipeline::null();
+        }
+        // surface the fault right here, with this dispatch still last in the trace ring
+        let _ = self.gpu.check_fault();
     }
 
     /// Execution + memory dependency: everything before (compute or transfer) is finished and

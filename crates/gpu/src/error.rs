@@ -160,6 +160,10 @@ pub(crate) fn vk_error(call: &'static str, result: vk::Result) -> Error {
 pub(crate) const FAULT_EXT: &CStr = c"VK_EXT_device_fault";
 
 impl Gpu {
+    /// The compute queue handle (for the serialized MAD_SYNC=1 diagnosis path in `record.rs`).
+    pub(crate) fn queue_handle(&self) -> vk::Queue {
+        self.queue
+    }
     /// Sets the latch if this process has page-faulted on the card: a kernel or a transfer addressed
     /// memory outside its buffers. Asks the driver (`vkGetDeviceFaultInfoEXT`), and radv asks the kernel
     /// for the last fault in this process's GPU address space: one ioctl, whether or not the device is
@@ -251,7 +255,7 @@ impl Gpu {
                 let hit = variants.iter().position(|x| *x >= *lo && *x < *lo + *sz);
                 let mark = match hit {
                     Some(0) => "  <== CONTAINS FAULT",
-                    Some(i) => "  <== CONTAINS FAULT±2^32",
+                    Some(_) => "  <== CONTAINS FAULT±2^32",
                     None if fa >= lo.saturating_sub(1 << 20) && fa < *lo + *sz + (1 << 20) => {
                         "  (neighbour)"
                     }
