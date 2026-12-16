@@ -26,6 +26,15 @@ impl<'g> Decoder<'g> {
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(N_LAYER);
+        // MAD-FWSP (ktrace): per-layer residual NaN checkpoints — which trunk layer first poisons
+        // the residual during prefill. Flags: word il = first layer/side whose res held a NaN
+        // (tag = il*2+side), word il+48 = first bad element index. The window keeps its own
+        // 128 B fill of the first words, so this wider fill does not disturb it.
+        let nanchk = ktrace();
+        if nanchk {
+            r.fill(&self.step, STEP_NANCHK, 512, u32::MAX);
+            r.barrier();
+        }
         let mut m = 0usize;
         let mut pending: Option<Combine> = None;
         let combine = |r: &mut Recorder<'g>, res: u64, c: Combine| {
@@ -112,6 +121,20 @@ impl<'g> Decoder<'g> {
                     self.pf_moe(&mut r, pf, &l.moe, n, nr);
                 }
                 r.barrier();
+                if nanchk {
+                    r.dispatch(
+                        &self.k.nan,
+                        [(8192 * n).div_ceil(256), 1, 1],
+                        &crate::decode::window::NanArgs {
+                            src: a.res,
+                            flags: self.step.addr + STEP_NANCHK,
+                            n: 8192 * n,
+                            tag: il as u32 * 2 + side as u32,
+                            slot: il as u32,
+                        },
+                    );
+                    r.barrier();
+                }
                 pending = Some(Combine {
                     out: a.out,
                     inj: a.inj[m % 2],
@@ -251,6 +274,21 @@ impl<'g> Decoder<'g> {
             trace::emit("chunk", t0, &f, (trace::mono() - t0 - c.wait_s) * 1e3);
         }
         let (t, res) = run?;
+        // MAD-FWSP (ktrace): report the first layer whose residual went NaN during this chunk.
+        if ktrace() {
+            // SAFETY: the run completed; the GPU is idle here.
+            let b = unsafe { self.step.bytes_mut() };
+            let o = STEP_NANCHK as usize;
+            let w = |i: usize| u32::from_le_bytes(b[o + 4 * i..o + 4 * i + 4].try_into().unwrap());
+            match (0..N_LAYER).find(|&il| w(il) != u32::MAX) {
+                None => eprintln!("prefill nanchk: residual clean through all {N_LAYER} layers"),
+                Some(il) => eprintln!(
+                    "prefill nanchk: res NaN first after layer {il} side {} (pos={pos} nr={nr}) idx={}",
+                    w(il) % 2,
+                    w(il + 48)
+                ),
+            }
+        }
         self.pf_last = (nr, res);
         if mtp {
             self.mtp_pos = pos + nr;

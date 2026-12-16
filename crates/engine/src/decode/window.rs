@@ -5,13 +5,13 @@ use super::*;
 /// MAD_KTRACE: push constants of `nan_check.comp` (one buffer checkpoint per dispatch).
 #[repr(C)]
 #[derive(Clone, Copy)]
-struct NanArgs {
-    src: u64,
-    flags: u64,
-    n: u32,
-    tag: u32,
+pub(crate) struct NanArgs {
+    pub(crate) src: u64,
+    pub(crate) flags: u64,
+    pub(crate) n: u32,
+    pub(crate) tag: u32,
     /// Flag word: 0 = residual, 1 = mixed, 2 = out, 3 = GDN state.
-    slot: u32,
+    pub(crate) slot: u32,
 }
 unsafe impl gpu::Args for NanArgs {}
 
