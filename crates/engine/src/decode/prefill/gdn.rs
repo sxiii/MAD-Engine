@@ -100,6 +100,18 @@ impl<'g> Decoder<'g> {
         self.pf_mul(r, pf, &ba, n);
         r.barrier();
         nc_scan(r, s.qkvz, 12288 * n, 40, 104);
+        nc_scan(r, s.ba, 64 * n, 47, 111);
+        if nc {
+            // MAD-FWSP: value dump zone in the step buffer (past the window's freeze at +8320):
+            // ba rows 0..16, o/state/y/out/res token 5, res token 5 (run.rs).
+            r.copy(
+                &pf.buf,
+                s.ba - pf.buf.addr,
+                &self.step,
+                STEP_NANCHK + 8448 - self.step.addr,
+                16 * 64 * 4,
+            );
+        }
         let win = GdnState::win(state);
         r.dispatch(
             &pf.conv,
@@ -181,6 +193,24 @@ impl<'g> Decoder<'g> {
         r.barrier();
         nc_scan(r, s.o, 4096 * n, 42, 106);
         nc_scan(r, state, 32 * 128 * 128, 43, 107);
+        if nc {
+            // token 5 (the first poisoned token per the idx scans): o/y head of the delta out,
+            // and the state rows from the first bad index.
+            r.copy(
+                &pf.buf,
+                s.o + 4096 * 5 * 4 - pf.buf.addr,
+                &self.step,
+                STEP_NANCHK + 9472 - self.step.addr,
+                1024,
+            );
+            r.copy(
+                &self.states.buffer,
+                state - self.states.buffer.addr + 16384 * 4,
+                &self.step,
+                STEP_NANCHK + 10496 - self.step.addr,
+                1024,
+            );
+        }
         // pack16 supplies zeroes beyond the last real row. Exact mat-vecs
         // bypass packing and read all four columns of their final batch.
         let rows = if pf.exact { n } else { nr };
@@ -203,8 +233,27 @@ impl<'g> Decoder<'g> {
         r.barrier();
         g.record_pack(r, s.y, 4096, 4096, rows, s.y16, s.y16_lo);
         r.barrier();
+        if nc {
+            // y aliases o (the norm updates in place): this dump shows the norm OUTPUT.
+            r.copy(
+                &pf.buf,
+                s.y + 4096 * 5 * 4 - pf.buf.addr,
+                &self.step,
+                STEP_NANCHK + 11520 - self.step.addr,
+                1024,
+            );
+        }
         self.pf_mul(r, pf, &out, n);
         nc_scan(r, a.out, 2048 * n, 44, 108);
+        if nc {
+            r.copy(
+                &pf.buf,
+                a.out + 2048 * 5 * 4 - pf.buf.addr,
+                &self.step,
+                STEP_NANCHK + 12544 - self.step.addr,
+                1024,
+            );
+        }
         if let Some(l) = &w.out_lora {
             self.k
                 .gdn

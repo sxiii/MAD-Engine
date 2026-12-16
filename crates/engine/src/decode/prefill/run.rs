@@ -135,6 +135,16 @@ impl<'g> Decoder<'g> {
                     nc(&mut r, a.mixed, 2048 * n, 45, 109);
                     nc(&mut r, a.inj[0], 4 * n, 46, 110);
                 }
+                if nanchk && il == 0 && side == 1 {
+                    // res token 5 after the deferred GDN combine — the poison site itself.
+                    r.copy(
+                        &pf.buf,
+                        a.res + 8192 * 5 * 4 - pf.buf.addr,
+                        &self.step,
+                        STEP_NANCHK + 13568 - self.step.addr,
+                        1024,
+                    );
+                }
                 if side == 0 {
                     match &l.mixer {
                         Mixer::Gdn(w, st) => self.pf_gdn(&mut r, pf, w, *st, n, nr, nanchk && il == 0),
@@ -324,15 +334,48 @@ impl<'g> Decoder<'g> {
                             }
                         };
                         eprintln!(
-                            "prefill nanchk layer0: {} | {} | {} | {} | {} | {} | {}",
+                            "prefill nanchk layer0: {} | {} | {} | {} | {} | {} | {} | {}",
                             chk("mixed", 45, 109),
                             chk("inj0", 46, 110),
                             chk("qkvz", 40, 104),
+                            chk("ba", 47, 111),
                             chk("qkv", 41, 105),
                             chk("delta_o", 42, 106),
                             chk("state", 43, 107),
                             chk("gdn_out", 44, 108),
                         );
+                        // MAD-FWSP: the frozen values around the first poison (step-buffer dump
+                        // zone written by pf_gdn / the layer loop, offsets past the window freeze).
+                        let f = |off: usize, k: usize| -> String {
+                            (0..k)
+                                .map(|i| {
+                                    let v = f32::from_le_bytes(
+                                        b[o + off + 4 * i..o + off + 4 * i + 4]
+                                            .try_into()
+                                            .unwrap(),
+                                    );
+                                    format!("{v:.4}")
+                                })
+                                .collect::<Vec<_>>()
+                                .join(",")
+                        };
+                        eprintln!("prefill nanchk ba[t][1] (t=0..7): {}", (0..8)
+                            .map(|t| format!("{:.4}", f32::from_le_bytes(
+                                b[o + 8448 + 4 * (64 * t + 1)..o + 8448 + 4 * (64 * t + 1) + 4]
+                                    .try_into().unwrap())))
+                            .collect::<Vec<_>>()
+                            .join(","));
+                        eprintln!("prefill nanchk ba[t][33] (t=0..7): {}", (0..8)
+                            .map(|t| format!("{:.4}", f32::from_le_bytes(
+                                b[o + 8448 + 4 * (64 * t + 33)..o + 8448 + 4 * (64 * t + 33) + 4]
+                                    .try_into().unwrap())))
+                            .collect::<Vec<_>>()
+                            .join(","));
+                        eprintln!("prefill dump o[t5]: {}", f(9472, 8));
+                        eprintln!("prefill dump state[16384..]: {}", f(10496, 8));
+                        eprintln!("prefill dump y[t5] (norm out): {}", f(11520, 8));
+                        eprintln!("prefill dump out[t5]: {}", f(12544, 8));
+                        eprintln!("prefill dump res[t5]: {}", f(13568, 8));
                     }
                 }
             }
