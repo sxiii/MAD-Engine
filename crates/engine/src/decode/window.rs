@@ -49,13 +49,18 @@ impl<'g> Decoder<'g> {
         let plain = |f: &str| cols == 1 && plain.split(',').any(|x| x == f);
         // timing ablation ([`Decoder::set_skip`])
         let on = |f: &str| self.records(f);
-        // MAD_KTRACE: flag the first checkpoint whose residual holds a NaN/inf (nan_check.comp).
-        // Tags: il * 2 + side for each layer block, 80 for the head mixer. The fill is recorded in
-        // the stream so every replay of this cached command resets the flag before the checks.
-        let nanchk = ktrace() && !quiet;
+        // MAD_KTRACE: flag the first checkpoint whose buffer holds a NaN/inf (nan_check.comp).
+        // Tags: residual il * 2 + side (0..79), head residual 80, mixed 200 + il * 2 + side,
+        // mixer out 400 + il * 2 + side, GDN state S 1000 + il. The fill is recorded in the
+        // stream so every replay of this cached command resets the flag before the checks.
+        let nanchk = ktrace();
         let (kn, nflags) = (&self.k.nan, self.step.addr + STEP_NANCHK);
-        let nanchk_res = |r: &mut Recorder<'g>, addr: u64, tag: u32| {
-            r.dispatch(kn, [32, 1, 1], &NanArgs { src: addr, flags: nflags, n: 8192, tag });
+        let nanchk_buf = |r: &mut Recorder<'g>, addr: u64, n: u32, tag: u32| {
+            r.dispatch(
+                kn,
+                [n.div_ceil(256), 1, 1],
+                &NanArgs { src: addr, flags: nflags, n, tag },
+            );
         };
         if nanchk {
             r.fill(&self.step, STEP_NANCHK, 4, u32::MAX);
@@ -147,6 +152,10 @@ impl<'g> Decoder<'g> {
                             .gdn
                             .record(&mut r, &k.mv, w, &s.gdn, self.eps, *st, s.mixed, s.out),
                         Mixer::Gdn(w, st) => {
+                            if nanchk {
+                                // S is f32[32 × 128 × 128], the exact allocation head of the block
+                                nanchk_buf(&mut r, *st, 32 * 128 * 128, 1000 + il as u32);
+                            }
                             let mut seqs = vec![crate::gdn::GdnSeq {
                                 state: *st,
                                 store: self.gdn_stores[il].as_ref().unwrap(),
@@ -206,7 +215,10 @@ impl<'g> Decoder<'g> {
                 }
                 r.barrier();
                 if nanchk {
-                    nanchk_res(&mut r, s.res[cur], (il * 2 + side) as u32);
+                    let t = (il * 2 + side) as u32;
+                    nanchk_buf(&mut r, s.res[cur], 8192, t);
+                    nanchk_buf(&mut r, s.mixed, 2048, 200 + t);
+                    nanchk_buf(&mut r, s.out, 2048, 400 + t);
                     r.barrier();
                 }
                 // the router's ids of this layer, before the next layer's router rewrites them (a
@@ -240,7 +252,7 @@ impl<'g> Decoder<'g> {
         }
         r.barrier();
         if nanchk {
-            nanchk_res(&mut r, s.res[cur], 80);
+            nanchk_buf(&mut r, s.res[cur], 8192, 80);
             r.barrier();
         }
         if on("head") {
@@ -378,29 +390,34 @@ impl<'g> Decoder<'g> {
         };
         let t = self.gpu.run(cmd)?;
         let res = *res;
-        if ktrace() && !quiet {
-            // MAD_KTRACE: per-layer NaN flag (nan_check.comp): the lowest tag whose residual held a
-            // NaN — the first checkpoint at which the poison showed up.
+        if ktrace() {
+            // MAD_KTRACE: per-buffer NaN flag (nan_check.comp): the lowest tag whose buffer held a
+            // NaN — the first checkpoint at which the poison showed up. Also covers the quiet
+            // prefill windows: if one of those is already NaN, the poison predates this window.
             let tag = {
                 // SAFETY: the run completed; the GPU is idle here.
                 let b = unsafe { self.step.bytes_mut() };
                 let o = STEP_NANCHK as usize;
                 u32::from_le_bytes(b[o..o + 4].try_into().unwrap())
             };
-            if tag == u32::MAX {
-                eprintln!("nan_first window: no NaN in any per-layer residual checkpoint (head path?)");
-            } else if tag >= 80 {
-                eprintln!("nan_first window: first NaN at the HEAD mixer output (all 40 layers clean)");
-            } else {
-                eprintln!(
-                    "nan_first window: first NaN after layer {} side {} (attn/gdn or moe block of that layer)",
-                    tag / 2,
-                    tag % 2
-                );
+            let desc = match tag {
+                u32::MAX => "no NaN in any checkpoint".to_string(),
+                80 => "residual after the HEAD mixer".to_string(),
+                t if t >= 1000 => format!("GDN state S of layer {}", t - 1000),
+                t if t >= 400 => {
+                    format!("mixer OUT of layer {} side {}", (t - 400) / 2, (t - 400) % 2)
+                }
+                t if t >= 200 => {
+                    format!("normalized MIXED input of layer {} side {}", (t - 200) / 2, (t - 200) % 2)
+                }
+                t => format!("residual after layer {} side {}", t / 2, t % 2),
+            };
+            eprintln!("nan_first window cols={cols} pos={pos} quiet={quiet}: {desc}");
+            if !quiet {
+                // MAD_KTRACE: residual vs logits vs PLE statistics on the first sampled windows —
+                // the prefill's quiet windows must not consume the probe budget.
+                self.nan_probe("window", res, STEP_WIN_PLE);
             }
-            // MAD_KTRACE: locate a NaN source (residual vs logits vs PLE) on the first real
-            // (sampled) windows — the prefill's quiet windows must not consume the probe budget.
-            self.nan_probe("window", res, STEP_WIN_PLE);
         }
         if log {
             self.elog_read(cols);
