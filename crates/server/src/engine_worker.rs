@@ -289,6 +289,11 @@ fn serve(
         let hud_pin = opt.hud.clone();
         pin = Some(std::thread::spawn(move || {
             let t = Instant::now();
+            if w.ngram.owned {
+                // MAD-FWSP: plegg table is already resident heap memory.
+                eprintln!("engine: n-gram table is an owned plegg mirror, no mlock needed");
+                return true;
+            }
             let bytes = w.model.files[w.ple_table.t.shard].mmap.len() as u64;
             if gpu::available_ram().is_some_and(|free| free < bytes.saturating_add(1 << 30)) {
                 eprintln!(
