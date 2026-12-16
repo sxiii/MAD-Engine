@@ -1,11 +1,12 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
-// MAD_KTRACE diagnostic: flags the lowest `tag` whose source range contains a NaN/inf.
-// The engine records a fill(u32::MAX) + one dispatch per checkpoint; reading `flags[0]` after
-// the run gives the FIRST checkpoint that produced a NaN, without per-layer snapshots.
+// MAD_KTRACE diagnostic: per buffer-class flag. `slot` selects the flag word (0 = residual,
+// 1 = normalized mixer input, 2 = mixer output, 3 = GDN state); the engine records a
+// fill(u32::MAX) + one dispatch per checkpoint, so `flags[slot]` after the run is the FIRST
+// checkpoint of that class that produced a NaN/inf — without per-layer snapshots.
 #include "common.glsl"
 layout(local_size_x = 256) in;
-layout(push_constant, scalar) uniform P { F32Buf src; U32Buf flags; uint n; uint tag; } p;
+layout(push_constant, scalar) uniform P { F32Buf src; U32Buf flags; uint n; uint tag; uint slot; } p;
 void main() {
     uint bad = 0u;
     for (uint i = gl_GlobalInvocationID.x; i < p.n; i += gl_NumWorkGroups.x * 256u) {
@@ -16,6 +17,6 @@ void main() {
         }
     }
     if (bad != 0u && gl_LocalInvocationID.x == 0u) {
-        atomicMin(p.flags.v[0], p.tag);
+        atomicMin(p.flags.v[p.slot], p.tag);
     }
 }
