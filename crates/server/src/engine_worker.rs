@@ -118,6 +118,12 @@ fn run_loop(
                 }
                 continue;
             }
+            // MAD-FWSP: no model loaded — a reload lands here only if the
+            // table was never loaded; answer the refusal and move on.
+            Command::ReloadPle { done, .. } => {
+                let _ = done.send(Err("no model loaded".into()));
+                continue;
+            }
             Command::Gen(job) => job,
         };
         if let Some(why) = &broken {
@@ -327,6 +333,7 @@ fn serve(
         let mut shop = run::Shop {
             g: &g,
             w,
+            w_arc: w,
             eog,
             opt,
             dec: &mut dec,

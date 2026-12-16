@@ -182,6 +182,13 @@ pub struct Job {
 pub enum Command {
     /// Generate for one chat request.
     Gen(Job),
+    /// MAD-FWSP: hot-reload PLE rows from the `*.plegg` sidecar into the owned
+    /// table. Answered only when no generation is active; `done` carries the
+    /// patched-row count or the refusal reason.
+    ReloadPle {
+        rows: Vec<u64>,
+        done: tokio::sync::oneshot::Sender<Result<usize, String>>,
+    },
     /// Free the card without stopping the process; the next chat reloads lazily.
     Unload {
         done: tokio::sync::oneshot::Sender<()>,

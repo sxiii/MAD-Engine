@@ -38,6 +38,19 @@ pub(super) fn serve_jobs(
     };
     loop {
         let active = runs.iter().flatten().count();
+        // MAD-FWSP: hot-reload the plegg mirror only between runs — the 80 B
+        // row copy is not atomic against a concurrent decode.
+        if active == 0 {
+            if let Some(Command::ReloadPle { rows, done }) = next.take() {
+                let mut arc = shop.w_arc.clone();
+                let res: Result<usize, String> = match std::sync::Arc::get_mut(&mut arc) {
+                    Some(w) => w.reload_ple_rows(&rows).map_err(|e| e.to_string()),
+                    None => Err("weights busy: another thread holds a reference".to_string()),
+                };
+                let _ = done.send(res);
+                continue;
+            }
+        }
         // a job to take up: wait for one when idle, look for one when a sequence is free
         if next.is_none() {
             *next = match active {

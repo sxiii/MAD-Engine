@@ -52,7 +52,7 @@ mod anthropic;
 mod chat;
 mod effort;
 mod health;
-use health::{health, unload};
+use health::{health, ple_reload, unload};
 mod json_mode;
 use chat::*;
 mod report;
@@ -257,6 +257,8 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/v1/models", get(models))
         .route("/models", get(models))
         .route("/health", get(health))
+        // MAD-FWSP: hot-reload plegg mirror rows (no restart)
+        .route("/admin/ple-reload", post(ple_reload))
         // llama-swap's preload asks for "/" after /health; it only starts the process, the first
         // chat request loads the model
         .route("/", get(health))

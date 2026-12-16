@@ -100,6 +100,24 @@ impl Model {
         Ok(())
     }
 
+    /// MAD-FWSP: patch bytes of a `replace_owned` tensor in place, bounds-checked.
+    /// Used to hot-reload `*.plegg` mirror rows without a process restart; the
+    /// caller must ensure no generation is decoding the table at this moment.
+    pub fn patch_owned(&mut self, name: &str, off: u64, bytes: &[u8]) -> Result<()> {
+        let Some(&i) = self.index.get(name) else {
+            return bad(format!("missing tensor {name}"));
+        };
+        let Some(b) = self.owned[i].as_deref_mut() else {
+            return bad(format!("{name}: not an owned replacement"));
+        };
+        let end = off as usize + bytes.len();
+        if end > b.len() {
+            return bad(format!("{name}: patch {off}+{} beyond {}", bytes.len(), b.len()));
+        }
+        b[off as usize..end].copy_from_slice(bytes);
+        Ok(())
+    }
+
     /// Replace an entire single-tensor data shard in an already opened model.
     /// Read exactly the supplied file, even if its name looks like part of another
     /// split. Its own split metadata describes its original packaging.

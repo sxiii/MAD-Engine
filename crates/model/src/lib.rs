@@ -205,10 +205,45 @@ pub struct Weights {
     pub token_embd: View,
     pub ple_table: View, // Selected host table in shard 2.
     pub ngram: ngram::Table,
+    /// MAD-FWSP: the `*.plegg` sidecar the owned table was loaded from, when
+    /// one was; the target of [`Weights::reload_ple_rows`].
+    pub plegg: Option<std::path::PathBuf>,
     pub out_hc_norm: View,
     pub out_hc_down: View,
     pub out_hc_up: View,
     pub output: View,
     pub layers: Vec<Layer>,
     pub mtp: Mtp,
+}
+
+impl Weights {
+    /// MAD-FWSP: hot-reload PLE rows from the `*.plegg` sidecar into the owned
+    /// table (bounds-checked in-place patch, `[MFAQ 32 B][80 B rows]`). The
+    /// caller must ensure no generation is running: the 80 B row copy is not
+    /// atomic against a concurrent decode.
+    pub fn reload_ple_rows(&mut self, rows: &[u64]) -> Result<usize> {
+        use std::io::{Read, Seek, SeekFrom};
+        let path = self
+            .plegg
+            .as_ref()
+            .ok_or_else(|| Error("no plegg sidecar to reload from".into()))?;
+        let row_bytes = self.ngram.row_bytes;
+        if !(self.ngram.owned && row_bytes == 80) {
+            return Err(Error("table is not an owned 80 B plegg mirror".into()));
+        }
+        let mut f = std::fs::File::open(path).map_err(|e| Error(format!("{path:?}: {e}")))?;
+        let mut buf = vec![0u8; row_bytes as usize];
+        let mut patched = 0usize;
+        for r in rows {
+            f.seek(SeekFrom::Start(4096 + r * row_bytes))
+                .map_err(|e| Error(e.to_string()))?;
+            f.read_exact(&mut buf)
+                .map_err(|e| Error(format!("row {r}: {e}")))?;
+            self.model
+                .patch_owned(ngram::NAME, 32 + r * row_bytes, &buf)
+                .map_err(|e| Error(format!("row {r}: {e}")))?;
+            patched += 1;
+        }
+        Ok(patched)
+    }
 }

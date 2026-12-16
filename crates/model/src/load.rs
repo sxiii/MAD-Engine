@@ -203,6 +203,9 @@ impl Weights {
             token_embd: get(&model, "token_embd.weight")?,
             ple_table: get(&model, ngram::NAME)?,
             ngram,
+            plegg: replacement
+                .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("plegg"))
+                .map(std::path::PathBuf::from),
             out_hc_norm: get(&model, "output_hc_norm.weight")?,
             out_hc_down: get(&model, "output_hc_down.weight")?,
             out_hc_up: get(&model, "output_hc_up.weight")?,
