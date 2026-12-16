@@ -127,6 +127,58 @@ pub struct TensorInfo {
     pub offset: u64,
     /// Index of the shard file that holds the tensor.
     pub shard: usize,
+    /// MAD-FWSP: geometry parsed from the 32-byte MFAQ header for AQ2/AQ4/AQ8 tensors.
+    pub aq: Option<AqMeta>,
+}
+
+/// MAD-FWSP composite AQ geometry. Tensor data layout:
+/// `[32 B MFAQ header][weight: row_count×row_words u32][scales: row_count×groups bf16]
+/// [biases: row_count×groups bf16]`, `groups = row_words·32/bits/group_size`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AqMeta {
+    pub bits: u32,
+    pub group_size: u64,
+    pub row_words: u64,
+    pub row_count: u64,
+}
+
+impl AqMeta {
+    pub const HEADER_BYTES: u64 = 32;
+
+    /// Bytes of one row's weight codes.
+    pub fn weight_row_bytes(&self) -> u64 {
+        self.row_words * 4
+    }
+    /// Groups (scale/bias pairs) per row.
+    pub fn groups_per_row(&self) -> u64 {
+        self.row_words * 32 / self.bits as u64 / self.group_size
+    }
+    /// Bytes of one row: weight + scales + biases.
+    pub fn row_bytes(&self) -> u64 {
+        self.weight_row_bytes() + 2 * self.groups_per_row() * 2
+    }
+    /// Bytes of the whole tensor including the header.
+    pub fn total_bytes(&self) -> u64 {
+        Self::HEADER_BYTES + self.row_bytes() * self.row_count
+    }
+
+    /// Parse a 32-byte MFAQ header.
+    pub fn parse(b: &[u8]) -> Option<AqMeta> {
+        if b.len() < 32 || &b[0..4] != b"MFAQ" {
+            return None;
+        }
+        let u32_at = |o: usize| u32::from_le_bytes(b[o..o + 4].try_into().unwrap());
+        let version = u32_at(4);
+        if version != 1 {
+            return None;
+        }
+        Some(AqMeta {
+            bits: u32_at(8),
+            group_size: u32_at(12) as u64,
+            row_words: u32_at(16) as u64,
+            row_count: u64::from_le_bytes(b[20..28].try_into().ok()?),
+        })
+    }
 }
 
 impl TensorInfo {
@@ -139,8 +191,18 @@ impl TensorInfo {
     pub fn n_rows(&self) -> u64 {
         self.dims[1..].iter().product()
     }
+    /// Bytes of one row at this tensor's actual geometry (AQ-aware).
+    pub fn row_byte_len(&self) -> u64 {
+        match self.aq {
+            Some(a) => a.row_bytes(),
+            None => self.ty.row_bytes(self.row_len()),
+        }
+    }
     pub fn n_bytes(&self) -> u64 {
-        self.ty.row_bytes(self.dims[0]) * self.n_rows()
+        match self.aq {
+            Some(a) => a.total_bytes(),
+            None => self.ty.row_bytes(self.dims[0]) * self.n_rows(),
+        }
     }
 }
 
@@ -286,6 +348,7 @@ impl GgufFile {
                 ty,
                 offset,
                 shard,
+                aq: None,
             });
         }
         let alignment = kv
@@ -296,7 +359,7 @@ impl GgufFile {
             return bad(format!("invalid GGUF alignment {alignment}"));
         }
         let data_offset = (r.p as u64).next_multiple_of(alignment);
-        let f = GgufFile {
+        let mut f = GgufFile {
             path,
             version,
             kv,
@@ -307,6 +370,42 @@ impl GgufFile {
             mmap: Arc::new(mmap),
             lanes,
         };
+        // MAD-FWSP: parse and validate MFAQ headers of AQ tensors right after the
+        // directory is known; geometry here is authoritative for every later reader.
+        for t in f.tensors.iter_mut() {
+            let (bits_expect, is_aq) = match t.ty {
+                GgmlType::AQ2 => (2u32, true),
+                GgmlType::AQ4 => (4u32, true),
+                GgmlType::AQ8 => (8u32, true),
+                _ => (0u32, false),
+            };
+            if !is_aq {
+                continue;
+            }
+            let start = (f.data_offset + t.offset) as usize;
+            let end = start + AqMeta::HEADER_BYTES as usize;
+            if end > f.mmap.len() {
+                return bad(format!("{}: MFAQ header beyond EOF", t.name));
+            }
+            let a = AqMeta::parse(&f.mmap[start..end])
+                .ok_or_else(|| Error::Format(format!("{}: bad MFAQ header", t.name)))?;
+            if a.bits != bits_expect {
+                return bad(format!("{}: MFAQ bits {} != type {bits_expect}", t.name, a.bits));
+            }
+            if !matches!(a.group_size, 32 | 64 | 128) {
+                return bad(format!("{}: MFAQ group_size {}", t.name, a.group_size));
+            }
+            if a.row_words * (32 / a.bits as u64) != t.dims[0] || a.row_count != t.n_rows() {
+                return bad(format!(
+                    "{}: MFAQ geometry {}×{} words ≠ dims {:?} ({})",
+                    t.name, a.row_count, a.row_words, t.dims, t.ty
+                ));
+            }
+            if end as u64 + a.total_bytes() > f.mmap.len() as u64 {
+                return bad(format!("{}: MFAQ extent beyond EOF", t.name));
+            }
+            t.aq = Some(a);
+        }
         for t in &f.tensors {
             if t.offset % alignment != 0 {
                 return bad(format!("{}: offset {} not aligned", t.name, t.offset));
@@ -331,7 +430,10 @@ fn tensor_end(t: &TensorInfo, base: u64) -> Option<u64> {
     if elements == 0 {
         return None;
     }
-    let bytes = (elements / t.ty.block_size()).checked_mul(t.ty.block_bytes())?;
+    let bytes = match t.aq {
+        Some(a) => a.total_bytes(),
+        None => (elements / t.ty.block_size()).checked_mul(t.ty.block_bytes())?,
+    };
     base.checked_add(t.offset)?.checked_add(bytes)
 }
 
@@ -343,6 +445,7 @@ fn rejects_invalid_ranges_before_tensor_access() {
         ty: GgmlType::Q4_K,
         offset: 32,
         shard: 0,
+        aq: None,
     };
     assert_eq!(tensor_end(&t, 32), Some(64 + t.n_bytes()));
     assert_eq!(tensor_end(&t, u64::MAX), None);

@@ -176,6 +176,55 @@ pub fn deq_iq4_xs(b: &[u8], y: &mut [f32]) {
     }
 }
 
+/// MAD-FWSP affine dequantisation. `b` holds exactly one row's worth of bytes
+/// WITHOUT the MFAQ header: `weight (row_words u32, codes low-bit-first) ||
+/// scales (groups × bf16) || biases (groups × bf16)`; `groups = row_words·32/bits/group_size`.
+/// `y.len() == row_words·32/bits`. Mirrors `oqe_conv::dequant_row` (f64 there, f32 here).
+pub fn deq_aq(bits: u32, group_size: u64, row_words: u64, b: &[u8], y: &mut [f32]) {
+    assert!(matches!(bits, 2 | 4 | 8), "AQ bits {bits}");
+    let vpw = 32 / bits;
+    let values = row_words as usize * vpw as usize;
+    assert_eq!(y.len(), values, "AQ: output length mismatch");
+    assert!(values as u64 % group_size == 0, "AQ: row not a multiple of group_size");
+    let groups = (values as u64 / group_size) as usize;
+    let wb = row_words as usize * 4;
+    let weights = &b[..wb];
+    let scales = &b[wb..wb + groups * 2];
+    let biases = &b[wb + groups * 2..wb + groups * 4];
+    let words_per_group = (group_size / vpw as u64) as usize;
+    let mut o = 0usize;
+    for g in 0..groups {
+        let s = bf16_to_f32(u16::from_le_bytes([scales[2 * g], scales[2 * g + 1]]));
+        let bias = bf16_to_f32(u16::from_le_bytes([biases[2 * g], biases[2 * g + 1]]));
+        for w in weights[g * words_per_group * 4..(g + 1) * words_per_group * 4]
+            .chunks_exact(4)
+        {
+            let word = u32::from_le_bytes([w[0], w[1], w[2], w[3]]);
+            for k in 0..vpw as usize {
+                let q = match bits {
+                    2 => (word >> (k * 2)) & 0x3,
+                    4 => (word >> (k * 4)) & 0xf,
+                    _ => (word >> (k * 8)) & 0xff,
+                };
+                y[o] = s * q as f32 + bias;
+                o += 1;
+            }
+        }
+    }
+}
+
+/// Tensor-aware dequantisation: dispatches AQ types through their MFAQ geometry.
+/// `b` must be the tensor's row bytes as returned by [`gguf::Model::rows`] (AQ rows
+/// exclude the MFAQ header).
+pub fn dequantize_tensor(t: &gguf::TensorInfo, b: &[u8], y: &mut [f32]) {
+    match (t.ty, t.aq) {
+        (gguf::GgmlType::AQ2 | gguf::GgmlType::AQ4 | gguf::GgmlType::AQ8, Some(a)) => {
+            deq_aq(a.bits, a.group_size, a.row_words, b, y)
+        }
+        _ => dequantize(t.ty, b, y),
+    }
+}
+
 /// Dequantise `y.len()` elements of type `ty` from `b`. `y.len()` must be a multiple of the block size and
 /// `b` must hold exactly those blocks.
 pub fn dequantize(ty: GgmlType, b: &[u8], y: &mut [f32]) {
@@ -219,7 +268,7 @@ pub fn dequantize(ty: GgmlType, b: &[u8], y: &mut [f32]) {
 /// Convenience: dequantise rows `[r0, r0 + n)` of a model tensor.
 pub fn dequantize_rows(m: &gguf::Model, t: &gguf::TensorInfo, r0: u64, n: u64) -> Vec<f32> {
     let mut y = vec![0f32; (t.row_len() * n) as usize];
-    dequantize(t.ty, m.rows(t, r0, n), &mut y);
+    dequantize_tensor(t, m.rows(t, r0, n), &mut y);
     y
 }
 

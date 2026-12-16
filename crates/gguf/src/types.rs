@@ -32,6 +32,12 @@ pub enum GgmlType {
     F64,
     IQ1_M,
     BF16,
+    /// Custom affine types (MAD-FWSP E2): packed codes + bf16 scales/biases per group.
+    /// Block geometry below is the gs=64 default only; the authoritative metadata is the
+    /// 32-byte MFAQ header parsed into [`TensorInfo::aq`] at open time.
+    AQ2,
+    AQ4,
+    AQ8,
 }
 
 use GgmlType::*;
@@ -66,6 +72,10 @@ const TABLE: &[(GgmlType, u32, u64, u64, &str)] = &[
     (F64, 28, 1, 8, "F64"),
     (IQ1_M, 29, 256, 56, "IQ1_M"),
     (BF16, 30, 1, 2, "BF16"),
+    // MAD-FWSP: custom affine quant (ids from oqe-conv::gguf_write). Bytes = gs=64 default.
+    (AQ2, 100, 32, 12, "AQ2"),
+    (AQ4, 101, 32, 20, "AQ4"),
+    (AQ8, 102, 32, 36, "AQ8"),
 ];
 
 impl GgmlType {

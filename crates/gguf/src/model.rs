@@ -242,8 +242,10 @@ impl Model {
             t.name,
             t.n_rows()
         );
-        let rb = t.ty.row_bytes(t.row_len()) as usize;
+        let rb = t.row_byte_len() as usize;
         let d = self.data(t);
-        &d[r0 as usize * rb..(r0 + n) as usize * rb]
+        // AQ tensors carry a 32-byte MFAQ header before the row data.
+        let base = if t.aq.is_some() { AqMeta::HEADER_BYTES as usize } else { 0 };
+        &d[base + r0 as usize * rb..base + (r0 + n) as usize * rb]
     }
 }
