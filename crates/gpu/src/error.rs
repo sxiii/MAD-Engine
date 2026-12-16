@@ -199,18 +199,18 @@ impl Gpu {
         };
         // attribute the fault: dump the live allocation map (sorted), marking neighbours of the fault
         if let Some(fa) = addrs.first().map(|a| a.reported_address) {
-            let mut v: Vec<(u64, u64, Heap)> = self.allocs.borrow().clone();
+            let mut v: Vec<(u64, u64, Heap, String)> = self.allocs.borrow().clone();
             v.sort_by_key(|(a, ..)| *a);
             eprintln!("gpu fault at {fa:#x}; live allocations:");
-            for &(lo, sz, h) in &v {
-                let mark = if fa >= lo && fa < lo + sz {
+            for (lo, sz, h, label) in &v {
+                let mark = if fa >= *lo && fa < *lo + *sz {
                     "  <== CONTAINS FAULT"
-                } else if fa >= lo.saturating_sub(1 << 20) && fa < lo + sz + (1 << 20) {
+                } else if fa >= lo.saturating_sub(1 << 20) && fa < *lo + *sz + (1 << 20) {
                     "  (neighbour)"
                 } else {
                     ""
                 };
-                eprintln!("  {lo:#018x}..{:018x} {sz:>12} {h:?}{mark}", lo + sz);
+                eprintln!("  {lo:#018x}..{:018x} {sz:>12} {h:?} {label}{mark}", lo + sz);
             }
         }
         Err(set_lost(format!(

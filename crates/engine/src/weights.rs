@@ -170,6 +170,11 @@ fn load_planned(gpu: &Gpu, model: &Model, p: Plan) -> Result<(DeviceWeights, Loa
         .enumerate()
         .map(|(i, t)| (t.name.clone(), i))
         .collect();
+    // Fault attribution: note every tensor's device range in the gpu allocation registry, so
+    // check_fault's dump names the tensor a page fault landed next to (or inside).
+    for t in &tensors {
+        gpu.note_alloc(t.addr, t.bytes, t.heap, &t.name);
+    }
     let report = LoadReport {
         device_bytes: p.bytes(Heap::Device),
         bar_bytes: p.bytes(Heap::Bar),

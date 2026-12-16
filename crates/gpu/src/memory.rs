@@ -197,7 +197,7 @@ impl Gpu {
                 .device
                 .get_buffer_device_address(&vk::BufferDeviceAddressInfo::default().buffer(buf));
             self.tally(heap, size, true);
-            self.allocs.borrow_mut().push((addr, size, heap));
+            self.allocs.borrow_mut().push((addr, size, heap, String::new()));
             Ok(Buffer {
                 buf,
                 mem,
@@ -216,6 +216,12 @@ impl Gpu {
             self.device.destroy_buffer(b.buf, None);
             self.device.free_memory(b.mem, None);
         }
+    }
+
+    /// Notes an extra range in the allocation registry (e.g. one tensor inside a shared arena), so a
+    /// page-fault dump can attribute fault addresses to it. Never un-noted; debug aid only.
+    pub fn note_alloc(&self, addr: u64, size: u64, heap: Heap, label: &str) {
+        self.allocs.borrow_mut().push((addr, size, heap, label.to_string()));
     }
 
     /// An arena of `size` bytes (≤ 2 GiB) for sub-allocation.
