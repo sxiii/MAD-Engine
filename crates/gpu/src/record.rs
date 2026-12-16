@@ -50,6 +50,22 @@ fn trace_dispatch(name: &str, groups: [u32; 3], bytes: &[u8]) {
     eprintln!("{line}");
     // keep the tail for the fault report: the last dispatches submitted before a page fault are
     // the suspects, and re-finding them in a 3000-line log after a reset is painful
+    push_recent(line);
+}
+
+/// MAD_KTRACE line for the untraced write commands (`copy`/`fill`): they can land anywhere in a
+/// buffer, so a fault report without them misses whole classes of writers.
+fn trace_copy(detail: &str) {
+    use std::sync::OnceLock;
+    static ON: OnceLock<bool> = OnceLock::new();
+    if !*ON.get_or_init(|| std::env::var("MAD_KTRACE").is_ok_and(|v| v == "1")) {
+        return;
+    }
+    push_recent(format!("ktrace t={:.6} {detail}", kmono()));
+}
+
+fn push_recent(line: String) {
+    eprintln!("{line}");
     let mut recent = RECENT.lock().unwrap();
     recent.push_back(line);
     if recent.len() > 64 {
@@ -255,6 +271,10 @@ impl<'g> Recorder<'g> {
             dst_offset: dst_off,
             size,
         };
+        trace_copy(&format!(
+            "copy {}+{:#x} -> {}+{:#x} {size} B",
+            src.addr, src_off, dst.addr, dst_off
+        ));
         unsafe {
             self.gpu
                 .device
@@ -268,6 +288,10 @@ impl<'g> Recorder<'g> {
     #[track_caller]
     pub fn fill(&mut self, dst: &Buffer, offset: u64, size: u64, value: u32) {
         dst.check("fill", offset, size);
+        trace_copy(&format!(
+            "fill {}+{:#x} {size} B = {value:#x}",
+            dst.addr, offset
+        ));
         unsafe {
             self.gpu
                 .device

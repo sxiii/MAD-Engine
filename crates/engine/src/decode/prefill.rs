@@ -258,7 +258,11 @@ args!(MtpInArgs {
     eps: f32,
     pad: u32,
     first_h: u64,
-    cat_lo: u64
+    cat_lo: u64,
+    // MAD-FWSP: embedding row config + token bound (fault guard in pf_mtp_in.comp)
+    row_bytes: u32,
+    emb_bits: u32,
+    rows: u32
 });
 
 /// Scratch addresses. The sublayer families share one region (only one of them is alive at a time).

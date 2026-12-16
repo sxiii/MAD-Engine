@@ -154,6 +154,16 @@ impl PleW {
     }
 }
 
+/// MAD-FWSP: bits per weight for the MTP input kernels' `emb_bits` push (0 = not AQ, i.e. Q5_K rows).
+pub fn emb_bits_of(ty: GgmlType) -> u32 {
+    match ty {
+        GgmlType::AQ2 => 2,
+        GgmlType::AQ4 => 4,
+        GgmlType::AQ8 => 8,
+        _ => 0,
+    }
+}
+
 /// Scratch for the PLE projections (16-byte aligned).
 #[derive(Clone, Copy, Debug)]
 pub struct PleScratch {

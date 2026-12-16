@@ -56,6 +56,9 @@ impl<'g> Decoder<'g> {
                     pad: 0,
                     first_h,
                     cat_lo: if g.split { s.cat16_lo } else { 0 },
+                    row_bytes: self.ple.emb_rb as u32,
+                    emb_bits: crate::ple::emb_bits_of(self.ple.emb_ty),
+                    rows: N_VOCAB,
                 },
             );
             if pf.img_on {
@@ -84,6 +87,9 @@ impl<'g> Decoder<'g> {
                         pad: 0,
                         first_h: 0,
                         cat_lo: 0,
+                        row_bytes: self.ple.emb_rb as u32,
+                        emb_bits: crate::ple::emb_bits_of(self.ple.emb_ty),
+                        rows: N_VOCAB,
                     },
                 );
             }

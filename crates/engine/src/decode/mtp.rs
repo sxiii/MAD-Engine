@@ -2,6 +2,12 @@
 
 use super::*;
 
+/// MAD_KTRACE=1: the draft output dump in [`Decoder::draft`].
+static KTRACE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+fn ktrace() -> bool {
+    *KTRACE.get_or_init(|| std::env::var("MAD_KTRACE").is_ok_and(|v| v == "1"))
+}
+
 impl<'g> Decoder<'g> {
     /// Records one MTP step (research/01 §9.1) for the token at `tok` (u32 address) with hidden row `h_in`
     /// at the position in word 0 of `pos`: input norms + eh_proj → mixer → attention on the MTP cache
@@ -41,6 +47,10 @@ impl<'g> Decoder<'g> {
             cat: u64,
             eps: f32,
             pad: u32,
+            // MAD-FWSP: embedding row config + token bound (fault guard in mtp_in.comp)
+            row_bytes: u32,
+            emb_bits: u32,
+            rows: u32,
         }
         unsafe impl Args for InArgs {}
         r.dispatch(
@@ -55,6 +65,9 @@ impl<'g> Decoder<'g> {
                 cat: s.m_cat,
                 eps: self.eps,
                 pad: 0,
+                row_bytes: self.ple.emb_rb as u32,
+                emb_bits: crate::ple::emb_bits_of(self.ple.emb_ty),
+                rows: N_VOCAB,
             },
         );
         r.barrier();
@@ -270,10 +283,26 @@ impl<'g> Decoder<'g> {
         let t = self.gpu.run(&self.cmd_draft[&key])?;
         self.mtp_pos = pos + 1;
         let tr = std::time::Instant::now();
-        let outs = (0..depth as u64)
+        let outs: Vec<Pick> = (0..depth as u64)
             .map(|i| Pick::from_bytes(&b[(STEP_MTP_OUT + i * STEP_MTP_OUT_STRIDE) as usize..]))
             .collect();
         self.host.readback_s += tr.elapsed().as_secs_f64();
+        // MAD_KTRACE=1: dump every draft's raw sampler output. The next draft chains on exactly this
+        // word (mtp_in reads it as the token), so a garbage word here is the fault's root cause.
+        if ktrace() {
+            for (i, pick) in outs.iter().enumerate() {
+                let at = (STEP_MTP_OUT + i as u64 * STEP_MTP_OUT_STRIDE) as usize;
+                eprintln!(
+                    "mtp draft {i}: tok={} n={} margin={} raw=[{:08x} {:08x} {:08x}]",
+                    pick.token,
+                    pick.n,
+                    pick.margin,
+                    u32::from_le_bytes(b[at..at + 4].try_into().unwrap()),
+                    u32::from_le_bytes(b[at + 4..at + 8].try_into().unwrap()),
+                    u32::from_le_bytes(b[at + 8..at + 12].try_into().unwrap()),
+                );
+            }
+        }
         Ok((outs, t))
     }
 

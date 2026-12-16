@@ -3,6 +3,11 @@
 use super::*;
 use std::sync::OnceLock;
 
+/// The MAD_KTRACE fault report and the allocation dump each print once per process: after a fault the
+/// query keeps returning the same address, and a report after every dispatch buries the log.
+static REPORTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static DUMPED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 #[derive(Debug)]
 pub enum Error {
     /// A Vulkan call failed.
@@ -203,7 +208,10 @@ impl Gpu {
         };
         // MAD_KTRACE=1: everything the driver reports about the fault. radv names the offending
         // shader in its vendor info/binary, which is the one thing static analysis cannot give.
-        let ktrace = std::env::var("MAD_KTRACE").is_ok_and(|v| v == "1");
+        // The full report prints once per process: after a fault the query keeps returning the same
+        // address until the device resets, and repeating it after every dispatch buries the log.
+        let ktrace = std::env::var("MAD_KTRACE").is_ok_and(|v| v == "1")
+            && !REPORTED.swap(true, std::sync::atomic::Ordering::Relaxed);
         if ktrace {
             eprintln!("gpu fault query: {r:?}, {} address(es), {} vendor info(s), {} B binary",
                 counts.address_info_count, counts.vendor_info_count, counts.vendor_binary_size);
@@ -246,7 +254,9 @@ impl Gpu {
         }
         // attribute the fault: dump the live allocation map (sorted). Faults on this driver have all
         // equalled a valid in-buffer address with bit 32 set, so mark those variants too.
-        if let Some(fa) = addrs.first().map(|a| a.reported_address) {
+        if let Some(fa) = addrs.first().map(|a| a.reported_address)
+            .filter(|_| !DUMPED.swap(true, std::sync::atomic::Ordering::Relaxed))
+        {
             let variants = [fa, fa ^ (1u64 << 32), fa.wrapping_add(1u64 << 32), fa.wrapping_sub(1u64 << 32)];
             let mut v: Vec<(u64, u64, Heap, String)> = self.allocs.borrow().clone();
             v.sort_by_key(|(a, ..)| *a);

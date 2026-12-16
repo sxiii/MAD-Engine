@@ -1,7 +1,8 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
 // MTP block input (research/01 §9.1), workgroup s = stream s (4 × 256 threads):
-//   e = dequant(token_embd[tok]) (Q5_K, as embed.comp);  cat[s] = [rms(e) · enorm ; rms(h_s) · hnorm_s]
+//   e = dequant(token_embd[tok]) (Q5_K or AQ via emb_bits, as embed/embed_aq.comp);
+//   cat[s] = [rms(e) · enorm ; rms(h_s) · hnorm_s]
 // cat is f32[4][4096], the input of the per-stream eh_proj mat-vec. tok is read from a u32 address
 // (the step buffer, or the previous draft's sampler output, so drafts chain without the host).
 #include "common.glsl"
@@ -15,16 +16,19 @@ layout(push_constant, scalar) uniform P {
     F32Buf cat;    // out f32[4][4096]
     float eps;
     uint pad;
+    uint row_bytes; // MAD-FWSP: embedding row size (1408 for Q5_K, 2176 for AQ8 gs64, ...)
+    uint emb_bits;  // MAD-FWSP: 0 = Q5_K, else AQ bits (2/4/8)
+    uint rows;      // MAD-FWSP: number of embedding rows (token bound)
 } p;
 #include "mtp_input.glsl"
 void main() {
     uint s = gl_WorkGroupID.x, t = gl_LocalInvocationIndex;
-    uint64_t row = uint64_t(p.emb) + uint64_t(p.tok.v[0]) * 1408ul;
+    uint64_t row = uint64_t(p.emb) + uint64_t(emb_tok(p.tok.v[0], p.rows)) * uint64_t(p.row_bytes);
     float e[8], hv[8];
     float se = 0.0, sh = 0.0;
     [[unroll]] for (uint j = 0u; j < 8u; j++) {
         uint i = t + 256u * j;
-        e[j] = q5k(row, i);
+        e[j] = emb_val(row, i, p.row_bytes, p.emb_bits);
         hv[j] = p.h.v[2048u * s + i];
         se += e[j] * e[j];
         sh += hv[j] * hv[j];
