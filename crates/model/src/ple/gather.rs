@@ -50,7 +50,14 @@ fn fill(
     mut index: Option<&mut Index>,
 ) {
     assert_eq!(out.len(), tokens.len() * WIDTH);
-    let stride = format.row_bytes(DIM as u64) as usize;
+    // MAD-FWSP LFO sidecar rows: AQ4 gs=32 → 16 weight words (64 B) + 4×(2 B
+    // scale + 2 B bias). Any other format keeps the generic per-type stride.
+    let aq4 = matches!(format, GgmlType::AQ4);
+    let stride = if aq4 {
+        DIM / 2 + 2 * (DIM / 32) * 2
+    } else {
+        format.row_bytes(DIM as u64) as usize
+    };
     let mut tail = history.iter().rev().copied();
     let mut prev = [tail.next(), tail.next()];
     for (i, &token) in tokens.iter().enumerate() {
@@ -85,6 +92,14 @@ fn fill(
             {
                 match format {
                     GgmlType::IQ4_NL => quant::deq_iq4_nl(row, dst),
+                    GgmlType::AQ4 => {
+                        quant::deq_aq(4, 32, (DIM / 8) as u64, row, dst);
+                        if cfg.ple_global_scale != 1.0 {
+                            for v in dst {
+                                *v *= cfg.ple_global_scale;
+                            }
+                        }
+                    }
                     ty => quant::dequantize(ty, row, dst),
                 }
             }

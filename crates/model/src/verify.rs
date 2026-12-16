@@ -4,9 +4,10 @@
 
 mod layout;
 pub use layout::mismatch;
+mod lfo_layout;
 
 use crate::{Error, Result};
-use gguf::{GgmlType, Model};
+use gguf::{GgmlType, Model, Value};
 
 /// `general.file_type` of the UD-IQ4_XS files (llama.cpp's `LLAMA_FTYPE_MOSTLY_IQ4_XS`).
 const FILE_TYPE: u64 = 30;
@@ -15,12 +16,16 @@ const FILE_TYPE: u64 = 30;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Layout {
     Qwen4UdIq4Xs,
+    /// MAD-FWSP: LittleFluffyOwl-58B converted by `oqe-conv` (AQ2/AQ4/AQ8
+    /// affine types with composite MFAQ headers, bundled AQ4 n-gram table).
+    MadLfo,
 }
 
 impl Layout {
     pub fn name(self) -> &'static str {
         match self {
             Self::Qwen4UdIq4Xs => "Qwen4-35B-A3B UD-IQ4_XS",
+            Self::MadLfo => "LittleFluffyOwl-58B MAD-AQ",
         }
     }
 }
@@ -101,9 +106,65 @@ fn spell(counts: &[(GgmlType, usize)]) -> String {
     parts.join(", ")
 }
 
+/// The 911 primary tensors of `LFO-58B-MAD.gguf` (the bundled AQ4 n-gram table is checked
+/// separately, like the host table above). Generated together with [`lfo_layout`].
+const MAD_LFO_CENSUS: [(GgmlType, usize); 5] = [
+    (GgmlType::AQ8, 480),
+    (GgmlType::F32, 294),
+    (GgmlType::AQ2, 120),
+    (GgmlType::AQ4, 16),
+    (GgmlType::F16, 1),
+];
+
+/// Layout dispatch: UD-IQ4_XS files carry `general.file_type`; MAD-FWSP files
+/// do not (their format is enforced tensor-by-tensor against [`lfo_layout`]).
+pub fn check(m: &Model) -> Result<Layout> {
+    if m.kv("general.file_type").and_then(Value::as_u64) == Some(FILE_TYPE) {
+        return check_qwen4(m);
+    }
+    let not_it = "not the LittleFluffyOwl-58B MAD-AQ conversion";
+    if let Some(reason) = m
+        .tensors()
+        .iter()
+        .filter(|t| t.name != crate::ngram::NAME)
+        .find_map(|t| {
+            let Some((ty, dims)) = lfo_layout::expected(&t.name) else {
+                return Some(format!("unexpected tensor {:?}", t.name));
+            };
+            (t.ty != ty || t.dims != dims).then(|| {
+                format!(
+                    "{:?}: {:?} {:?}, expected {ty} {dims:?}",
+                    t.name, t.ty, t.dims
+                )
+            })
+        })
+    {
+        return Err(Error(format!("{not_it}: {reason}")));
+    }
+    if m.tensor(crate::ngram::NAME).is_none() {
+        return Err(Error(format!(
+            "missing {} (bundled AQ4 n-gram table)",
+            crate::ngram::NAME
+        )));
+    }
+    let have = count_types(
+        m.tensors()
+            .iter()
+            .filter(|t| t.name != crate::ngram::NAME),
+    );
+    if have != MAD_LFO_CENSUS {
+        return Err(Error(format!(
+            "{not_it}: its primary tensors are {}, expected {}",
+            spell(&have),
+            spell(&MAD_LFO_CENSUS)
+        )));
+    }
+    Ok(Layout::MadLfo)
+}
+
 /// Refuses a file whose quantisation is not UD-IQ4_XS: by `general.file_type`, and by the number
 /// format of every tensor, since the kernels are written for exactly these.
-pub fn check(m: &Model) -> Result<Layout> {
+fn check_qwen4(m: &Model) -> Result<Layout> {
     let not_it = "not the Unsloth UD-IQ4_XS quantisation this engine runs";
     let ft = m.kv_u64("general.file_type")?;
     if ft != FILE_TYPE {

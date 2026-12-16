@@ -67,10 +67,50 @@ pub(crate) fn mismatch(t: &TensorInfo) -> Option<String> {
         })
 }
 
+/// MAD-FWSP: LFO files are a single shard with the AQ4 n-gram table bundled
+/// as an ordinary tensor (`per_layer_token_embd.weight`, AQ4 gs=32, 160_003_584
+/// rows of 80 B). Verified by the MadLfo layout before this runs.
+pub(crate) fn select_mad(model: &Model) -> Result<Table> {
+    let t = model
+        .tensor(NAME)
+        .ok_or_else(|| Error(format!("missing {NAME}")))?;
+    let a = t.aq.ok_or_else(|| Error(format!("{NAME}: not an AQ tensor")))?;
+    anyhow_ensure(
+        t.dims == vec![128, ROWS] && a.bits == 4 && a.group_size == 32,
+        format!(
+            "{NAME}: {:?} {:?} aq(bits={}, gs={}), expected [128, {ROWS}] AQ4 gs=32",
+            t.ty, t.dims, a.bits, a.group_size
+        ),
+    )?;
+    let file = &model.files[t.shard];
+    Ok(Table {
+        replacement: false,
+        format: t.ty,
+        offset: file.data_offset + t.offset,
+        row_bytes: t.row_byte_len(),
+        bytes: t.n_bytes(),
+        mapped_bytes: file.mmap.len() as u64,
+    })
+}
+
+fn anyhow_ensure(ok: bool, msg: String) -> Result<()> {
+    if ok {
+        Ok(())
+    } else {
+        Err(Error(msg))
+    }
+}
+
 /// Called only after verifying the original layout, including the bundled table.
 pub(crate) fn select(model: &mut Model, path: Option<&Path>) -> Result<Table> {
     if model.files.len() != 2 {
-        return Err(Error("expected two complete model shards".into()));
+        return if path.is_none() {
+            select_mad(model)
+        } else {
+            Err(Error(
+                "n-gram replacement needs the two-shard Qwen4 layout".into(),
+            ))
+        };
     }
     for (i, file) in model.files.iter().enumerate() {
         for (key, expected) in [

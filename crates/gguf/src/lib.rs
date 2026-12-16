@@ -401,7 +401,8 @@ impl GgufFile {
                     t.name, a.row_count, a.row_words, t.dims, t.ty
                 ));
             }
-            if end as u64 + a.total_bytes() > f.mmap.len() as u64 {
+            // total_bytes включает MFAQ-заголовок — считаем от начала, не от `end`
+            if start as u64 + a.total_bytes() > f.mmap.len() as u64 {
                 return bad(format!("{}: MFAQ extent beyond EOF", t.name));
             }
             t.aq = Some(a);

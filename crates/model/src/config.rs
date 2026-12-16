@@ -40,6 +40,9 @@ pub struct Config {
     pub ple_multipliers: Vec<u64>,
     pub ple_head_offsets: Vec<u64>,
     pub ple_head_vocab: Vec<u64>,
+    /// MAD-FWSP: multiplicative scale of the LFO n-gram table (`ngram_embedding.
+    /// weight_scale`, 1.875); 1.0 for every other layout. Applied after AQ decode.
+    pub ple_global_scale: f32,
     pub vocab: usize, // 248320
     pub eos: u32,
     pub pad: u32,
@@ -123,6 +126,10 @@ impl Config {
             ple_multipliers: ints(m, "qwen4exp.ple.layer_multipliers")?,
             ple_head_offsets: ints(m, "qwen4exp.ple.head_offsets")?,
             ple_head_vocab: ints(m, "qwen4exp.ple.head_vocab_sizes")?,
+            ple_global_scale: m
+                .kv("mad.ple.global_scale")
+                .and_then(|v| v.as_f64())
+                .unwrap_or(1.0) as f32,
             vocab: m
                 .kv("tokenizer.ggml.tokens")
                 .and_then(|v| v.as_array())

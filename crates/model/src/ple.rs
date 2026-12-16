@@ -67,6 +67,12 @@ pub fn embedding(w: &Weights, rows: &[u64; N_HEADS]) -> Vec<f32> {
     for &r in rows {
         out.extend(w.ple_table.dequant_rows(&w.model, r, 1));
     }
+    // MAD-FWSP: the LFO n-gram table carries a multiplicative `weight_scale`.
+    if w.cfg.ple_global_scale != 1.0 {
+        for v in &mut out {
+            *v *= w.cfg.ple_global_scale;
+        }
+    }
     out
 }
 
