@@ -26,16 +26,6 @@ impl<'g> Decoder<'g> {
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(N_LAYER);
-        // MAD-FWSP (ktrace): per-layer residual NaN checkpoints — which trunk layer first poisons
-        // the residual during prefill. Flags: word il = first layer/side whose res held a NaN
-        // (tag = il*2+side), word 64+il = first bad element index. The window keeps its own
-        // 128 B fill of the first words, so this wider fill does not disturb it. Layer 0's GDN
-        // pipeline gets extra scans: tags 40..46, idx words 104..110 (see PF_NC_* constants).
-        let nanchk = ktrace();
-        if nanchk {
-            r.fill(&self.step, STEP_NANCHK, 512, u32::MAX);
-            r.barrier();
-        }
         let mut m = 0usize;
         let mut pending: Option<Combine> = None;
         let combine = |r: &mut Recorder<'g>, res: u64, c: Combine| {
@@ -113,62 +103,15 @@ impl<'g> Decoder<'g> {
                 let mw = if side == 0 { &l.hc_attn } else { &l.hc_ffn };
                 self.pf_mixer(&mut r, pf, mw, n, a.res, pending, a.inj[m % 2]);
                 r.barrier();
-                if nanchk && il == 0 && side == 0 {
-                    // MAD-FWSP: layer 0's GDN pipeline — where does the poison enter? mixed (the
-                    // hc path output that feeds every GDN product) and the inject logits the
-                    // combine will add to res.
-                    let nc = |r: &mut Recorder<'g>, addr: u64, len: u32, slot: u32, idx_word: u32| {
-                        r.dispatch(
-                            &self.k.nan,
-                            [len.div_ceil(256), 1, 1],
-                            &crate::decode::window::NanArgs {
-                                src: addr,
-                                flags: self.step.addr + STEP_NANCHK,
-                                n: len,
-                                tag: slot,
-                                slot,
-                                idx_word,
-                            },
-                        );
-                        r.barrier();
-                    };
-                    nc(&mut r, a.mixed, 2048 * n, 45, 109);
-                    nc(&mut r, a.inj[0], 4 * n, 46, 110);
-                }
-                if nanchk && il == 0 && side == 1 {
-                    // res token 5 after the deferred GDN combine — the poison site itself.
-                    r.copy(
-                        &pf.buf,
-                        a.res + 8192 * 5 * 4 - pf.buf.addr,
-                        &self.step,
-                        STEP_NANCHK + 13568,
-                        1024,
-                    );
-                }
                 if side == 0 {
                     match &l.mixer {
-                        Mixer::Gdn(w, st) => self.pf_gdn(&mut r, pf, w, *st, n, nr, nanchk && il == 0),
+                        Mixer::Gdn(w, st) => self.pf_gdn(&mut r, pf, w, *st, n, nr),
                         Mixer::Attn(w, c) => self.pf_attn(&mut r, pf, w, c, n, nr, pos0, il / 4),
                     }
                 } else {
                     self.pf_moe(&mut r, pf, &l.moe, n, nr);
                 }
                 r.barrier();
-                if nanchk {
-                    r.dispatch(
-                        &self.k.nan,
-                        [(8192 * n).div_ceil(256), 1, 1],
-                        &crate::decode::window::NanArgs {
-                            src: a.res,
-                            flags: self.step.addr + STEP_NANCHK,
-                            n: 8192 * n,
-                            tag: il as u32 * 2 + side as u32,
-                            slot: il as u32,
-                            idx_word: 64 + il as u32,
-                        },
-                    );
-                    r.barrier();
-                }
                 pending = Some(Combine {
                     out: a.out,
                     inj: a.inj[m % 2],
@@ -308,78 +251,6 @@ impl<'g> Decoder<'g> {
             trace::emit("chunk", t0, &f, (trace::mono() - t0 - c.wait_s) * 1e3);
         }
         let (t, res) = run?;
-        // MAD-FWSP (ktrace): report the first layer whose residual went NaN during this chunk.
-        if ktrace() {
-            // SAFETY: the run completed; the GPU is idle here.
-            let b = unsafe { self.step.bytes_mut() };
-            let o = STEP_NANCHK as usize;
-            let w = |i: usize| u32::from_le_bytes(b[o + 4 * i..o + 4 * i + 4].try_into().unwrap());
-            match (0..N_LAYER).find(|&il| w(il) != u32::MAX) {
-                None => eprintln!("prefill nanchk: residual clean through all {N_LAYER} layers"),
-                Some(il) => {
-                    eprintln!(
-                        "prefill nanchk: res NaN first after layer {il} side {} (pos={pos} nr={nr}) idx={}",
-                        w(il) % 2,
-                        w(64 + il)
-                    );
-                    if il == 0 {
-                        // MAD-FWSP: layer 0's GDN pipeline checkpoints — mixed, inject, qkvz gemm
-                        // out, conv out, delta out, GDN state, GDN final out (tags 45/46/40..44,
-                        // idx words 109/110/104..108).
-                        let chk = |name: &str, tagw: usize, idxw: usize| {
-                            if w(tagw) != u32::MAX {
-                                format!("{name}@{}", w(idxw))
-                            } else {
-                                format!("{name}:ok")
-                            }
-                        };
-                        eprintln!(
-                            "prefill nanchk layer0: {} | {} | {} | {} | {} | {} | {} | {}",
-                            chk("mixed", 45, 109),
-                            chk("inj0", 46, 110),
-                            chk("qkvz", 40, 104),
-                            chk("ba", 47, 111),
-                            chk("qkv", 41, 105),
-                            chk("delta_o", 42, 106),
-                            chk("state", 43, 107),
-                            chk("gdn_out", 44, 108),
-                        );
-                        // MAD-FWSP: the frozen values around the first poison (step-buffer dump
-                        // zone written by pf_gdn / the layer loop, offsets past the window freeze).
-                        let f = |off: usize, k: usize| -> String {
-                            (0..k)
-                                .map(|i| {
-                                    let v = f32::from_le_bytes(
-                                        b[o + off + 4 * i..o + off + 4 * i + 4]
-                                            .try_into()
-                                            .unwrap(),
-                                    );
-                                    format!("{v:.4}")
-                                })
-                                .collect::<Vec<_>>()
-                                .join(",")
-                        };
-                        eprintln!("prefill nanchk ba[t][1] (t=0..7): {}", (0..8)
-                            .map(|t| format!("{:.4}", f32::from_le_bytes(
-                                b[o + 8448 + 4 * (64 * t + 1)..o + 8448 + 4 * (64 * t + 1) + 4]
-                                    .try_into().unwrap())))
-                            .collect::<Vec<_>>()
-                            .join(","));
-                        eprintln!("prefill nanchk ba[t][33] (t=0..7): {}", (0..8)
-                            .map(|t| format!("{:.4}", f32::from_le_bytes(
-                                b[o + 8448 + 4 * (64 * t + 33)..o + 8448 + 4 * (64 * t + 33) + 4]
-                                    .try_into().unwrap())))
-                            .collect::<Vec<_>>()
-                            .join(","));
-                        eprintln!("prefill dump o[t5]: {}", f(9472, 8));
-                        eprintln!("prefill dump state[16384..]: {}", f(10496, 8));
-                        eprintln!("prefill dump y[t5] (norm out): {}", f(11520, 8));
-                        eprintln!("prefill dump out[t5]: {}", f(12544, 8));
-                        eprintln!("prefill dump res[t5]: {}", f(13568, 8));
-                    }
-                }
-            }
-        }
         self.pf_last = (nr, res);
         if mtp {
             self.mtp_pos = pos + nr;

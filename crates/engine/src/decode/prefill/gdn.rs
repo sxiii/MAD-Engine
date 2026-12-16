@@ -17,9 +17,7 @@ pub(super) fn prep_kernels(gpu: &Gpu) -> Result<[Kernel; 2]> {
 
 impl<'g> Decoder<'g> {
     /// GDN layer of a chunk: `mixed` → `out`; the state and the conv window advance by the `nr` real
-    /// tokens (the first of the chunk's `n`). `nc`: MAD-FWSP layer-0 NaN checkpoints of the GDN
-    /// pipeline (qkvz / conv / delta / state / out) into the prefill nanchk zone.
-    #[allow(clippy::too_many_arguments)]
+    /// tokens (the first of the chunk's `n`).
     pub(super) fn pf_gdn(
         &self,
         r: &mut Recorder<'g>,
@@ -28,26 +26,8 @@ impl<'g> Decoder<'g> {
         state: u64,
         n: u32,
         nr: u32,
-        nc: bool,
     ) {
         let a = &pf.a;
-        let nc_scan = |r: &mut Recorder<'g>, addr: u64, len: u32, slot: u32, idx_word: u32| {
-            if nc {
-                r.dispatch(
-                    &self.k.nan,
-                    [len.div_ceil(256), 1, 1],
-                    &crate::decode::window::NanArgs {
-                        src: addr,
-                        flags: self.step.addr + STEP_NANCHK,
-                        n: len,
-                        tag: slot,
-                        slot,
-                        idx_word,
-                    },
-                );
-                r.barrier();
-            }
-        };
         let (s, bytes) = gdn_s(a.fam, pf_max() as u64, a.wbig, pf.exp_split);
         assert!(bytes <= a.fam_bytes);
         let g = &pf.gemm;
@@ -99,19 +79,6 @@ impl<'g> Decoder<'g> {
         self.pf_mul2(r, pf, &qkvz, n);
         self.pf_mul(r, pf, &ba, n);
         r.barrier();
-        nc_scan(r, s.qkvz, 12288 * n, 40, 104);
-        nc_scan(r, s.ba, 64 * n, 47, 111);
-        if nc {
-            // MAD-FWSP: value dump zone in the step buffer (past the window's freeze at +8320):
-            // ba rows 0..16, o/state/y/out/res token 5, res token 5 (run.rs).
-            r.copy(
-                &pf.buf,
-                s.ba - pf.buf.addr,
-                &self.step,
-                STEP_NANCHK + 8448,
-                16 * 64 * 4,
-            );
-        }
         let win = GdnState::win(state);
         r.dispatch(
             &pf.conv,
@@ -127,7 +94,6 @@ impl<'g> Decoder<'g> {
         );
         self.pf_dec(r, pf, &out);
         r.barrier();
-        nc_scan(r, s.qkv, 8192 * n, 41, 105);
         // the conv window becomes the raw projections of the last three tokens of [window | chunk]
         // (oldest first; a row that stays in the window moves down before its place is written)
         let st = &self.states.buffer;
@@ -191,26 +157,6 @@ impl<'g> Decoder<'g> {
         #[cfg(not(feature = "kernel-tuning"))]
         sequential(r);
         r.barrier();
-        nc_scan(r, s.o, 4096 * n, 42, 106);
-        nc_scan(r, state, 32 * 128 * 128, 43, 107);
-        if nc {
-            // token 5 (the first poisoned token per the idx scans): o/y head of the delta out,
-            // and the state rows from the first bad index.
-            r.copy(
-                &pf.buf,
-                s.o + 4096 * 5 * 4 - pf.buf.addr,
-                &self.step,
-                STEP_NANCHK + 9472,
-                1024,
-            );
-            r.copy(
-                &self.states.buffer,
-                state - self.states.buffer.addr + 16384 * 4,
-                &self.step,
-                STEP_NANCHK + 10496,
-                1024,
-            );
-        }
         // pack16 supplies zeroes beyond the last real row. Exact mat-vecs
         // bypass packing and read all four columns of their final batch.
         let rows = if pf.exact { n } else { nr };
@@ -233,27 +179,7 @@ impl<'g> Decoder<'g> {
         r.barrier();
         g.record_pack(r, s.y, 4096, 4096, rows, s.y16, s.y16_lo);
         r.barrier();
-        if nc {
-            // y aliases o (the norm updates in place): this dump shows the norm OUTPUT.
-            r.copy(
-                &pf.buf,
-                s.y + 4096 * 5 * 4 - pf.buf.addr,
-                &self.step,
-                STEP_NANCHK + 11520,
-                1024,
-            );
-        }
         self.pf_mul(r, pf, &out, n);
-        nc_scan(r, a.out, 2048 * n, 44, 108);
-        if nc {
-            r.copy(
-                &pf.buf,
-                a.out + 2048 * 5 * 4 - pf.buf.addr,
-                &self.step,
-                STEP_NANCHK + 12544,
-                1024,
-            );
-        }
         if let Some(l) = &w.out_lora {
             self.k
                 .gdn
