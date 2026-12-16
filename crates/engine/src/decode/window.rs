@@ -71,7 +71,7 @@ impl<'g> Decoder<'g> {
             );
         };
         if nanchk {
-            r.fill(&self.step, STEP_NANCHK, 16, u32::MAX);
+            r.fill(&self.step, STEP_NANCHK, 32, u32::MAX);
             r.barrier();
         }
         let (mut cur, mut m) = (0usize, 0usize);
@@ -233,6 +233,11 @@ impl<'g> Decoder<'g> {
                     nanchk_buf(&mut r, s.res[cur], 8192, t, 0);
                     nanchk_buf(&mut r, s.mixed, 2048, t, 1);
                     nanchk_buf(&mut r, s.out, 2048, t, 2);
+                    // the unfused HC chain intermediates of this side's record_mixer
+                    nanchk_buf(&mut r, s.hc.xn, 8192, t, 4);
+                    nanchk_buf(&mut r, s.hc.li, 260, t, 5);
+                    nanchk_buf(&mut r, s.hc.lo, 256, t, 6);
+                    nanchk_buf(&mut r, s.hc.g, 8192, t, 7);
                     r.barrier();
                 }
                 // the router's ids of this layer, before the next layer's router rewrites them (a
@@ -412,7 +417,7 @@ impl<'g> Decoder<'g> {
                 // SAFETY: the run completed; the GPU is idle here.
                 let b = unsafe { self.step.bytes_mut() };
                 let o = STEP_NANCHK as usize;
-                let mut f = [u32::MAX; 4];
+                let mut f = [u32::MAX; 8];
                 for (i, w) in f.iter_mut().enumerate() {
                     *w = u32::from_le_bytes(b[o + 4 * i..o + 4 * i + 4].try_into().unwrap());
                 }
@@ -448,12 +453,23 @@ impl<'g> Decoder<'g> {
                     format!("NaN in the state of GDN layer {t} (pre-poisoned!)")
                 }
             };
+            let chain = |t: u32, name: &str| {
+                if t == u32::MAX {
+                    "clean".to_string()
+                } else {
+                    format!("NaN in {name} of layer {} side {}", t / 2, t % 2)
+                }
+            };
             eprintln!(
-                "nan_first window cols={cols} pos={pos} quiet={quiet}: res={} | mixed={} | out={} | gdn_state={}",
+                "nan_first window cols={cols} pos={pos} quiet={quiet}: res={} | mixed={} | out={} | gdn_state={} | xn={} | li={} | lo={} | g={}",
                 res_desc(flags[0], 80),
                 mixed(flags[1]),
                 out(flags[2]),
                 state(flags[3]),
+                chain(flags[4], "hc xn (norm out)"),
+                chain(flags[5], "hc li (down out)"),
+                chain(flags[6], "hc lo (act out)"),
+                chain(flags[7], "hc g (up out)"),
             );
             if !quiet {
                 // MAD_KTRACE: residual vs logits vs PLE statistics on the first sampled windows —

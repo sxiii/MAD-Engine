@@ -42,14 +42,15 @@ fn matvec_all_types() {
         } else {
             (0, t.n_rows())
         };
-        // MAD-FWSP: parity only needs a sample; the giant tables (n-gram, 11.9 GiB) would not fit
-        let rows = rows.min(4096);
         // MAD-FWSP: AQ rows carry scales/biases inline — row_byte_len is the AQ-aware size
         let rb = if t.aq.is_some() {
             t.row_byte_len()
         } else {
             t.ty.row_bytes(k)
         };
+        // MAD-FWSP: parity only needs a sample; cap by BYTES so small-row tensors (K=256 heads,
+        // 8192 rows) still test every row while the 11.9-GiB n-gram table stays bounded
+        let rows = rows.min((600_000_000 / rb.max(1)) as u64);
         let bytes = rb * rows;
         let wbuf = g.buffer(Heap::Device, bytes.next_multiple_of(256)).unwrap();
         st.upload(&g, &wbuf, 0, m.rows(t, r0, rows)).unwrap();
