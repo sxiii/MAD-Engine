@@ -438,11 +438,23 @@ impl<'g> Decoder<'g> {
             let o = ple_off as usize;
             stat("ple", &b[o..o + 2048 * 4]);
         }
-        let base = self.scratch.buffer.addr;
-        let dl = |off: u64, len: u64| -> Vec<u8> {
+        // the addresses live in one of the arenas; find the buffer that contains each one
+        let arenas = [&self.scratch, &self.states, &self.wscratch];
+        let dl = |addr: u64, len: u64| -> Vec<u8> {
             let mut v = vec![0u8; len as usize];
-            if let Err(e) = self.gpu.download(&self.scratch.buffer, off, &mut v) {
-                eprintln!("nan_probe {what}: download of {off:#x} failed: {e}");
+            let mut done = false;
+            for ar in arenas {
+                let (lo, hi) = (ar.buffer.addr, ar.buffer.addr + ar.buffer.size);
+                if addr >= lo && addr + len <= hi {
+                    if let Err(e) = self.gpu.download(&ar.buffer, addr - lo, &mut v) {
+                        eprintln!("nan_probe {what}: download of {addr:#x} failed: {e}");
+                    }
+                    done = true;
+                    break;
+                }
+            }
+            if !done {
+                eprintln!("nan_probe {what}: {addr:#x} not inside any arena");
                 v.clear();
             }
             v
@@ -452,8 +464,8 @@ impl<'g> Decoder<'g> {
         } else {
             self.s.res[0]
         };
-        stat("res_final", &dl(res_final - base, 8192 * 4));
-        stat("res_other", &dl(other - base, 8192 * 4));
-        stat("logits", &dl(self.s.logits - base, 4096 * 4));
+        stat("res_final", &dl(res_final, 8192 * 4));
+        stat("res_other", &dl(other, 8192 * 4));
+        stat("logits", &dl(self.s.logits, 4096 * 4));
     }
 }
