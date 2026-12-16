@@ -32,11 +32,12 @@ impl<'g> Decoder<'g> {
         assert!(bytes <= a.fam_bytes);
         let g = &pf.gemm;
         let w_ba = a.wbig + pf.gemm.w_scratch(12288, 2048);
-        let mixed = |role, ty, w, rows, wt, c, cs| Prod {
+        let mixed = |role, ty, w, rb, rows, wt, c, cs| Prod {
             role,
             ty,
             w,
             k: 2048,
+            rb,
             rows,
             wt,
             x16: a.mixed16,
@@ -50,17 +51,19 @@ impl<'g> Decoder<'g> {
             "gemm_f16:qkvz",
             w.qkvz_ty,
             w.qkvz,
+            w.qkvz_rb,
             12288,
             a.wbig,
             s.qkvz,
             12288,
         );
-        let ba = mixed("gemm_f16:ba", w.ba_ty, w.ba, 64, w_ba, s.ba, 64);
+        let ba = mixed("gemm_f16:ba", w.ba_ty, w.ba, w.ba_rb, 64, w_ba, s.ba, 64);
         let out = Prod {
             role: "gemm_f16:ssm_out",
             ty: w.out_ty,
             w: w.out,
             k: 4096,
+            rb: w.out_rb,
             rows: 2048,
             wt: a.wbig,
             x16: s.y16,

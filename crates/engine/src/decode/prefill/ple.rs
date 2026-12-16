@@ -12,11 +12,12 @@ impl<'g> Decoder<'g> {
         let w_val = a.wbig + pf.gemm.w_scratch(8192, 2048);
         let sc = &self.scratch.buffer;
         g.record_pack(r, pf.ple_emb.addr, 2048, 2048, n, a.mixed16, a.mixed16_lo);
-        let emb = |role, ty, wa, rows, wt, c| Prod {
+        let emb = |role, ty, wa, rb, rows, wt, c| Prod {
             role,
             ty,
             w: wa,
             k: 2048,
+            rb,
             rows,
             wt,
             x16: a.mixed16,
@@ -26,11 +27,12 @@ impl<'g> Decoder<'g> {
             c,
             cs: rows,
         };
-        let key = emb("gemm_f16:ple_key", w.key_ty, w.key, 8192, a.wbig, s.key);
+        let key = emb("gemm_f16:ple_key", w.key_ty, w.key, w.key_rb, 8192, a.wbig, s.key);
         let value = emb(
             "gemm_f16:ple_val",
             w.value_ty,
             w.value,
+            w.value_rb,
             2048,
             w_val,
             s.value,

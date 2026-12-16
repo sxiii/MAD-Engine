@@ -218,6 +218,7 @@ impl<'g> Decoder<'g> {
                 self.head.ty,
                 self.head.w,
                 2048,
+                self.head.rb,
                 N_VOCAB,
                 s.mixed,
                 s.logits,

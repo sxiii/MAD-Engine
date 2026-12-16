@@ -27,7 +27,7 @@ impl<'g> Decoder<'g> {
     /// Decode step of a product (nothing in exact mode).
     pub(super) fn pf_dec(&self, r: &mut Recorder<'g>, pf: &Prefill, p: &Prod) {
         if !pf.exact {
-            pf.gemm.record_decode(r, p.ty, p.w, p.k, p.rows, p.wt);
+            pf.gemm.record_decode(r, p.ty, p.w, p.k, p.rb, p.rows, p.wt);
         }
     }
 
@@ -47,6 +47,7 @@ impl<'g> Decoder<'g> {
                 p.ty,
                 p.w,
                 p.k as u64,
+                p.rb,
                 p.rows,
                 p.x32 + c0 * p.xs as u64 * 4,
                 p.c + c0 * p.cs as u64 * 4,
@@ -82,7 +83,7 @@ impl<'g> Decoder<'g> {
                 w: p.w,
                 dst: p.wt,
                 par: p.wt + gemm::w_bytes(p.rows, p.k),
-                row_bytes: p.ty.row_bytes(p.k as u64) as u32,
+                row_bytes: p.rb as u32,
                 rows: p.rows,
                 rows_pad,
                 kg,
@@ -169,6 +170,7 @@ impl<'g> Decoder<'g> {
             ty: mw.down_ty,
             w: mw.down,
             k: 8192,
+            rb: mw.down_rb,
             rows: 260,
             wt: a.wd,
             x16: a.xn16,
@@ -183,6 +185,7 @@ impl<'g> Decoder<'g> {
             ty: mw.up_ty,
             w: mw.up,
             k: 256,
+            rb: mw.up_rb,
             rows: 8192,
             wt: a.wu,
             x16: a.lo16,

@@ -57,7 +57,10 @@ unsafe impl Args for CombineArgs {}
 pub struct Mat {
     pub ty: GgmlType,
     pub addr: u64,
+    /// Bytes per expert (3-D tensors) or the whole 2-D matrix.
     pub stride: u64,
+    /// Bytes of one row within an expert (`TensorInfo::row_byte_len`; AQ-aware).
+    pub rb: u64,
 }
 
 impl Mat {
@@ -68,6 +71,7 @@ impl Mat {
             ty: t.ty,
             addr: t.addr,
             stride: t.bytes / n,
+            rb: t.bytes / t.dims[1..].iter().product::<u64>().max(1),
         }
     }
 }
@@ -263,6 +267,7 @@ impl MoeKernels {
                 m.ty,
                 m.addr,
                 k,
+                m.rb,
                 rows,
                 x,
                 y,
@@ -311,8 +316,8 @@ impl MoeKernels {
             ..Batch::ONE
         };
         if routed {
-            mv.record_batch(r, w.gate.ty, w.gate.addr, 2048, FF, x, s.g, &gu(&w.gate));
-            mv.record_batch(r, w.up.ty, w.up.addr, 2048, FF, x, s.u, &gu(&w.up));
+            mv.record_batch(r, w.gate.ty, w.gate.addr, 2048, w.gate.rb, FF, x, s.g, &gu(&w.gate));
+            mv.record_batch(r, w.up.ty, w.up.addr, 2048, w.up.rb, FF, x, s.u, &gu(&w.up));
         }
         if shared {
             one(r, &w.sh_down, FF as u64, 2048, s.sh, s.sy);
@@ -334,6 +339,7 @@ impl MoeKernels {
                 w.down.ty,
                 w.down.addr,
                 FF as u64,
+                w.down.rb,
                 2048,
                 s.h,
                 s.ys,

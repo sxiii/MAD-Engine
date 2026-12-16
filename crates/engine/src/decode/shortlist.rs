@@ -64,7 +64,7 @@ impl<'g> Decoder<'g> {
             return Ok(());
         };
         let cap = list.len() as u32 + ring;
-        let row = self.head.ty.row_bytes(2048);
+        let row = self.head.rb;
         assert_eq!(row % 4, 0);
         let head = self.gpu.buffer(Heap::Device, cap as u64 * row)?;
         let mut map = self.gpu.buffer(Heap::Bar, cap as u64 * 4)?;
@@ -181,7 +181,7 @@ impl<'g> Decoder<'g> {
             return Ok(());
         }
         sl.dirty.sort_unstable();
-        let row = self.head.ty.row_bytes(2048);
+        let row = self.head.rb;
         let (src, dst, map) = (self.head.w, sl.head.addr, sl.map.addr);
         let (k, dirty) = (&self.k.gather, &sl.dirty);
         self.gpu.once(|r| {

@@ -173,6 +173,8 @@ pub struct HeadW {
     pub mixer: MixerW,
     pub ty: GgmlType,
     pub w: u64,
+    /// Bytes of one head row (AQ-aware).
+    pub rb: u64,
 }
 
 impl HeadW {
@@ -183,6 +185,7 @@ impl HeadW {
             mixer: MixerW::from_weights(w, "output_hc"),
             ty: t.ty,
             w: t.addr,
+            rb: t.bytes / t.dims[1],
         }
     }
 }
@@ -228,7 +231,7 @@ impl Sampler {
     ) {
         hc.record_mix(r, mv, &w.mixer, s, eps, res, mixed, 0);
         r.barrier();
-        mv.record(r, w.ty, w.w, 2048, N_VOCAB, mixed, logits);
+        mv.record(r, w.ty, w.w, 2048, w.rb, N_VOCAB, mixed, logits);
     }
 
     /// Records the sampler over `logits` [n_vocab] (modified in place by the penalties).

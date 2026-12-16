@@ -26,6 +26,20 @@ pub(crate) struct EmbedArgs {
 }
 unsafe impl Args for EmbedArgs {}
 
+/// MAD-FWSP: embed_aq.comp push-блок (embed + row_bytes).
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct EmbedAqArgs {
+    pub step: u64,
+    pub emb: u64,
+    pub res: u64,
+    pub row_bytes: u32,
+    pub pad0: u32,
+    pub pad1: u32,
+    pub pad2: u32,
+}
+unsafe impl Args for EmbedAqArgs {}
+
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub(crate) struct MixArgs {
@@ -77,14 +91,19 @@ pub const STORE_BYTES: u64 = 4 * 8192 * 4;
 /// Device addresses of the token embedding and the layer-1 PLE weights.
 #[derive(Clone, Copy, Debug)]
 pub struct PleW {
-    /// Q5_K [2048 × 248320].
+    /// Q5_K или AQ4 [2048 × 248320].
     pub emb: u64,
+    pub emb_ty: GgmlType,
+    /// Bytes of one emb row (AQ-aware).
+    pub emb_rb: u64,
     pub key_ty: GgmlType,
     /// 8192 × 2048
     pub key: u64,
+    pub key_rb: u64,
     pub value_ty: GgmlType,
     /// 2048 × 2048
     pub value: u64,
+    pub value_rb: u64,
     /// f32 [8192] each
     pub nk: u64,
     pub nq: u64,
@@ -107,19 +126,26 @@ impl PleW {
             t("blk.1.ple_value.weight"),
             t("blk.1.ple_conv1d.weight"),
         );
-        assert_eq!(
-            (te.ty, te.dims.clone()),
-            (GgmlType::Q5_K, vec![2048, 248_320])
+        assert!(
+            matches!(te.ty, GgmlType::Q5_K | GgmlType::AQ4 | GgmlType::AQ8)
+                && te.dims == vec![2048, 248_320],
+            "token_embd: {} {:?}",
+            te.ty,
+            te.dims
         );
         assert_eq!(pk.dims, vec![2048, 8192]);
         assert_eq!(pv.dims, vec![2048, 2048]);
         assert_eq!((pc.ty, pc.dims.clone()), (GgmlType::F16, vec![4, 8192]));
         PleW {
             emb: te.addr,
+            emb_ty: te.ty,
+            emb_rb: te.bytes / te.dims[1],
             key_ty: pk.ty,
             key: pk.addr,
+            key_rb: pk.bytes / pk.dims[1],
             value_ty: pv.ty,
             value: pv.addr,
+            value_rb: pv.bytes / pv.dims[1],
             nk: f32t("blk.1.ple_norm_key.weight"),
             nq: f32t("blk.1.ple_norm_query.weight"),
             nc: f32t("blk.1.ple_norm_conv.weight"),
@@ -143,6 +169,9 @@ impl PleScratch {
 
 pub struct PleKernels {
     pub(crate) embed: Kernel,
+    /// MAD-FWSP: AQ-вариант embed (bits — spec constant 0; создаётся под AQ4 и AQ8).
+    pub(crate) embed_aq: Kernel,
+    pub(crate) embed_aq8: Kernel,
     pub(crate) mix: Kernel,
     pub(crate) mix_win: Kernel,
 }
@@ -151,6 +180,8 @@ impl PleKernels {
     pub fn new(gpu: &Gpu) -> Result<PleKernels> {
         Ok(PleKernels {
             embed: gpu.kernel("embed", kernels::EMBED, 32, &[])?,
+            embed_aq: gpu.kernel("embed_aq", kernels::EMBED_AQ, 32, &[4])?,
+            embed_aq8: gpu.kernel("embed_aq", kernels::EMBED_AQ, 32, &[8])?,
             mix: gpu.kernel("ple_mix", kernels::PLE_MIX, 32, &[])?,
             mix_win: gpu.kernel("ple_mix_win", kernels::PLE_MIX_WIN, 32, &[])?,
         })
@@ -171,15 +202,36 @@ impl PleKernels {
         res: u64,
         cols: u32,
     ) {
-        r.dispatch(
-            &self.embed,
-            [8, cols, 1],
-            &EmbedArgs {
-                step,
-                emb: w.emb,
-                res,
-            },
-        );
+        if matches!(w.emb_ty, GgmlType::AQ4 | GgmlType::AQ8) {
+            let kern = if w.emb_ty == GgmlType::AQ8 {
+                &self.embed_aq8
+            } else {
+                &self.embed_aq
+            };
+            r.dispatch(
+                kern,
+                [8, cols, 1],
+                &EmbedAqArgs {
+                    step,
+                    emb: w.emb,
+                    res,
+                    row_bytes: w.emb_rb as u32,
+                    pad0: 0,
+                    pad1: 0,
+                    pad2: 0,
+                },
+            );
+        } else {
+            r.dispatch(
+                &self.embed,
+                [8, cols, 1],
+                &EmbedArgs {
+                    step,
+                    emb: w.emb,
+                    res,
+                },
+            );
+        }
     }
 
     /// Records the PLE injection: reads the gathered embedding `e` [2048] and `res`, adds to `res`,
@@ -196,8 +248,8 @@ impl PleKernels {
         win: u64,
         res: u64,
     ) {
-        mv.record(r, w.key_ty, w.key, 2048, 8192, e, s.key);
-        mv.record(r, w.value_ty, w.value, 2048, 2048, e, s.value);
+        mv.record(r, w.key_ty, w.key, 2048, w.key_rb, 8192, e, s.key);
+        mv.record(r, w.value_ty, w.value, 2048, w.value_rb, 2048, e, s.value);
         r.barrier();
         r.dispatch(
             &self.mix,
@@ -269,6 +321,7 @@ impl PleKernels {
             w.key_ty,
             w.key,
             2048,
+            w.key_rb,
             8192,
             e,
             s.key,
@@ -279,6 +332,7 @@ impl PleKernels {
             w.value_ty,
             w.value,
             2048,
+            w.value_rb,
             2048,
             e,
             s.value,
@@ -341,6 +395,8 @@ impl PleKernels {
 
     pub fn destroy(self, gpu: &Gpu) {
         gpu.destroy_kernel(self.embed);
+        gpu.destroy_kernel(self.embed_aq);
+        gpu.destroy_kernel(self.embed_aq8);
         gpu.destroy_kernel(self.mix);
         gpu.destroy_kernel(self.mix_win);
     }

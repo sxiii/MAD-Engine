@@ -1,0 +1,7 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// Expert GEMM of the prefill (inc/gemm_exp.glsl), MAD-FWSP affine type AQ4.
+#define AQ_K p.K
+#include "common.glsl"
+#include "gemm_exp.glsl"
+#include "w16_aq4.glsl"

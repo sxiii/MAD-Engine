@@ -147,6 +147,7 @@ struct Scratch {
 struct Mtp {
     eh_ty: GgmlType,
     eh: u64,
+    eh_rb: u64,
     enorm: u64,
     hnorm: u64,
     hc_attn: MixerW,

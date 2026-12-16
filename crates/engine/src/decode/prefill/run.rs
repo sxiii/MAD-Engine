@@ -56,15 +56,36 @@ impl<'g> Decoder<'g> {
             }
             r.barrier();
         }
-        r.dispatch(
-            &self.k.ple.embed,
-            [8, n, 1],
-            &EmbedArgs {
-                step: pf.pstep.addr,
-                emb: self.ple.emb,
-                res: a.res,
-            },
-        );
+        if matches!(self.ple.emb_ty, GgmlType::AQ4 | GgmlType::AQ8) {
+            let kern = if self.ple.emb_ty == GgmlType::AQ8 {
+                &self.k.ple.embed_aq8
+            } else {
+                &self.k.ple.embed_aq
+            };
+            r.dispatch(
+                kern,
+                [8, n, 1],
+                &crate::ple::EmbedAqArgs {
+                    step: pf.pstep.addr,
+                    emb: self.ple.emb,
+                    res: a.res,
+                    row_bytes: self.ple.emb_rb as u32,
+                    pad0: 0,
+                    pad1: 0,
+                    pad2: 0,
+                },
+            );
+        } else {
+            r.dispatch(
+                &self.k.ple.embed,
+                [8, n, 1],
+                &EmbedArgs {
+                    step: pf.pstep.addr,
+                    emb: self.ple.emb,
+                    res: a.res,
+                },
+            );
+        }
         r.barrier();
         if pf.img_on {
             pf.img.as_ref().unwrap().record_embed(&mut r, n, a.res);

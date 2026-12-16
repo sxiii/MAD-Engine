@@ -47,6 +47,7 @@ impl<'g> Decoder<'g> {
             ty: m.ty,
             w: m.addr,
             k: 2048,
+            rb: m.rb,
             rows,
             wt,
             x16: a.mixed16,
@@ -67,6 +68,7 @@ impl<'g> Decoder<'g> {
             ty: w.sh_down.ty,
             w: w.sh_down.addr,
             k: FF,
+            rb: w.sh_down.rb,
             rows: 2048,
             wt: w_sd,
             x16: s.sh16,
@@ -135,12 +137,13 @@ impl<'g> Decoder<'g> {
                     w.gate.ty,
                     w.gate.addr,
                     2048,
+                    w.gate.rb,
                     FF,
                     a.mixed,
                     s.g,
                     &gu(&w.gate),
                 );
-                mv.record_batch(r, w.up.ty, w.up.addr, 2048, FF, a.mixed, s.u, &gu(&w.up));
+                mv.record_batch(r, w.up.ty, w.up.addr, 2048, w.up.rb, FF, a.mixed, s.u, &gu(&w.up));
                 r.barrier();
                 self.pf_mul(r, pf, &sd, padded);
                 swiglu(r, s.g, s.u, s.h, n * N_USED * FF);
@@ -150,6 +153,7 @@ impl<'g> Decoder<'g> {
                     w.down.ty,
                     w.down.addr,
                     FF as u64,
+                    w.down.rb,
                     2048,
                     s.h,
                     s.ys,
@@ -234,7 +238,7 @@ impl<'g> Decoder<'g> {
                     items: s.items,
                     b,
                     c,
-                    row_bytes: m.ty.row_bytes(kk as u64) as u32,
+                    row_bytes: m.rb as u32,
                     k: kk,
                     c_stride: rows,
                     pad: 0,
@@ -274,7 +278,7 @@ impl<'g> Decoder<'g> {
                     items: s.items,
                     b: s.x16p,
                     h: s.h16,
-                    row_bytes: w.gate.ty.row_bytes(2048) as u32,
+                    row_bytes: w.gate.rb as u32,
                     k: 2048,
                     rows: FF,
                     pad: 0,
@@ -355,7 +359,7 @@ impl<'g> Decoder<'g> {
                     items: s.items,
                     b: s.h16,
                     c: s.ys,
-                    row_bytes: w.down.ty.row_bytes(FF as u64) as u32,
+                    row_bytes: w.down.rb as u32,
                     k: FF,
                     c_stride: 2048,
                     pad: 0,

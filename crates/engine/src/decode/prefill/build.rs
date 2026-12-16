@@ -285,6 +285,25 @@ impl Prefill {
                         &[expert, exp_ahead, exp_wahead],
                     )?,
                 ),
+                // MAD-FWSP: routed experts LFO — AQ2, MTP switch — AQ4
+                (
+                    GgmlType::AQ2,
+                    gpu.kernel(
+                        "gemm_exp_aq2",
+                        kernels::GEMM_EXP_AQ2,
+                        32,
+                        &[expert, exp_ahead, exp_wahead],
+                    )?,
+                ),
+                (
+                    GgmlType::AQ4,
+                    gpu.kernel(
+                        "gemm_exp_aq4",
+                        kernels::GEMM_EXP_AQ4,
+                        32,
+                        &[expert, exp_ahead, exp_wahead],
+                    )?,
+                ),
             ],
             exp1: if split && (mixer::single_role("exp_gu") || mixer::single_role("exp_down")) {
                 vec![
@@ -295,6 +314,14 @@ impl Prefill {
                     (
                         GgmlType::Q4_K,
                         gpu.kernel("gemm_exp_q4_k", kernels::GEMM_EXP_Q4_K, 32, &[0])?,
+                    ),
+                    (
+                        GgmlType::AQ2,
+                        gpu.kernel("gemm_exp_aq2", kernels::GEMM_EXP_AQ2, 32, &[0])?,
+                    ),
+                    (
+                        GgmlType::AQ4,
+                        gpu.kernel("gemm_exp_aq4", kernels::GEMM_EXP_AQ4, 32, &[0])?,
                     ),
                 ]
             } else {

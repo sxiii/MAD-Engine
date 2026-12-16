@@ -64,6 +64,7 @@ impl<'g> Decoder<'g> {
             m.eh_ty,
             m.eh,
             4096,
+            m.eh_rb,
             2048,
             s.m_cat,
             s.m_res[0],
@@ -144,7 +145,7 @@ impl<'g> Decoder<'g> {
             Some(sl) => (sl.head.addr, sl.cap),
             None => (self.head.w, N_VOCAB),
         };
-        k.mv.record(r, self.head.ty, hw, 2048, rows, s.mixed, s.logits);
+        k.mv.record(r, self.head.ty, hw, 2048, self.head.rb, rows, s.mixed, s.logits);
         r.barrier();
         // greedy pick without the sorts; shortlist slots become token ids in the same kernel (A5)
         let map = self.short.as_ref().map_or(0, |sl| sl.map.addr);

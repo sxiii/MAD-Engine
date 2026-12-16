@@ -281,7 +281,7 @@ impl AttnKernels {
         // the same calls as the full path's, so the cells are bit-identical
         for (m, rows, y) in [(&w.k, 512, s.kf), (&w.v, 512, s.vf), (&w.ik, 128, s.ikf)] {
             let b = crate::matvec::Batch::cols(1, 2048, rows);
-            mv.record_batch(r, m.ty, m.addr, 2048, rows, x, y, &b);
+            mv.record_batch(r, m.ty, m.addr, 2048, m.rb, rows, x, y, &b);
         }
         r.barrier();
         assert_eq!(

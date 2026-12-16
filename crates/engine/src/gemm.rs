@@ -210,6 +210,19 @@ impl Gemm {
                 GgmlType::IQ4_XS,
                 gpu.kernel("dq_iq4_xs", kernels::DQ_IQ4_XS, 32, &[])?,
             ),
+            // MAD-FWSP affine AQ (MFAQ composite): bits зашиты в шейдере, gs выводится из row_bytes
+            (
+                GgmlType::AQ2,
+                gpu.kernel("dq_aq2", kernels::DQ_AQ2, 32, &[])?,
+            ),
+            (
+                GgmlType::AQ4,
+                gpu.kernel("dq_aq4", kernels::DQ_AQ4, 32, &[])?,
+            ),
+            (
+                GgmlType::AQ8,
+                gpu.kernel("dq_aq8", kernels::DQ_AQ8, 32, &[])?,
+            ),
         ];
         Ok(Gemm {
             dq,
@@ -237,6 +250,7 @@ impl Gemm {
         ty: GgmlType,
         w: u64,
         k: u32,
+        rb: u64,
         rows: u32,
         dst: u64,
     ) {
@@ -256,7 +270,7 @@ impl Gemm {
             &DqArgs {
                 w,
                 dst,
-                row_bytes: ty.row_bytes(k as u64) as u32,
+                row_bytes: rb as u32,
                 rows,
                 rows_pad,
                 kg,

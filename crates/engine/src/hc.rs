@@ -57,14 +57,17 @@ pub struct MixerW {
     pub up_ty: GgmlType,
     /// 8192 × 256.
     pub up: u64,
+    /// Bytes of one down / up row (AQ-aware).
+    pub down_rb: u64,
+    pub up_rb: u64,
 }
 
 impl MixerW {
     /// Bytes of the down(+inject) and up matrices.
     pub fn bytes(&self) -> (u64, u64) {
         (
-            (256 + self.n_inj as u64) * self.down_ty.row_bytes(8192),
-            8192 * self.up_ty.row_bytes(256),
+            (256 + self.n_inj as u64) * self.down_rb,
+            8192 * self.up_rb,
         )
     }
 
@@ -90,6 +93,8 @@ impl MixerW {
             n_inj,
             up_ty: up.ty,
             up: up.addr,
+            down_rb: down.bytes / down.dims[1],
+            up_rb: up.bytes / up.dims[1],
         }
     }
 }
@@ -154,7 +159,7 @@ impl Hc {
             },
         );
         r.barrier();
-        mv.record(r, w.down_ty, w.down, 8192, 256 + w.n_inj, s.xn, s.li);
+        mv.record(r, w.down_ty, w.down, 8192, w.down_rb, 256 + w.n_inj, s.xn, s.li);
         r.barrier();
         r.dispatch(
             &self.act,
@@ -168,7 +173,7 @@ impl Hc {
             },
         );
         r.barrier();
-        mv.record(r, w.up_ty, w.up, 256, 8192, s.lo, s.g);
+        mv.record(r, w.up_ty, w.up, 256, w.up_rb, 8192, s.lo, s.g);
         r.barrier();
         r.dispatch(
             &self.mix,

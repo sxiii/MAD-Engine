@@ -64,6 +64,8 @@ pub fn unit_weights(ty: GgmlType) -> u64 {
         GgmlType::Q8_0 => 64,
         GgmlType::Q4_K | GgmlType::Q5_K => 64,
         GgmlType::Q6_K | GgmlType::IQ4_XS => 16,
+        // MAD-FWSP: 16 весов = один срез кодовых слов; gs выводится шейдером из row_bytes
+        GgmlType::AQ2 | GgmlType::AQ4 | GgmlType::AQ8 => 16,
         t => panic!("matvec: type {t} not supported"),
     }
 }
@@ -153,7 +155,7 @@ impl Batch {
 /// Pipeline variant key: (type, lanes per row, workgroup size, unroll, columns, wave size, virtual lanes
 /// per row or 0); the rows-walking kernels put their rows per workgroup in the third place (`mvd_*`: their
 /// workgroup size, or 0, in the second; `mvr_*`: their decoder's form in the last).
-type Variant = (GgmlType, u32, u32, bool, u32, u32, u32);
+type Variant = (GgmlType, u32, u32, bool, u32, u32, u32, u32);
 
 pub struct MatVec {
     /// Pipelines, created on first use (7 types × 4 LPR × 2 workgroup sizes × unroll × 4 columns).
@@ -192,11 +194,15 @@ impl MatVec {
             GgmlType::Q5_K => ("mv_q5_k", kernels::MV_Q5_K),
             GgmlType::Q6_K => ("mv_q6_k", kernels::MV_Q6_K),
             GgmlType::IQ4_XS => ("mv_iq4_xs", kernels::MV_IQ4_XS),
+            // MAD-FWSP: один шейдер на все AQ-типы; bits — spec constant 5
+            GgmlType::AQ2 | GgmlType::AQ4 | GgmlType::AQ8 => ("mv_aq", kernels::MV_AQ),
             t => panic!("matvec: type {t} not supported"),
         }
     }
 
-    /// Records `y[0..rows] = W[0..rows, 0..k] · x` where row r of W starts at `w + r * row_bytes`.
+    /// Records `y[0..rows] = W[0..rows, 0..k] · x` where row r of W starts at `w + r * rb`.
+    /// `rb` — байты строки из [`gguf::TensorInfo::row_byte_len`] (для AQ отличается от
+    /// `ty.row_bytes(k)`: scales/biases живут в той же строке).
     #[allow(clippy::too_many_arguments)]
     pub fn record(
         &self,
@@ -204,11 +210,12 @@ impl MatVec {
         ty: GgmlType,
         w: u64,
         k: u64,
+        rb: u64,
         rows: u32,
         x: u64,
         y: u64,
     ) {
-        self.record_batch(r, ty, w, k, rows, x, y, &Batch::ONE);
+        self.record_batch(r, ty, w, k, rb, rows, x, y, &Batch::ONE);
     }
 
     /// Batched / indexed mat-vec: for each slot b < `bt.slots`, matrix `e = ids[b]` (or b if
@@ -220,6 +227,7 @@ impl MatVec {
         ty: GgmlType,
         w: u64,
         k: u64,
+        rb: u64,
         rows: u32,
         x: u64,
         y: u64,
@@ -231,6 +239,13 @@ impl MatVec {
             0,
             "slot inputs must be 16-byte aligned"
         );
+        // MAD-FWSP: bits шейдера (spec constant 5); 0 — не-AQ тип
+        let aqb = match ty {
+            GgmlType::AQ2 => 2,
+            GgmlType::AQ4 => 4,
+            GgmlType::AQ8 => 8,
+            _ => 0,
+        };
         let units = (k / unit_weights(ty)) as u32;
         assert_eq!(units as u64 * unit_weights(ty), k);
         // the decoder uses up to MAX_COLS (4); wider batches are for measurements (TODO C5)
@@ -252,7 +267,7 @@ impl MatVec {
             self.dense_rows && bt.cols <= 4 && bt.slots == 1 && bt.ids == 0 && bt.expert_cols == 1
         }) {
             let rpg = d.rpg;
-            let key: Variant = (ty, d.wg, rpg, false, bt.cols, d.wave, 0);
+            let key: Variant = (ty, d.wg, rpg, false, bt.cols, d.wave, 0, 0);
             let mut ks = self.kernels.borrow_mut();
             let idx = match ks.iter().position(|e| e.0 == key) {
                 Some(i) => i,
@@ -270,7 +285,7 @@ impl MatVec {
                 w,
                 x,
                 y,
-                row_bytes: ty.row_bytes(k) as u32,
+                row_bytes: rb as u32,
                 units,
                 rows,
                 x_div: 1,
@@ -293,7 +308,7 @@ impl MatVec {
             assert!(bt.expert_cols == 1 || (bt.ids != 0 && bt.slots == 8 * bt.expert_cols));
             // without the dedup every slot is its own 1-column product
             let expert_cols = if sh.dedup { bt.expert_cols } else { 1 };
-            let key: Variant = (ty, 0, rpg, false, expert_cols, sh.wave, form);
+            let key: Variant = (ty, 0, rpg, false, expert_cols, sh.wave, form, 0);
             let mut ks = self.kernels.borrow_mut();
             let idx = match ks.iter().position(|e| e.0 == key) {
                 Some(i) => i,
@@ -310,7 +325,7 @@ impl MatVec {
                 w,
                 x,
                 y,
-                row_bytes: ty.row_bytes(k) as u32,
+                row_bytes: rb as u32,
                 units,
                 rows,
                 x_div: bt.x_div,
@@ -357,16 +372,19 @@ impl MatVec {
             (vlpr, lpr, wg) = (lpr, n.lpr, n.wg);
         }
         assert!(wg >= lpr && wg.is_multiple_of(wave));
-        let key: Variant = (ty, lpr, wg, unroll, ncol, wave, vlpr);
+        let key: Variant = (ty, lpr, wg, unroll, ncol, wave, vlpr, aqb);
         let mut ks = self.kernels.borrow_mut();
         let idx = match ks.iter().position(|e| e.0 == key) {
             Some(i) => i,
             None => {
                 let (name, spv) = Self::spirv(ty);
-                let k = r
-                    .gpu()
-                    .kernel(name, spv, wave, &[lpr, wg, unroll as u32, ncol, vlpr])
-                    .expect("mat-vec pipeline");
+                // MAD-FWSP: у AQ-шейдера bits — spec constant 5 (после LPR/WG/UNROLL/NCOL/VLPR)
+                let spec: Vec<u32> = if aqb != 0 {
+                    vec![lpr, wg, unroll as u32, ncol, vlpr, aqb]
+                } else {
+                    vec![lpr, wg, unroll as u32, ncol, vlpr]
+                };
+                let k = r.gpu().kernel(name, spv, wave, &spec).expect("mat-vec pipeline");
                 ks.push((key, k));
                 ks.len() - 1
             }
@@ -377,7 +395,7 @@ impl MatVec {
             w,
             x,
             y,
-            row_bytes: ty.row_bytes(k) as u32,
+            row_bytes: rb as u32,
             units,
             rows,
             x_div: bt.x_div,

@@ -105,8 +105,8 @@ impl GdnKernels {
         out: u64,
     ) {
         assert_eq!(state % 16, 0);
-        mv.record(r, w.qkvz_ty, w.qkvz, 2048, 12288, x, s.qkvz);
-        mv.record(r, w.ba_ty, w.ba, 2048, 64, x, s.ba);
+        mv.record(r, w.qkvz_ty, w.qkvz, 2048, w.qkvz_rb, 12288, x, s.qkvz);
+        mv.record(r, w.ba_ty, w.ba, 2048, w.ba_rb, 64, x, s.ba);
         r.barrier();
         r.dispatch(
             &self.conv,
@@ -151,7 +151,7 @@ impl GdnKernels {
             },
         );
         r.barrier();
-        mv.record(r, w.out_ty, w.out, 4096, 2048, s.y, out);
+        mv.record(r, w.out_ty, w.out, 4096, w.out_rb, 2048, s.y, out);
         if let Some(l) = &w.out_lora {
             self.lora
                 .dense_mat(r, l, s.y, out, 4096, 2048, 1, 4096, 2048);
@@ -216,6 +216,7 @@ impl GdnKernels {
             w.qkvz_ty,
             w.qkvz,
             2048,
+            w.qkvz_rb,
             12288,
             x,
             s.qkvz,
@@ -224,7 +225,7 @@ impl GdnKernels {
         // the three matvecs of the layer get their own timing labels (the recorded commands are
         // unchanged): round_profile and Timings::by_label can then split qkvz, beta/alpha and out
         r.relabel("gdn_qkvz");
-        mv.record_batch(r, w.ba_ty, w.ba, 2048, 64, x, s.ba, &bt(64, 2048));
+        mv.record_batch(r, w.ba_ty, w.ba, 2048, w.ba_rb, 64, x, s.ba, &bt(64, 2048));
         r.relabel("gdn_ba");
         r.barrier();
         // the sequences' dispatches of one stage touch disjoint memory: no barrier between them
@@ -292,7 +293,7 @@ impl GdnKernels {
             );
         }
         r.barrier();
-        mv.record_batch(r, w.out_ty, w.out, 4096, 2048, s.y, out, &bt(2048, 4096));
+        mv.record_batch(r, w.out_ty, w.out, 4096, w.out_rb, 2048, s.y, out, &bt(2048, 4096));
         r.relabel("gdn_out");
         if let Some(l) = &w.out_lora {
             self.lora

@@ -185,6 +185,8 @@ unsafe impl Args for CombineArgs {}
 pub struct Mat {
     pub ty: GgmlType,
     pub addr: u64,
+    /// Bytes of one row (from `TensorInfo::row_byte_len`; AQ-aware).
+    pub rb: u64,
 }
 
 /// Device addresses and types of one attention layer's weights (`blk.N`, trunk or MTP block 40).
@@ -222,6 +224,7 @@ impl AttnW {
             Mat {
                 ty: t.ty,
                 addr: t.addr,
+                rb: t.bytes / t.dims[1..].iter().product::<u64>().max(1),
             }
         };
         let f32t = |s: &str, n: u64| {

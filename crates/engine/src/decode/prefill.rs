@@ -385,6 +385,8 @@ struct Prod {
     ty: GgmlType,
     w: u64,
     k: u32,
+    /// Bytes of one weight row (AQ-aware; from `TensorInfo::row_byte_len`).
+    rb: u64,
     rows: u32,
     wt: u64,
     x16: u64,

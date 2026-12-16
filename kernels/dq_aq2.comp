@@ -1,0 +1,7 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// Weight decode to f16 tiles for the prefill GEMM, MAD-FWSP affine type AQ2.
+#define AQ_K (p.kg * 16u)
+#include "common.glsl"
+#include "dq.glsl"
+#include "w16_aq2.glsl"

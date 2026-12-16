@@ -227,6 +227,7 @@ impl<'g> Decoder<'g> {
         let mtp = Mtp {
             eh_ty: eh.ty,
             eh: eh.addr,
+            eh_rb: eh.bytes / eh.dims[1],
             enorm: f32v("blk.40.nextn.enorm.weight", 2048),
             hnorm: f32v("blk.40.nextn.hnorm.weight", 8192),
             hc_attn: MixerW::from_weights(w, "blk.40.hc_attn"),

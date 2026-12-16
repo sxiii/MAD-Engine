@@ -113,9 +113,13 @@ pub struct GdnW {
     pub qkvz_ty: GgmlType,
     /// 12288 × 2048 (`attn_qkv_gate`).
     pub qkvz: u64,
+    /// Bytes of one qkvz row (AQ-aware).
+    pub qkvz_rb: u64,
     pub ba_ty: GgmlType,
     /// 64 × 2048 (`ssm_beta_alpha`).
     pub ba: u64,
+    /// Bytes of one ba row (AQ-aware).
+    pub ba_rb: u64,
     /// f32 [4 × 8192].
     pub conv: u64,
     /// f32 [32].
@@ -127,6 +131,8 @@ pub struct GdnW {
     pub out_ty: GgmlType,
     /// 2048 × 4096 (`ssm_out`).
     pub out: u64,
+    /// Bytes of one out row (AQ-aware).
+    pub out_rb: u64,
     /// The `ssm_out` adapter matrix, if the loaded LoRA has one.
     pub out_lora: Option<crate::lora::LoraMat>,
 }
@@ -151,14 +157,17 @@ impl GdnW {
         GdnW {
             qkvz_ty: qkvz.ty,
             qkvz: qkvz.addr,
+            qkvz_rb: qkvz.bytes / qkvz.dims[1],
             ba_ty: ba.ty,
             ba: ba.addr,
+            ba_rb: ba.bytes / ba.dims[1],
             conv: f32t("ssm_conv1d.weight", &[4, 8192]),
             dt_bias: f32t("ssm_dt.bias", &[32]),
             a: f32t("ssm_a", &[32]),
             norm: f32t("ssm_norm.weight", &[128]),
             out_ty: out.ty,
             out: out.addr,
+            out_rb: out.bytes / out.dims[1],
             out_lora: crate::lora::dense(w, &format!("blk.{il}.ssm_out.weight"), 4096, 2048),
         }
     }
