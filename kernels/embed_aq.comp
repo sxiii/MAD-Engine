@@ -36,7 +36,9 @@ void main() {
     uint g = i / (2048u / groups);
     // точная bf16 → f32 конверсия через биты
     uint sb = bytes_at(base + wbytes + 2u * g, 2);
-    uint bb = bytes_at(base + wbytes + 4u * groups + 2u * g, 2);
+    // MAD-FWSP fix: biases follow the scales zone (groups×2 B), not 4×groups — the old
+    // offset read the NEXT ROW's codes as bf16 biases (NaN/garbage embeddings).
+    uint bb = bytes_at(base + wbytes + 2u * groups + 2u * g, 2);
     float s = uintBitsToFloat(sb << 16);
     float b = uintBitsToFloat(bb << 16);
 // Runtime branch on the specialization constant: the preprocessor cannot see

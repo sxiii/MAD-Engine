@@ -127,3 +127,31 @@ fn aq_block_reveal() {
     }
     println!("per-weight mismatches in first {n} weights: {shown} shown (of scanned)");
 }
+/// MAD-FWSP: scan the named tensor's file bytes for NaN/Inf f32 patterns.
+#[test]
+#[ignore = "no GPU needed"]
+fn norm_scan() {
+    let path = std::env::var("AMD_ENGINE_MODEL").unwrap();
+    let m = Model::open(&path).unwrap();
+    let names: Vec<String> = std::env::var("AQ_TENSORS")
+        .unwrap_or_else(|_| "blk.0.hc_attn_norm.weight,blk.0.hc_ffn_norm.weight".into())
+        .split(',')
+        .map(|s| s.trim().to_string())
+        .collect();
+    for name in names {
+        let t = m.tensors().iter().find(|t| t.name == name).unwrap();
+        let bytes = m.data(t);
+        let (mut nan, mut inf, mut max) = (0usize, 0usize, 0f32);
+        for c in bytes.chunks_exact(4) {
+            let x = f32::from_le_bytes(c.try_into().unwrap());
+            if x.is_nan() {
+                nan += 1;
+            } else if x.is_infinite() {
+                inf += 1;
+            } else {
+                max = max.max(x.abs());
+            }
+        }
+        println!("{name}: ty={:?} dims={:?} bytes={} nan={nan} inf={inf} absmax={max}", t.ty, t.dims, bytes.len());
+    }
+}
