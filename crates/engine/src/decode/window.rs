@@ -347,6 +347,11 @@ impl<'g> Decoder<'g> {
         };
         let t = self.gpu.run(cmd)?;
         let res = *res;
+        if ktrace() && !quiet {
+            // MAD_KTRACE: locate a NaN source (residual vs logits vs PLE) on the first real
+            // (sampled) windows — the prefill's quiet windows must not consume the probe budget.
+            self.nan_probe("window", res, STEP_WIN_PLE);
+        }
         if log {
             self.elog_read(cols);
         }

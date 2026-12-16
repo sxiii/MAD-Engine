@@ -278,6 +278,10 @@ impl<'g> Decoder<'g> {
         let tr = std::time::Instant::now();
         let out = SampleOut::from_bytes(&b[o..o + SampleOut::BYTES as usize]);
         self.host.readback_s += tr.elapsed().as_secs_f64();
+        if ktrace() {
+            // MAD_KTRACE: locate a NaN source (residual vs logits vs PLE) on the first steps.
+            self.nan_probe("step", self.res_final, STEP_PLE);
+        }
         Ok((out, t))
     }
 

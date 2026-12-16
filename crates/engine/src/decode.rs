@@ -399,3 +399,61 @@ impl<'g> Decoder<'g> {
         g.destroy_kernel(k.gather);
     }
 }
+
+/// MAD_KTRACE=1: engine-side debug probes (the gpu crate traces dispatches under the same flag).
+pub(crate) fn ktrace() -> bool {
+    use std::sync::OnceLock;
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var("MAD_KTRACE").is_ok_and(|v| v == "1"))
+}
+
+impl<'g> Decoder<'g> {
+    /// MAD_KTRACE=1: the first few steps/windows print NaN/inf/absmax statistics of the residual,
+    /// the logits and the PLE row — locating the source of a NaN without a snapshot buffer.
+    fn nan_probe(&mut self, what: &str, res_final: u64, ple_off: u64) {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static N: AtomicU32 = AtomicU32::new(0);
+        if N.fetch_add(1, Ordering::Relaxed) >= 4 {
+            return;
+        }
+        let stat = |name: &str, v: &[u8]| {
+            let (mut nan, mut inf, mut max, mut n) = (0usize, 0usize, 0f32, 0usize);
+            for c in v.chunks_exact(4) {
+                let x = f32::from_le_bytes(c.try_into().unwrap());
+                n += 1;
+                if x.is_nan() {
+                    nan += 1;
+                } else if x.is_infinite() {
+                    inf += 1;
+                } else {
+                    max = max.max(x.abs());
+                }
+            }
+            eprintln!("nan_probe {what} {name}: n={n} nan={nan} inf={inf} absmax={max}");
+        };
+        // the PLE row: host memory, already in the step buffer
+        {
+            // SAFETY: the GPU is idle here (run/wait completed); the probe only reads.
+            let b = unsafe { self.step.bytes_mut() };
+            let o = ple_off as usize;
+            stat("ple", &b[o..o + 2048 * 4]);
+        }
+        let base = self.scratch.buffer.addr;
+        let dl = |off: u64, len: u64| -> Vec<u8> {
+            let mut v = vec![0u8; len as usize];
+            if let Err(e) = self.gpu.download(&self.scratch.buffer, off, &mut v) {
+                eprintln!("nan_probe {what}: download of {off:#x} failed: {e}");
+                v.clear();
+            }
+            v
+        };
+        let other = if res_final == self.s.res[0] {
+            self.s.res[1]
+        } else {
+            self.s.res[0]
+        };
+        stat("res_final", &dl(res_final - base, 8192 * 4));
+        stat("res_other", &dl(other - base, 8192 * 4));
+        stat("logits", &dl(self.s.logits - base, 4096 * 4));
+    }
+}

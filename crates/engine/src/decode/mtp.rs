@@ -2,12 +2,6 @@
 
 use super::*;
 
-/// MAD_KTRACE=1: the draft output dump in [`Decoder::draft`].
-static KTRACE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-fn ktrace() -> bool {
-    *KTRACE.get_or_init(|| std::env::var("MAD_KTRACE").is_ok_and(|v| v == "1"))
-}
-
 impl<'g> Decoder<'g> {
     /// Records one MTP step (research/01 §9.1) for the token at `tok` (u32 address) with hidden row `h_in`
     /// at the position in word 0 of `pos`: input norms + eh_proj → mixer → attention on the MTP cache
