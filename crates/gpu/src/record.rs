@@ -7,6 +7,48 @@ pub struct Kernel {
     pub name: &'static str,
 }
 
+// MAD_KTRACE=1: one line per dispatch (kernel, grid, push constants as u64 words) on stderr, with a
+// CLOCK_MONOTONIC timestamp, so a gfxhub page fault can be pinned to the kernel that caused it by
+// lining the last traced line up with `journalctl -k -o short-monotonic`. Host-side, printed before
+// submission, so the culprit survives even a GPU reset.
+#[repr(C)]
+struct Timespec {
+    sec: i64,
+    nsec: i64,
+}
+
+unsafe extern "C" {
+    fn clock_gettime(clock: i32, ts: *mut Timespec);
+}
+
+fn kmono() -> f64 {
+    const CLOCK_MONOTONIC: i32 = 1;
+    let mut ts = Timespec { sec: 0, nsec: 0 };
+    // SAFETY: C clock_gettime with a valid out pointer (x86_64 Linux).
+    unsafe { clock_gettime(CLOCK_MONOTONIC, &mut ts) };
+    ts.sec as f64 + ts.nsec as f64 * 1e-9
+}
+
+fn trace_dispatch(name: &str, groups: [u32; 3], bytes: &[u8]) {
+    use std::sync::OnceLock;
+    static ON: OnceLock<bool> = OnceLock::new();
+    if !*ON.get_or_init(|| std::env::var("MAD_KTRACE").is_ok_and(|v| v == "1")) {
+        return;
+    }
+    let t = kmono();
+    let mut args = String::with_capacity(bytes.len() / 8 * 17);
+    for c in bytes.chunks(8) {
+        let mut w = [0u8; 8];
+        w[..c.len()].copy_from_slice(c);
+        use std::fmt::Write;
+        let _ = write!(args, "{:016x} ", u64::from_le_bytes(w));
+    }
+    eprintln!(
+        "ktrace t={t:.6} {name} g={}x{}x{} args={}",
+        groups[0], groups[1], groups[2], args.trim_end()
+    );
+}
+
 /// Push-constant argument structs must be plain data: `#[repr(C)]`, only `u32`/`f32`/`u64` fields,
 /// laid out exactly like the shader's `scalar` push-constant block.
 ///
@@ -89,6 +131,7 @@ impl<'g> Recorder<'g> {
             k.name
         );
         let bytes = unsafe { std::slice::from_raw_parts(args as *const A as *const u8, size) };
+        trace_dispatch(k.name, groups, bytes);
         unsafe {
             let d = &self.gpu.device;
             if self.bound != k.pipeline {
