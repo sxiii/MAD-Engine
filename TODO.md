@@ -5445,6 +5445,10 @@ marked built or closed without a new measurement.
   42.7 %, +1.84 %. The headroom follows draft-1 rejections: the short prompts reject draft 1 most, and
   the 19.5K `long` prompt alone stays under the bar. No mechanism was built (as the box said); the run
   is reproducible from the server line, the `bench-endpoint` prompt list and the tool above.
+  The parity gate ran the same evening: `spec_equals_plain` (greedy / sampled / penalties × depths 1–3,
+  suffix on / off / forced-rejection, on `reason` and `copy`) passed on the card in 341 s — the new
+  round-log fields go through `check_log` on every round of every configuration, and the speculation
+  still produces exactly the plain tokens, so the `pad1` write changed nothing else.
 - [ ] O2 `card` **Size the routed experts' remaining load waits, then decide on a warming dispatch**
   (the list's B4). F24 measured the expert GEMMs waiting on the pair tiles' global loads at 46–73 % of a
   wave slot's time; F25 shipped the in-kernel fix (`PF_EXP_AHEAD`, the default). What is not on record:
