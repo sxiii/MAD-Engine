@@ -4984,8 +4984,14 @@ write per layer and round, the accepted prefix is committed by the next round.
   recent inputs + an older checkpoint, rebuild the state; error growth over long sequences at intervals of
   2 / 4 / 8 committed steps), then all layers.
   **Void 2026-12-09, not built:** R1 shows ≈ 4 %.
-- R3 (no box) Tree verification (TreeWY): parked — only with tree-shaped drafts, which nothing here plans.
-  Proposed again on 2026-12-08 together with Bole (section E): same answer.
+- [ ] R3 `card` Tree verification (TreeWY). **Reopened 2026-12-16 with a number in hand** (O1's
+  measurement): on the four bar workloads a `[id, d1, d1', d2]` window would commit +3.5 % more tokens
+  per round — 43 % of the 699 draft-1 rejections landed on the head's own second candidate (copy +5.0,
+  reason +3.8, qwen-patch +2.6, long +1.8 %; O1 for the run). Parked twice before (2026-12-08 with
+  Bole, section E, and before that): only with tree-shaped drafts, which nothing here planned until O1.
+  The obstacle stands as recorded: tree verification needs the TreeWY form and a per-branch GDN state
+  commit — the window commits the accepted prefix lazily without snapshots. The headroom follows
+  draft-1 rejections, so a tree pays where the chain is weakest (the short prompts).
 
 ## G — Quality and release (guide p. 11, P2; old 9.2–9.6)
 
@@ -5392,7 +5398,7 @@ marked built or closed without a new measurement.
 | --- | --- | --- |
 | A1 A cost model of depth: calibrate P(accept \| margin, position, workload) online, decide by expected value | The shape S3 closed: the offline replay over tables, buckets and gate shapes landed within ± 0.3 % of the 0.5 / 1 gate, and the +6.4 % oracle is not predictable from decision-time signals; S5's causal sweep reached the same verdict (region / position / momentum all converge to the static optimum). The per-position online cap is built and awaiting its measurement — section I1 | → I1 |
 | A2 Drafter ensemble, source chosen by predicted acceptance | The sources: MTP and suffix are built (`--suffix auto` the default, C4 / Q3); the shortlist is not a draft source — it is the LM head's candidate set (H3). Choosing the source by predicted acceptance is S3's oracle problem, and DF3 closed the third source by measurement | covered |
-| A3 Draft trees on weak positions: `[id, d1, d1', d2]` instead of the chain | Proposed twice and parked: R3 (tree verification needs the TreeWY form; the GDN state commits lazily without snapshots — the obstacle the list misses) and E (the Bole / TreeWY row). The list's own first step — count from the logs how many rejections had a correct second candidate — is new and needs no mechanism | → O1 |
+| A3 Draft trees on weak positions: `[id, d1, d1', d2]` instead of the chain | Proposed twice and parked: R3 (tree verification needs the TreeWY form; the GDN state commits lazily without snapshots — the obstacle the list misses) and E (the Bole / TreeWY row). The list's own first step — count from the logs how many rejections had a correct second candidate — is new and needs no mechanism | O1 done 2026-12-16: +3.5 % ≥ +2 % bar, R3 reopened |
 | B1 int8 activations with integer dots (`v_dot4_i32_iu8`) | Closed by measurement twice: K9 — the row body 98 → 37 ops but the whole kernel 287 → 386 (the quantisation prologue per workgroup dominates), nothing entered the engine and q91b was not run; N3 — the s8 cooperative product runs at the f16 rate (1.05×), no faster | K9, N3 closed |
 | B2 The IQ4_XS codebook in registers via permute | Explored: K10 shipped the shared-memory codebook (+1.0…+1.9 % through the endpoint); the 256-byte-pair LDS table (`MVR_LUT=2`) was dropped as slower; `research/08` measured the permute / direct-FP16 lookup as a driver patch: the kernel −2.96 %, the end-to-end −0.28 % within the block order | covered |
 | B3 Lane-major repack of the expert weights at load | Built: K7, the lossless repack at load (expert-major, aligned, scales apart) wherever a micro-benchmark asked for it | built |
@@ -5411,7 +5417,7 @@ marked built or closed without a new measurement.
 | G2 RADV / ACO counters in the bench loop (VGPR, spills, occupancy, cache hits per family) | Built: `tools/shaderstats.sh` (K6, the per-loop summary of P1) and the RGP path (`tools/sqtt_read.py`, the family ablations); an RGP capture on record is still absent — P3 | built; P3 |
 | G3 Hand-written SPIR-V / ACO for the hottest matvec as a probe | P: "direct ISA … not pursued"; the user's decision of 2026-12-08: speed only, no compiler project | P |
 
-- [ ] O1 `host` **The draft-tree headroom from the round log** (the list's own first step for A3). R3 has
+- [x] O1 `host` **The draft-tree headroom from the round log** (the list's own first step for A3). R3 has
   been parked twice (E's Bole / TreeWY row; R3 itself), and the reason the list misses: a tree commits the
   GDN state per branch, and the window commits the accepted prefix lazily without snapshots. What is new
   is the measurement first. Extend the round log with the draft head's second candidate and the token the
@@ -5429,6 +5435,16 @@ marked built or closed without a new measurement.
   `rej1` ⇒ nothing accepted). `tools/tree-headroom.py` counts the conversion rate and the projected
   tokens-per-round gain over log files. What remains is the card run: the four workloads' logs through
   the tool, against the +2 % bar.
+  **Measured on the card 2026-12-16**: the serving configuration (`--spec 2 --margins 0.5,1`, 131072,
+  Q8_0 K/V) over the four bar workloads, 5 seeds × 512 tokens each (qwen-patch ends on its tool call),
+  `--round-log` into `tools/tree-headroom.py`: 3508 MTP rounds, 699 draft-1 rejections (19.9 %), 303 of
+  them on the head's own second candidate (43.3 %), **+3.54 % committed tokens per round** (+3.47 %
+  without the warm-up request). The +2 % bar is cleared: R3 reopens with the number in hand. Per
+  workload — rejections of the MTP rounds, conversions of the rejections, projected gain: copy 23.4 %,
+  48.7 %, +5.04 %; reason 23.1 %, 37.8 %, +3.83 %; qwen-patch 21.5 %, 39.6 %, +2.59 %; long 11.3 %,
+  42.7 %, +1.84 %. The headroom follows draft-1 rejections: the short prompts reject draft 1 most, and
+  the 19.5K `long` prompt alone stays under the bar. No mechanism was built (as the box said); the run
+  is reproducible from the server line, the `bench-endpoint` prompt list and the tool above.
 - [ ] O2 `card` **Size the routed experts' remaining load waits, then decide on a warming dispatch**
   (the list's B4). F24 measured the expert GEMMs waiting on the pair tiles' global loads at 46–73 % of a
   wave slot's time; F25 shipped the in-kernel fix (`PF_EXP_AHEAD`, the default). What is not on record:
@@ -5614,3 +5630,4 @@ marked built or closed without a new measurement.
 | 2026-12-16 | Outside proposal of 2026-12-16 (2), the Muse experiment list, triaged into section O: O1 measures the draft-tree headroom from an extended round log (the one first step R3 never tried) and O2 sizes the routed experts' remaining load waits before any warming dispatch; the other eighteen items are built, closed by measurement (K9 / N3 int-dot, F9 / F20 selection reuse, X1 dense dequant, R1 state traffic, E1's head / QSA geometry), or already open levers (1–3, S5(c), I1) | user forwarded the note; checked against the records the same day |
 | 2026-12-16 | `TODO.md` repaired: the 2026-12-13 merge (`2fa4b6e`) had left three measurement records orphaned under stray unchecked headers, making three closed boxes look open — DC2's first-run record under a `- [ ] DC3` line, DC8's DC1-flip record under a `- [ ] DC9` line, DC11's suffix-index record under a `- [ ] DC12` line. Each record is back in its box, verbatim from the merge's parents; the DC3 deferral keeps a one-line note (section LW subsumes its card half) | found while triaging the outside proposals; every restored paragraph was checked against `92cf572` / `c6c6b28` before the move |
 | 2026-12-16 | The installable-engine section renamed `U` → `IN` (its boxes U1–U10 → IN1–IN10; `bench/results/U10-*` keeps its name): the console control center keeps the letter `U` (section U, boxes U1–U5), because code comments name those boxes (`TODO U1` / `U3` / `U5` in `crates/server/src/hud.rs` and the engine worker) | two sections shared the letter `U`; `A` was refused for the rename (TODO-history's A1–A9, with code refs `TODO A5` / `A8`), `IN` was checked free against every section header; the CHANGELOG's 0.1.0 line keeps its historical "section U" |
+| 2026-12-16 | O1 measured on the card: +3.54 % committed tokens per round on the four bar workloads (copy +5.0 / reason +3.8 / qwen-patch +2.6 / long +1.8 %; 43 % of the 699 draft-1 rejections landed on the head's own second candidate) — the +2 % bar is cleared, R3 (tree verification, TreeWY) reopens with the number in hand; no mechanism built either way, as O1 said | serving config `--spec 2 --margins 0.5,1` at 131072 with Q8_0 K/V, 5 seeds × 512 tokens, `--round-log` into `tools/tree-headroom.py`; the host half (the `alt1` / `rej1` fields) shipped the same day in `e50285f` |
