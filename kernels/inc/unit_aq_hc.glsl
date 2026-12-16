@@ -23,11 +23,13 @@ void unit_dots(uint64_t ra, uint u) {
     float bi = aq_bf(W16(ra + woff + 2u * groups + 2u * gi).v[0]);
     uint64_t base = ra + uint64_t(2u * AQ_HC_BITS) * u;
     float r[NCOL];
+    // x4c takes a VEC4 index (element / 4) in both skeletons — cf. xbase4 = k0/4 in
+    // inc/hc_down.glsl and the 16u + 8b + g (≤ 63) indexing of inc/unit_q8_0.glsl.
     [[unroll]] for (uint c = 0u; c < NCOL; c++) {
         float sd = 0.0, xs = 0.0;
 #if AQ_HC_BITS == 8
         [[unroll]] for (uint i = 0u; i < 4u; i++) {
-            vec4 xl = x4c(c, 16u * u + 4u * i);
+            vec4 xl = x4c(c, 4u * u + i);
             uint w = W32(base + 4u * i).v[0];
             vec4 q = vec4(float(w & 255u), float((w >> 8) & 255u),
                           float((w >> 16) & 255u), float((w >> 24) & 255u));
@@ -36,7 +38,7 @@ void unit_dots(uint64_t ra, uint u) {
         }
 #elif AQ_HC_BITS == 4
         [[unroll]] for (uint i = 0u; i < 4u; i++) {
-            vec4 xl = x4c(c, 16u * u + 4u * i);
+            vec4 xl = x4c(c, 4u * u + i);
             // 4 nimbels per i; one u32 holds 8 nimblels → word i/2, first nimble at 4·((4i) % 8)
             uint w = W32(base + 4u * (i / 2u)).v[0];
             uint sh = 4u * ((4u * i) % 8u);
@@ -47,7 +49,7 @@ void unit_dots(uint64_t ra, uint u) {
         }
 #else
         [[unroll]] for (uint i = 0u; i < 4u; i++) {
-            vec4 xl = x4c(c, 16u * u + 4u * i);
+            vec4 xl = x4c(c, 4u * u + i);
             uint w = W32(base).v[0];
             uint n0 = 4u * i;
             vec4 q = vec4(float((w >> (2u * n0)) & 3u), float((w >> (2u * (n0 + 1u))) & 3u),
