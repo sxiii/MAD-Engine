@@ -19,21 +19,25 @@ float unit_dot(uint64_t ra, uint u) {
     uint gi = (u * 16u) / gs;
     float s = aq_bf(W16(ra + woff + 2u * gi).v[0]);
     float b = aq_bf(W16(ra + woff + 2u * groups + 2u * gi).v[0]);
-    uint64_t base = ra + uint64_t(16u * AQ_BITS / 32u * u);
+    // 16 weights per unit = 16·bits/8 = 2·bits BYTES (W32/base are byte-addressed)
+    uint64_t base = ra + uint64_t(2u * AQ_BITS) * u;
     float sd = 0.0;
     float xs = 0.0;
-#if AQ_BITS == 8
+// Runtime branch on the specialization constant (the preprocessor cannot see
+// spec constants — `#if AQ_BITS == 8` silently compiled the AQ2 path for ALL
+// types). The compiler dead-code-eliminates per specialization.
+    if (AQ_BITS == 8u) {
     [[unroll]] for (uint i = 0u; i < 4u; i++) {
-        vec4 xl = x4(i);
+        vec4 xl = x4(4u * u + i);
         uint w = W32(base + 4u * i).v[0];
         vec4 q = vec4(float(w & 255u), float((w >> 8) & 255u), float((w >> 16) & 255u),
                       float((w >> 24) & 255u));
         sd += dot(q, xl);
         xs += xl.x + xl.y + xl.z + xl.w;
     }
-#elif AQ_BITS == 4
+    } else if (AQ_BITS == 4u) {
     [[unroll]] for (uint i = 0u; i < 4u; i++) {
-        vec4 xl = x4(i);
+        vec4 xl = x4(4u * u + i);
         // nibble-индексы 4i..4i+3; слово = 8 нимблов → слово i/2, первый нимбл в слове на 4·(4i%8)
         uint w = W32(base + 4u * (i / 2u)).v[0];
         uint sh = 4u * ((4u * i) % 8u);
@@ -42,9 +46,9 @@ float unit_dot(uint64_t ra, uint u) {
         sd += dot(q, xl);
         xs += xl.x + xl.y + xl.z + xl.w;
     }
-#else
+    } else {
     [[unroll]] for (uint i = 0u; i < 4u; i++) {
-        vec4 xl = x4(i);
+        vec4 xl = x4(4u * u + i);
         uint w = W32(base).v[0];
         uint n0 = 4u * i;
         vec4 q = vec4(float((w >> (2u * n0)) & 3u), float((w >> (2u * (n0 + 1u))) & 3u),
@@ -52,7 +56,7 @@ float unit_dot(uint64_t ra, uint u) {
         sd += dot(q, xl);
         xs += xl.x + xl.y + xl.z + xl.w;
     }
-#endif
+    }
     return s * sd + b * xs;
 }
 #include "unit_percol.glsl"

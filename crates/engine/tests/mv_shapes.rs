@@ -67,7 +67,7 @@ impl Bench<'_> {
             self.chain(ts.len(), &|r, l| {
                 let t = ts[l];
                 self.mv
-                    .record_batch(r, t.ty, t.addr, k, rows, self.x, self.y, &bt);
+                    .record_batch(r, t.ty, t.addr, k, t.ty.row_bytes(k), rows, self.x, self.y, &bt);
             })
         })
     }

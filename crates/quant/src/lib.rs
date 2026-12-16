@@ -184,8 +184,22 @@ pub fn deq_aq(bits: u32, group_size: u64, row_words: u64, b: &[u8], y: &mut [f32
     assert!(matches!(bits, 2 | 4 | 8), "AQ bits {bits}");
     let vpw = 32 / bits;
     let values = row_words as usize * vpw as usize;
-    assert_eq!(y.len(), values, "AQ: output length mismatch");
     assert!(values as u64 % group_size == 0, "AQ: row not a multiple of group_size");
+    let groups = (values as u64 / group_size) as usize;
+    let row_bytes = values / (vpw as usize) * 4 + groups * 4;
+    // any whole number of consecutive rows: `b` and `y` are row-multiples
+    assert_eq!(y.len() % values, 0, "AQ: output length mismatch");
+    let rows = y.len() / values;
+    assert!(b.len() >= rows * row_bytes, "AQ: input too short for {rows} rows");
+    for r in 0..rows {
+        deq_aq_row(bits, group_size, row_words, &b[r * row_bytes..(r + 1) * row_bytes], &mut y[r * values..(r + 1) * values]);
+    }
+}
+
+/// One AQ row (see [`deq_aq`]).
+fn deq_aq_row(bits: u32, group_size: u64, row_words: u64, b: &[u8], y: &mut [f32]) {
+    let vpw = 32 / bits;
+    let values = row_words as usize * vpw as usize;
     let groups = (values as u64 / group_size) as usize;
     let wb = row_words as usize * 4;
     let weights = &b[..wb];
