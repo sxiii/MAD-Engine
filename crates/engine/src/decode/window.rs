@@ -250,6 +250,17 @@ impl<'g> Decoder<'g> {
                     nanchk_buf(&mut r, s.hc.g, 8192, t, 7);
                     r.barrier();
                 }
+                if nanchk && il == 0 && side == 0 {
+                    // MAD-FWSP: freeze the first mixer's evidence — the heads of xn (the norm
+                    // output) and of the residual hc_norm read — into the step buffer, because
+                    // every later layer reuses the same scratch. Zone after the 16 flag words.
+                    let sb = &self.scratch.buffer;
+                    let inb = |a: u64| a >= sb.addr && a + 4096 <= sb.addr + sb.size;
+                    if inb(s.hc.xn) && inb(s.res[cur]) {
+                        r.copy(sb, s.hc.xn - sb.addr, &self.step, STEP_NANCHK + 64, 4096);
+                        r.copy(sb, s.res[cur] - sb.addr, &self.step, STEP_NANCHK + 64 + 4096, 4096);
+                    }
+                }
                 // the router's ids of this layer, before the next layer's router rewrites them (a
                 // barrier lies between: the next mixer's)
                 if let (true, 1, Some((dst, off))) = (log, side, self.elog_dst(il)) {
@@ -433,6 +444,27 @@ impl<'g> Decoder<'g> {
                 }
                 f
             };
+            // MAD-FWSP: the frozen heads of layer-0-side-0's xn and residual (see record_window)
+            {
+                // SAFETY: the run completed; the GPU is idle here.
+                let b = unsafe { self.step.bytes_mut() };
+                let dump = |name: &str, off: usize| {
+                    let xs: Vec<f32> = b[off..off + 4096]
+                        .chunks_exact(4)
+                        .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
+                        .collect();
+                    let run = xs.iter().take_while(|x| x.is_nan()).count();
+                    let fin = xs.iter().filter(|x| x.is_finite()).count();
+                    eprintln!(
+                        "nan_freeze {name}: leading_nan={run} finite={}/1024 first_nonfinite={:?} head={:?}",
+                        fin,
+                        xs.iter().position(|x| !x.is_finite()),
+                        &xs[..xs.len().min(8)],
+                    );
+                };
+                dump("hc_xn", STEP_NANCHK as usize + 64);
+                dump("res_in", STEP_NANCHK as usize + 64 + 4096);
+            }
             let res_desc = |t: u32, head: u32| match t {
                 u32::MAX => "clean".to_string(),
                 x if x == head => "NaN after the HEAD mixer".to_string(),
