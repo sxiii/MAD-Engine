@@ -233,15 +233,22 @@ fn upload(
             })?;
         }
         a.used = a.used.max(pl.offset + pl.bytes);
+        // MAD-FWSP: у AQ-тензоров на устройстве нет MFAQ-заголовка —
+        // addr указывает сразу на weight||scales||biases, bytes без 32 B.
+        // (План резервирует полный n_bytes, лишние 32 B в арене безвредны.)
+        let (bytes, addr_off) = match &t.aq {
+            Some(a) => (pl.bytes - gguf::AqMeta::HEADER_BYTES, pl.offset + gguf::AqMeta::HEADER_BYTES),
+            None => (pl.bytes, pl.offset),
+        };
         tensors.push(DeviceTensor {
             name: t.name.clone(),
             ty: t.ty,
             dims: t.dims.clone(),
-            bytes: pl.bytes,
+            bytes,
             heap: pl.heap,
             arena: pl.arena,
             offset: pl.offset,
-            addr: a.buffer.addr + pl.offset,
+            addr: a.buffer.addr + addr_off,
         });
     }
     st.flush(gpu)?;
