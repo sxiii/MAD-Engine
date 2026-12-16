@@ -9,14 +9,21 @@ layout(local_size_x = 256) in;
 layout(push_constant, scalar) uniform P { F32Buf src; U32Buf flags; uint n; uint tag; uint slot; } p;
 void main() {
     uint bad = 0u;
+    uint first = 0xFFFFFFFFu;
     for (uint i = gl_GlobalInvocationID.x; i < p.n; i += gl_NumWorkGroups.x * 256u) {
         float v = p.src.v[i];
         if (isnan(v) || isinf(v)) {
             bad = 1u;
+            first = i;
             break;
         }
     }
-    if (bad != 0u && gl_LocalInvocationID.x == 0u) {
-        atomicMin(p.flags.v[p.slot], p.tag);
+    if (bad != 0u) {
+        // MAD-FWSP: also record the first bad element index (flags word slot+16),
+        // so a poisoned class shows WHERE the poison starts, not just that it is.
+        atomicMin(p.flags.v[p.slot + 16u], first);
+        if (gl_LocalInvocationID.x == 0u) {
+            atomicMin(p.flags.v[p.slot], p.tag);
+        }
     }
 }

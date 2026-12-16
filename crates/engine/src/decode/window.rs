@@ -71,7 +71,7 @@ impl<'g> Decoder<'g> {
             );
         };
         if nanchk {
-            r.fill(&self.step, STEP_NANCHK, 64, u32::MAX);
+            r.fill(&self.step, STEP_NANCHK, 128, u32::MAX);
             r.barrier();
             // MAD-FWSP: scan every mixer's gamma (the F32 hc-norm weight) at window start. If a
             // GPU copy holds NaN/Inf, hc_norm poisons xn from a clean residual — and the poison
@@ -253,12 +253,22 @@ impl<'g> Decoder<'g> {
                 if nanchk && il == 0 && side == 0 {
                     // MAD-FWSP: freeze the first mixer's evidence — the heads of xn (the norm
                     // output) and of the residual hc_norm read — into the step buffer, because
-                    // every later layer reuses the same scratch. Zone after the 16 flag words.
-                    let sb = &self.scratch.buffer;
-                    let inb = |a: u64| a >= sb.addr && a + 4096 <= sb.addr + sb.size;
-                    if inb(s.hc.xn) && inb(s.res[cur]) {
-                        r.copy(sb, s.hc.xn - sb.addr, &self.step, STEP_NANCHK + 64, 4096);
-                        r.copy(sb, s.res[cur] - sb.addr, &self.step, STEP_NANCHK + 64 + 4096, 4096);
+                    // every later layer reuses the same scratch. The window runs on its own
+                    // workspace scratch, so pick whichever arena holds the address.
+                    // Zone after the 32 flag/idx words.
+                    let pick = |a: u64| -> Option<(&gpu::Buffer, u64)> {
+                        for sb in [&self.scratch.buffer, &self.wscratch.buffer] {
+                            if a >= sb.addr && a + 4096 <= sb.addr + sb.size {
+                                return Some((sb, a - sb.addr));
+                            }
+                        }
+                        None
+                    };
+                    if let (Some((sb1, o1)), Some((sb2, o2))) =
+                        (pick(s.hc.xn), pick(s.res[cur]))
+                    {
+                        r.copy(sb1, o1, &self.step, STEP_NANCHK + 128, 4096);
+                        r.copy(sb2, o2, &self.step, STEP_NANCHK + 128 + 4096, 4096);
                     }
                 }
                 // the router's ids of this layer, before the next layer's router rewrites them (a
@@ -438,7 +448,7 @@ impl<'g> Decoder<'g> {
                 // SAFETY: the run completed; the GPU is idle here.
                 let b = unsafe { self.step.bytes_mut() };
                 let o = STEP_NANCHK as usize;
-                let mut f = [u32::MAX; 16];
+                let mut f = [u32::MAX; 32];
                 for (i, w) in f.iter_mut().enumerate() {
                     *w = u32::from_le_bytes(b[o + 4 * i..o + 4 * i + 4].try_into().unwrap());
                 }
@@ -462,8 +472,8 @@ impl<'g> Decoder<'g> {
                         &xs[..xs.len().min(8)],
                     );
                 };
-                dump("hc_xn", STEP_NANCHK as usize + 64);
-                dump("res_in", STEP_NANCHK as usize + 64 + 4096);
+                dump("hc_xn", STEP_NANCHK as usize + 128);
+                dump("res_in", STEP_NANCHK as usize + 128 + 4096);
             }
             let res_desc = |t: u32, head: u32| match t {
                 u32::MAX => "clean".to_string(),
@@ -522,6 +532,12 @@ impl<'g> Decoder<'g> {
                 chain(flags[6], "hc lo (act out)"),
                 chain(flags[7], "hc g (up out)"),
                 gamma(flags[8], 80),
+            );
+            // MAD-FWSP: the first bad element index per slot (nan_check word slot+16)
+            let ix = |s: usize| if flags[16 + s] == u32::MAX { "-".to_string() } else { flags[16 + s].to_string() };
+            eprintln!(
+                "nan_idx window pos={pos}: res={} mixed={} out={} gdn={} xn={} li={} lo={} g={} gamma={}",
+                ix(0), ix(1), ix(2), ix(3), ix(4), ix(5), ix(6), ix(7), ix(8),
             );
             if !quiet {
                 // MAD_KTRACE: residual vs logits vs PLE statistics on the first sampled windows —
