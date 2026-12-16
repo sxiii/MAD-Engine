@@ -51,6 +51,18 @@ pub(super) fn configured_chunk() -> Option<u32> {
     })
 }
 
+/// An explicit chunk from either source: `--prefill-chunk` (stored in `CONFIGURED` by
+/// [`set_prefill_chunk`]) or `PF_MAX_TOK`. The server's auto-selection must consult this, not
+/// the env var alone, or the flag is silently overridden at load. Peeking at `CONFIGURED`
+/// without initializing it keeps a later `set_prefill_chunk` legal.
+pub(super) fn explicit_chunk() -> Option<u32> {
+    resolve_explicit(CONFIGURED.get().copied(), configured_chunk())
+}
+
+fn resolve_explicit(configured: Option<Option<u32>>, env: Option<u32>) -> Option<u32> {
+    configured.flatten().or(env)
+}
+
 /// The server selects a chunk at load. Standalone library users keep the 1,024-token baseline.
 pub fn pf_max() -> u32 {
     SERVING
@@ -104,6 +116,17 @@ pub(super) fn att_round() -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn explicit_chunk_prefers_the_flag_over_the_env() {
+        // --prefill-chunk stored in CONFIGURED wins; PF_MAX_TOK alone still counts;
+        // neither means the server may auto-select.
+        assert_eq!(resolve_explicit(Some(Some(512)), None), Some(512));
+        assert_eq!(resolve_explicit(Some(Some(512)), Some(512)), Some(512));
+        assert_eq!(resolve_explicit(None, Some(2048)), Some(2048));
+        assert_eq!(resolve_explicit(Some(None), Some(2048)), Some(2048));
+        assert_eq!(resolve_explicit(None, None), None);
+    }
 
     #[test]
     fn chunk_validation_rejects_before_anything_is_set() {

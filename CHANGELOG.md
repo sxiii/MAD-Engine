@@ -5,6 +5,10 @@ what changes for someone who uses the engine.
 
 ## Unreleased
 
+- Fixed: `--prefill-chunk N` alone was silently overridden at load — the server's auto-selection
+  read only `PF_MAX_TOK`, so the flag took effect only when the environment carried the same value.
+  The auto-selection and the pre-load chunk report now consult the flag first, then the environment;
+  `PF_MAX_TOK` conflicting with the flag is still refused at start.
 - The request body limit is now `AMD_ENGINE_BODY_LIMIT_MB` (default 128 MiB, was a fixed 64 MiB):
   a large file (a 70 MB book, say) posts to `/v1/chat/completions` in one request instead of
   being read in client-side chunks. A prompt past the context is still refused cleanly with
