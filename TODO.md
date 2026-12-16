@@ -5420,6 +5420,15 @@ marked built or closed without a new measurement.
   `[id, d1, d1', d2]` window would convert into commits. Bar: ≥ +2 % committed tokens per round on
   copy / long / reason / qwen-patch reopens R3 with the number in hand; below it the row closes with the
   measurement. No mechanism is built either way.
+  **Host half done 2026-12-16** (nothing run on the card): the greedy draft head's second candidate now
+  rides the round log. `sample_max2.comp` writes it (mapped through the shortlist like the token,
+  `0xFFFFFFFF` when there is none) into `SampleOut.pad` (`pad1`); `Pick` carries it as `alt` (12 → 16
+  bytes, the stride and the buffer have the room); every MTP round logs `alt1` (the head's second
+  candidate at position 1) and `rej1` (the token the trunk sampled when draft 1 itself was rejected, 0
+  otherwise) in its `--round-log` line, and `check_log` guards both (nonzero on MTP rounds only;
+  `rej1` ⇒ nothing accepted). `tools/tree-headroom.py` counts the conversion rate and the projected
+  tokens-per-round gain over log files. What remains is the card run: the four workloads' logs through
+  the tool, against the +2 % bar.
 - [ ] O2 `card` **Size the routed experts' remaining load waits, then decide on a warming dispatch**
   (the list's B4). F24 measured the expert GEMMs waiting on the pair tiles' global loads at 46–73 % of a
   wave slot's time; F25 shipped the in-kernel fix (`PF_EXP_AHEAD`, the default). What is not on record:

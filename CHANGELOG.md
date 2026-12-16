@@ -5,6 +5,11 @@ what changes for someone who uses the engine.
 
 ## Unreleased
 
+- The `--round-log` lines carry two more fields on MTP rounds: `alt1`, the draft head's second
+  candidate at position 1, and `rej1`, the token the trunk sampled when draft 1 itself was rejected.
+  With `tools/tree-headroom.py` they measure the draft-tree headroom offline (TODO O1): how often a
+  rejected draft 1 landed on its own second candidate, the rate a `[id, d1, d1', d2]` window would
+  convert. Logs of older builds keep parsing; the tool refuses a log without the fields.
 - Fixed: `--prefill-chunk N` alone was silently overridden at load — the server's auto-selection
   read only `PF_MAX_TOK`, so the flag took effect only when the environment carried the same value.
   The auto-selection and the pre-load chunk report now consult the flag first, then the environment;
