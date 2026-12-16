@@ -28,8 +28,9 @@ impl<'g> Decoder<'g> {
             .unwrap_or(N_LAYER);
         // MAD-FWSP (ktrace): per-layer residual NaN checkpoints — which trunk layer first poisons
         // the residual during prefill. Flags: word il = first layer/side whose res held a NaN
-        // (tag = il*2+side), word il+48 = first bad element index. The window keeps its own
-        // 128 B fill of the first words, so this wider fill does not disturb it.
+        // (tag = il*2+side), word 64+il = first bad element index. The window keeps its own
+        // 128 B fill of the first words, so this wider fill does not disturb it. Layer 0's GDN
+        // pipeline gets extra scans: tags 40..46, idx words 104..110 (see PF_NC_* constants).
         let nanchk = ktrace();
         if nanchk {
             r.fill(&self.step, STEP_NANCHK, 512, u32::MAX);
@@ -112,9 +113,31 @@ impl<'g> Decoder<'g> {
                 let mw = if side == 0 { &l.hc_attn } else { &l.hc_ffn };
                 self.pf_mixer(&mut r, pf, mw, n, a.res, pending, a.inj[m % 2]);
                 r.barrier();
+                if nanchk && il == 0 && side == 0 {
+                    // MAD-FWSP: layer 0's GDN pipeline — where does the poison enter? mixed (the
+                    // hc path output that feeds every GDN product) and the inject logits the
+                    // combine will add to res.
+                    let nc = |r: &mut Recorder<'g>, addr: u64, len: u32, slot: u32, idx_word: u32| {
+                        r.dispatch(
+                            &self.k.nan,
+                            [len.div_ceil(256), 1, 1],
+                            &crate::decode::window::NanArgs {
+                                src: addr,
+                                flags: self.step.addr + STEP_NANCHK,
+                                n: len,
+                                tag: slot,
+                                slot,
+                                idx_word,
+                            },
+                        );
+                        r.barrier();
+                    };
+                    nc(&mut r, a.mixed, 2048 * n, 45, 109);
+                    nc(&mut r, a.inj[0], 4 * n, 46, 110);
+                }
                 if side == 0 {
                     match &l.mixer {
-                        Mixer::Gdn(w, st) => self.pf_gdn(&mut r, pf, w, *st, n, nr),
+                        Mixer::Gdn(w, st) => self.pf_gdn(&mut r, pf, w, *st, n, nr, nanchk && il == 0),
                         Mixer::Attn(w, c) => self.pf_attn(&mut r, pf, w, c, n, nr, pos0, il / 4),
                     }
                 } else {
@@ -131,6 +154,7 @@ impl<'g> Decoder<'g> {
                             n: 8192 * n,
                             tag: il as u32 * 2 + side as u32,
                             slot: il as u32,
+                            idx_word: 64 + il as u32,
                         },
                     );
                     r.barrier();
@@ -282,11 +306,35 @@ impl<'g> Decoder<'g> {
             let w = |i: usize| u32::from_le_bytes(b[o + 4 * i..o + 4 * i + 4].try_into().unwrap());
             match (0..N_LAYER).find(|&il| w(il) != u32::MAX) {
                 None => eprintln!("prefill nanchk: residual clean through all {N_LAYER} layers"),
-                Some(il) => eprintln!(
-                    "prefill nanchk: res NaN first after layer {il} side {} (pos={pos} nr={nr}) idx={}",
-                    w(il) % 2,
-                    w(il + 48)
-                ),
+                Some(il) => {
+                    eprintln!(
+                        "prefill nanchk: res NaN first after layer {il} side {} (pos={pos} nr={nr}) idx={}",
+                        w(il) % 2,
+                        w(64 + il)
+                    );
+                    if il == 0 {
+                        // MAD-FWSP: layer 0's GDN pipeline checkpoints — mixed, inject, qkvz gemm
+                        // out, conv out, delta out, GDN state, GDN final out (tags 45/46/40..44,
+                        // idx words 109/110/104..108).
+                        let chk = |name: &str, tagw: usize, idxw: usize| {
+                            if w(tagw) != u32::MAX {
+                                format!("{name}@{}", w(idxw))
+                            } else {
+                                format!("{name}:ok")
+                            }
+                        };
+                        eprintln!(
+                            "prefill nanchk layer0: {} | {} | {} | {} | {} | {} | {}",
+                            chk("mixed", 45, 109),
+                            chk("inj0", 46, 110),
+                            chk("qkvz", 40, 104),
+                            chk("qkv", 41, 105),
+                            chk("delta_o", 42, 106),
+                            chk("state", 43, 107),
+                            chk("gdn_out", 44, 108),
+                        );
+                    }
+                }
             }
         }
         self.pf_last = (nr, res);

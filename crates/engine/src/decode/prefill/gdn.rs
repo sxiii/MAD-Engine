@@ -17,7 +17,9 @@ pub(super) fn prep_kernels(gpu: &Gpu) -> Result<[Kernel; 2]> {
 
 impl<'g> Decoder<'g> {
     /// GDN layer of a chunk: `mixed` → `out`; the state and the conv window advance by the `nr` real
-    /// tokens (the first of the chunk's `n`).
+    /// tokens (the first of the chunk's `n`). `nc`: MAD-FWSP layer-0 NaN checkpoints of the GDN
+    /// pipeline (qkvz / conv / delta / state / out) into the prefill nanchk zone.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn pf_gdn(
         &self,
         r: &mut Recorder<'g>,
@@ -26,8 +28,26 @@ impl<'g> Decoder<'g> {
         state: u64,
         n: u32,
         nr: u32,
+        nc: bool,
     ) {
         let a = &pf.a;
+        let nc_scan = |r: &mut Recorder<'g>, addr: u64, len: u32, slot: u32, idx_word: u32| {
+            if nc {
+                r.dispatch(
+                    &self.k.nan,
+                    [len.div_ceil(256), 1, 1],
+                    &crate::decode::window::NanArgs {
+                        src: addr,
+                        flags: self.step.addr + STEP_NANCHK,
+                        n: len,
+                        tag: slot,
+                        slot,
+                        idx_word,
+                    },
+                );
+                r.barrier();
+            }
+        };
         let (s, bytes) = gdn_s(a.fam, pf_max() as u64, a.wbig, pf.exp_split);
         assert!(bytes <= a.fam_bytes);
         let g = &pf.gemm;
@@ -79,6 +99,7 @@ impl<'g> Decoder<'g> {
         self.pf_mul2(r, pf, &qkvz, n);
         self.pf_mul(r, pf, &ba, n);
         r.barrier();
+        nc_scan(r, s.qkvz, 12288 * n, 40, 104);
         let win = GdnState::win(state);
         r.dispatch(
             &pf.conv,
@@ -94,6 +115,7 @@ impl<'g> Decoder<'g> {
         );
         self.pf_dec(r, pf, &out);
         r.barrier();
+        nc_scan(r, s.qkv, 8192 * n, 41, 105);
         // the conv window becomes the raw projections of the last three tokens of [window | chunk]
         // (oldest first; a row that stays in the window moves down before its place is written)
         let st = &self.states.buffer;
@@ -157,6 +179,8 @@ impl<'g> Decoder<'g> {
         #[cfg(not(feature = "kernel-tuning"))]
         sequential(r);
         r.barrier();
+        nc_scan(r, s.o, 4096 * n, 42, 106);
+        nc_scan(r, state, 32 * 128 * 128, 43, 107);
         // pack16 supplies zeroes beyond the last real row. Exact mat-vecs
         // bypass packing and read all four columns of their final batch.
         let rows = if pf.exact { n } else { nr };
@@ -180,6 +204,7 @@ impl<'g> Decoder<'g> {
         g.record_pack(r, s.y, 4096, 4096, rows, s.y16, s.y16_lo);
         r.barrier();
         self.pf_mul(r, pf, &out, n);
+        nc_scan(r, a.out, 2048 * n, 44, 108);
         if let Some(l) = &w.out_lora {
             self.k
                 .gdn

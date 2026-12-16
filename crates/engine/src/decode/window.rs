@@ -12,6 +12,9 @@ pub(crate) struct NanArgs {
     pub(crate) tag: u32,
     /// Flag word: 0 = residual, 1 = mixed, 2 = out, 3 = GDN state.
     pub(crate) slot: u32,
+    /// Word that receives the first-bad-element index (the window keeps slot+16; prefill uses 64+il
+    /// and 104.. so 40 layer tags never collide with idx words).
+    pub(crate) idx_word: u32,
 }
 unsafe impl gpu::Args for NanArgs {}
 
@@ -67,6 +70,7 @@ impl<'g> Decoder<'g> {
                     n,
                     tag,
                     slot,
+                    idx_word: slot + 16,
                 },
             );
         };

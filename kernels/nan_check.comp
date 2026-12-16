@@ -6,7 +6,9 @@
 // checkpoint of that class that produced a NaN/inf — without per-layer snapshots.
 #include "common.glsl"
 layout(local_size_x = 256) in;
-layout(push_constant, scalar) uniform P { F32Buf src; U32Buf flags; uint n; uint tag; uint slot; } p;
+// MAD-FWSP: idx_word names the first-bad-index word explicitly — with 40 prefill layers the old
+// slot+16 scheme collided (layer il's idx word overlapped layer il+16's tag word).
+layout(push_constant, scalar) uniform P { F32Buf src; U32Buf flags; uint n; uint tag; uint slot; uint idx_word; } p;
 void main() {
     uint bad = 0u;
     uint first = 0xFFFFFFFFu;
@@ -21,7 +23,7 @@ void main() {
     if (bad != 0u) {
         // MAD-FWSP: also record the first bad element index (flags word slot+16),
         // so a poisoned class shows WHERE the poison starts, not just that it is.
-        atomicMin(p.flags.v[p.slot + 16u], first);
+        atomicMin(p.flags.v[p.idx_word], first);
         if (gl_LocalInvocationID.x == 0u) {
             atomicMin(p.flags.v[p.slot], p.tag);
         }
