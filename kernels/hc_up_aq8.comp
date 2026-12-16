@@ -1,0 +1,7 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// Fused HC mixer part B, MAD-FWSP affine AQ8 up weights (inc/hc_up.glsl).
+#define AQ_HC_BITS 8
+#include "common.glsl"
+#include "hc_up.glsl"
+#include "unit_aq_hc.glsl"

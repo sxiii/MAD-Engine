@@ -155,10 +155,10 @@ impl HcFused {
             shape: HcShape::from_env(),
         };
         // the single-column pipelines of every type up front (the decode step uses them all)
-        for ty in [GgmlType::Q8_0, GgmlType::Q5_K] {
+        for ty in [GgmlType::Q8_0, GgmlType::Q5_K, GgmlType::AQ8, GgmlType::AQ4] {
             hf.kernel(gpu, true, ty, 1)?;
         }
-        for ty in [GgmlType::Q6_K, GgmlType::Q8_0, GgmlType::Q5_K] {
+        for ty in [GgmlType::Q6_K, GgmlType::Q8_0, GgmlType::Q5_K, GgmlType::AQ8, GgmlType::AQ4] {
             hf.kernel(gpu, false, ty, 1)?;
         }
         Ok(hf)
@@ -177,10 +177,17 @@ impl HcFused {
             (true, GgmlType::Q8_0) if sh.xp => ("xp_hc_down_q8_0", kernels::XP_HC_DOWN_Q8_0, 512),
             (true, GgmlType::Q8_0) => ("hc_down_q8_0", kernels::HC_DOWN_Q8_0, 512),
             (true, GgmlType::Q5_K) => ("hc_down_q5_k", kernels::HC_DOWN_Q5_K, 512),
+            // MAD-FWSP: affine AQ8/AQ4 mixer weights (LFO-58B; blk.40 + nextn head are AQ4);
+            // the slice skeleton + unit_aq_hc
+            (true, GgmlType::AQ8) => ("hc_down_aq8", kernels::HC_DOWN_AQ8, 512),
+            (true, GgmlType::AQ4) => ("hc_down_aq4", kernels::HC_DOWN_AQ4, 512),
             (false, GgmlType::Q6_K) if sh.xp => ("xp_hc_up_q6_k", kernels::XP_HC_UP_Q6_K, 256),
             (false, GgmlType::Q6_K) => ("hc_up_q6_k", kernels::HC_UP_Q6_K, 256),
             (false, GgmlType::Q8_0) => ("hc_up_q8_0", kernels::HC_UP_Q8_0, 256),
             (false, GgmlType::Q5_K) => ("hc_up_q5_k", kernels::HC_UP_Q5_K, 256),
+            // MAD-FWSP: affine AQ8/AQ4 up weights
+            (false, GgmlType::AQ8) => ("hc_up_aq8", kernels::HC_UP_AQ8, 256),
+            (false, GgmlType::AQ4) => ("hc_up_aq4", kernels::HC_UP_AQ4, 256),
             _ => panic!("fused mixer: no kernel for {ty} (part A: {a})"),
         };
         let lpr = if a {

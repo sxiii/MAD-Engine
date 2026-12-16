@@ -1,0 +1,8 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// Fused HC mixer part A, MAD-FWSP affine AQ4 down(+inject) weights (inc/hc_down.glsl);
+// blk.40 and the nextn hc head carry AQ4 mixer weights in LFO-58B.
+#define AQ_HC_BITS 4
+#include "common.glsl"
+#include "hc_down.glsl"
+#include "unit_aq_hc.glsl"
