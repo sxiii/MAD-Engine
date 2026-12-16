@@ -5091,7 +5091,7 @@ costs ≈ 1.1e-2 mean KL against the float oracle; F16 does not fit at 131072).
   measured point; the work is its own speed. Later numbers compare against the engine's own previous run.
 - [ ] G5 `host` `amd-engine` as the default route once G1–G3 pass (G4 is void). (old 9.6)
 
-## U — From experiment to installable engine (user request 2026-12-10, public issue #1)
+## IN — From experiment to installable engine (user request 2026-12-10, public issue #1; the boxes were U1–U10 until 2026-12-16, renamed to free the letter U the console control center uses — `bench/results/U10-*` keeps its name)
 
 Public issue #1: the benchmark could not be run from a clone (prompt files outside the repository, paths of
 this machine, `--no-warmup` still read the warm-up prompt). The user's goal beyond the issue: an engine
@@ -5101,14 +5101,14 @@ weights alone take 19.2 GiB of VRAM and no path keeps part of them in host memor
 RDNA3 cards cannot load the model; the RX 7900 XTX is the verified card, other Navi31 cards with 24 GB or
 more are accepted unverified.
 
-- [x] U1 `host` Prompts in the repository — the six prompt files of the protocol (`copy`, `reason`, `long`,
+- [x] IN1 `host` Prompts in the repository — the six prompt files of the protocol (`copy`, `reason`, `long`,
   `long80k`, `novel`, `doc`) in `bench/workloads/`, byte-identical to the ones every earlier number was
   measured with; one lookup (`gguf::locate`: `AMD_ENGINE_WORKLOADS`, `./bench/workloads`, the checkout's
   `bench/workloads`) for the runner, `examples/bench.rs`, `round_profile` and the tests.
   **Done 2026-12-10.** `bench-endpoint` reads `novel.txt` only if a warm-up is sent, defaults to the
   server's port 8090 and has `--help`. Against a closed port: with and without `--no-warmup`, with
   `novel.txt` moved away and `HOME` unset, the run gets to its first request and fails on the connection.
-- [x] U2 `host` One model lookup — `gguf::locate::model()` (`AMD_ENGINE_MODEL`, else `./models`, the XDG data
+- [x] IN2 `host` One model lookup — `gguf::locate::model()` (`AMD_ENGINE_MODEL`, else `./models`, the XDG data
   directory, `~/Downloads`) in the server, the tools and all tests; tests that are not `#[ignore]`d skip
   without the model, the others fail with the paths tried. No `env!("HOME")` left.
   **Done 2026-12-10.** 56 files; the projector likewise (`AMD_MMPROJ`, else beside the model), the llama.cpp
@@ -5116,20 +5116,20 @@ more are accepted unverified.
   98 passed with the model and 98 passed with `AMD_ENGINE_MODEL` on a path that does not exist (before:
   `placement_plan`, `mvd_q8_0_host` and `mvd_q5_k_host` failed there). Server and CLI name every path they
   tried. Not changed: the card scripts under `tools/` keep `${AMD_ENGINE_MODEL:-$HOME/Downloads/…}`.
-- [x] U3 `host` Arguments — `--model`, `--help`, `--version`; unknown flags refused (server, CLI); a bad
+- [x] IN3 `host` Arguments — `--model`, `--help`, `--version`; unknown flags refused (server, CLI); a bad
   `PF_MAX_TOK` is an error message, not a panic.
   **Done 2026-12-10.** `crates/server/src/args.rs`: the usage text, and a check of every argument before
   anything is read (`--context 65536` used to start a server at 131072; now exit 2 with the argument
   named). The CLI reads its command before it opens the model, so `--help` works without one.
-- [x] U4 `host` Card selection — `--device` / `AMD_ENGINE_DEVICE`, required extensions named in the error,
-  `--ctx 16384 | 32768` (unverified until U10).
+- [x] IN4 `host` Card selection — `--device` / `AMD_ENGINE_DEVICE`, required extensions named in the error,
+  `--ctx 16384 | 32768` (unverified until IN10).
   **Done 2026-12-10 (host side).** `gpu::pick`: without a selector the RDNA3 card with the most VRAM as
   before; with one (index or part of the name) any device, announced as unverified if it is not RDNA3 on
   RADV. "No device" lists what the loader offers. `VK_EXT_memory_budget` and `VK_KHR_cooperative_matrix`
   are checked before the device is created (the second was optional there, and the prompt pass then
   failed at its first pipeline). `--list-devices` here: 0 = the RX 7900 XTX, 1 = the CPU's graphics. The
   server starts at 16384 and 32768 (`/v1/models` reports the context); nothing was loaded on the card.
-- [x] U5 `host` Wrong-file errors — quant types and shard layout checked when the model is opened; the MTP
+- [x] IN5 `host` Wrong-file errors — quant types and shard layout checked when the model is opened; the MTP
   revision reported.
   **Done 2026-12-10.** `model::verify`: `Weights::open` refuses a file whose `general.file_type` is not 30
   or whose tensors are not 335 F32, 302 Q8_0, 81 Q6_K, 80 IQ4_XS, 48 Q5_K, 40 Q4_K, 24 BF16, 1 F16,
@@ -5138,18 +5138,18 @@ more are accepted unverified.
   update of 2026-12-07, `f102b983229b5157` = the original; `amd-engine info` prints it, the server reports
   it in `/v1/models` and says at start when it is not the update. No other quant of the model is on this
   machine, so the refusal has only been read, not triggered.
-- [x] U6 `host` `LICENSE` and `THIRD-PARTY-NOTICES.md` (llama.cpp / ggml: ported code and the prompt texts).
+- [x] IN6 `host` `LICENSE` and `THIRD-PARTY-NOTICES.md` (llama.cpp / ggml: ported code and the prompt texts).
   **Done 2026-12-10.** `LICENSE` = MIT with the public handle as holder; the notices carry llama.cpp's
   licence text for the ported code and for `long`, `long80k`, `long128k`, `long250k` (the last two were
   public without it). Strata and hipfire: ideas only, no source file names either as its origin.
-- [x] U7 `host` README (requirements, model files with checksums, build, run, all flags, benchmark),
+- [x] IN7 `host` README (requirements, model files with checksums, build, run, all flags, benchmark),
   `CHANGELOG.md`, `CONTRIBUTING.md`.
   **Done 2026-12-10.** README: the support statement (24 GB, why smaller cards cannot load), "Get the
   model" (source, sizes, SHA-256 of both shards and the projector, where the engine looks), the flags
   most needed and `--help` for the rest, "If it does not start", "Benchmark", "Tests". Not touched: the
   speed tables at the top (they predate F13 / F14 / F25 and still show the llama.cpp column; which
   numbers go there is the owner's choice).
-- [x] U8 `host` CI — build and host tests on GitHub Actions. Needs a tree that passes `./check.sh`: at
+- [x] IN8 `host` CI — build and host tests on GitHub Actions. Needs a tree that passes `./check.sh`: at
   09c50bd `cargo fmt --check` fails on 11 files and `tools/lint-lines.sh` on 9.
   **Written and rehearsed 2026-12-10, not yet run on GitHub.** `.github/workflows/ci.yml`: job
   `build-test` (clippy, `cargo test --workspace --release`) and job `style` (file length, format). The
@@ -5157,7 +5157,7 @@ more are accepted unverified.
   or model: 107 of 107 kernels compile, clippy clean, 100 tests passed, 95 ignored. Ubuntu's glslang
   15.1 fails on `xp_mvr_q4_k_i8.comp` (`GL_EXT_integer_dot_product`), so the job takes Khronos' 16.6.0
   release; README says so. `style` will be red until the 11 unformatted and 9 over-long files (F13,
-  F14, F21 work, not section U's) are dealt with. Open: the first run on GitHub after publishing.
+  F14, F21 work, not section IN's) are dealt with. Open: the first run on GitHub after publishing.
   **First run on GitHub 2026-12-10:** `build-test` green, `style` red at the file-length step on exactly
   those 9 files (the format step did not run). Dealt with: the 9 split without a change of code — child
   modules `attn/record/cols.rs`, `decode/ckpt/park.rs`, `decode/prefill/format.rs`, `gemm/mul.rs`,
@@ -5171,11 +5171,11 @@ more are accepted unverified.
   **2026-12-12:** `style` runs three lints — `tools/lint-lines.sh`, `tools/lint-mods.sh` (no production
   `.rs` file that no `mod` declaration points at) and `tools/lint-server-flags.py` (no shell script that
   passes the server an option it does not know) — as does `check.sh`.
-- [x] U9 `host` Publish, tag v0.1.0 (`publish.sh --tag`), answer issue #1.
+- [x] IN9 `host` Publish, tag v0.1.0 (`publish.sh --tag`), answer issue #1.
   **Done 2026-12-10.** Published with `CHANGELOG.md` dating 0.1.0, `actions/cache` v4 → v5 as well (the
   same Node.js 20 warning); CI green on the published commit, then `publish.sh --tag v0.1.0 --push`.
   Issue #1 is answered by the owner, not from here (user, 2026-12-10).
-- [x] U10 `card` Server start and one `bench-endpoint` run from a clean clone; one start with `--ctx 32768`.
+- [x] IN10 `card` Server start and one `bench-endpoint` run from a clean clone; one start with `--ctx 32768`.
   **Done 2026-12-10** (`bench/results/U10-20261210/`, beside the desktop at 1,907 MiB, clocks pinned): a
   clone of the tag v0.1.0 from GitHub, `cargo build --release --locked -p server -p cli -p benchrun`,
   `amd-engine info` finds the model. `--ctx 131072` and the README's benchmark line, rc 0, median decode
@@ -5548,7 +5548,7 @@ marked built or closed without a new measurement.
 | 2026-12-10 | Video input parked after AV5: no server part (AV6), no gates on the route (AV7); section N taken up instead | user: a coding engine does not need it, and file input would bring `ffmpeg` in |
 | 2026-12-09 | No more comparisons with the llama.cpp route: G4 void, no baseline reruns. Speed work is measured against the engine's own last run | user: the engine is faster in every aspect, the focus is getting faster still |
 | 2026-12-09 | Outside proposal "Basalt-inspired RDNA3 optimization" → section N: partitioned top-k, device-side routing and WMMA prefill are built; no box for an expert spill path (none exists: experts stay resident, K/V is tiered) or a persistent kernel (section P); N1–N5 added for what has no record | checked against Q1, Q6, Q7, K1–K10, F6, F7, F9, T4, P, old 1.5 / 7.7, nothing run: untried are `pf_attn_q8` below 32 KB of shared memory, s8 cooperative-matrix products, the prefill profile and the shared score read above 131072, tail-marker / multi-needle checks on single f16, and four sources not yet read |
-| 2026-12-10 | Public support: RX 7900 XTX verified, other Navi31 cards with 24 GB or more unverified, smaller RDNA3 cards refused; `~/Downloads` stays the last place the model is looked for | section U: the weights need 19.2 GiB on the card and there is no host path for them; the served route starts without a model argument |
+| 2026-12-10 | Public support: RX 7900 XTX verified, other Navi31 cards with 24 GB or more unverified, smaller RDNA3 cards refused; `~/Downloads` stays the last place the model is looked for | section IN: the weights need 19.2 GiB on the card and there is no host path for them; the served route starts without a model argument |
 | 2026-12-10 | Research note of 2026-12-10 → section J: the five GDN fusions, the incremental pooled indexer, the on-device MTP chain are built or measured slower; no box for routing prediction or a persistent kernel; J1 (cell decode in `attn_sparse`), J2 (append-only prefill) and J3 (contraction in `attn_prep`) measured the same day, none leads to a kernel box | checked against K2, F9, Q4, Q5, T, P, old 5.2 / 5.3 and the sources themselves (`research/04` §B13): the +2.6 % of PR #444 was not reproduced by its maintainer, PR #458's pool gains nothing there, Sieve's baseline converts the whole cache per step, which this engine never did. J1: `attn_sparse` on decoded (F16) cells 45.7–46.9 against 37.6–38.7 ms per 1,024 tokens on Q8_0; J2: a 150-token append 97–105 ms to the first token at 19.5K–128K, 47 % of a 128-token chunk is the read of all routed experts |
 | 2026-12-10 | The fork MAD-Engine (github.com/sxiii/MAD-Engine, read at `ad3bea8`; it changes no kernel) → taken: the host part of N5 and the `chunked_prep` column of the GDN probe (D3). Not taken: `--mtp-tail` (F27), the 4-bit K/V emulation (F22), its terminal HUD, `bench/s5_replay.py` | F27 and F22 are closed on its numbers (a loss; outside the kvq8 gate). Its replay of a `--spec 3` round log found no margin gate, static or by region, position or the previous round, that brings its 20K prose prompt from 284.6 to 300 tok/s (best 281.2; picking the width per round with hindsight 308.4), which is S3's verdict again: do not re-propose depth 3 by margin without a new signal. Its 456 tok/s on `copy` is this engine on another 7900 XTX with other prompt files |
 | 2026-12-10 | Prefill attention with two columns per WMMA tile (`pf_pair_union` + `pf_attn_pair`, D2) is the default on the Q8_0 cache; `PF_ATTN_PAIR=0` = `attn_sparse`. N2 is closed by it | user: "if good accept as default". Cold prefill 4,874–4,923 → 5,199–5,244 prompt tok/s on `long`, 4,676–4,707 → 5,024–5,031 on `long128k`; q91b against llama.cpp Vulkan mean KL 1.39e-2 → 1.43e-2, top-1 96.8 → 96.5 %; decode medians over 20 seeds within −1.1 … +6.3 %. One rule set before the run was missed by one position (`prefill_vs_steps` on Q8_0: top-1 123 → 122 of 128) |
@@ -5604,3 +5604,4 @@ marked built or closed without a new measurement.
 | 2026-12-16 | Outside proposal of 2026-12-16 (Gemini 4 Neon) triaged into section I: I1 measures `--spec-adaptive` (shipped 2026-12-14, never run) and I2 measures depth 3 on code prose (long80k / long128k / qwen-patch); the rest of the proposal is built (suffix routing, prompt cache, 2,048-token chunks, DC6), closed by measurement (DFlash2, the on-card-acceptance stall, causal depth controllers) or already an open box (S5(c), GDN fusion) | user forwarded the note; checked against the records the same day |
 | 2026-12-16 | Outside proposal of 2026-12-16 (2), the Muse experiment list, triaged into section O: O1 measures the draft-tree headroom from an extended round log (the one first step R3 never tried) and O2 sizes the routed experts' remaining load waits before any warming dispatch; the other eighteen items are built, closed by measurement (K9 / N3 int-dot, F9 / F20 selection reuse, X1 dense dequant, R1 state traffic, E1's head / QSA geometry), or already open levers (1–3, S5(c), I1) | user forwarded the note; checked against the records the same day |
 | 2026-12-16 | `TODO.md` repaired: the 2026-12-13 merge (`2fa4b6e`) had left three measurement records orphaned under stray unchecked headers, making three closed boxes look open — DC2's first-run record under a `- [ ] DC3` line, DC8's DC1-flip record under a `- [ ] DC9` line, DC11's suffix-index record under a `- [ ] DC12` line. Each record is back in its box, verbatim from the merge's parents; the DC3 deferral keeps a one-line note (section LW subsumes its card half) | found while triaging the outside proposals; every restored paragraph was checked against `92cf572` / `c6c6b28` before the move |
+| 2026-12-16 | The installable-engine section renamed `U` → `IN` (its boxes U1–U10 → IN1–IN10; `bench/results/U10-*` keeps its name): the console control center keeps the letter `U` (section U, boxes U1–U5), because code comments name those boxes (`TODO U1` / `U3` / `U5` in `crates/server/src/hud.rs` and the engine worker) | two sections shared the letter `U`; `A` was refused for the rename (TODO-history's A1–A9, with code refs `TODO A5` / `A8`), `IN` was checked free against every section header; the CHANGELOG's 0.1.0 line keeps its historical "section U" |
