@@ -60,6 +60,7 @@ impl<'g> Decoder<'g> {
             ple: PleKernels::new(gpu)?,
             mtp_in: gpu.kernel("mtp_in", kernels::MTP_IN, 32, &[])?,
             gather: gpu.kernel("gather_rows", kernels::GATHER_ROWS, 32, &[])?,
+            nan: gpu.kernel("nan_check", kernels::NAN_CHECK, 32, &[])?,
         };
         let step = gpu.buffer(Heap::Bar, STEP_BYTES)?;
 

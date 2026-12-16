@@ -90,6 +90,8 @@ struct Kernels {
     ple: PleKernels,
     mtp_in: Kernel,
     gather: Kernel,
+    /// MAD_KTRACE: per-checkpoint NaN flagger (see `nan_check.comp`).
+    nan: Kernel,
 }
 
 /// Draft-head shortlist (TODO 6.2): the LM-head rows of the tokens the drafter may propose, gathered
