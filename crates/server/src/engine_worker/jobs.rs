@@ -41,7 +41,12 @@ pub(super) fn serve_jobs(
         // MAD-FWSP: hot-reload the plegg mirror only between runs — the 80 B
         // row copy is not atomic against a concurrent decode.
         if active == 0 {
-            if let Some(Command::ReloadPle { rows, done }) = next.take() {
+            // MAD-FWSP FIX: peek before take — `if let .. = next.take()` drops a
+            // non-matching value, which silently killed a lazy-loaded Gen job
+            // (its ChatSink vanished → stopped=true → HTTP 500 "engine thread is gone").
+            if matches!(next.as_ref(), Some(Command::ReloadPle { .. }))
+                && let Some(Command::ReloadPle { rows, done }) = next.take()
+            {
                 let mut arc = shop.w_arc.clone();
                 let res: Result<usize, String> = match std::sync::Arc::get_mut(&mut arc) {
                     Some(w) => w.reload_ple_rows(&rows).map_err(|e| e.to_string()),
