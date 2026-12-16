@@ -110,6 +110,9 @@ pub struct Gpu {
     held: std::cell::Cell<[Held; 3]>,
     /// `VK_EXT_device_fault`, if the device has it: [`Gpu::run`] asks it for page faults of this process.
     fault: Option<ash::ext::device_fault::Device>,
+    /// Live buffer allocations (addr, size, heap), for attributing a page fault to its neighbours
+    /// ([`Gpu::check_fault`] dumps the map when this process faults on the card).
+    allocs: std::cell::RefCell<Vec<(u64, u64, Heap)>>,
     _single_thread: PhantomData<*const ()>,
 }
 
@@ -325,6 +328,7 @@ impl Gpu {
                 clock: Default::default(),
                 held: Default::default(),
                 fault,
+                allocs: Default::default(),
                 _single_thread: PhantomData,
             })
         }

@@ -197,6 +197,7 @@ impl Gpu {
                 .device
                 .get_buffer_device_address(&vk::BufferDeviceAddressInfo::default().buffer(buf));
             self.tally(heap, size, true);
+            self.allocs.borrow_mut().push((addr, size, heap));
             Ok(Buffer {
                 buf,
                 mem,
@@ -210,6 +211,7 @@ impl Gpu {
 
     pub fn free(&self, b: Buffer) {
         self.tally(b.heap, b.size, false);
+        self.allocs.borrow_mut().retain(|(a, ..)| *a != b.addr);
         unsafe {
             self.device.destroy_buffer(b.buf, None);
             self.device.free_memory(b.mem, None);
