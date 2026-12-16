@@ -11,6 +11,8 @@ pub mod api;
 pub mod body;
 pub mod budget;
 pub mod engine_worker;
+/// MAD-FWSP (E5): server-side FWSP mode + `/fwsp/*` control plane.
+pub mod fwsp;
 pub mod hud;
 pub mod rounds;
 pub mod text;

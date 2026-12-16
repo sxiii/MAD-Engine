@@ -14,6 +14,7 @@ amd-engine-server: Qwen4-35B-A3B (UD-IQ4_XS) on a Radeon RX 7900 XTX behind an O
       [--top-k N] [--presence-penalty N] [--reasoning-budget N] [--no-tools-note]
       [--park 3] [--park-budget 4] [--host-cache-budget GIB] [--host-expert-layers N]
       [--hash-weights] [--print-config]
+      [--fwsp off|dry-run|apply] [--fwsp-journal FILE] [--fwsp-max-rows N]
 
 Model and endpoint
   --model FILE         first shard of the model (…-00001-of-00002.gguf; the second lies beside it).
@@ -24,6 +25,13 @@ Model and endpoint
                        engine adds scale · B (Aᵀ x) after the attn_output, ssm_out and ffn_down
                        products it has adapter tensors for. No per-request adapter selection.
   --hash-weights       compute SHA-256 of the selected weights at startup for benchmarks
+  --fwsp MODE          MAD-FWSP control plane over the `*.plegg` sidecar (off, dry-run or apply;
+                       requires --ngram FILE.plegg). Serves GET /fwsp/status, POST /fwsp/revert,
+                       GET /fwsp/journal/tail. The nudge turn itself is composed by the external
+                       orchestrator (run-aux-nudge.sh). Kill-switch: FWSP_AUTO_APPLY=0 lowers
+                       apply to dry-run.
+  --fwsp-journal FILE  FWSP record journal (default: <sidecar stem>.fwsp.jsonl beside --ngram)
+  --fwsp-max-rows N    cap of rows per nudge turn, 1 to 64 (16, the spec's Max_Selected)
   --mtp-q4k            repack the MTP block's expert tensors Q5_K → Q4_K in memory at start: the draft path
                        runs the trunk's proven Q4_K expert kernels on 4.5 instead of 5.5 bits per weight.
                        Drafts are verified, so quality cannot change; acceptance may dip a little
@@ -112,7 +120,10 @@ The model is opened at start and loaded into VRAM by the first chat request (--p
 ";
 
 /// Options that take a value.
-const VALUES: [&str; 36] = [
+const VALUES: [&str; 39] = [
+    "--fwsp",
+    "--fwsp-journal",
+    "--fwsp-max-rows",
     "--ngram",
     "--lora",
     "--park",

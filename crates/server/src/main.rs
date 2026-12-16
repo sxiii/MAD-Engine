@@ -289,6 +289,22 @@ fn main() {
     app.unload_timeout =
         args::wait_seconds("--unload-timeout", arg("--unload-timeout")).unwrap_or_else(|e| die(e));
     app.no_tools_note = flag("--no-tools-note");
+    // MAD-FWSP (E5): --fwsp off|dry-run|apply + журнал + потолок строк
+    if let Some(o) =
+        server::fwsp::Options::from_args(&arg).unwrap_or_else(|e| die(format!("--fwsp: {e}")))
+    {
+        eprintln!(
+            "amd-engine-server: FWSP {} ({} → {}), max rows {}",
+            o.mode.name(),
+            o.plegg.display(),
+            o.journal.display(),
+            o.max_rows
+        );
+        if server::fwsp::kill_switch_active() {
+            eprintln!("amd-engine-server: FWSP_AUTO_APPLY=0 — kill-switch активен (apply → dry-run)");
+        }
+        app.fwsp = Some(o);
+    }
     if let Some(v) = &opt.vision {
         let m = model::gguf::Model::open(&v.mmproj).unwrap_or_else(|e| die(e.to_string()));
         app.vision = Some(server::api::VisionApi {

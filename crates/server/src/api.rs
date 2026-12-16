@@ -129,6 +129,9 @@ pub struct App {
     /// The name the endpoint reports (`--model-id` / `--alias`, else the GGUF's `general.name`,
     /// else [`DEFAULT_MODEL_ID`]). Any requested model name is accepted.
     pub model_id: String,
+    /// MAD-FWSP (E5): `Some` when the server runs with `--fwsp` and a `*.plegg` sidecar.
+    /// Powers `GET /fwsp/status`, `POST /fwsp/revert`, `GET /fwsp/journal/tail`.
+    pub fwsp: Option<crate::fwsp::Options>,
     started: u64,
     next_id: AtomicU64,
 }
@@ -188,6 +191,7 @@ impl App {
             model_id: model_id_of(m).unwrap_or_else(|| DEFAULT_MODEL_ID.to_string()),
             started: now(),
             next_id: AtomicU64::new(0),
+            fwsp: None,
         })
     }
 
@@ -259,6 +263,10 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/health", get(health))
         // MAD-FWSP: hot-reload plegg mirror rows (no restart)
         .route("/admin/ple-reload", post(ple_reload))
+        // MAD-FWSP (E5): FWSP control plane (only when --fwsp was passed)
+        .route("/fwsp/status", get(fwsp_status))
+        .route("/fwsp/journal/tail", get(fwsp_journal_tail))
+        .route("/fwsp/revert", post(fwsp_revert))
         // llama-swap's preload asks for "/" after /health; it only starts the process, the first
         // chat request loads the model
         .route("/", get(health))
@@ -280,6 +288,15 @@ impl ApiError {
         ApiError {
             status: StatusCode::BAD_REQUEST,
             kind: "invalid_request_error",
+            msg: msg.into(),
+        }
+    }
+
+    /// MAD-FWSP (E5): a server-side failure that is not a refusal.
+    fn internal(msg: impl Into<String>) -> ApiError {
+        ApiError {
+            status: StatusCode::INTERNAL_SERVER_ERROR,
+            kind: "server_error",
             msg: msg.into(),
         }
     }
@@ -309,6 +326,74 @@ impl From<Failure> for ApiError {
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         (self.status, Json(self.body())).into_response()
+    }
+}
+
+/// MAD-FWSP (E5): the `/fwsp/*` control plane. Answered only when the server
+/// runs with `--fwsp`; 404 otherwise. Revert does disk IO — a blocking task.
+fn fwsp_opts(app: &App) -> Result<crate::fwsp::Options, ApiError> {
+    app.fwsp.clone().ok_or_else(|| ApiError {
+        status: StatusCode::NOT_FOUND,
+        kind: "not_found",
+        msg: "the server was not started with --fwsp".into(),
+    })
+}
+
+pub(super) async fn fwsp_status(
+    State(app): State<Arc<App>>,
+) -> Result<Json<Value>, ApiError> {
+    let o = fwsp_opts(&app)?;
+    let v = tokio::task::spawn_blocking(move || o.status())
+        .await
+        .map_err(|e| ApiError::internal(e.to_string()))?;
+    match v {
+        Ok(v) => Ok(Json(v)),
+        Err(e) => Err(ApiError::internal(&e)),
+    }
+}
+
+pub(super) async fn fwsp_journal_tail(
+    State(app): State<Arc<App>>,
+    axum::extract::RawQuery(q): axum::extract::RawQuery,
+) -> Result<Json<Value>, ApiError> {
+    let o = fwsp_opts(&app)?;
+    // ?n=N (default 10, clamped 1..=1000 in fwsp::Options::tail)
+    let n = q
+        .as_deref()
+        .and_then(|q| q.split('&').find_map(|p| p.strip_prefix("n=")))
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(10);
+    let v = tokio::task::spawn_blocking(move || o.tail(n))
+        .await
+        .map_err(|e| ApiError::internal(e.to_string()))?;
+    match v {
+        Ok(v) => Ok(Json(v)),
+        Err(e) => Err(ApiError::internal(&e)),
+    }
+}
+
+pub(super) async fn fwsp_revert(
+    State(app): State<Arc<App>>,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>, ApiError> {
+    let o = fwsp_opts(&app)?;
+    let turn_id: Option<String> = match body.get("turn_id") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(s)) => Some(s.clone()),
+        Some(_) => {
+            return Err(ApiError {
+                status: StatusCode::BAD_REQUEST,
+                kind: "bad_request",
+                msg: "turn_id must be a string or omitted (revert everything applied)".into(),
+            })
+        }
+    };
+    let v = tokio::task::spawn_blocking(move || o.revert(turn_id.as_deref()))
+        .await
+        .map_err(|e| ApiError::internal(e.to_string()))?;
+    match v {
+        Ok(v) => Ok(Json(v)),
+        Err(e) => Err(ApiError::internal(&e)),
     }
 }
 
