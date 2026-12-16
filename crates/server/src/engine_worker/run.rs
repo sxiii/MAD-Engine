@@ -82,12 +82,16 @@ pub(super) enum Start<'w> {
 
 impl Start<'_> {
     fn refused(sink: Box<dyn Sink>, reason: String) -> Self {
+        // MAD-FWSP DIAG
+        eprintln!("engine: DIAG Run::start refused: {reason}");
         sink.finish(Err(Failure::Unavailable(reason)));
         Self::Refused
     }
 
     /// The job hasn't joined the running set yet, so answer it here before teardown.
     fn fatal(sink: Box<dyn Sink>, f: Failure) -> Self {
+        // MAD-FWSP DIAG
+        eprintln!("engine: DIAG Run::start fatal: {f:?}");
         sink.finish(Err(f.clone()));
         Self::Fatal(f)
     }
@@ -206,8 +210,13 @@ impl<'w> Run<'w> {
             tier0: shop.dec.tier_acc(),
             hud,
         });
+        // MAD-FWSP DIAG: the engine thread once vanished between here and begin()
+        eprintln!("engine: DIAG Run::start → begin (prompt {} tokens, n={n})", inp.req.prompt.len());
         match run.begin(shop, &inp.req.prompt, n, beside) {
-            Ok(()) => Start::Run(run),
+            Ok(()) => {
+                eprintln!("engine: DIAG Run::start ok, generation running");
+                Start::Run(run)
+            }
             Err(e) => Start::fatal(run.sink.take().unwrap(), failure(e)),
         }
     }

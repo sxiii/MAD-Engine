@@ -58,12 +58,18 @@ pub(super) fn serve_jobs(
                     Some(d) => match rx.recv_timeout(d) {
                         Ok(cmd) => Some(cmd),
                         Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {
+                            // MAD-FWSP DIAG
+                            eprintln!("engine: DIAG serve_jobs exit: idle/disconnected");
                             return Ok(());
                         }
                     },
                     None => match rx.recv() {
                         Ok(cmd) => Some(cmd),
-                        Err(_) => return Ok(()),
+                        Err(e) => {
+                            // MAD-FWSP DIAG
+                            eprintln!("engine: DIAG serve_jobs exit: channel closed ({e:?})");
+                            return Ok(());
+                        }
                     },
                 },
                 1 if shop.dec.seq_count() >= 2 => rx.try_recv().ok(),
@@ -77,7 +83,11 @@ pub(super) fn serve_jobs(
             next.take();
         }
         let ready = match next.as_ref() {
-            Some(Command::Unload { .. }) if active == 0 => return Ok(()),
+            Some(Command::Unload { .. }) if active == 0 => {
+                // MAD-FWSP DIAG
+                eprintln!("engine: DIAG serve_jobs exit: unload");
+                return Ok(());
+            }
             Some(Command::Gen(job)) => {
                 job.cancel.load(Ordering::Relaxed)
                     || running.is_none_or(|r| {

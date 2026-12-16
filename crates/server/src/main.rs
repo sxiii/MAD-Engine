@@ -382,7 +382,25 @@ fn main() {
     };
     let worker = std::thread::Builder::new()
         .name("engine".into())
-        .spawn(move || engine_worker::run(rx, w, eog, special, opt, loaded, stopped))
+        .spawn(move || {
+            // MAD-FWSP diagnostics: the engine thread once vanished during the first
+            // generation without a visible panic message — catch it explicitly and say
+            // so, plus a loud exit marker either way.
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                engine_worker::run(rx, w, eog, special, opt, loaded, stopped)
+            }));
+            if let Err(p) = r {
+                let msg = if let Some(s) = p.downcast_ref::<&str>() {
+                    (*s).to_string()
+                } else if let Some(s) = p.downcast_ref::<String>() {
+                    s.clone()
+                } else {
+                    format!("{p:?}")
+                };
+                eprintln!("engine: DIAG worker thread panicked (caught): {msg}");
+            }
+            eprintln!("engine: DIAG worker thread exiting");
+        })
         .unwrap();
     // the control center's thread (TODO U1): `x` on its keyboard ends the server like Ctrl-C
     let (hud_shutdown_tx, mut hud_shutdown_rx) = tokio::sync::mpsc::channel(1);
