@@ -19,7 +19,7 @@ Most of the commits in this repo are made with this engine & qwen4 itself, while
 Compared to the original [AMD-XTX-Qwen4-Engine](https://github.com/Maggus407/AMD-XTX-Qwen4-Engine), this fork keeps merging upstream's engine work and adds on top of it:
 
 - **LoRA support** — `--lora FILE` applies a GGUF adapter (`adapter.type = "lora"`) on top of the model: `attn_output`, `ssm_out` and both `ffn_down` products get the adapter's increment in decode, speculation, prefill and the MTP draft. No upstream equivalent.
-- **TUI / HUD** — `--hud` draws the server's control center in its own terminal: load progress, tokens per second, live requests and memory report (`--no-hud` for piped setups).
+- **TUI / HUD** — `--hud` draws the server's control center in its own terminal: load progress, tokens per second, live requests, memory report, and a 3×2 history grid (GPU load, VRAM, card power, context fill, decode rate, junction temperature) on fixed scales with value grid lines and a time ruler (`--no-hud` for piped setups).
 - **`--model-id NAME`** — report any model name in `/v1/models` and answers, handy for llama-swap style routing.
 - **Developer CLI** — `amd-engine` inspects the model without a GPU: `quant-check`, `info`, `tokenize`, `render`.
 - A long tail of engine tuning, benchmarks and tools (`bench/`, `tools/`) that upstream does not carry.
@@ -490,7 +490,8 @@ most often needed:
 | `--device INDEX\|NAME`, `--list-devices` | which card to open, if the default (the RDNA3 card with the most VRAM) is not the right one |
 | `--spec 0…3` | speculation depth with the model's own MTP block (default 2) |
 | `--preload` | load the model into VRAM at start instead of with the first chat request |
-| `--hud \| --no-hud` | the control-center screen of the server's own terminal (auto when both stdin and stdout are a terminal, off in a piped route): live tok/s, the session's tokens, the card's telemetry, hotkeys `d` / `g` / `h` / `q` / `x` |
+| `--hud \| --no-hud` | the control-center screen of the server's own terminal (auto when both stdin and stdout are a terminal, off in a piped route): live tok/s, the session's tokens, the card's telemetry, a 3×2 history grid with fixed scales and time rulers, hotkeys `d` / `g` / `h` / `q` / `x`. With the HUD up the server's log goes to `/tmp/amd-engine-server-hud.log`, so the screen never scrolls |
+| `--stream-whole` | a streaming answer carries the whole decode in one burst at the end instead of a delta per few tokens: the client's wall time over the completion tokens is then the outside generation speed |
 | `--idle-unload SECONDS` | free the card after this long without a request |
 | `--alias NAME` | the model name in responses (default `amd-engine`), for clients that expect a particular one |
 | `--temp`, `--top-p`, `--top-k`, `--presence-penalty` | sampling defaults for requests that leave the field out (otherwise the model card's values) |

@@ -31,6 +31,11 @@ Claude Code speaks. `thinking_budget_tokens` caps the reasoning, as in llama-ser
 request without one a budget of N tokens, at most three quarters of its `max_tokens`, and `--no-tools-note`
 tells a request that has neither tools nor a system message that it has none.
 
+`--stream-whole` changes only the pacing of a stream: the whole decode rides in one burst when
+generation ends instead of a delta per few tokens. The SSE protocol is unchanged, and the client's
+wall time over the completion tokens is then the outside generation speed — to compare against
+`timings.predicted_per_second`, the speed the engine measures from inside.
+
 `POST /unload` waits for earlier jobs to finish and releases the model from GPU
 memory. It returns `{"ok":true}` once the worker has unloaded the model or confirmed
 it was already unloaded. The server stays up. The next chat reloads the model,
@@ -87,6 +92,7 @@ most often needed:
 | `--unload-timeout SECONDS` | Return HTTP 504 after this wait. Zero or omitted waits indefinitely. |
 | `--reasoning-budget N` | Default thinking limit. Zero ends thinking immediately and -1 disables the default. |
 | `--alias NAME` | the model name in responses (default `amd-engine`), for clients that expect a particular one |
+| `--stream-whole` | a streaming answer carries the whole decode in one burst at the end instead of a delta per few tokens (the SSE protocol is unchanged; only the pacing) |
 | `--temp`, `--top-p`, `--top-k`, `--presence-penalty` | sampling defaults for requests that leave the field out (otherwise the model card's values) |
 | `PF_MAX_TOK` (environment) | override the automatic prefill chunk size with a multiple of 64 from 64 to 2,048 in the standard build |
 | `--mmproj FILE` | Enables `image_url` parts with base64 data URIs. The server keeps as many projector weights as fit on the card while leaving `--vision-reserve` MiB (default 256) free. It streams the rest from host memory. |

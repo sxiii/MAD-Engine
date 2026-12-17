@@ -5,6 +5,22 @@ what changes for someone who uses the engine.
 
 ## Unreleased
 
+- Added `--stream-whole`: a streaming answer carries the whole decode in one burst when it ends
+  instead of a delta per few tokens. The SSE protocol is unchanged — only the pacing — so a client
+  that cannot measure token arrivals still gets one clean number: its wall time over the completion
+  tokens is the outside generation speed, to sit beside the `timings.predicted_per_second` the engine
+  reports from inside.
+- `bench-endpoint` books both speeds per request now: `tok_s` (decode inside the engine, from its
+  `timings`) and `ext_tok_s` (outside: completion tokens over the whole wall time, prefill included),
+  in the JSONL rows, the per-seed line and the closing table.
+- The control center's history grid is a 3×2 table now — GPU load, VRAM and card power over the
+  context window's fill, the decode rate and the junction temperature. Every chart rides a fixed
+  scale with its value grid lines drawn through (load 25–100 %, VRAM 6–24 GiB, power 50–400 W,
+  context 25–100 %, decode 130–550 tok/s, junction 10–110 °C) and a time ruler under it that follows
+  the `<` / `>` time zoom. A narrow terminal keeps the old 2×2 of four charts.
+- Fixed: the control center jolted at a phase switch (prefill → decode) — log lines written behind
+  the alternate screen scrolled it. With the HUD up, the server's log now goes to
+  `/tmp/amd-engine-server-hud.log` instead of the terminal; the screen keeps its one stable frame.
 - The `--round-log` lines carry two more fields on MTP rounds: `alt1`, the draft head's second
   candidate at position 1, and `rej1`, the token the trunk sampled when draft 1 itself was rejected.
   With `tools/tree-headroom.py` they measure the draft-tree headroom offline (TODO O1): how often a
