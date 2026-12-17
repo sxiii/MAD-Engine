@@ -20,6 +20,10 @@
 //! call draft 3 and verify them by margins 0.5,1,2 (TODO Z6); `--call-margins a,b,c` sets others,
 //! `--no-call-margins` keeps the request's depth there too.
 //!
+//! `--stream-whole`: a streaming answer carries the whole decode in one burst when it ends instead
+//! of a delta per few tokens — the client's wall time over the completion tokens is then the outside
+//! generation speed, to compare against the `timings` the engine reports.
+//!
 //! `--mmproj FILE` enables base64 images. Both resize targets default to 1024 tokens.
 //! `--image-strict-max` enforces the upper limit. The vision tower streams any weights
 //! that do not fit above `--vision-reserve MIB` (minimum 256 MiB) from host memory.
@@ -289,6 +293,7 @@ fn main() {
     app.unload_timeout =
         args::wait_seconds("--unload-timeout", arg("--unload-timeout")).unwrap_or_else(|e| die(e));
     app.no_tools_note = flag("--no-tools-note");
+    app.stream_whole = flag("--stream-whole");
     if let Some(v) = &opt.vision {
         let m = model::gguf::Model::open(&v.mmproj).unwrap_or_else(|e| die(e.to_string()));
         app.vision = Some(server::api::VisionApi {
@@ -322,6 +327,7 @@ fn main() {
         "mtp_block": mtp.name(),
         "reasoning_budget": app.reasoning_budget,
         "no_tools_note": app.no_tools_note,
+        "stream_whole": app.stream_whole,
         "kv": if opt.kv_q8 { "q8_0" } else { "f16" },
         "seqs": opt.seqs,
         "host_expert_layers": opt.host_expert_layers,

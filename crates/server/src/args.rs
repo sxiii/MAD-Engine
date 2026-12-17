@@ -11,7 +11,7 @@ amd-engine-server: Qwen4-35B-A3B (UD-IQ4_XS) on a Radeon RX 7900 XTX behind an O
       [--preload] [--idle-unload SECONDS] [--kv q8|f16] [--spec 2] [--margins 0.5,1[,m3] | --no-margins] [--call-margins 0.5,1,2 | --no-call-margins]
       [--suffix auto|K | --no-suffix] [--shortlist 40960] [--prefill f16|dense|split]
       [--hud | --no-hud] [--round-log FILE] [--alias NAME] [--temp N] [--top-p N]
-      [--top-k N] [--presence-penalty N] [--reasoning-budget N] [--no-tools-note]
+      [--top-k N] [--presence-penalty N] [--reasoning-budget N] [--no-tools-note] [--stream-whole]
       [--park 3] [--park-budget 4] [--host-cache-budget GIB] [--host-expert-layers N]
       [--hash-weights] [--print-config]
 
@@ -71,6 +71,9 @@ Requests (both off by default)
                        most three quarters of max_tokens. 0 closes thinking immediately, -1 disables the cap
   --no-tools-note      a request without tools and without a system message gets one that says it has
                        no tools (else the model now and then makes up tool calls as text)
+  --stream-whole       streaming answers carry the whole decode in one burst at the end instead of a
+                       delta per few tokens: the SSE protocol stays, the text arrives at once, and the
+                       client's wall time over the completion tokens is the outside generation speed
 
 Generation (the defaults are the measured configuration)
   --kv q8|f16          K/V format. Defaults to f16 through --ctx 65536, q8 above it,
@@ -151,7 +154,8 @@ const VALUES: [&str; 36] = [
     "--presence-penalty",
 ];
 /// Options without one.
-const FLAGS: [&str; 13] = [
+const FLAGS: [&str; 14] = [
+    "--stream-whole",
     "--print-config",
     "--hash-weights",
     "--image-strict-max",

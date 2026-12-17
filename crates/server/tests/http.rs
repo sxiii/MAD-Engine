@@ -112,10 +112,23 @@ fn scripted(
     wait: Duration,
     vision: Option<server::api::VisionApi>,
 ) -> Rig {
+    scripted_whole(m, ctx, reply, wait, vision, false)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn scripted_whole(
+    m: &model::gguf::Model,
+    ctx: usize,
+    reply: &str,
+    wait: Duration,
+    vision: Option<server::api::VisionApi>,
+    whole: bool,
+) -> Rig {
     let (tx, rx) = std::sync::mpsc::channel::<Command>();
     let mut app = App::new(m, ctx, tx, Arc::new(AtomicBool::new(false))).unwrap();
     app.stream_wait = wait;
     app.vision = vision;
+    app.stream_whole = whole;
     let app = Arc::new(app);
     let script = Arc::new(Mutex::new(Script {
         reply: reply.into(),
@@ -309,6 +322,41 @@ fn events(body: &str) -> Vec<String> {
 }
 
 const ANSWER: &str = "\nLet me think — größer.\n</think>\n\nHello, 世界! Done.";
+
+/// `--stream-whole`: the SSE protocol stays, but the whole decode rides in one burst at the end —
+/// one reasoning delta, one content delta, then the finish. The client's wall time over the
+/// completion tokens is then the outside generation speed.
+#[tokio::test]
+async fn streaming_whole_carries_the_decode_in_one_burst() {
+    let Some(w) = weights() else {
+        return eprintln!("model absent, skipped");
+    };
+    let r = scripted_whole(&w.model, 4096, ANSWER, Duration::from_secs(3), None, true);
+    let body = json!({"messages": user("hi"), "stream": true});
+    let (s, b) = call(&r, "POST", "/v1/chat/completions", Some(body)).await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    let ev = events(&b);
+    assert_eq!(ev.last().unwrap(), "[DONE]");
+    let ev: Vec<Value> = ev[..ev.len() - 1]
+        .iter()
+        .map(|e| serde_json::from_str(e).unwrap())
+        .collect();
+    assert_eq!(
+        ev[0]["choices"][0]["delta"],
+        json!({"role": "assistant", "content": null})
+    );
+    let part = |key: &str| -> Vec<String> {
+        ev[1..ev.len() - 1]
+            .iter()
+            .filter_map(|e| e["choices"][0]["delta"][key].as_str().map(str::to_string))
+            .collect()
+    };
+    assert_eq!(part("reasoning_content"), ["Let me think — größer."]);
+    assert_eq!(part("content"), ["Hello, 世界! Done."]);
+    let last = &ev[ev.len() - 1];
+    assert_eq!(last["choices"][0]["finish_reason"], "stop");
+    assert_eq!(last["choices"][0]["delta"], json!({}));
+}
 
 #[tokio::test]
 async fn cache_prompt_false_reaches_worker() {

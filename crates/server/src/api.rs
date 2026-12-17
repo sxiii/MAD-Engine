@@ -23,11 +23,11 @@ use crate::worker::{Command, Failure, GenRequest, GenStats, ImageInput, Job, Sam
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::StatusCode;
-use axum::response::sse::{Event, KeepAlive, Sse};
+use axum::response::sse::{Event, Sse};
 use axum::response::{IntoResponse, Json, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Router};
-use futures_util::stream::{self, StreamExt};
+
 use serde_json::{Value, json};
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -36,7 +36,7 @@ use std::sync::mpsc::Sender;
 use std::time::Duration;
 use template::ChatTemplate;
 use tokenizer::{TokenType, Tokenizer};
-use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
 mod defaults;
 pub use defaults::SamplingOverrides;
@@ -108,6 +108,9 @@ pub struct App {
     /// `--no-tools-note`: a request without tools and without a system message gets one that says
     /// it has no tools.
     pub no_tools_note: bool,
+    /// `--stream-whole`: a streaming answer holds its deltas and sends the whole decode in one burst
+    /// when generation ends (the SSE protocol is unchanged; only the pacing is).
+    pub stream_whole: bool,
     pub eog: Vec<u32>,
     /// Sampling defaults from the command line.
     pub defaults: SamplingOverrides,
@@ -175,6 +178,7 @@ impl App {
             reasoning_budget: None,
             unload_timeout: None,
             no_tools_note: false,
+            stream_whole: false,
             eog,
             defaults: SamplingOverrides::default(),
             hidden,
