@@ -91,7 +91,7 @@ most often needed:
 | `--idle-unload SECONDS` | free the card after this long without a request. Zero disables idle unload. |
 | `--unload-timeout SECONDS` | Return HTTP 504 after this wait. Zero or omitted waits indefinitely. |
 | `--reasoning-budget N` | Default thinking limit. Zero ends thinking immediately and -1 disables the default. |
-| `--alias NAME` | the model name in responses (default `amd-engine`), for clients that expect a particular one |
+| `--alias NAME` | the model name in responses (default `MAD-Engine`), for clients that expect a particular one |
 | `--stream-whole` | a streaming answer carries the whole decode in one burst at the end instead of a delta per few tokens (the SSE protocol is unchanged; only the pacing) |
 | `--temp`, `--top-p`, `--top-k`, `--presence-penalty` | sampling defaults for requests that leave the field out (otherwise the model card's values) |
 | `PF_MAX_TOK` (environment) | override the automatic prefill chunk size with a multiple of 64 from 64 to 2,048 in the standard build |

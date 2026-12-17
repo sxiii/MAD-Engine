@@ -5,6 +5,15 @@ what changes for someone who uses the engine.
 
 ## Unreleased
 
+- The control center shows the model it serves and the vision projector's state: a MODEL line with
+  the reported name (`general.name`, else `--model-id` / `--alias`) and `vision: mmproj on · FILE`
+  or `off`. The header is MAD-ENGINE now.
+- Renamed the reported default model id from `amd-engine` to `MAD-Engine` (the `owned_by` field of
+  `/v1/models` with it). Any requested model name is still accepted, so clients pinning
+  `amd-engine` keep working; the binaries keep their names.
+- Fixed: the CONTEXT chart was missing from the history grid until the first request ran — it now
+  sits on the grid from the first frame, at zero until a request gives it something to show.
+
 ## 0.3.0 (2026-12-17)
 
 - Added `--stream-whole`: a streaming answer carries the whole decode in one burst when it ends

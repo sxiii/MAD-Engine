@@ -493,7 +493,7 @@ most often needed:
 | `--hud \| --no-hud` | the control-center screen of the server's own terminal (auto when both stdin and stdout are a terminal, off in a piped route): live tok/s, the session's tokens, the card's telemetry, a 3×2 history grid with fixed scales and time rulers, hotkeys `d` / `g` / `h` / `q` / `x`. With the HUD up the server's log goes to `/tmp/amd-engine-server-hud.log`, so the screen never scrolls |
 | `--stream-whole` | a streaming answer carries the whole decode in one burst at the end instead of a delta per few tokens: the client's wall time over the completion tokens is then the outside generation speed |
 | `--idle-unload SECONDS` | free the card after this long without a request |
-| `--alias NAME` | the model name in responses (default `amd-engine`), for clients that expect a particular one |
+| `--alias NAME` | the model name in responses (default `MAD-Engine`), for clients that expect a particular one |
 | `--temp`, `--top-p`, `--top-k`, `--presence-penalty` | sampling defaults for requests that leave the field out (otherwise the model card's values) |
 | `PF_MAX_TOK=2048` (environment) | prompt tokens per prefill chunk (default 1024): faster on long prompts, needs more VRAM |
 | `--mmproj FILE` | image input: `image_url` parts (data: URIs, base64) through the vision tower of FILE, 1024 tokens per image (`--image-min-tokens`, `--image-max-tokens`); its weights go on the card as far as more than `--vision-reserve` MiB (256) of VRAM stay free, the rest is streamed from host memory |

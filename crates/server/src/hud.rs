@@ -75,6 +75,11 @@ pub struct HudState {
     pub events: VecDeque<String>,
     /// The static line under the header: the server's settings.
     pub config: String,
+    /// The model this server reports (`general.name`, else `--model-id` / `--alias`); empty until
+    /// `main` resolves it.
+    pub model: String,
+    /// The vision projector's state as display text: "off", or "mmproj on · FILE".
+    pub vision: String,
 }
 
 impl Default for HudState {
@@ -95,6 +100,8 @@ impl Default for HudState {
             memory_report: None,
             events: VecDeque::new(),
             config: String::new(),
+            model: String::new(),
+            vision: String::from("off"),
         }
     }
 }
@@ -371,6 +378,8 @@ fn run(state: Arc<Mutex<HudState>>, shutdown: Sender<()>, stop: Arc<AtomicBool>)
                 memory_report: s.memory_report.clone(),
                 events: s.events.iter().cloned().collect(),
                 config: s.config.clone(),
+                model: s.model.clone(),
+                vision: s.vision.clone(),
             }
         };
         if snap.phase == Phase::Prefill || snap.phase == Phase::Decode {
@@ -481,6 +490,8 @@ pub(super) struct Snap {
     memory_report: Option<String>,
     events: Vec<String>,
     config: String,
+    model: String,
+    vision: String,
 }
 
 // ── the screen ────────────────────────────────────────────────────────────────
@@ -712,7 +723,7 @@ fn draw(
     let mut l: Vec<String> = Vec::with_capacity(64);
     l.push(top("╭", "╮", w));
     let clk = clock();
-    let title = "  ◈ AMD-ENGINE · CONTROL CENTER";
+    let title = "  ◈ MAD-ENGINE · CONTROL CENTER";
     l.push(format!(
         "{title}{}{DIM}{clk}{RST}",
         " ".repeat(w.saturating_sub(vis(title) + clk.chars().count()))
@@ -817,6 +828,19 @@ fn draw(
     }
     // the context window's fill: the prompt plus what the request has written, of `--ctx`
     l.push(ctx::row(snap, w));
+    // the model this server reports, and whether the vision projector is on
+    l.push(two(
+        &format!(
+            "  {DIM}MODEL{RST}     {}",
+            if snap.model.is_empty() {
+                format!("{DIM}resolving…{RST}")
+            } else {
+                snap.model.clone()
+            }
+        ),
+        &format!("{DIM}vision{RST}  {}", snap.vision),
+        w,
+    ));
     // the card
     l.push(top("├", "┤", w));
     match gpu {
@@ -875,7 +899,7 @@ fn draw(
     // the part a small terminal clips)
     if graphs {
         let reserve = usize::from(debug) * 3 + usize::from(help) * 9;
-        let fixed = 14 + usize::from(snap.phase == Phase::Error && snap.error.is_some());
+        let fixed = 15 + usize::from(snap.phase == Phase::Error && snap.error.is_some());
         // the rows left for the grid after the frame, the separators, the bottom border and the
         // hotkey footer (that footer row is reserved, so the hotkeys are never clipped away)
         let avail = rows.saturating_sub(fixed + reserve);

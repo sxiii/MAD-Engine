@@ -25,11 +25,11 @@ fn weights() -> Option<&'static model::Weights> {
     .as_ref()
 }
 
-/// The name the server reports: the GGUF's `general.name`, else `amd-engine` (rig_with's App::new).
+/// The name the server reports: the GGUF's `general.name`, else `MAD-Engine` (rig_with's App::new).
 fn reported_model_id() -> String {
     weights()
         .and_then(|w| server::api::model_id_of(&w.model))
-        .unwrap_or_else(|| "amd-engine".into())
+        .unwrap_or_else(|| "MAD-Engine".into())
 }
 
 /// What the scripted worker does and what it saw.

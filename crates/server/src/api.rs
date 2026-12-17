@@ -63,7 +63,7 @@ use tokenize::{apply_template, detokenize, tokenize};
 
 /// The name the server answers with when neither `--model-id` / `--alias` nor the GGUF's
 /// `general.name` gives one (any requested model name is accepted).
-pub const DEFAULT_MODEL_ID: &str = "amd-engine";
+pub const DEFAULT_MODEL_ID: &str = "MAD-Engine";
 
 /// The name a model file reports: its `general.name`, trimmed; `None` when the file carries none.
 pub fn model_id_of(m: &model::gguf::Model) -> Option<String> {
@@ -342,7 +342,7 @@ async fn models(State(app): State<Arc<App>>) -> Json<Value> {
             "id": app.model_id,
             "object": "model",
             "created": app.started,
-            "owned_by": "amd-engine",
+            "owned_by": "MAD-Engine",
             "meta": {"n_ctx": app.ctx, "n_vocab": app.tok.tokens.len(), "engine": config},
         }],
     }))
