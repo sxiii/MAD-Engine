@@ -44,6 +44,10 @@ bench-endpoint: the benchmark requests of bench/PROTOCOL.md against an OpenAI en
            AMD_ENGINE_WORKLOADS names another directory to look in first
 --no-warmup  skip the warm-up request (novel.txt, 64 tokens) before the measured ones
 --warm       reuse prompts. With --expect-prompt-tokens, require one new token after seed 1
+
+Requests are non-streaming: every row carries `tok_s` (decode speed inside the engine, from its
+`timings`) and `ext_tok_s` (the same speed seen from outside: completion tokens over the whole wall
+time, prefill included). The engine's `--stream-whole` sends a streaming answer in one burst.
 ";
 
 fn prompt_count(warm: bool, seed: u32, new: Option<u64>, cached: Option<u64>) -> Option<u64> {

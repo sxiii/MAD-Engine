@@ -9,6 +9,8 @@ pub struct Acc {
     /// 1 or 2 in the two-turn mode
     turn: Option<u32>,
     tps: Vec<f64>,
+    /// the same speed seen from outside the engine: completion tokens over the whole wall time
+    ext_tps: Vec<f64>,
     prompt_tps: Vec<f64>,
     prompt_ms: Vec<f64>,
     ttft_ms: Vec<f64>,
@@ -60,6 +62,9 @@ impl Acc {
         let gpu = gpu_now();
         let tok_s = num("predicted_per_second")
             .or_else(|| Some(num("predicted_n")? / num("predicted_ms")? * 1e3));
+        // outside the engine: the client's own clock over the whole request (prefill included),
+        // to sit beside `tok_s`, the engine's decode-only number
+        let ext_tok_s = num("predicted_n").filter(|_| wall > 0.0).map(|n| n / wall);
         let (dn, da) = (
             t["draft_n"].as_u64().unwrap_or(0),
             t["draft_n_accepted"].as_u64().unwrap_or(0),
@@ -78,6 +83,7 @@ impl Acc {
             // same text = same tokens: lets two server configurations be compared round by round
             "text_hash": text_hash(msg),
             "tok_s": tok_s,
+            "ext_tok_s": ext_tok_s,
             "prompt_tps": t["prompt_per_second"],
             "prompt_ms": t["prompt_ms"],
             "draft_n": dn,
@@ -97,17 +103,19 @@ impl Acc {
             row["turn"] = json!(turn);
         }
         eprintln!(
-            "{}{} seed {seed}: {} + {} cached prompt tokens, {} tokens at {:.1} tok/s ({}), \
-             drafts {da}/{dn}, wall {wall:.2} s",
+            "{}{} seed {seed}: {} + {} cached prompt tokens, {} tokens at {:.1} tok/s inside · \
+             {:.1} outside ({}), drafts {da}/{dn}, wall {wall:.2} s",
             self.prompt,
             self.turn.map_or(String::new(), |t| format!(" turn {t}")),
             t["prompt_n"],
             t["cache_n"],
             t["predicted_n"],
             tok_s.unwrap_or(0.0),
+            ext_tok_s.unwrap_or(0.0),
             finish.as_str().unwrap_or("?"),
         );
         self.tps.extend(tok_s);
+        self.ext_tps.extend(ext_tok_s);
         self.prompt_tps.extend(num("prompt_per_second"));
         self.prompt_ms.extend(num("prompt_ms"));
         self.ttft_ms.extend(num("ttft_ms"));
@@ -133,6 +141,7 @@ impl Acc {
         let mut s = json!({
             "prompt": self.prompt,
             "tok_s": spread(&self.tps),
+            "ext_tok_s": spread(&self.ext_tps),
             "prompt_tps": spread(&self.prompt_tps),
             "prompt_ms": spread(&self.prompt_ms),
             "ttft_ms": spread(&self.ttft_ms),
@@ -164,7 +173,8 @@ impl Acc {
 /// The closing console table.
 pub fn print(summary: &[Value], seeds: u32) {
     eprintln!(
-        "\ndecode tok/s, min / p10 / median / p90 / max over {seeds} seeds; round ms p10 / median / p90:"
+        "\ndecode tok/s inside (the engine) / outside (wall over tokens), min / p10 / median / p90 / max \
+         over {seeds} seeds; round ms p10 / median / p90:"
     );
     for s in summary {
         let name = match s["turn"].as_u64() {
@@ -172,8 +182,13 @@ pub fn print(summary: &[Value], seeds: u32) {
             None => s["prompt"].as_str().unwrap_or("").to_string(),
         };
         let r = &s["round_ms"];
+        let outside = if s["ext_tok_s"].is_null() {
+            String::new()
+        } else {
+            format!("   outside {}", spread_line(&s["ext_tok_s"]))
+        };
         eprintln!(
-            "  {name:<18} {}{}",
+            "  {name:<18} {}{outside}{}",
             spread_line(&s["tok_s"]),
             if r.is_null() {
                 String::new()
