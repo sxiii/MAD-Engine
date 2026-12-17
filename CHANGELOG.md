@@ -5,6 +5,8 @@ what changes for someone who uses the engine.
 
 ## Unreleased
 
+## 0.3.1 (2026-12-17)
+
 - The control center shows the model it serves and the vision projector's state: a MODEL line with
   the reported name (`general.name`, else `--model-id` / `--alias`) and `vision: mmproj on · FILE`
   or `off`. The header is MAD-ENGINE now.
