@@ -5,6 +5,8 @@ what changes for someone who uses the engine.
 
 ## Unreleased
 
+## 0.3.0 (2026-12-17)
+
 - Added `--stream-whole`: a streaming answer carries the whole decode in one burst when it ends
   instead of a delta per few tokens. The SSE protocol is unchanged — only the pacing — so a client
   that cannot measure token arrivals still gets one clean number: its wall time over the completion
