@@ -85,7 +85,7 @@ checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 
 [[package]]
 name = "benchrun"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "gguf",
  "libc",
@@ -145,7 +145,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "cli"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "model",
  "serde_json",
@@ -291,7 +291,7 @@ checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
 name = "engine"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "benchrun",
  "gguf",
@@ -400,7 +400,7 @@ dependencies = [
 
 [[package]]
 name = "gguf"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "memmap2",
 ]
@@ -417,7 +417,7 @@ dependencies = [
 
 [[package]]
 name = "gpu"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "ash",
  "benchrun",
@@ -787,7 +787,7 @@ dependencies = [
 
 [[package]]
 name = "model"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "gguf",
  "quant",
@@ -882,7 +882,7 @@ checksum = "d55d956fa96f5ec02be2e13af0e20391a5aa83d6a074e3ad368959d0fab299ea"
 
 [[package]]
 name = "quant"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "gguf",
  "libloading",
@@ -925,7 +925,7 @@ dependencies = [
 
 [[package]]
 name = "reference"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "gguf",
  "model",
@@ -1041,7 +1041,7 @@ dependencies = [
 
 [[package]]
 name = "server"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "axum",
  "engine",
@@ -1158,7 +1158,7 @@ dependencies = [
 
 [[package]]
 name = "template"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "gguf",
  "minijinja",
@@ -1209,7 +1209,7 @@ dependencies = [
 
 [[package]]
 name = "tokenizer"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "gguf",
 ]
@@ -1358,7 +1358,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vision"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "gguf",
 ]
