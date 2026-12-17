@@ -135,7 +135,7 @@ fn select_plegg(model: &mut Model, p: &Path) -> Result<Table> {
     let mut hbuf = [0u8; 4096];
     sf.read_exact(&mut hbuf)
         .map_err(|e| Error(format!("plegg {p:?}: short header ({e})")))?;
-    anyhow_ensure(&hbuf[0..8] == b"PLEGG001", format!("plegg {p:?}: bad magic"));
+    anyhow_ensure(&hbuf[0..8] == b"PLEGG001", format!("plegg {p:?}: bad magic"))?;
     let row_bytes = u32::from_le_bytes(hbuf[12..16].try_into().unwrap()) as u64;
     let row_count = u64::from_le_bytes(hbuf[16..24].try_into().unwrap());
     anyhow_ensure(
