@@ -11,7 +11,7 @@ use engine::sample::{Mt19937, SampleParams};
 use engine::spec::{self, Duo, Gen, Generated, Hooks, ImageCells, Phase, Session, Settings};
 use gpu::Gpu;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
 /// What the jobs of one load share.
@@ -82,16 +82,12 @@ pub(super) enum Start<'w> {
 
 impl Start<'_> {
     fn refused(sink: Box<dyn Sink>, reason: String) -> Self {
-        // MAD-FWSP DIAG
-        eprintln!("engine: DIAG Run::start refused: {reason}");
         sink.finish(Err(Failure::Unavailable(reason)));
         Self::Refused
     }
 
     /// The job hasn't joined the running set yet, so answer it here before teardown.
     fn fatal(sink: Box<dyn Sink>, f: Failure) -> Self {
-        // MAD-FWSP DIAG
-        eprintln!("engine: DIAG Run::start fatal: {f:?}");
         sink.finish(Err(f.clone()));
         Self::Fatal(f)
     }
@@ -115,12 +111,6 @@ impl<'w> Run<'w> {
         job: Job,
         beside: Option<&Gen<'_>>,
     ) -> Start<'w> {
-        // MAD-FWSP DIAG: the very first line — before anything can drop the sink
-        eprintln!(
-            "engine: DIAG Run::start: entered (prompt {} tokens, cancel={})",
-            job.req.prompt.len(),
-            job.cancel.load(Ordering::Relaxed)
-        );
         let Job {
             req,
             sink,
@@ -216,13 +206,8 @@ impl<'w> Run<'w> {
             tier0: shop.dec.tier_acc(),
             hud,
         });
-        // MAD-FWSP DIAG: the engine thread once vanished between here and begin()
-        eprintln!("engine: DIAG Run::start → begin (prompt {} tokens, n={n})", inp.req.prompt.len());
         match run.begin(shop, &inp.req.prompt, n, beside) {
-            Ok(()) => {
-                eprintln!("engine: DIAG Run::start ok, generation running");
-                Start::Run(run)
-            }
+            Ok(()) => Start::Run(run),
             Err(e) => Start::fatal(run.sink.take().unwrap(), failure(e)),
         }
     }
@@ -447,7 +432,5 @@ impl<'w> Run<'w> {
 
 /// What a finished job without a generation reports.
 pub(super) fn nothing(job: Job) {
-    // MAD-FWSP DIAG
-    eprintln!("engine: DIAG nothing(): finishing sink with Ok(default)");
     job.sink.finish(Ok(GenStats::default()));
 }

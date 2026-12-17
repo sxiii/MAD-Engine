@@ -110,15 +110,6 @@ fn run_loop(
         }
     }
     while let Ok(cmd) = rx.recv() {
-        // MAD-FWSP DIAG: which command arrived, and what we do with it
-        eprintln!(
-            "engine: DIAG run_loop: recv {:?}",
-            match &cmd {
-                Command::Gen(_) => "Gen",
-                Command::Unload { .. } => "Unload",
-                Command::ReloadPle { .. } => "ReloadPle",
-            }
-        );
         let job = match cmd {
             // the card is already free — an unload landed between sessions
             Command::Unload { done, .. } => {
@@ -142,16 +133,10 @@ fn run_loop(
             continue;
         }
         if job.cancel.load(Ordering::Relaxed) {
-            // MAD-FWSP DIAG
-            eprintln!("engine: DIAG run_loop: job cancelled before attempt, finishing sink");
             job.sink.finish(Ok(GenStats::default()));
             continue;
         }
-        // MAD-FWSP DIAG
-        eprintln!("engine: DIAG run_loop: attempt(Gen) — entering serve()");
         if let Err(e) = attempt(Some(Command::Gen(job))) {
-            // MAD-FWSP DIAG
-            eprintln!("engine: DIAG run_loop: attempt(Gen) FAILED: {e:?}");
             eprintln!("engine: {e:?}");
             hud::update(&hud, |s| {
                 s.phase = hud::Phase::Error;
@@ -179,12 +164,6 @@ fn serve(
     loaded: &AtomicBool,
 ) -> Result<(), Failure> {
     let t_load = Instant::now();
-    // MAD-FWSP DIAG: entering serve() (lazy or preload load)
-    eprintln!(
-        "engine: DIAG serve(): enter (idle={:?}, next carries a job: {})",
-        opt.idle,
-        next.is_some()
-    );
     hud::update(&opt.hud, |s| s.phase = hud::Phase::Loading);
     let g = Gpu::new().map_err(failure)?;
     let (mut dw, _) =
@@ -364,17 +343,6 @@ fn serve(
             load_s,
             promoted_last: [0; 2],
         };
-        // MAD-FWSP DIAG: load complete, about to enter the job loop
-        eprintln!(
-            "engine: DIAG serve(): load done in {:.2}s, entering serve_jobs (next={})",
-            load_s,
-            match next.as_ref() {
-                Some(Command::Gen(_)) => "Gen",
-                Some(Command::Unload { .. }) => "Unload",
-                Some(Command::ReloadPle { .. }) => "ReloadPle",
-                None => "nothing",
-            }
-        );
         result = jobs::serve_jobs(&mut shop, rx, next, opt.idle);
     }
     if let Some(p) = opt.expert_heat.as_deref()

@@ -63,28 +63,16 @@ pub(super) fn serve_jobs(
                     Some(d) => match rx.recv_timeout(d) {
                         Ok(cmd) => Some(cmd),
                         Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {
-                            // MAD-FWSP DIAG
-                            eprintln!("engine: DIAG serve_jobs exit: idle/disconnected");
                             return Ok(());
                         }
                     },
                     None => match rx.recv() {
                         Ok(cmd) => Some(cmd),
-                        Err(e) => {
-                            // MAD-FWSP DIAG
-                            eprintln!("engine: DIAG serve_jobs exit: channel closed ({e:?})");
-                            return Ok(());
-                        }
+                        Err(_) => return Ok(()),
                     },
                 },
                 1 if shop.dec.seq_count() >= 2 => rx.try_recv().ok(),
-                _ => {
-                    // MAD-FWSP DIAG: a Gen sits in `next` but is not ready to take up
-                    if matches!(next, Some(Command::Gen(_))) {
-                        eprintln!("engine: DIAG serve_jobs: Gen in next NOT ready (active={active})");
-                    }
-                    None
-                }
+                _ => None,
             };
         }
         let running = runs.iter().flatten().next();
@@ -95,8 +83,6 @@ pub(super) fn serve_jobs(
         }
         let ready = match next.as_ref() {
             Some(Command::Unload { .. }) if active == 0 => {
-                // MAD-FWSP DIAG
-                eprintln!("engine: DIAG serve_jobs exit: unload");
                 return Ok(());
             }
             Some(Command::Gen(job)) => {
@@ -113,15 +99,7 @@ pub(super) fn serve_jobs(
             _ => false,
         };
         if ready && let Some(Command::Gen(job)) = next.take() {
-            // MAD-FWSP DIAG: the job left `next` — Run::start is next
-            eprintln!(
-                "engine: DIAG serve_jobs: took Gen (cancel={}, prompt {} tokens)",
-                job.cancel.load(Ordering::Relaxed),
-                job.req.prompt.len()
-            );
             if job.cancel.load(Ordering::Relaxed) {
-                // MAD-FWSP DIAG
-                eprintln!("engine: DIAG serve_jobs: Gen was cancelled → nothing()");
                 nothing(job);
                 continue;
             }

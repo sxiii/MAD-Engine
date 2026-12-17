@@ -27,8 +27,6 @@ impl Drop for ChatSink {
         // A dead worker drops its receiver (including queued jobs), and a
         // failed send returns the job. Neither path calls Sink::finish.
         if !self.finished {
-            // MAD-FWSP DIAG: who dropped the sink without finish?
-            eprintln!("engine: DIAG ChatSink dropped WITHOUT finish (sink vanished)");
             self.app.stopped.store(true, Ordering::Release);
             self.app.metrics.complete(None, false);
         }
@@ -141,8 +139,6 @@ async fn chat_inner(app: Arc<App>, slot: Admission, body: Bytes) -> Result<Respo
     let guard = CancelOnDrop(cancel.clone());
     app.metrics.requests.fetch_add(1, Ordering::Relaxed);
     app.metrics.pending.fetch_add(1, Ordering::Relaxed);
-    // MAD-FWSP DIAG: capture the length before `ids` moves into the job
-    let n_prompt = ids.len();
     let job = Job {
         req: GenRequest {
             cache_prompt,
@@ -174,13 +170,9 @@ async fn chat_inner(app: Arc<App>, slot: Admission, body: Bytes) -> Result<Respo
         cancel,
         queued: std::time::Instant::now(),
     };
-    // MAD-FWSP DIAG
-    eprintln!("engine: DIAG chat: sending Gen (prompt {} tokens, max {})", n_prompt, par.max_tokens);
     if app.jobs.send(Command::Gen(job)).is_err() {
-        eprintln!("engine: DIAG chat: SEND FAILED (channel closed)");
         return Err(Failure::Unavailable("the engine thread is gone".into()).into());
     }
-    eprintln!("engine: DIAG chat: Gen sent, waiting for first token");
     let gone = || ApiError::from(Failure::Internal("the engine thread is gone".into()));
     let id = format!(
         "chatcmpl-{:x}{:04x}",
