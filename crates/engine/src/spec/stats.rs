@@ -150,6 +150,14 @@ pub struct RoundLog {
     pub margins: Vec<f32>,
     /// The first rejected draft's target token was outside the draft shortlist.
     pub short_miss: bool,
+    /// MTP rounds only (TODO O1): the draft head's second candidate at position 1 — what a
+    /// `[id, d1, d1', d2]` window would verify behind draft 1 — 0 when the head had no second
+    /// candidate.
+    pub alt1: u32,
+    /// MTP rounds only (TODO O1): the token the trunk sampled when draft 1 itself was rejected
+    /// (`rej1 == alt1`: the tree would have committed two tokens where the chain committed one),
+    /// 0 on every other round.
+    pub rej1: u32,
     /// Wall milliseconds of the draft call, of the window (or step) call and of the whole round.
     pub draft_ms: f32,
     pub verify_ms: f32,
@@ -200,6 +208,8 @@ pub fn check_log(g: &Generated, np: usize) -> std::result::Result<(), String> {
             || (r.source == DraftSource::Mtp && r.margins.len() != r.drafted as usize)
             || (r.source == DraftSource::Suffix && !r.margins.is_empty())
             || (r.short_miss && r.accepted == r.verified)
+            || (r.source != DraftSource::Mtp && (r.alt1 != 0 || r.rej1 != 0))
+            || (r.rej1 != 0 && r.accepted != 0)
         {
             return Err(format!(
                 "round log: entry {i} {r:?} (expected position {pos})"

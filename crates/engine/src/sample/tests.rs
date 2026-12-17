@@ -46,10 +46,7 @@ fn params_layout() {
 /// TODO B10: the head read from memory equals the whole struct's head.
 #[test]
 fn pick_is_the_head() {
-    assert_eq!(
-        std::mem::offset_of!(SampleOut, margin) as u64 + 4,
-        Pick::BYTES
-    );
+    assert_eq!(std::mem::offset_of!(SampleOut, pad) as u64 + 4, Pick::BYTES);
     let mut o = SampleOut {
         token: 151_645,
         n: 17,
@@ -68,11 +65,12 @@ fn pick_is_the_head() {
     };
     assert_eq!(Pick::from_bytes(b), o.pick());
     assert_eq!(
-        Pick::from_bytes(&b[..12]),
+        Pick::from_bytes(&b[..16]),
         Pick {
             token: 151_645,
             n: 17,
-            margin: -2.75
+            margin: -2.75,
+            alt: 0xdead,
         }
     );
 }

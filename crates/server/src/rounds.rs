@@ -49,7 +49,7 @@ pub fn write_rounds(f: &mut impl std::io::Write, prompt: &[u32], seed: u32, g: &
             "drafted": l.drafted, "verified": l.verified, "accepted": l.accepted,
             "match_k": l.match_k, "region": l.region.map(|r| r.as_str()),
             "margins": l.margins.iter().map(|&m| (m as f64 * 1e4).round() / 1e4).collect::<Vec<_>>(),
-            "short_miss": l.short_miss,
+            "short_miss": l.short_miss, "alt1": l.alt1, "rej1": l.rej1,
             "draft_ms": r3(l.draft_ms), "verify_ms": r3(l.verify_ms), "round_ms": r3(l.round_ms),
         });
         r = r.and_then(|_| writeln!(f, "{line}"));

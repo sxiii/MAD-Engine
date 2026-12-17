@@ -4,13 +4,16 @@
 //!
 //! The engine thread reports into [`HudState`] through [`update`]; this thread samples it, the GPU
 //! counters and the clock, and redraws the screen at ~10 Hz in the terminal's alternate buffer —
-//! one stable screen, nothing spammed into the scroll. The frame scales with the terminal: it fills
-//! its width (the `+` / `-` / `0` hotkeys set the share) and the history grid — GPU busy %, card
-//! power, decode rate, VRAM — takes the height that is left, two charts to a row; `<` / `>` zoom
-//! the charts' time axis (more history per column, or the recent history stretched), and the range
-//! above a chart is the absolute min–max since the server started. The hotkey footer is always the
-//! last row of the frame. Hotkeys: `d` debug panel, `g` history grid,
-//! `h` help, `q` hide / show (the server keeps running), `x` graceful shutdown.
+//! one stable screen, nothing spammed into the scroll (with the HUD up, the server's own log goes
+//! to `/tmp/amd-engine-server-hud.log` instead of the terminal, so a log line can never scroll the
+//! screen). The frame scales with the terminal: it fills its width (the `+` / `-` / `0` hotkeys set
+//! the share) and the history grid takes the height that is left: a 3×2 table — GPU load, VRAM and
+//! card power over the context window's fill, the decode rate and the junction temperature — each
+//! chart on a fixed scale with its value grid lines drawn through and a time ruler under it
+//! ([`charts`]). `<` / `>` zoom the charts' time axis (more history per column, or the recent
+//! history stretched), and a chart's title carries the absolute min–max since the server started.
+//! The hotkey footer is always the last row of the frame. Hotkeys: `d` debug panel, `g` history
+//! grid, `h` help, `q` hide / show (the server keeps running), `x` graceful shutdown.
 //!
 //! It runs when the server has a terminal (or `--hud` forces it); the llama-swap route pipes the
 //! output and never sees it. Stdin is put in raw mode (canonical input and echo off, signals kept);
@@ -19,14 +22,17 @@
 use crate::worker::GenStats;
 use std::collections::VecDeque;
 use std::io::Write;
+use std::os::fd::AsRawFd;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::mpsc::Sender;
 
+mod charts;
 mod ctx;
 mod help_panel;
+mod specs;
 
 /// What the engine is doing right now.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
@@ -69,6 +75,11 @@ pub struct HudState {
     pub events: VecDeque<String>,
     /// The static line under the header: the server's settings.
     pub config: String,
+    /// The model this server reports (`general.name`, else `--model-id` / `--alias`); empty until
+    /// `main` resolves it.
+    pub model: String,
+    /// The vision projector's state as display text: "off", or "mmproj on · FILE".
+    pub vision: String,
 }
 
 impl Default for HudState {
@@ -89,6 +100,8 @@ impl Default for HudState {
             memory_report: None,
             events: VecDeque::new(),
             config: String::new(),
+            model: String::new(),
+            vision: String::from("off"),
         }
     }
 }
@@ -260,6 +273,21 @@ fn run(state: Arc<Mutex<HudState>>, shutdown: Sender<()>, stop: Arc<AtomicBool>)
         let _ = out.write_all(b"\x1b[?1049h\x1b[?25l\x1b[2J");
         let _ = out.flush();
     }
+    // the jolt at a phase switch: log lines written behind this screen scroll it, so with the HUD
+    // up, stderr goes to a file instead — the screen keeps its one stable frame
+    let _log = if tty {
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open("/tmp/amd-engine-server-hud.log")
+            .ok()
+            .and_then(|f| {
+                let ok = unsafe { libc::dup2(f.as_raw_fd(), libc::STDERR_FILENO) } == 0;
+                ok.then_some(f)
+            })
+    } else {
+        None
+    };
     let gpu = GpuSysfs::discover();
     let started = Instant::now();
     let mut rate_hist: VecDeque<(Instant, u64)> = VecDeque::new();
@@ -281,6 +309,9 @@ fn run(state: Arc<Mutex<HudState>>, shutdown: Sender<()>, stop: Arc<AtomicBool>)
     let mut tzoom = 1.0f64;
     // the decode rate's history, for the rate chart: one sample every second frame, like the card's
     let mut rate_chart: Hist = Hist::default();
+    // the context window's fill and the junction temperature, for the 3×2 grid
+    let mut ctx_hist: Hist = Hist::default();
+    let mut temp_hist: Hist = Hist::default();
     while !stop.load(Ordering::Relaxed) {
         // one read blocks at most 100 ms: the tick of the screen
         if tty {
@@ -347,6 +378,8 @@ fn run(state: Arc<Mutex<HudState>>, shutdown: Sender<()>, stop: Arc<AtomicBool>)
                 memory_report: s.memory_report.clone(),
                 events: s.events.iter().cloned().collect(),
                 config: s.config.clone(),
+                model: s.model.clone(),
+                vision: s.vision.clone(),
             }
         };
         if snap.phase == Phase::Prefill || snap.phase == Phase::Decode {
@@ -376,6 +409,21 @@ fn run(state: Arc<Mutex<HudState>>, shutdown: Sender<()>, stop: Arc<AtomicBool>)
         // pops the front — `truncate` would eat the back and freeze the newest sample out
         if frame.is_multiple_of(2) {
             rate_chart.push(live);
+            // the context fill follows the request; idle, it holds its last value (the CONTEXT
+            // row keeps showing the last request the same way)
+            match snap.phase {
+                Phase::Prefill | Phase::Decode if snap.ctx > 0 => {
+                    let fill = ((snap.req_prompt + snap.req_tokens) as f64 / snap.ctx as f64
+                        * 100.0)
+                        .min(100.0);
+                    ctx_hist.push(fill);
+                }
+                _ => {
+                    // idle: hold the last fill — or 0 before the first request ever ran, so the
+                    // CONTEXT chart is on the grid from the first frame and the 3×2 never gapes
+                    ctx_hist.push(ctx_hist.vals.last().copied().unwrap_or(0.0));
+                }
+            }
             if let Some(g) = &gpu {
                 let s = g.sample();
                 if let Some(b) = s.busy {
@@ -386,6 +434,9 @@ fn run(state: Arc<Mutex<HudState>>, shutdown: Sender<()>, stop: Arc<AtomicBool>)
                 }
                 if let Some((u, _)) = s.vram {
                     vram_hist.push(u);
+                }
+                if let Some((_, Some(j))) = s.temps {
+                    temp_hist.push(j as f64);
                 }
             }
         }
@@ -399,6 +450,8 @@ fn run(state: Arc<Mutex<HudState>>, shutdown: Sender<()>, stop: Arc<AtomicBool>)
                 &busy_hist,
                 &power_hist,
                 &vram_hist,
+                &ctx_hist,
+                &temp_hist,
                 &rate_chart,
                 live,
                 started.elapsed(),
@@ -437,6 +490,8 @@ pub(super) struct Snap {
     memory_report: Option<String>,
     events: Vec<String>,
     config: String,
+    model: String,
+    vision: String,
 }
 
 // ── the screen ────────────────────────────────────────────────────────────────
@@ -601,64 +656,6 @@ impl Hist {
     }
 }
 
-/// One history window as `h` rows of filled cells, the newest sample rightmost — the nvtop idea at
-/// `w` columns. Fewer samples than columns: the trace fills from the left until the history covers
-/// the window, then scrolls. The rows carry no indent; the caller composes them.
-fn area(vals: &[f64], max: f64, h: usize, color: &str, w: usize) -> Vec<String> {
-    let max = max.max(1e-9);
-    let mut cols = vec![0usize; w];
-    let n = vals.len().min(w);
-    for i in 0..n {
-        let frac = (vals[vals.len() - n + i] / max).clamp(0.0, 1.0);
-        cols[i] = (frac * h as f64).round() as usize;
-    }
-    (0..h)
-        .map(|r| {
-            let row: String = cols
-                .iter()
-                .map(|&c| if h - 1 - r < c { '█' } else { ' ' })
-                .collect();
-            format!("{color}{row}{RST}")
-        })
-        .collect()
-}
-
-/// The series a chart plots at the time zoom `tz` (samples per column), at most `w` columns.
-/// `tz = 1`: the last samples, one column each. `tz > 1` compresses — every column is the loudest
-/// of the `tz` samples it spans, so the window covers `tz · w` samples of history; `tz < 1`
-/// stretches — the recent samples fill the width, each spanning `1 / tz` columns. Like `area`, a
-/// history shorter than the window fills from the left until it covers the window, then scrolls;
-/// the newest sample is the last column.
-fn time_view(vals: &[f64], tz: f64, w: usize) -> Vec<f64> {
-    if (tz - 1.0).abs() < f64::EPSILON {
-        let n = vals.len().min(w);
-        return vals[vals.len() - n..].to_vec();
-    }
-    if tz > 1.0 {
-        let k = tz.round() as usize;
-        let m = vals.len().min(w.saturating_mul(k));
-        vals[vals.len() - m..]
-            .chunks(k)
-            .map(|c| c.iter().copied().fold(f64::MIN, f64::max))
-            .collect()
-    } else {
-        let span = ((w as f64) * tz).round() as usize;
-        let m = vals.len().min(span.max(1));
-        let rep = (1.0 / tz).round() as usize;
-        let tail = &vals[vals.len() - m..];
-        let mut out = Vec::with_capacity(m * rep);
-        for &v in tail {
-            out.extend(std::iter::repeat_n(v, rep));
-        }
-        out
-    }
-}
-
-/// Two chart rows side by side, each `colw` columns, two spaces between: the 2×2 grid's rows.
-fn pair(l: &str, r: &str, colw: usize) -> String {
-    format!("  {l}{}  {r}", " ".repeat(colw.saturating_sub(vis(l))))
-}
-
 /// Truncate a string to `n` visible columns (ANSI escapes do not count), closing an open escape.
 fn clip(s: &str, n: usize) -> String {
     let mut out = String::new();
@@ -708,6 +705,8 @@ fn draw(
     busy_hist: &Hist,
     power_hist: &Hist,
     vram_hist: &Hist,
+    ctx_hist: &Hist,
+    temp_hist: &Hist,
     rate_chart: &Hist,
     live: f64,
     uptime: Duration,
@@ -724,7 +723,7 @@ fn draw(
     let mut l: Vec<String> = Vec::with_capacity(64);
     l.push(top("╭", "╮", w));
     let clk = clock();
-    let title = "  ◈ AMD-ENGINE · CONTROL CENTER";
+    let title = "  ◈ MAD-ENGINE · CONTROL CENTER";
     l.push(format!(
         "{title}{}{DIM}{clk}{RST}",
         " ".repeat(w.saturating_sub(vis(title) + clk.chars().count()))
@@ -829,6 +828,19 @@ fn draw(
     }
     // the context window's fill: the prompt plus what the request has written, of `--ctx`
     l.push(ctx::row(snap, w));
+    // the model this server reports, and whether the vision projector is on
+    l.push(two(
+        &format!(
+            "  {DIM}MODEL{RST}     {}",
+            if snap.model.is_empty() {
+                format!("{DIM}resolving…{RST}")
+            } else {
+                snap.model.clone()
+            }
+        ),
+        &format!("{DIM}vision{RST}  {}", snap.vision),
+        w,
+    ));
     // the card
     l.push(top("├", "┤", w));
     match gpu {
@@ -886,90 +898,38 @@ fn draw(
     // hotkeys are never clipped away (the panels opened below reserve their header rows and may be
     // the part a small terminal clips)
     if graphs {
-        let colw = (w / 2).saturating_sub(2).max(1); // two charts, two indents, the gutter between
         let reserve = usize::from(debug) * 3 + usize::from(help) * 9;
-        let fixed = 14 + usize::from(snap.phase == Phase::Error && snap.error.is_some());
+        let fixed = 15 + usize::from(snap.phase == Phase::Error && snap.error.is_some());
+        // the rows left for the grid after the frame, the separators, the bottom border and the
+        // hotkey footer (that footer row is reserved, so the hotkeys are never clipped away)
+        let avail = rows.saturating_sub(fixed + reserve);
         // a terminal with no room for the grid at all keeps the frame and the hotkey footer
-        if rows >= fixed + 6 {
-            let h = ((rows.saturating_sub(fixed + 2 + reserve)) / 2).max(1);
-            // one chart per line of the grid, in reading order: load, power, rate, VRAM. The range
-            // above each chart is the absolute min–max since the HUD started (Hist), not the slice
-            // the ring shows; the rate chart's scale is the absolute max too, so it does not rescale
-            // as old peaks scroll out
-            let mut charts: Vec<(String, &Hist, f64, &'static str)> = Vec::new();
-            if !busy_hist.vals.is_empty() {
-                charts.push((
-                    format!(
-                        "{DIM}GPU LOAD{RST}    now {:.0} % · {:.0}–{:.0} % · top 100 %",
-                        busy_hist.last(),
-                        busy_hist.min,
-                        busy_hist.max
-                    ),
-                    busy_hist,
-                    100.0,
-                    CYAN,
-                ));
-            }
-            if !power_hist.vals.is_empty() {
-                let cap = gpu.and_then(|s| s.power.map(|(_, c)| c)).unwrap_or(400.0);
-                charts.push((
-                    format!(
-                        "{DIM}CARD POWER{RST}  now {:.0} W · {:.0}–{:.0} W · top {:.0} W",
-                        power_hist.last(),
-                        power_hist.min,
-                        power_hist.max,
-                        cap
-                    ),
-                    power_hist,
-                    cap,
-                    MAG,
-                ));
-            }
-            let rscale = (rate_chart.max * 1.15).max(50.0);
-            charts.push((
-                format!(
-                    "{DIM}DECODE RATE{RST}  now {live:.0} · {:.0}–{:.0} tok/s · top {rscale:.0}",
-                    rate_chart.min, rate_chart.max
-                ),
-                rate_chart,
-                rscale,
-                rate_color(live),
-            ));
-            if !vram_hist.vals.is_empty() {
-                let vtotal = gpu.and_then(|s| s.vram.map(|(_, t)| t)).unwrap_or(24.0);
-                charts.push((
-                    format!(
-                        "{DIM}VRAM{RST}       now {:.1} GiB · {:.1}–{:.1} · top {vtotal:.1} GiB",
-                        vram_hist.last(),
-                        vram_hist.min,
-                        vram_hist.max
-                    ),
-                    vram_hist,
-                    vtotal,
-                    GRN,
-                ));
-            }
+        if avail >= 6 {
+            let charts = specs::specs(
+                busy_hist, vram_hist, power_hist, ctx_hist, rate_chart, temp_hist, live,
+            );
             l.push(top("├", "┤", w));
-            for chunk in charts.chunks(2) {
-                match chunk {
-                    [a, b] => {
-                        l.push(pair(&clip(&a.0, colw), &clip(&b.0, colw), colw));
-                        let ra = area(&time_view(&a.1.vals, tzoom, colw), a.2, h, a.3, colw);
-                        let rb = area(&time_view(&b.1.vals, tzoom, colw), b.2, h, b.3, colw);
-                        for (x, y) in ra.iter().zip(rb.iter()) {
-                            l.push(pair(x, y, colw));
-                        }
-                    }
-                    // an odd chart out (no card telemetry): it gets the full width
-                    [a] => {
-                        l.push(format!("  {}", clip(&a.0, w.saturating_sub(2))));
-                        let fw = w.saturating_sub(2).max(1);
-                        for row in area(&time_view(&a.1.vals, tzoom, fw), a.2, h, a.3, fw) {
-                            l.push(format!("  {row}"));
-                        }
-                    }
-                    _ => {}
-                }
+            if avail >= 8 && w >= 26 {
+                // the 3×2 grid: GPU load, VRAM and card power over the context window's fill, the
+                // decode rate and the junction temperature. Two rows of (title + trace + ruler) and
+                // two separators; the scales are fixed with their grid lines drawn through
+                charts::push(&mut l, &charts, 3, (avail - 6) / 2, tzoom, w, true);
+            } else {
+                // the narrow fallback: the four original charts, two to a row, no rulers
+                let want = ["load", "power", "decode", "vram"];
+                let owned: Vec<charts::Chart> = want
+                    .iter()
+                    .filter_map(|id| charts.iter().find(|c| c.id == *id))
+                    .map(|c| charts::Chart {
+                        id: c.id,
+                        title: c.title.clone(),
+                        hist: c.hist,
+                        max: c.max,
+                        grid: c.grid,
+                        color: c.color,
+                    })
+                    .collect();
+                charts::push(&mut l, &owned, 2, (avail - 2) / 2, tzoom, w, false);
             }
         }
     }
@@ -1074,25 +1034,6 @@ mod tests {
     }
 
     #[test]
-    fn area_fills_from_the_left_and_keeps_the_newest_rightmost() {
-        // a history shorter than the window fills it from the left edge (the trace grows, then
-        // scrolls once the window is full); the newest sample is always the rightmost column
-        let rows = area(&[1.0, 0.5, 1.0], 1.0, 4, "", 8);
-        assert_eq!(rows.len(), 4);
-        let col = |r: usize, c: usize| rows[r].chars().nth(c).unwrap();
-        // full-height samples (oldest and newest): every row
-        assert_eq!(col(0, 0), '█');
-        assert_eq!(col(3, 0), '█');
-        assert_eq!(col(3, 2), '█'); // the newest sample sits at column 2 — left-aligned
-        // the half sample: 2 of 4 rows, from the bottom
-        assert_eq!(col(2, 1), '█');
-        assert_eq!(col(1, 1), ' ');
-        // right of the history: empty until the window fills and scrolls
-        assert_eq!(col(3, 3), ' ');
-        assert_eq!(col(0, 7), ' ');
-    }
-
-    #[test]
     fn hist_tracks_the_absolute_range() {
         // the range above a chart is the absolute min–max since the HUD started, not the ring's:
         // samples past the ring's cap keep their min/max on the record
@@ -1107,30 +1048,5 @@ mod tests {
         h.push(-3.0);
         assert_eq!((h.min, h.max), (-3.0, (HIST + 49) as f64));
         assert_eq!(h.last(), -3.0);
-    }
-
-    #[test]
-    fn time_view_compresses_and_stretches() {
-        let vals: Vec<f64> = (0..100).map(|i| i as f64).collect();
-        // 1:1 — the last samples, one column each, newest last
-        assert_eq!(time_view(&vals, 1.0, 4), vec![96.0, 97.0, 98.0, 99.0]);
-        // a short history fills from the left, as at 1:1
-        assert_eq!(time_view(&vals[..2], 1.0, 4), vec![0.0, 1.0]);
-        // ×2: each column is the loudest of two samples — twice the time in the same width
-        assert_eq!(time_view(&vals, 2.0, 4), vec![93.0, 95.0, 97.0, 99.0]);
-        assert_eq!(time_view(&vals[..8], 2.0, 4), vec![1.0, 3.0, 5.0, 7.0]);
-        // ×64: 64 samples of history per column, the loudest of each; a short history is one
-        // partial column of its own
-        assert_eq!(time_view(&vals, 64.0, 2), vec![63.0, 99.0]);
-        assert_eq!(time_view(&vals[..70], 64.0, 2), vec![63.0, 69.0]);
-        // ×½: the recent samples stretch, each over two columns
-        assert_eq!(time_view(&vals, 0.5, 4), vec![98.0, 98.0, 99.0, 99.0]);
-        // a history shorter than the stretched window fills from the left
-        assert_eq!(time_view(&vals[..1], 0.5, 4), vec![0.0, 0.0]);
-        // ×⅛: eight samples stretched over the width — 64 columns, each sample over eight
-        assert_eq!(
-            time_view(&vals[..8], 0.125, 64),
-            (0..8).flat_map(|i| [i as f64; 8]).collect::<Vec<_>>()
-        );
     }
 }

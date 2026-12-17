@@ -111,6 +111,8 @@ pub struct SampleOut {
     pub n: u32,
     /// Top-2 logit margin; written only by the greedy draft sampler ([`Sampler::record_argmax`]).
     pub margin: f32,
+    /// The greedy draft sampler's second candidate (`pad1` in `kernels/sample_max2.comp`, TODO O1),
+    /// `u32::MAX` when it had none; unwritten elsewhere. Read as [`Pick::alt`].
     pub pad: u32,
     /// Best first.
     pub ids: [u32; KEEP as usize],

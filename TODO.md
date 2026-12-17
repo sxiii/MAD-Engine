@@ -1190,7 +1190,6 @@ measurement decides.
   74.5 %) → 319.0 at 200K (9.38, 70.2 %) → 304.5 at 245K (9.43, 64.5 %), the 4,096-token decode 290.4
   (9.57, 61.9 %); its e=50K edit landed the full-restart case — cache 0, resume reset, 206,075 tokens in
   64.6 s with two tier flips (0.6 ms) and 102 checkpoints (527.8 ms).
-- [ ] DC3 (deferred behind section LW, 2026-12-11) **Prefill reads cold K/V cells over PCIe once per query pair, never staged.** `pf_attn_pair` picks
   **Done 2026-12-10 (`bench/results/DC2-20261210/`, `run.sh` + `summary.py`; two card runs of 1,224 s and
   130 s beside a desktop of 1,836–1,840 MiB, level `high`, 0 kernel amdgpu lines).** Host: the replayer (G2c's
   60 turns of tool results built in, text cut from long250k, `--dry` checks through `/apply-template` and
@@ -1230,6 +1229,8 @@ measurement decides.
   19 ms at 128K, 30–34 ms at 200–247K (70–75 % of its 41–44 ms TTFT); a prefill chunk hides it otherwise.
   GTT read 9.2–10.4 GiB inside every server (G3). Against the bars (each box has its line): DC7 not met
   (closed), DC8 not met (closed), DC9 met, DC10 not met (closed), DC11 met, DC12 not reproduced (closed).
+- [ ] DC3 (deferred behind section LW, 2026-12-11) **The card half of DC3 — the KV_HOT curve at depth 126K and whether a re-read costs once in L2 or 32×, of the [x] DC3 box below — is subsumed by section LW** (its intro: "takes precedence over DC3, which it subsumes"); LW3 / LW4 carry the depth measurements, and nothing of DC3 is planned outside that section.
+
 - [x] DC3 **Prefill reads cold K/V cells over PCIe once per query pair, never staged.** `pf_attn_pair` picks
   host or ring per cell (`kernels/pf_attn_pair.comp:43-49`), has no slot fields (`decode/prefill/pair.rs:25-39`),
   and prefill never runs `attn_promote`: a 64-query round reads ≈ 32 × 730 blocks against ≈ 4.9K unique, at
@@ -1360,7 +1361,6 @@ measurement decides.
   256K live sequence costs 823.5 / 430.9 ms (host-block allocation; T5 estimated 0.5 s), every later
   park / unpark 22.4–35.6 ms with up to 102 checkpoints (ckpt_ms up to 527.8); `pre_ms.resume` peaks at
   837.0 / 444.3 ms on the two first handovers.
-- [ ] DC9 **Checkpoints: few restore points near the end, none at the header.** Prompt every 2,048 tokens,
   **DC1:** a flip at 104,448 inside a prefill chunk takes 0.17–0.49 ms (`pf_trace flip`); windows and drafts
   re-record on first use, +0.4–1.4 ms on the first round after a prefill. Cut-backs across the band, parks
   and unparks are DC2's.
@@ -1439,7 +1439,6 @@ measurement decides.
   23b319a: the loop now covers `prompt[start..]` only, so a resumed request pays O(prompt_n) instead of
   O(prompt) — a 245K resume with ~5K new tokens drops ~245K `shortlist_add` calls. The rest of the
   ~34 ms floor is GPU-side (chunk submission and the first round), DC3 / DC4 territory.
-- [ ] DC12 **`Fence fallback timer expired on ring comp_1.x`** during deep prefills: the tool-calling set's
   **DC2: bar met by the suffix index alone.** `pre_ms.suffix_join` on requests with ≤ 1 new token (rewrites,
   a return from the shelf): 8–10 ms at 65K, 19 ms at 128K, 30–34 ms at 200–247K, 70–75 % of their 41–44 ms
   TTFT; behind a prefill chunk (≥ 40 new tokens) it is 0. `shortlist` ≤ 0.65 ms and a live `resume`
@@ -4985,8 +4984,14 @@ write per layer and round, the accepted prefix is committed by the next round.
   recent inputs + an older checkpoint, rebuild the state; error growth over long sequences at intervals of
   2 / 4 / 8 committed steps), then all layers.
   **Void 2026-12-09, not built:** R1 shows ≈ 4 %.
-- R3 (no box) Tree verification (TreeWY): parked — only with tree-shaped drafts, which nothing here plans.
-  Proposed again on 2026-12-08 together with Bole (section E): same answer.
+- [ ] R3 `card` Tree verification (TreeWY). **Reopened 2026-12-16 with a number in hand** (O1's
+  measurement): on the four bar workloads a `[id, d1, d1', d2]` window would commit +3.5 % more tokens
+  per round — 43 % of the 699 draft-1 rejections landed on the head's own second candidate (copy +5.0,
+  reason +3.8, qwen-patch +2.6, long +1.8 %; O1 for the run). Parked twice before (2026-12-08 with
+  Bole, section E, and before that): only with tree-shaped drafts, which nothing here planned until O1.
+  The obstacle stands as recorded: tree verification needs the TreeWY form and a per-branch GDN state
+  commit — the window commits the accepted prefix lazily without snapshots. The headroom follows
+  draft-1 rejections, so a tree pays where the chain is weakest (the short prompts).
 
 ## G — Quality and release (guide p. 11, P2; old 9.2–9.6)
 
@@ -5092,7 +5097,7 @@ costs ≈ 1.1e-2 mean KL against the float oracle; F16 does not fit at 131072).
   measured point; the work is its own speed. Later numbers compare against the engine's own previous run.
 - [ ] G5 `host` `amd-engine` as the default route once G1–G3 pass (G4 is void). (old 9.6)
 
-## U — From experiment to installable engine (user request 2026-12-10, public issue #1)
+## IN — From experiment to installable engine (user request 2026-12-10, public issue #1; the boxes were U1–U10 until 2026-12-16, renamed to free the letter U the console control center uses — `bench/results/U10-*` keeps its name)
 
 Public issue #1: the benchmark could not be run from a clone (prompt files outside the repository, paths of
 this machine, `--no-warmup` still read the warm-up prompt). The user's goal beyond the issue: an engine
@@ -5102,14 +5107,14 @@ weights alone take 19.2 GiB of VRAM and no path keeps part of them in host memor
 RDNA3 cards cannot load the model; the RX 7900 XTX is the verified card, other Navi31 cards with 24 GB or
 more are accepted unverified.
 
-- [x] U1 `host` Prompts in the repository — the six prompt files of the protocol (`copy`, `reason`, `long`,
+- [x] IN1 `host` Prompts in the repository — the six prompt files of the protocol (`copy`, `reason`, `long`,
   `long80k`, `novel`, `doc`) in `bench/workloads/`, byte-identical to the ones every earlier number was
   measured with; one lookup (`gguf::locate`: `AMD_ENGINE_WORKLOADS`, `./bench/workloads`, the checkout's
   `bench/workloads`) for the runner, `examples/bench.rs`, `round_profile` and the tests.
   **Done 2026-12-10.** `bench-endpoint` reads `novel.txt` only if a warm-up is sent, defaults to the
   server's port 8090 and has `--help`. Against a closed port: with and without `--no-warmup`, with
   `novel.txt` moved away and `HOME` unset, the run gets to its first request and fails on the connection.
-- [x] U2 `host` One model lookup — `gguf::locate::model()` (`AMD_ENGINE_MODEL`, else `./models`, the XDG data
+- [x] IN2 `host` One model lookup — `gguf::locate::model()` (`AMD_ENGINE_MODEL`, else `./models`, the XDG data
   directory, `~/Downloads`) in the server, the tools and all tests; tests that are not `#[ignore]`d skip
   without the model, the others fail with the paths tried. No `env!("HOME")` left.
   **Done 2026-12-10.** 56 files; the projector likewise (`AMD_MMPROJ`, else beside the model), the llama.cpp
@@ -5117,20 +5122,20 @@ more are accepted unverified.
   98 passed with the model and 98 passed with `AMD_ENGINE_MODEL` on a path that does not exist (before:
   `placement_plan`, `mvd_q8_0_host` and `mvd_q5_k_host` failed there). Server and CLI name every path they
   tried. Not changed: the card scripts under `tools/` keep `${AMD_ENGINE_MODEL:-$HOME/Downloads/…}`.
-- [x] U3 `host` Arguments — `--model`, `--help`, `--version`; unknown flags refused (server, CLI); a bad
+- [x] IN3 `host` Arguments — `--model`, `--help`, `--version`; unknown flags refused (server, CLI); a bad
   `PF_MAX_TOK` is an error message, not a panic.
   **Done 2026-12-10.** `crates/server/src/args.rs`: the usage text, and a check of every argument before
   anything is read (`--context 65536` used to start a server at 131072; now exit 2 with the argument
   named). The CLI reads its command before it opens the model, so `--help` works without one.
-- [x] U4 `host` Card selection — `--device` / `AMD_ENGINE_DEVICE`, required extensions named in the error,
-  `--ctx 16384 | 32768` (unverified until U10).
+- [x] IN4 `host` Card selection — `--device` / `AMD_ENGINE_DEVICE`, required extensions named in the error,
+  `--ctx 16384 | 32768` (unverified until IN10).
   **Done 2026-12-10 (host side).** `gpu::pick`: without a selector the RDNA3 card with the most VRAM as
   before; with one (index or part of the name) any device, announced as unverified if it is not RDNA3 on
   RADV. "No device" lists what the loader offers. `VK_EXT_memory_budget` and `VK_KHR_cooperative_matrix`
   are checked before the device is created (the second was optional there, and the prompt pass then
   failed at its first pipeline). `--list-devices` here: 0 = the RX 7900 XTX, 1 = the CPU's graphics. The
   server starts at 16384 and 32768 (`/v1/models` reports the context); nothing was loaded on the card.
-- [x] U5 `host` Wrong-file errors — quant types and shard layout checked when the model is opened; the MTP
+- [x] IN5 `host` Wrong-file errors — quant types and shard layout checked when the model is opened; the MTP
   revision reported.
   **Done 2026-12-10.** `model::verify`: `Weights::open` refuses a file whose `general.file_type` is not 30
   or whose tensors are not 335 F32, 302 Q8_0, 81 Q6_K, 80 IQ4_XS, 48 Q5_K, 40 Q4_K, 24 BF16, 1 F16,
@@ -5139,18 +5144,18 @@ more are accepted unverified.
   update of 2026-12-07, `f102b983229b5157` = the original; `amd-engine info` prints it, the server reports
   it in `/v1/models` and says at start when it is not the update. No other quant of the model is on this
   machine, so the refusal has only been read, not triggered.
-- [x] U6 `host` `LICENSE` and `THIRD-PARTY-NOTICES.md` (llama.cpp / ggml: ported code and the prompt texts).
+- [x] IN6 `host` `LICENSE` and `THIRD-PARTY-NOTICES.md` (llama.cpp / ggml: ported code and the prompt texts).
   **Done 2026-12-10.** `LICENSE` = MIT with the public handle as holder; the notices carry llama.cpp's
   licence text for the ported code and for `long`, `long80k`, `long128k`, `long250k` (the last two were
   public without it). Strata and hipfire: ideas only, no source file names either as its origin.
-- [x] U7 `host` README (requirements, model files with checksums, build, run, all flags, benchmark),
+- [x] IN7 `host` README (requirements, model files with checksums, build, run, all flags, benchmark),
   `CHANGELOG.md`, `CONTRIBUTING.md`.
   **Done 2026-12-10.** README: the support statement (24 GB, why smaller cards cannot load), "Get the
   model" (source, sizes, SHA-256 of both shards and the projector, where the engine looks), the flags
   most needed and `--help` for the rest, "If it does not start", "Benchmark", "Tests". Not touched: the
   speed tables at the top (they predate F13 / F14 / F25 and still show the llama.cpp column; which
   numbers go there is the owner's choice).
-- [x] U8 `host` CI — build and host tests on GitHub Actions. Needs a tree that passes `./check.sh`: at
+- [x] IN8 `host` CI — build and host tests on GitHub Actions. Needs a tree that passes `./check.sh`: at
   09c50bd `cargo fmt --check` fails on 11 files and `tools/lint-lines.sh` on 9.
   **Written and rehearsed 2026-12-10, not yet run on GitHub.** `.github/workflows/ci.yml`: job
   `build-test` (clippy, `cargo test --workspace --release`) and job `style` (file length, format). The
@@ -5158,7 +5163,7 @@ more are accepted unverified.
   or model: 107 of 107 kernels compile, clippy clean, 100 tests passed, 95 ignored. Ubuntu's glslang
   15.1 fails on `xp_mvr_q4_k_i8.comp` (`GL_EXT_integer_dot_product`), so the job takes Khronos' 16.6.0
   release; README says so. `style` will be red until the 11 unformatted and 9 over-long files (F13,
-  F14, F21 work, not section U's) are dealt with. Open: the first run on GitHub after publishing.
+  F14, F21 work, not section IN's) are dealt with. Open: the first run on GitHub after publishing.
   **First run on GitHub 2026-12-10:** `build-test` green, `style` red at the file-length step on exactly
   those 9 files (the format step did not run). Dealt with: the 9 split without a change of code — child
   modules `attn/record/cols.rs`, `decode/ckpt/park.rs`, `decode/prefill/format.rs`, `gemm/mul.rs`,
@@ -5172,11 +5177,11 @@ more are accepted unverified.
   **2026-12-12:** `style` runs three lints — `tools/lint-lines.sh`, `tools/lint-mods.sh` (no production
   `.rs` file that no `mod` declaration points at) and `tools/lint-server-flags.py` (no shell script that
   passes the server an option it does not know) — as does `check.sh`.
-- [x] U9 `host` Publish, tag v0.1.0 (`publish.sh --tag`), answer issue #1.
+- [x] IN9 `host` Publish, tag v0.1.0 (`publish.sh --tag`), answer issue #1.
   **Done 2026-12-10.** Published with `CHANGELOG.md` dating 0.1.0, `actions/cache` v4 → v5 as well (the
   same Node.js 20 warning); CI green on the published commit, then `publish.sh --tag v0.1.0 --push`.
   Issue #1 is answered by the owner, not from here (user, 2026-12-10).
-- [x] U10 `card` Server start and one `bench-endpoint` run from a clean clone; one start with `--ctx 32768`.
+- [x] IN10 `card` Server start and one `bench-endpoint` run from a clean clone; one start with `--ctx 32768`.
   **Done 2026-12-10** (`bench/results/U10-20261210/`, beside the desktop at 1,907 MiB, clocks pinned): a
   clone of the tag v0.1.0 from GitHub, `cargo build --release --locked -p server -p cli -p benchrun`,
   `amd-engine info` finds the model. `--ctx 131072` and the README's benchmark line, rc 0, median decode
@@ -5335,6 +5340,146 @@ operating point. Seven ideas from the records; two needed card runs, both closed
 
 ---
 
+## I — Outside proposal of 2026-12-16: speculation depth, round time, prefill (Gemini 4 Neon)
+
+The user forwarded outside advice (Gemini 4 Neon, 2026-12-16; written without access to this code or its
+records). Its three directions — adaptive speculation depth, a shorter round, prefill and context cache —
+were checked against the records the same day. Most of it is built, closed by measurement, or already an
+open box; the two unmeasured items became I1 and I2. Do not re-propose the rows marked built or closed
+without a new measurement.
+
+| Proposal item | What the records say | Verdict |
+| --- | --- | --- |
+| Adaptive depth by request type: code / toolcall 3–4, prose 2 | Half built: inside tool calls the server already verifies three drafts (`--call-margins 0.5,1,2`, the default since Z6); prose at 2 is the serving default. Depth 4 does not exist (decision 2026-12-07, S2: gated depth 3 was −4…−5 % on every prompt then). The gap is code *prose*: long80k / long128k are C++ source and S5(b) measured acceptance rising there (83.1 / 82.0 %, against 74.4 % on long's RFC 9110 prose), yet no depth-3 run ever covered them | → I2 |
+| Acceptance controller on a sliding window: lower depth when acceptance falls, raise when it grows | Built but never measured: `--spec-adaptive` (`6006068`, 2026-12-14; `spec/adaptive.rs`: a per-position moving acceptance of the rounds that reached it, a position cut under LO = 0.10, a probe every 96 MTP rounds to recover; the tokens cannot move — every draft is verified, the cap only chooses how deep to draft). Expectations bounded by two records: old 6.6's depth controller on running acceptance averages was ± 0.5 % against depth 1 (dropped), and S5's causal sweep found the per-round width headroom on `long` non-causal (region / position / momentum all converge to the static optimum) — the per-position shape and the probe are what is new here | → I1 |
+| Draft-source routing: MTP for prose, suffix / n-gram for patches, repeated code and tool-call replies | Built: `--suffix auto` is the server default; inside tool calls the server drafts from the sequence itself (C4 / Q3: +10.0 % qwen-toolcall, +5.0 % qwen-patch, no suffix round and no loss on prose / thinking, tokens unchanged) | built |
+| A second drafter (DFlash2) may give more than another round optimisation | Closed by measurement: DF3 — DFlash2 projects above MTP on no workload class at a draft cost the kernels could reach; even at 0.8 ms it is +4–6 % on copy / reason against −2…−5 % on long and both tool-call workloads | DF3, closed |
+| Profile the round by stages (routing, gate/up, down, score scan, softmax, window build) | Under way: S5(c) is open (the per-kernel `trunk_wait` profile on long vs reason, needs a card profiler run). The 2026-12-14 session already split the round into two regimes (≤20K: routed 22.6 % + gdn 19.7 % + attn 16.5 %; at 240K: attn 26–28 %, gdn ~6 %) and cancelled the on-card-acceptance stall plan at stage 0 (`research/11`: the loop has no host stall, 9–27 µs of 0.1–0.3 %) | S5(c), open |
+| Attention score scan is O(depth) and dominates at 128K–250K (DC6, `ATTN_SCORE_WIN`) | Built: DC6 closed with `ATTN_SCORE_WIN` (one key read for all columns, kept for contexts above 131072); attn is mixed-bound (≈ 900 µs compute + ≈ 5.3 µs / 1K context tokens of gather, `research/12`) | built |
+| Check occupancy and workgroup count on gfx1100; tune workgroup size, shared memory, columns | Covered by the open work: `research/12` §2.5 — the attention kernels are already split and tuned (`attn_sparse` is flash-decoding over 64-cell chunks with AHEAD prefetch), and the blind split-K prototype was cancelled by reading them. The one concrete kernel project left is the GDN fusion for the ≤20K regime (2026-12-14 session, open lever 1); `tools/tune/` runs the trials | session lever 1, open |
+| Do not touch Q8_0 K/V without a quality gate | Agreed, and existing policy: any number-format change passes the q91b gate; K/V compression is closed (lossless Q8_0 ≤ 5.9 %, AutoCache not pursued) | nothing to do |
+| Keep the automatic 2,048-token prefill chunk on the XTX | Already the serving default (F1–F5); `--prefill-chunk 2048` measured not to move prefill at 19.5K (2026-12-14 session); the 4,096-token chunk lives behind the `kernel-tuning` feature (R9700 experiments; session open lever 3) | built |
+| Use prompt caching harder; warm turns matter more than cold prefill | Built and measured: a 61-token append costs 59–68 ms at any depth, a resent turn 8.8–9.8 ms (DC2 / DC11); TT1's header checkpoints took the plain chat's first request −24–27 % and the second conversation on the same system part −43 % | built |
+| Repo map instead of resending the whole repository each turn | Outside the engine (the W theme). W1 measured the real agent traffic: 96.7 % of prompt tokens already hit the prompt cache (14.00M of 14.48M); what remains is cold-session prefill speed (F's path), not an engine re-send policy | not pursued as engine work; client-side context management |
+| 1M cold prefill (LW5, `pf_pair_union`) is rarely needed for code — optimise 32K–128K and the cache instead | Agreed with the records; LW5 stays parked in section LW as it is | nothing changes |
+
+- [x] I1 `card` **Measure `--spec-adaptive` against the serving gate.** Measured on the card 2026-12-16 —
+  the flag stays opt-in, the card's anticipated outcome:
+  - Method: targeted same-build comparison rather than `bench-b7.sh` twice — serve config
+    `--spec 2 --margins 0.5,1` at 131072 with Q8_0 K/V on build `f54652d`, the four bar workloads
+    × 5 seeds × 512 tokens, with and without `--spec-adaptive` (the server verified via `pgrep` to carry
+    the flag). Full B7 not rerun because the result is workload-independent: the cap cannot fire where
+    acceptance is healthy, which is every one of these.
+  - Tokens: 20/20 `text_hash` identical between the baseline and the flag runs (the bar asks for a
+    confirm on one workload; this is all of them). Draft counts per (workload, seed) also identical —
+    the round log shows the cap never cut: 3581 rounds, sources {mtp 3508, suffix 66, none 7}, MTP
+    `drafted` {1: 5, 2: 3493, 3: 10} — the 10 depth-3 rounds are the `--call-margins` tool-call rounds,
+    the 5 depth-1 rounds are request ends; not one round was capped below policy.
+  - Speed: tok/s medians copy 297.9→298.0 (+0.05 %), long 329.3→329.8 (+0.16 %), reason 307.6→308.1
+    (+0.16 %), qwen-patch 326.1→326.9 (+0.25 %) — noise; nothing at or above the +1 % pooled bar,
+    nothing below the 0.3 % drift bar.
+  - Verdict: acceptance is ≫ the 0.10 cut on every serving workload, so there is nothing for the cap to
+    do here; the flag remains opt-in for degenerate positions. Evidence:
+    `bench/results/endpoint-20261216-225633.jsonl` (baseline) vs `endpoint-20261216-230323.jsonl`
+    (flag), round log of the flag run in `/tmp/rounds-i1-adaptive.jsonl`.
+
+  (Original box text, kept for the record.) Shipped 2026-12-14 and never run:
+  no number exists for it. `tools/bench-b7.sh` twice, the serve config unchanged and then with
+  `B7_SERVER_ARGS="--spec-adaptive"` (the serve config is `--spec 2 --margins 0.5,1`, so the cap rides on
+  `Margins → MarginsA`; every spec run logs its rounds). Bar: the same text per request per seed (the
+  tokens cannot move by construction — confirm on one workload), no workload more than the endpoint's
+  drift (0.3 %) below its gate run, and ≥ +1 % pooled on at least one workload to move the default;
+  otherwise the flag stays opt-in and the numbers go here. Read with S5's causal verdict in mind: the
+  likely outcome is "keep as a flag", and that is a result.
+- [ ] I2 `card` **Depth 3 on code prose outside tool calls.** No depth run has covered the code workloads:
+  the ablations (B7-20261210-051932, `s5-ts`) ran copy / long / reason only, and qwen-patch's non-call
+  replies (the patches themselves) run the request's depth 2 — `--call-margins` touches only the rounds
+  inside a call. Run the B7 spec runs (`--spec 3` with and without margins, which log their rounds since
+  2026-12-11) on long80k / long128k / qwen-patch, then sweep the gates offline with `bench/s5_replay.py`
+  as S5(a) did — including the suffix source the patch workload already uses. Bar: a depth winning ≥ +2 %
+  pooled on the code workloads is the candidate for a per-request-class depth (the server picks the policy
+  from a signal known at request time, behind a flag, default unchanged; the tokens cannot move — the
+  Rules). If no depth wins on code prose, the box closes here and the proposal's first direction is fully
+  answered by I1 plus this.
+
+---
+
+## O — Outside proposal of 2026-12-16 (2): the Muse experiment list
+
+The user forwarded a second outside list (Muse, 2026-12-16; written without access to this code or its
+records; its window split — routed 23.8 / GDN 20.0 / attn 17.1 / mixers 12.2 / head 8.0 % of 6,694 µs —
+matches `research/12`'s two-regime breakdown). Twenty items, checked against the records the same day:
+seventeen are built, closed by measurement, or already open boxes, and the list's own principle (a switch
+beside the plain path, a window-level measurement, bit-identity or a quality gate) is the Rules section.
+The two items whose first step is genuinely unmeasured became O1 and O2. Do not re-propose the rows
+marked built or closed without a new measurement.
+
+| Proposal item | What the records say | Verdict |
+| --- | --- | --- |
+| A1 A cost model of depth: calibrate P(accept \| margin, position, workload) online, decide by expected value | The shape S3 closed: the offline replay over tables, buckets and gate shapes landed within ± 0.3 % of the 0.5 / 1 gate, and the +6.4 % oracle is not predictable from decision-time signals; S5's causal sweep reached the same verdict (region / position / momentum all converge to the static optimum). The per-position online cap is built and awaiting its measurement — section I1 | → I1 |
+| A2 Drafter ensemble, source chosen by predicted acceptance | The sources: MTP and suffix are built (`--suffix auto` the default, C4 / Q3); the shortlist is not a draft source — it is the LM head's candidate set (H3). Choosing the source by predicted acceptance is S3's oracle problem, and DF3 closed the third source by measurement | covered |
+| A3 Draft trees on weak positions: `[id, d1, d1', d2]` instead of the chain | Proposed twice and parked: R3 (tree verification needs the TreeWY form; the GDN state commits lazily without snapshots — the obstacle the list misses) and E (the Bole / TreeWY row). The list's own first step — count from the logs how many rejections had a correct second candidate — is new and needs no mechanism | O1 done 2026-12-16: +3.5 % ≥ +2 % bar, R3 reopened |
+| B1 int8 activations with integer dots (`v_dot4_i32_iu8`) | Closed by measurement twice: K9 — the row body 98 → 37 ops but the whole kernel 287 → 386 (the quantisation prologue per workgroup dominates), nothing entered the engine and q91b was not run; N3 — the s8 cooperative product runs at the f16 rate (1.05×), no faster | K9, N3 closed |
+| B2 The IQ4_XS codebook in registers via permute | Explored: K10 shipped the shared-memory codebook (+1.0…+1.9 % through the endpoint); the 256-byte-pair LDS table (`MVR_LUT=2`) was dropped as slower; `research/08` measured the permute / direct-FP16 lookup as a driver patch: the kernel −2.96 %, the end-to-end −0.28 % within the block order | covered |
+| B3 Lane-major repack of the expert weights at load | Built: K7, the lossless repack at load (expert-major, aligned, scales apart) wherever a micro-benchmark asked for it | built |
+| B4 Prefetch the next layer's experts into the Infinity Cache; routing locality across rounds | The in-kernel form shipped and won: F24 (the expert GEMMs wait 46–73 % of a wave slot's time on the pair tiles' global loads) → F25 (`PF_EXP_AHEAD`, the default; prefill 4.4–4.6K tok/s). The cross-layer warming dispatch and the cross-round reuse are not on record; the routing profile tooling shipped 2026-12-14 (`--expert-heat`, `4ff3397`) | → O2 |
+| C1 A WY / Householder parallel delta scan over the window | Parked twice: E (Bole / TreeWY, closed-form GDN — not pursued) and R3; the bit-identity of step against window the list itself flags is the project's hard rule. The GDN project that survived is the bit-exact Strata fusion recipe (`research/12` §3c, the 2026-12-14 session's open lever 1) | parked; lever 1 |
+| C2 f16 / bf16 recurrent state | Closed by measurement: R1 — the state traffic and commit are ≈ 4 % of a round, flat with depth ("no share to build R2 for"); R2 (ReplaySSM) void on that number; NR keeps the state f32 with no box unless NR3 points there | R1 / R2 closed |
+| C3 GDN state residency in the Infinity Cache, by policy | The open piece of this family is the session's open lever 2 (the slot-cache frequency A/B, `KV_SLOTS=16384` at the serving length); the ring policy measured minor (`research/12` §2.4) | lever 2 |
+| D1 Reuse the block selection across columns and tokens | Measured and rejected: F20 — a selection shared by a round of 64 queries drops 19–25 % of a query's attention weight (mean KL 6–7.5e-2); "no approximate selection; F9 has to mask per query"; J1 / J2 (Sieve on the decoded cells) closed | F9 / F20 closed |
+| D2 A hierarchical or approximate prefilter for the indexer | E1 measured the geometry: certified QSA elimination discards 0.0–0.6 % of the blocks at 103–127 % of the dot products (dropped); score + top-k is 5–6 % of a round; the adaptive top-k budget reopens only if NR3 shows needles neither engine selects (NR5) | E1 dropped; NR5 |
+| E1 A persistent layer kernel; the HC norm + mix + combine in one kernel | P measured the ceiling: a dependent dispatch costs 0.52–0.80 µs and an in-kernel grid barrier 0.37–0.50 µs → ≤ 0.1–0.27 ms per window over 629 stages, and only with the grid-wide spin barrier the rules forbid; three fusions dropped as slower; the persistent kernel stays in X. The mixer fusions that paid shipped as K2–K5 (activations in registers) | P / X |
+| E2 A hierarchical LM head (offline clusters, centroid scores, exact rerank) | The head is 5–8 % of a round, the family closest to the roof; E1's geometry is unfriendly to it (the best logit sits at a cosine of 0.145 to its row — near-orthogonal logits do not cluster for free); the certified lazy head dropped at ≥ 94.9 % of the bytes still read; under sampling any approximation moves the draws, so the quality gate rides on top | not pursued without a new measurement |
+| F1 Dense dequant in LDS inside the GEMM, as the experts do | Tried and dropped: X1 — the dense prefill products on the expert kernels, "correct, not faster: 390.9 against 393.7 ms per chunk" | X1 dropped |
+| F2 Stream-K / persistent tile scheduling against the `gemm_f16` wave tails | Not on record. The prefill work proceeds on research/09's documented path (the session's open lever 3: the 4,096-token chunk behind `kernel-tuning`, the block-major L3; `ATT_ROUND` shipped 2026-12-14) | reopen only if lever 3 stalls |
+| F3 A parallel `pf_moe_sort`, the grid over the real pairs | Not measured on record; size it with the existing prefill profiles (`PF_TRACE`, `prefill_profile`) before any kernel work | rides with lever 3's profile |
+| G1 Online bandit autotuning of the shapes | The tuner exists as the offline workflow (`tools/tune/`, `mv_shapes` 231 shapes, `window_ab`; P's row); the online variant sees the real load but doubles the surface, and P's verdict stands: no generator crate, speed only | not pursued |
+| G2 RADV / ACO counters in the bench loop (VGPR, spills, occupancy, cache hits per family) | Built: `tools/shaderstats.sh` (K6, the per-loop summary of P1) and the RGP path (`tools/sqtt_read.py`, the family ablations); an RGP capture on record is still absent — P3 | built; P3 |
+| G3 Hand-written SPIR-V / ACO for the hottest matvec as a probe | P: "direct ISA … not pursued"; the user's decision of 2026-12-08: speed only, no compiler project | P |
+
+- [x] O1 `host` **The draft-tree headroom from the round log** (the list's own first step for A3). R3 has
+  been parked twice (E's Bole / TreeWY row; R3 itself), and the reason the list misses: a tree commits the
+  GDN state per branch, and the window commits the accepted prefix lazily without snapshots. What is new
+  is the measurement first. Extend the round log with the draft head's second candidate and the token the
+  trunk sampled at every rejection (one line per round; `--round-log` rides every run since 2026-12-11),
+  and count offline how often a rejected draft 1 landed on draft 1's own second candidate — the rate a
+  `[id, d1, d1', d2]` window would convert into commits. Bar: ≥ +2 % committed tokens per round on
+  copy / long / reason / qwen-patch reopens R3 with the number in hand; below it the row closes with the
+  measurement. No mechanism is built either way.
+  **Host half done 2026-12-16** (nothing run on the card): the greedy draft head's second candidate now
+  rides the round log. `sample_max2.comp` writes it (mapped through the shortlist like the token,
+  `0xFFFFFFFF` when there is none) into `SampleOut.pad` (`pad1`); `Pick` carries it as `alt` (12 → 16
+  bytes, the stride and the buffer have the room); every MTP round logs `alt1` (the head's second
+  candidate at position 1) and `rej1` (the token the trunk sampled when draft 1 itself was rejected, 0
+  otherwise) in its `--round-log` line, and `check_log` guards both (nonzero on MTP rounds only;
+  `rej1` ⇒ nothing accepted). `tools/tree-headroom.py` counts the conversion rate and the projected
+  tokens-per-round gain over log files. What remains is the card run: the four workloads' logs through
+  the tool, against the +2 % bar.
+  **Measured on the card 2026-12-16**: the serving configuration (`--spec 2 --margins 0.5,1`, 131072,
+  Q8_0 K/V) over the four bar workloads, 5 seeds × 512 tokens each (qwen-patch ends on its tool call),
+  `--round-log` into `tools/tree-headroom.py`: 3508 MTP rounds, 699 draft-1 rejections (19.9 %), 303 of
+  them on the head's own second candidate (43.3 %), **+3.54 % committed tokens per round** (+3.47 %
+  without the warm-up request). The +2 % bar is cleared: R3 reopens with the number in hand. Per
+  workload — rejections of the MTP rounds, conversions of the rejections, projected gain: copy 23.4 %,
+  48.7 %, +5.04 %; reason 23.1 %, 37.8 %, +3.83 %; qwen-patch 21.5 %, 39.6 %, +2.59 %; long 11.3 %,
+  42.7 %, +1.84 %. The headroom follows draft-1 rejections: the short prompts reject draft 1 most, and
+  the 19.5K `long` prompt alone stays under the bar. No mechanism was built (as the box said); the run
+  is reproducible from the server line, the `bench-endpoint` prompt list and the tool above.
+  The parity gate ran the same evening: `spec_equals_plain` (greedy / sampled / penalties × depths 1–3,
+  suffix on / off / forced-rejection, on `reason` and `copy`) passed on the card in 341 s — the new
+  round-log fields go through `check_log` on every round of every configuration, and the speculation
+  still produces exactly the plain tokens, so the `pad1` write changed nothing else.
+- [ ] O2 `card` **Size the routed experts' remaining load waits, then decide on a warming dispatch**
+  (the list's B4). F24 measured the expert GEMMs waiting on the pair tiles' global loads at 46–73 % of a
+  wave slot's time; F25 shipped the in-kernel fix (`PF_EXP_AHEAD`, the default). What is not on record:
+  how much of that wait survives at the serving length and window widths, and whether routing repeats
+  across rounds enough for a warming dispatch — reading the next layer's selected expert headers into the
+  Infinity Cache while the GDN / attention compute runs — to pay. `--expert-heat` (`4ff3397`) gives the
+  routing profile, `round_profile`'s ablations the wait. Bar: ≥ 1 ms of routed load waits per window at
+  131072, or a cross-round expert reuse the dispatch could exploit, to build one; otherwise close.
+
+---
+
 ## Already built — do not rebuild
 
 | Item | Where |
@@ -5452,7 +5597,7 @@ operating point. Seven ideas from the records; two needed card runs, both closed
 | 2026-12-10 | Video input parked after AV5: no server part (AV6), no gates on the route (AV7); section N taken up instead | user: a coding engine does not need it, and file input would bring `ffmpeg` in |
 | 2026-12-09 | No more comparisons with the llama.cpp route: G4 void, no baseline reruns. Speed work is measured against the engine's own last run | user: the engine is faster in every aspect, the focus is getting faster still |
 | 2026-12-09 | Outside proposal "Basalt-inspired RDNA3 optimization" → section N: partitioned top-k, device-side routing and WMMA prefill are built; no box for an expert spill path (none exists: experts stay resident, K/V is tiered) or a persistent kernel (section P); N1–N5 added for what has no record | checked against Q1, Q6, Q7, K1–K10, F6, F7, F9, T4, P, old 1.5 / 7.7, nothing run: untried are `pf_attn_q8` below 32 KB of shared memory, s8 cooperative-matrix products, the prefill profile and the shared score read above 131072, tail-marker / multi-needle checks on single f16, and four sources not yet read |
-| 2026-12-10 | Public support: RX 7900 XTX verified, other Navi31 cards with 24 GB or more unverified, smaller RDNA3 cards refused; `~/Downloads` stays the last place the model is looked for | section U: the weights need 19.2 GiB on the card and there is no host path for them; the served route starts without a model argument |
+| 2026-12-10 | Public support: RX 7900 XTX verified, other Navi31 cards with 24 GB or more unverified, smaller RDNA3 cards refused; `~/Downloads` stays the last place the model is looked for | section IN: the weights need 19.2 GiB on the card and there is no host path for them; the served route starts without a model argument |
 | 2026-12-10 | Research note of 2026-12-10 → section J: the five GDN fusions, the incremental pooled indexer, the on-device MTP chain are built or measured slower; no box for routing prediction or a persistent kernel; J1 (cell decode in `attn_sparse`), J2 (append-only prefill) and J3 (contraction in `attn_prep`) measured the same day, none leads to a kernel box | checked against K2, F9, Q4, Q5, T, P, old 5.2 / 5.3 and the sources themselves (`research/04` §B13): the +2.6 % of PR #444 was not reproduced by its maintainer, PR #458's pool gains nothing there, Sieve's baseline converts the whole cache per step, which this engine never did. J1: `attn_sparse` on decoded (F16) cells 45.7–46.9 against 37.6–38.7 ms per 1,024 tokens on Q8_0; J2: a 150-token append 97–105 ms to the first token at 19.5K–128K, 47 % of a 128-token chunk is the read of all routed experts |
 | 2026-12-10 | The fork MAD-Engine (github.com/sxiii/MAD-Engine, read at `ad3bea8`; it changes no kernel) → taken: the host part of N5 and the `chunked_prep` column of the GDN probe (D3). Not taken: `--mtp-tail` (F27), the 4-bit K/V emulation (F22), its terminal HUD, `bench/s5_replay.py` | F27 and F22 are closed on its numbers (a loss; outside the kvq8 gate). Its replay of a `--spec 3` round log found no margin gate, static or by region, position or the previous round, that brings its 20K prose prompt from 284.6 to 300 tok/s (best 281.2; picking the width per round with hindsight 308.4), which is S3's verdict again: do not re-propose depth 3 by margin without a new signal. Its 456 tok/s on `copy` is this engine on another 7900 XTX with other prompt files |
 | 2026-12-10 | Prefill attention with two columns per WMMA tile (`pf_pair_union` + `pf_attn_pair`, D2) is the default on the Q8_0 cache; `PF_ATTN_PAIR=0` = `attn_sparse`. N2 is closed by it | user: "if good accept as default". Cold prefill 4,874–4,923 → 5,199–5,244 prompt tok/s on `long`, 4,676–4,707 → 5,024–5,031 on `long128k`; q91b against llama.cpp Vulkan mean KL 1.39e-2 → 1.43e-2, top-1 96.8 → 96.5 %; decode medians over 20 seeds within −1.1 … +6.3 %. One rule set before the run was missed by one position (`prefill_vs_steps` on Q8_0: top-1 123 → 122 of 128) |
@@ -5505,3 +5650,9 @@ operating point. Seven ideas from the records; two needed card runs, both closed
 | 2026-12-13 | Merged upstream/master (c6c6b28, the 13 commits since 28f0712): the `--park` flags, `--seqs 2` Duo, the n-gram table validation, the hardened HTTP / image caches and `tools/tune/`; kept the HUD, `--model-id`, the long-window tiers, `runserver.sh` and the distribution | upstream restructured `spec/generate.rs` into the `Gen` machine and the `engine_worker` job loop; Report §1 (the cancel-point checkpoint) was ported into `spec/machine.rs::prompt_step`, and the HUD's counters into `engine_worker/run.rs` (`Run::start` / `with` / `report` / `fail`) and `engine_worker.rs` (Loading / loaded / error / card-free) |
 | 2026-12-13 | The `GDN_ROWS` / `GDN_ROWS_WIN` knobs and the kernels' `RSTEP` constant are dropped in favour of upstream's `kernel-tuning` trials (`xp_gdn_delta_win` and the shared `inc/gdn_delta_win.glsl`) | the knob was never measured (its gate needs the card) and upstream's tuner specializes the same rows-per-wave through `TUNE_DELTA`; keeping both would have needed two grid computations for one kernel |
 | 2026-12-13 | `tools/lint-lines.baseline` rewritten after the merge (`--update`): layout.rs 408, machine.rs 412, run.rs 431, main.rs 440, bench-endpoint 448; `spec/generate.rs` and `attn.rs` leave the baseline | the merge put both sides' code in five files; the split of each is its own change, gated like the rest |
+| 2026-12-16 | Outside proposal of 2026-12-16 (Gemini 4 Neon) triaged into section I: I1 measures `--spec-adaptive` (shipped 2026-12-14, never run) and I2 measures depth 3 on code prose (long80k / long128k / qwen-patch); the rest of the proposal is built (suffix routing, prompt cache, 2,048-token chunks, DC6), closed by measurement (DFlash2, the on-card-acceptance stall, causal depth controllers) or already an open box (S5(c), GDN fusion) | user forwarded the note; checked against the records the same day |
+| 2026-12-16 | Outside proposal of 2026-12-16 (2), the Muse experiment list, triaged into section O: O1 measures the draft-tree headroom from an extended round log (the one first step R3 never tried) and O2 sizes the routed experts' remaining load waits before any warming dispatch; the other eighteen items are built, closed by measurement (K9 / N3 int-dot, F9 / F20 selection reuse, X1 dense dequant, R1 state traffic, E1's head / QSA geometry), or already open levers (1–3, S5(c), I1) | user forwarded the note; checked against the records the same day |
+| 2026-12-16 | `TODO.md` repaired: the 2026-12-13 merge (`2fa4b6e`) had left three measurement records orphaned under stray unchecked headers, making three closed boxes look open — DC2's first-run record under a `- [ ] DC3` line, DC8's DC1-flip record under a `- [ ] DC9` line, DC11's suffix-index record under a `- [ ] DC12` line. Each record is back in its box, verbatim from the merge's parents; the DC3 deferral keeps a one-line note (section LW subsumes its card half) | found while triaging the outside proposals; every restored paragraph was checked against `92cf572` / `c6c6b28` before the move |
+| 2026-12-16 | The installable-engine section renamed `U` → `IN` (its boxes U1–U10 → IN1–IN10; `bench/results/U10-*` keeps its name): the console control center keeps the letter `U` (section U, boxes U1–U5), because code comments name those boxes (`TODO U1` / `U3` / `U5` in `crates/server/src/hud.rs` and the engine worker) | two sections shared the letter `U`; `A` was refused for the rename (TODO-history's A1–A9, with code refs `TODO A5` / `A8`), `IN` was checked free against every section header; the CHANGELOG's 0.1.0 line keeps its historical "section U" |
+| 2026-12-16 | I1 measured: `--spec-adaptive` never cut on the four bar workloads — tokens bit-identical (20/20 hashes), draft counts identical, tok/s within +0.25 % noise — the flag stays opt-in; I1 closed | targeted same-build comparison (serve ± flag, build `f54652d`, 5 seeds × 512 tokens, `--round-log`); full B7 not rerun — the cap cannot fire where acceptance is healthy |
+| 2026-12-16 | O1 measured on the card: +3.54 % committed tokens per round on the four bar workloads (copy +5.0 / reason +3.8 / qwen-patch +2.6 / long +1.8 %; 43 % of the 699 draft-1 rejections landed on the head's own second candidate) — the +2 % bar is cleared, R3 (tree verification, TreeWY) reopens with the number in hand; no mechanism built either way, as O1 said | serving config `--spec 2 --margins 0.5,1` at 131072 with Q8_0 K/V, 5 seeds × 512 tokens, `--round-log` into `tools/tree-headroom.py`; the host half (the `alt1` / `rej1` fields) shipped the same day in `e50285f` |

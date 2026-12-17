@@ -5,6 +5,61 @@ what changes for someone who uses the engine.
 
 ## Unreleased
 
+## 0.3.1 (2026-12-17)
+
+- The control center shows the model it serves and the vision projector's state: a MODEL line with
+  the reported name (`general.name`, else `--model-id` / `--alias`) and `vision: mmproj on · FILE`
+  or `off`. The header is MAD-ENGINE now.
+- Renamed the reported default model id from `amd-engine` to `MAD-Engine` (the `owned_by` field of
+  `/v1/models` with it). Any requested model name is still accepted, so clients pinning
+  `amd-engine` keep working; the binaries keep their names.
+- Fixed: the CONTEXT chart was missing from the history grid until the first request ran — it now
+  sits on the grid from the first frame, at zero until a request gives it something to show.
+
+## 0.3.0 (2026-12-17)
+
+- Added `--stream-whole`: a streaming answer carries the whole decode in one burst when it ends
+  instead of a delta per few tokens. The SSE protocol is unchanged — only the pacing — so a client
+  that cannot measure token arrivals still gets one clean number: its wall time over the completion
+  tokens is the outside generation speed, to sit beside the `timings.predicted_per_second` the engine
+  reports from inside.
+- `bench-endpoint` books both speeds per request now: `tok_s` (decode inside the engine, from its
+  `timings`) and `ext_tok_s` (outside: completion tokens over the whole wall time, prefill included),
+  in the JSONL rows, the per-seed line and the closing table.
+- The control center's history grid is a 3×2 table now — GPU load, VRAM and card power over the
+  context window's fill, the decode rate and the junction temperature. Every chart rides a fixed
+  scale with its value grid lines drawn through (load 25–100 %, VRAM 6–24 GiB, power 50–400 W,
+  context 25–100 %, decode 130–550 tok/s, junction 10–110 °C) and a time ruler under it that follows
+  the `<` / `>` time zoom. A narrow terminal keeps the old 2×2 of four charts.
+- Fixed: the control center jolted at a phase switch (prefill → decode) — log lines written behind
+  the alternate screen scrolled it. With the HUD up, the server's log now goes to
+  `/tmp/amd-engine-server-hud.log` instead of the terminal; the screen keeps its one stable frame.
+- The `--round-log` lines carry two more fields on MTP rounds: `alt1`, the draft head's second
+  candidate at position 1, and `rej1`, the token the trunk sampled when draft 1 itself was rejected.
+  With `tools/tree-headroom.py` they measure the draft-tree headroom offline (TODO O1): how often a
+  rejected draft 1 landed on its own second candidate, the rate a `[id, d1, d1', d2]` window would
+  convert. Logs of older builds keep parsing; the tool refuses a log without the fields.
+- Fixed: `--prefill-chunk N` alone was silently overridden at load — the server's auto-selection
+  read only `PF_MAX_TOK`, so the flag took effect only when the environment carried the same value.
+  The auto-selection and the pre-load chunk report now consult the flag first, then the environment;
+  `PF_MAX_TOK` conflicting with the flag is still refused at start.
+- Added `--spec-adaptive`: the draft depth of every position is capped by its measured acceptance — a
+  position whose moving acceptance falls under 0.10 stops being drafted, and a probe round every 96 MTP
+  rounds re-measures the first cut position, so one that recovers comes back. Like every depth choice it
+  cannot change the produced tokens (every draft is verified); it only trades draft and window cost
+  against acceptance. Off by default; not yet measured against the serving gate (TODO I1).
+- Added `--mtp-q4k`: the MTP block's expert tensors are repacked Q5_K → Q4_K in memory at start, so the
+  draft path runs the trunk's proven Q4_K expert kernels at 4.5 instead of 5.5 bits per weight. Drafts
+  are verified, so quality cannot change; acceptance may dip a little. Measured as a VRAM saving, not a
+  speed one (`research/2026-12-14-session.md`).
+- Added `--expert-heat FILE`: an expert-heat profile written at shutdown — per layer and expert, how
+  often the router picked it (every 8th window sampled) — for expert caches and the choice of
+  `--host-expert-layers`.
+- Added the `ATT_ROUND` environment knob (64 / 128 / 256, default 64): attention columns scored and
+  attended per prefill round. 128 / 256 amortise the prefill's score, top-k and combine over more
+  queries (research/09 L3's cheap partial version: 19 ms of a 64 ms attention family at shallow depth);
+  the round buffers grow with it (33 → 66 / 133 MiB), the per-column arithmetic is unchanged.
+- `timings` labels GDN's three matvecs separately: `gdn_qkvz`, `gdn_ba`, `gdn_out`.
 - The request body limit is now `AMD_ENGINE_BODY_LIMIT_MB` (default 128 MiB, was a fixed 64 MiB):
   a large file (a 70 MB book, say) posts to `/v1/chat/completions` in one request instead of
   being read in client-side chunks. A prompt past the context is still refused cleanly with

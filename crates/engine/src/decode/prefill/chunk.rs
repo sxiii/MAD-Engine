@@ -16,14 +16,14 @@ fn server_chunk(name: &str, format: PrefillFormat, fits: impl FnOnce() -> bool) 
 impl Decoder<'_> {
     /// Only explicit overrides are known before loading a model.
     pub fn prefill_chunk() -> Option<u32> {
-        format::configured_chunk()
+        format::explicit_chunk()
     }
 
     /// Keep this scope alive from scratch allocation through decoder teardown.
     #[must_use]
     pub fn select_server_chunk(&self) -> impl Drop + use<> {
         assert!(self.pf.is_none());
-        let n = format::configured_chunk().unwrap_or_else(|| {
+        let n = format::explicit_chunk().unwrap_or_else(|| {
             server_chunk(&self.gpu.name, prefill_format(), || {
                 let bytes = Self::prefill_plan(self.ctx, LARGE).bytes();
                 let fits = fits_large(self.gpu, bytes).unwrap_or(false);

@@ -21,6 +21,9 @@ pub struct Round {
     drafted: usize,
     depth: usize,
     margins: Vec<f32>,
+    /// MTP rounds: the head that proposed draft 1's second candidate (TODO O1), 0 when it had none
+    /// or the round is not an MTP one.
+    alt1: u32,
     pub(super) draft_s: f64,
     pub(super) gpu_us: f64,
 }
@@ -84,6 +87,7 @@ impl<'a> Gen<'a> {
             drafted: 0,
             depth: 0,
             margins: Vec::new(),
+            alt1: 0,
             draft_s: 0.0,
             gpu_us: 0.0,
         };
@@ -150,6 +154,12 @@ impl<'a> Gen<'a> {
                 for (m, o) in mg.iter_mut().zip(d) {
                     *m = o.margin;
                 }
+                // TODO O1: draft 1's head second candidate (0 = none): the tree question is whether a
+                // rejected draft 1 landed on it
+                r.alt1 = match d.first() {
+                    Some(o) if o.alt != u32::MAX => o.alt,
+                    _ => 0,
+                };
                 // a doubtful draft is not worth its window column
                 (
                     drafts,
@@ -282,6 +292,13 @@ impl<'a> Gen<'a> {
         self.tl.stream_s += lap(&mut t);
         let round_s = r.t_round.elapsed().as_secs_f32();
         self.st.round_s.push(round_s);
+        // TODO O1: the token the trunk sampled when draft 1 itself was rejected (the tree question:
+        // did it equal draft 1's own second candidate, r.alt1?); 0 on every other round
+        let rej1 = if source == DraftSource::Mtp && n_cols == 1 {
+            v.rejected.unwrap_or(0)
+        } else {
+            0
+        };
         if cfg.round_log {
             self.st.log.push(RoundLog {
                 pos: (self.pos0 - n_cols) as u32,
@@ -295,6 +312,8 @@ impl<'a> Gen<'a> {
                     .and(cfg.suffix.map(|_| self.region)),
                 margins: r.margins.clone(),
                 short_miss,
+                alt1: r.alt1,
+                rej1,
                 draft_ms: (1e3 * r.draft_s) as f32,
                 verify_ms: (1e3 * trunk_s) as f32,
                 round_ms: 1e3 * round_s,

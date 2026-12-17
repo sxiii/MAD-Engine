@@ -13,7 +13,7 @@ pub(super) fn panel(l: &mut Vec<String>, w: usize) {
         ),
         (
             "g",
-            "the 2×2 history grid — GPU load, card power, decode rate, VRAM",
+            "the 3×2 history grid — GPU load, VRAM, card power, context, decode, junction temp",
         ),
         ("h", "this help"),
         ("q", "hide / show the HUD (the server keeps running)"),
@@ -29,7 +29,8 @@ pub(super) fn panel(l: &mut Vec<String>, w: usize) {
     ] {
         l.push(format!("  {DIM}{k}{RST}  {t}"));
     }
-    l.push(format!("  {DIM}the range above a chart is the absolute min–max since the server started, not just what is on screen{RST}"));
+    l.push(format!("  {DIM}a chart's title carries the absolute min–max since the server started; its scale is fixed and its ruler reads the window's span{RST}"));
+    l.push(format!("  {DIM}while the HUD is up the server's log goes to /tmp/amd-engine-server-hud.log — the screen never scrolls{RST}"));
     l.push(format!(
         "  {DIM}speed colours: ≥ 300 green · ≥ 150 yellow · below cyan{RST}"
     ));
