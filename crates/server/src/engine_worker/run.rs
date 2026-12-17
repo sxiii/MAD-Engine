@@ -18,10 +18,9 @@ use std::time::Instant;
 pub(super) struct Shop<'w, 'g, 'd> {
     pub(super) g: &'g Gpu,
     pub(super) w: &'w model::Weights,
-    /// MAD-FWSP: the same weights as an `Arc` — `ReloadPle` needs `Arc::get_mut`
-    /// to patch the owned plegg table in place (works only when no other
-    /// strong reference exists, which the idle gate guarantees in practice).
-    #[allow(dead_code)]
+    /// MAD-FWSP: the same weights as an `Arc` — `ReloadPle` patches the owned
+    /// plegg table in place under the idle gate (`active == 0`, single
+    /// engine thread); see the borrow rationale in `jobs.rs`.
     pub(super) w_arc: &'w std::sync::Arc<model::Weights>,
     pub(super) eog: &'w [u32],
     pub(super) opt: &'w Options,

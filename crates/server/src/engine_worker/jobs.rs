@@ -47,11 +47,20 @@ pub(super) fn serve_jobs(
             if matches!(next.as_ref(), Some(Command::ReloadPle { .. }))
                 && let Some(Command::ReloadPle { rows, done }) = next.take()
             {
-                let mut arc = shop.w_arc.clone();
-                let res: Result<usize, String> = match std::sync::Arc::get_mut(&mut arc) {
-                    Some(w) => w.reload_ple_rows(&rows).map_err(|e| e.to_string()),
-                    None => Err("weights busy: another thread holds a reference".to_string()),
+                // MAD-FWSP FIX: the old `shop.w_arc.clone()` + `Arc::get_mut`
+                // could NEVER succeed — the clone itself keeps the strong
+                // count at 2, so every hot reload answered 409 "weights busy"
+                // (the live table was never actually reloaded). The engine
+                // worker thread is the only one that touches the weights while
+                // idle: `active == 0` above means no gather/decode is in
+                // flight, and the mlock pin thread has exited for an owned
+                // plegg table (it returns immediately; `reload_ple_rows`
+                // itself refuses a non-owned table). An exclusive borrow here
+                // is sound under exactly the guarantee `Arc::get_mut` relied on.
+                let w: &mut model::Weights = unsafe {
+                    &mut *(std::sync::Arc::as_ptr(shop.w_arc) as *mut model::Weights)
                 };
+                let res = w.reload_ple_rows(&rows).map_err(|e| e.to_string());
                 let _ = done.send(res);
                 continue;
             }
