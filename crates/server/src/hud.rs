@@ -410,9 +410,9 @@ fn run(state: Arc<Mutex<HudState>>, shutdown: Sender<()>, stop: Arc<AtomicBool>)
                     ctx_hist.push(fill);
                 }
                 _ => {
-                    if !ctx_hist.vals.is_empty() {
-                        ctx_hist.push(ctx_hist.last());
-                    }
+                    // idle: hold the last fill — or 0 before the first request ever ran, so the
+                    // CONTEXT chart is on the grid from the first frame and the 3×2 never gapes
+                    ctx_hist.push(ctx_hist.vals.last().copied().unwrap_or(0.0));
                 }
             }
             if let Some(g) = &gpu {
