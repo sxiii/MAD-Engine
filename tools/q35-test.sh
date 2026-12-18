@@ -75,8 +75,10 @@ prefill() {
 budget() {
     need_file
     card_free
-    echo "== q35 decoder budget at 262144 (untiered KV on the card)"
+    echo "== q35 decoder budget at 262144, F16 KV (untiered on the card)"
     cargo test -p engine --release --test q35_budget budget_262144 -- --ignored --exact --nocapture
+    echo "== q35 decoder budget at 262144, Q8_0 KV (one process per config: radv keeps freed VRAM)"
+    BUDGET_Q8=1 cargo test -p engine --release --test q35_budget budget_262144 -- --ignored --exact --nocapture
 }
 
 tune() {
