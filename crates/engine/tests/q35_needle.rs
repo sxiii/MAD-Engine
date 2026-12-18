@@ -77,7 +77,8 @@ fn needle_logprob() {
     .unwrap();
     dec.prefill_alloc().unwrap();
     let chunk = engine::decode::pf_max().max(1) as usize;
-    let zero = vec![0f32; chunk * 2048]; // q35 has no PLE; one zero slot per chunk row
+    // q35 has no PLE: prefill wants one zero slot per row, step exactly one
+    let (zero, chunk_zero) = (vec![0f32; 2048], vec![0f32; chunk * 2048]);
     let greedy = SampleParams::greedy();
     let mut failed = Vec::new();
     for (size, at, name, value) in CASES {
@@ -100,8 +101,13 @@ fn needle_logprob() {
         let mut pos = 0usize;
         while pos < np - 1 {
             let n = (np - 1 - pos).min(chunk);
-            dec.prefill(&ids[pos..pos + n], pos as u32, &zero[..n * 2048], false)
-                .unwrap();
+            dec.prefill(
+                &ids[pos..pos + n],
+                pos as u32,
+                &chunk_zero[..n * 2048],
+                false,
+            )
+            .unwrap();
             pos += n;
         }
         let (mut first, mut sum, mut ranks) = (0.0f64, 0.0f64, Vec::new());
