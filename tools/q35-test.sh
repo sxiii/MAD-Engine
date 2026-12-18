@@ -9,6 +9,7 @@
 #   tools/q35-test.sh tune   — card: q35 step profile per kernel family (+ ablation), grid retune step 1
 #   tools/q35-test.sh budget — card: the decoder at 262144 ctx must fit (memory report + prefill plan)
 #   tools/q35-test.sh serve  — card: the server end to end on the q35 model (health, chat, stream, reload)
+#   tools/q35-test.sh qm5    — card gates: KL vs the CPU reference, needle at 262144, serving bench
 #   tools/q35-test.sh regress — qwen4exp card regression: the engine test suite must stay green
 #   tools/q35-test.sh all    — host, then card + regress when the card is free
 #
@@ -157,6 +158,58 @@ gdn() {
     cargo test -p engine --release --test q35_gdn -- --ignored --nocapture
 }
 
+qm5() {
+    need_file
+    card_free
+    echo "== QM5 card gates: KL parity vs the CPU reference, needle at 262144, serving bench"
+    cargo build -p engine -p server -p benchrun --release \
+        --bin amd-engine-server --bin bench-endpoint
+    echo "-- gate 1: greedy vs the QM2 CPU reference (KL)"
+    AMD_ENGINE_QWEN36="$GGUF" cargo test -p engine --release --test q35_e2e -- --ignored --nocapture
+    echo "-- gate 2: needle retrieval at depth (262144 ctx, Q8_0 KV)"
+    AMD_ENGINE_QWEN36="$GGUF" cargo test -p engine --release --test q35_needle -- --ignored --nocapture
+    echo "-- gate 3: decode/prefill tok/s through the serving endpoint"
+    local out="bench/results/Q35-$(date +%Y%m%d-%H%M%S)"
+    mkdir -p "$out"
+    local port="${SERVE_PORT:-18099}" log pid
+    log="$out/server.log"
+    pid=
+    finish() {
+        [ -n "${pid:-}" ] || return 0
+        kill "$pid" 2>/dev/null || true
+        wait "$pid" 2>/dev/null || true
+        pid=
+    }
+    trap finish EXIT
+    ./target/release/amd-engine-server --model "$GGUF" --port "$port" \
+        --ctx 65536 --kv q8 --no-hud >"$log" 2>&1 &
+    pid=$!
+    local i ok=0
+    for i in $(seq 1 180); do
+        kill -0 "$pid" 2>/dev/null || { echo "server died; log:"; tail -20 "$log"; exit 1; }
+        curl -sf "http://127.0.0.1:$port/health" >/dev/null 2>&1 && { ok=1; break; }
+        sleep 1
+    done
+    ((ok)) || { echo "server never came up; log:"; tail -20 "$log"; exit 1; }
+    echo "-- server up after ${i}s; warm-up then copy/long/reason, seeds 1-5"
+    curl -s "http://127.0.0.1:$port/v1/chat/completions" -H content-type:application/json \
+        -d '{"messages":[{"role":"user","content":"warm-up"}],"max_tokens":16,"temperature":0}' \
+        >/dev/null || true
+    ./target/release/bench-endpoint --url "http://127.0.0.1:$port" --prompts copy,long,reason \
+        --expect-prompt-tokens 1307,19505,407 --label "Q35 qm5" --out "$out/run.jsonl" \
+        2>&1 | tee "$out/runner.log"
+    python3 - "$out/run.jsonl" <<'EOF'
+import json, sys
+rows = [json.loads(l) for l in open(sys.argv[1]) if l.strip().startswith("{")]
+for p in ("copy", "long", "reason"):
+    d = sorted(r["tok_s"] for r in rows if r.get("prompt") == p)
+    if d:
+        print(f"{p}: decode {d[0]:.1f} / {d[len(d)//2]:.1f} / {d[-1]:.1f} tok/s (min/med/max, {len(d)} reps)")
+EOF
+    finish
+    echo "QM5 GATES DONE (results in $out)"
+}
+
 regress() {
     card_free
     echo "== qwen4exp engine suite (card)"
@@ -170,9 +223,10 @@ bisect) bisect ;;
 prefill) prefill ;;
 tune) tune ;;
 serve) serve ;;
+qm5) qm5 ;;
 budget) budget ;;
 gdn) gdn ;;
 regress) regress ;;
 all) host; card; regress ;;
-*) echo "usage: $0 {host|card|bisect|prefill|gdn|tune|budget|serve|regress|all}" >&2; exit 2 ;;
+*) echo "usage: $0 {host|card|bisect|prefill|gdn|tune|budget|serve|qm5|regress|all}" >&2; exit 2 ;;
 esac
