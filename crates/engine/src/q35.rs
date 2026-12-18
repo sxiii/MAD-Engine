@@ -36,8 +36,10 @@ impl PleW {
     pub fn embed_only(w: &DeviceWeights) -> PleW {
         let t = w.get("token_embd.weight").expect("token_embd.weight");
         assert!(
-            matches!(t.ty, GgmlType::Q5_K | GgmlType::AQ4 | GgmlType::AQ8)
-                && t.dims == vec![2048, 248_320],
+            matches!(
+                t.ty,
+                GgmlType::Q5_K | GgmlType::AQ4 | GgmlType::AQ8 | GgmlType::Q4_K
+            ) && t.dims == vec![2048, 248_320],
             "token_embd: {} {:?}",
             t.ty,
             t.dims
