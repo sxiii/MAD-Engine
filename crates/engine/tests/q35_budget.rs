@@ -24,13 +24,17 @@ fn budget_262144() {
     let w = model::qwen35::open(&mp).unwrap();
     let g = Gpu::new().unwrap();
     let (dw, _) = load(&g, &w.model, 1 << 30).unwrap();
-    let mut dec = Decoder::new(
+    // Decoder::new tiers the cache above 131072 (a hot ring); q35 reads untiered caches only,
+    // so the budget question is exactly: does the FULL f16 cache fit?
+    let mut dec = Decoder::with_tier(
         &g,
         &dw,
         CTX,
         w.cfg.rms_eps,
         w.cfg.rope_freq_base as f32,
         false,
+        false,
+        CTX,
     )
     .unwrap();
     let rep = dec.memory_report(&dw);
