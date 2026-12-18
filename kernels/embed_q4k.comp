@@ -21,21 +21,22 @@ void main() {
     uint sb = gl_WorkGroupID.x, j = gl_LocalInvocationIndex;
     uint64_t row = uint64_t(p.emb) + uint64_t(tok) * 1152ul + uint64_t(sb) * 144ul;
     U8Buf b = U8Buf(row);
-    vec2 dm = unpackHalf2x16(uint(b.v[0]) | (uint(b.v[1]) << 8));
+    vec2 dm = unpackHalf2x16(uint(b.v[0]) | (uint(b.v[1]) << 8) | (uint(b.v[2]) << 16) | (uint(b.v[3]) << 24));
     precise float d = float(dm.x);
     precise float dmin = float(dm.y);
     uint sub = j >> 5; // 8 sub-blocks of 32 values; even subs hold low nibbles, odd the high
     // The 6-bit scale/min unpack of the K-quants (ggml get_scale_min_k4), inlined (no array args in GLSL)
     uint sc, mn;
     if (sub < 4u) {
-        sc = uint(b.v[sub]) & 63u;
-        mn = uint(b.v[sub + 4u]) & 63u;
+        sc = uint(b.v[4u + sub]) & 63u;
+        mn = uint(b.v[4u + sub + 4u]) & 63u;
     } else {
-        sc = (uint(b.v[sub + 4u]) & 0x0Fu) | ((uint(b.v[sub - 4u]) & 0xC0u) >> 2u);
-        mn = (uint(b.v[sub + 4u]) >> 4u) | ((uint(b.v[sub]) & 0xC0u) >> 4u);
+        sc = (uint(b.v[4u + sub + 4u]) & 0x0Fu) | ((uint(b.v[4u + sub - 4u]) & 0xC0u) >> 2u);
+        mn = (uint(b.v[4u + sub + 4u]) >> 4u) | ((uint(b.v[4u + sub]) & 0xC0u) >> 2u);
     }
-    uint q = (uint(b.v[16u + sub * 32u + (j & 31u)]) >> (4u * (sub & 1u))) & 15u;
-    precise float y = d * float(sc) - dmin * float(mn);
+    // nibbles: chunk (sub >> 1) of 32 B, low half for even sub, high for odd (ggml dequantize_row_q4_K)
+    uint q = (uint(b.v[16u + (sub >> 1u) * 32u + (j & 31u)]) >> (4u * (sub & 1u))) & 15u;
+    precise float y = d * (float(sc) * float(q)) - dmin * float(mn);
     uint i = sb * 256u + j;
     [[unroll]] for (uint s = 0u; s < 4u; s++) p.res.v[8192u * col + s * 2048u + i] = y;
 }
