@@ -101,7 +101,7 @@ fn greedy_vs_q35_reference() {
         // oracle, teacher-forced on the GPU's tokens
         let mut st = Q35State::new(&w);
         let (mut same, mut ties, mut wkl, mut wl2) = (0usize, 0usize, 0f64, 0f64);
-        let mut lg = r.logits(&mut st, &ids);
+        let mut lg = r.logits(&mut st, ids);
         for (i, g) in gl.iter().enumerate() {
             assert!(
                 g.iter().all(|x| x.is_finite()),
