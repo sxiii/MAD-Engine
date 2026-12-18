@@ -86,6 +86,16 @@ tune() {
     card_free
     echo "== q35 step profile (per-family GPU µs, QM3 grid retune step 1)"
     cargo run -p engine --release --example q35_profile -- --steps 48 --depth 1024 --abl 1
+    echo "== MV shape sweep (span baseline µs, one process per config — Shapes::from_env reads once)"
+    # GDN is the only family with headroom over the bandwidth bound (1.68x); its mat-vecs are
+    # qkvz 8192 rows / z 4096 / out K4096 rows 2048, all IQ4_XS at K 2048 or 4096
+    for cfg in "" "MV_WAVE=64" \
+        "MV_RULES=iq4_xs/2048/8192=8x256,iq4_xs/2048/4096=8x256,iq4_xs/4096/2048=8x256" \
+        "MV_RULES=iq4_xs/2048/8192=16x128,iq4_xs/2048/4096=16x128,iq4_xs/4096/2048=16x128"; do
+        echo "-- ${cfg:-base}"
+        env $cfg cargo run -p engine --release --example q35_profile -- --steps 32 --depth 1024 --abl 0 |
+            grep -E "wall|baseline" || true
+    done
 }
 
 gdn() {

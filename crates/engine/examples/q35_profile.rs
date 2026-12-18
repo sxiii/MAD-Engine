@@ -95,10 +95,10 @@ fn main() {
         );
     }
 
-    if abl {
+    {
         // span timings (start + end only): per-dispatch timestamps serialize the pipeline and
         // inflate the wall (920 dispatches × the barrier after each), the family table above is
-        // relative attribution, this gives honest totals
+        // relative attribution, this gives honest totals — the tune sweep compares these
         dec.set_timed(false).unwrap();
         dec.set_span(true).unwrap();
         dec.set_skip("").unwrap();
@@ -109,7 +109,13 @@ fn main() {
                 t.unwrap().total_us
             })
             .collect();
-        println!("ablation (baseline {:.0} µs)", median(base.clone()));
+        println!("baseline {:.0} µs", median(base.clone()));
+        if !abl {
+            dec.destroy();
+            dw.free(&g);
+            return;
+        }
+        println!("ablation:");
         for f in ["gdn", "attn", "routed", "shared", "head", "sampler"] {
             dec.set_skip(f).unwrap();
             let v: Vec<f64> = (0..reps)
