@@ -107,7 +107,8 @@ impl<'g> Decoder<'g> {
         );
         r.barrier();
         // the rounds: each one's partials stand in the shared `part` region ([`dense_chunks_pf`]
-        // keeps them inside the `attn_s` allocation at any context)
+        // keeps them inside the `attn_s` allocation at any context), and its step pointer is the
+        // round's PS_ROUND word — `attn_dense` reads the position of its column 0 from there
         for b in 0..nr.div_ceil(att_round()) {
             let c0 = (b * att_round()) as u64;
             let cols = att_round().min(nr - b * att_round());
@@ -120,7 +121,7 @@ impl<'g> Decoder<'g> {
                 s.part,
                 s.o + c0 * 4096 * 4,
                 cols,
-                pf.pstep.addr,
+                pf.pstep.addr + PS_ROUND + 16 * b as u64,
             );
         }
         r.barrier();

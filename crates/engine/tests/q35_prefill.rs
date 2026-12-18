@@ -127,7 +127,7 @@ fn prefill_vs_steps() {
         let pf_s = t0.elapsed().as_secs_f64();
         let (mut same, mut ties, mut sum, mut worst, mut wl2) = (0usize, 0usize, 0f64, 0f64, 0f64);
         for (i, &t) in gens.iter().enumerate() {
-            let (o, _) = dec.step(t, (np + i) as u32, &zero, &greedy).unwrap();
+            dec.step(t, (np + i) as u32, &zero, &greedy).unwrap();
             let lb = dec.logits().unwrap();
             assert!(
                 lb.iter().all(|x| x.is_finite()),
@@ -160,6 +160,89 @@ fn prefill_vs_steps() {
         assert!(mean <= 2e-2, "chunk {chunk}: mean KL {mean:e}");
     }
     assert_eq!(bad, 0, "prefill decode diverged from the step path");
+    dec.destroy();
+    dw.free(&g);
+}
+
+/// Residual of every chunk token after L layers, prefill vs steps (the structural bisection of
+/// `prefill_layers`): a structural bug shows as O(1), f16 GEMM noise as ~1e-3 and less.
+#[test]
+#[ignore = "needs the GPU and AMD_ENGINE_QWEN36"]
+fn prefill_layers35() {
+    let Ok(mp) = std::env::var("AMD_ENGINE_QWEN36") else {
+        return eprintln!("AMD_ENGINE_QWEN36 absent, skipped");
+    };
+    let env = |k: &str, d: usize| std::env::var(k).ok().map_or(d, |v| v.parse().unwrap());
+    let (p0, n) = (env("PF_P0", 64), env("PF_NL", 64));
+    let w = model::qwen35::open(&mp).unwrap();
+    let tok = tokenizer::Tokenizer::from_gguf(&w.model).unwrap();
+    let mut text = String::new();
+    while tok.encode(&text, true).len() < p0 + n {
+        text.push_str(&format!(
+            "The capital of France is Paris, a city on the Seine. Столица России — Москва. {p0}.\n"
+        ));
+    }
+    let ids: Vec<u32> = tok.encode(&text, true).into_iter().take(p0 + n).collect();
+    assert_eq!(ids.len(), p0 + n, "prompt too short");
+    let g = Gpu::new().unwrap();
+    let (dw, _) = load(&g, &w.model, 1 << 30).unwrap();
+    let mut dec = Decoder::new(
+        &g,
+        &dw,
+        8192,
+        w.cfg.rms_eps,
+        w.cfg.rope_freq_base as f32,
+        false,
+    )
+    .unwrap();
+    let zero = vec![0f32; 2048];
+    dec.enable_snapshots().unwrap();
+    // reference: the residual after every layer of every chunk token, fed step by step
+    dec.reset().unwrap();
+    let mut want: Vec<Vec<Vec<f32>>> = Vec::new();
+    for pos in 0..p0 + n {
+        dec.step_quiet(ids[pos], pos as u32, &zero).unwrap();
+        if pos >= p0 {
+            want.push(dec.snapshots().unwrap().res.clone());
+        }
+    }
+    println!("chunk of {n} tokens at position {p0}: residual rel-L2 after L layers");
+    let mut worst_all = 0f64;
+    for layers in [1usize, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 28, 32, 36, 40] {
+        // SAFETY: single-threaded test
+        unsafe { std::env::set_var("PF_LAYERS", layers.to_string()) };
+        dec.reset().unwrap();
+        for pos in 0..p0 {
+            dec.step_quiet(ids[pos], pos as u32, &zero).unwrap();
+        }
+        let ples = vec![0f32; n * 2048];
+        dec.prefill(&ids[p0..p0 + n], p0 as u32, &ples, false)
+            .unwrap();
+        let mut e: Vec<(f64, usize)> = (0..n)
+            .map(|t| {
+                let got = dec.prefill_residual(t as u32).unwrap();
+                assert!(
+                    got.iter().all(|v| v.is_finite()),
+                    "layer {layers} token {t}: not finite"
+                );
+                (rel_l2(&got[..2048], &want[t][layers - 1][..2048]), t)
+            })
+            .collect();
+        e.sort_by(|a, b| a.0.total_cmp(&b.0));
+        println!(
+            "  L {layers:>2}: {:.2e} / {:.2e} (token {})",
+            e[n / 2].0,
+            e[n - 1].0,
+            e[n - 1].1
+        );
+        worst_all = worst_all.max(e[n - 1].0);
+    }
+    unsafe { std::env::remove_var("PF_LAYERS") };
+    println!(
+        "prefill scratch: {:.1} MiB",
+        dec.prefill_bytes() as f64 / (1 << 20) as f64
+    );
+    assert!(worst_all < 0.2, "residual distance {worst_all:e}");
     dec.destroy();
     dw.free(&g);
 }
