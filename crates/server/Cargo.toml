@@ -19,7 +19,7 @@ tokenizer = { path = "../tokenizer" }
 template = { path = "../template" }
 vision = { path = "../vision" }
 # MAD-FWSP (E5): journal/revert core — единый источник истины для формата
-fwsp-core = { path = "../../../../crates/fwsp-core" }
+fwsp-core = { path = "../fwsp-core" }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json"] }
 tokio = { version = "1", features = ["rt-multi-thread", "net", "sync", "signal", "macros", "time"] }

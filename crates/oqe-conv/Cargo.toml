@@ -1,0 +1,33 @@
+[package]
+name = "oqe-conv"
+edition.workspace = true
+version.workspace = true
+
+[lib]
+name = "oqe_conv"
+path = "src/lib.rs"
+
+[[bin]]
+name = "oqe-check"
+path = "src/bin/oqe_check.rs"
+
+[[bin]]
+name = "oqe-convert-plan"
+path = "src/bin/oqe_convert_plan.rs"
+
+[[bin]]
+name = "gguf-dump"
+path = "src/bin/gguf_dump.rs"
+
+[dependencies]
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+memmap2 = "0.9"
+# Парсер GGUF из MAD-Engine (companion-проект). Путь можно переопределить
+# через [patch] в корневом Cargo.toml при переносе репо.
+gguf = { path = "../gguf" }
+# Деквант из vendored MAD-Engine (паритет-тест E2)
+quant = { path = "../quant" }
+
+[dev-dependencies]
+proptest = "1"
