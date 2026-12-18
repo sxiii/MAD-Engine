@@ -101,6 +101,7 @@ fn needle_logprob() {
         let mut pos = 0usize;
         while pos < np - 1 {
             let n = (np - 1 - pos).min(chunk);
+            eprintln!("  {name}: prefill {pos}..{}", pos + n);
             dec.prefill(
                 &ids[pos..pos + n],
                 pos as u32,
