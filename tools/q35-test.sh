@@ -59,9 +59,17 @@ bisect() {
 prefill() {
     need_file
     card_free
+    echo "== q35 prefill layers vs steps (per-layer residual)"
+    # one process per test: each loads the 19.5GB model, and radv does not hand the VRAM
+    # back to the pool within a process even after the buffers are freed
+    cargo test -p engine --release --test q35_prefill prefill_layers35 -- --ignored --exact --nocapture
+    local vram
+    vram=$(($(cat /sys/class/drm/card1/device/mem_info_vram_used) / 1048576))
+    if ((vram > 3072)); then
+        echo "VRAM still holds ${vram} MiB after the layers test — the next test may not fit" >&2
+    fi
     echo "== q35 prefill chunks vs token-by-token steps"
-    # the 19.5GB model fits the card once; cargo would load it twice in parallel threads
-    cargo test -p engine --release --test q35_prefill -- --ignored --nocapture --test-threads=1
+    cargo test -p engine --release --test q35_prefill prefill_vs_steps -- --ignored --exact --nocapture
 }
 
 gdn() {

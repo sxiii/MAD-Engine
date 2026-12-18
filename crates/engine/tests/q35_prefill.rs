@@ -236,9 +236,12 @@ fn prefill_layers35() {
         .collect();
     let mut worst_all = 0f64;
     let mut curves: Vec<(usize, Vec<(f64, usize)>)> = Vec::new();
-    for layers in [
-        0usize, 1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 28, 32, 36, 40,
-    ] {
+    for layers in env_list(
+        "PF_LLAYERS",
+        &[
+            0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 13, 14, 15, 16, 20, 24, 28, 32, 36, 40,
+        ],
+    ) {
         // SAFETY: single-threaded test
         unsafe { std::env::set_var("PF_LAYERS", layers.to_string()) };
         dec.reset().unwrap();
