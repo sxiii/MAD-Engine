@@ -69,34 +69,70 @@ fn main() {
             std::process::exit(1)
         })
     });
-    let weights = if args[0] == "quant-check" {
-        let m = model::gguf::Model::open(&model_path).unwrap_or_else(|e| fail(&e.to_string()));
-        let mut count = 0;
-        for diff in m.tensors().iter().filter_map(model::verify::mismatch) {
-            println!("{diff}");
-            count += 1;
-        }
-        println!(
-            "base model: {} tensors, {count} layout mismatches",
-            m.tensors().len()
-        );
-        model::Weights::from_gguf(m, ngram.as_deref(), false)
-    } else {
-        model::Weights::open_with_ngram(&model_path, ngram.as_deref(), false)
-    };
-    let w = weights.unwrap_or_else(|e| {
-        eprintln!("cannot open model: {e}");
+    let cannot = |what: String| -> ! {
+        eprintln!("cannot {what}");
         std::process::exit(1)
-    });
-    let model_path = model_path.display();
+    };
+    let open = |p: &std::path::Path| -> model::gguf::Model {
+        model::gguf::Model::open(p).unwrap_or_else(|e| cannot(format!("open model: {e}")))
+    };
     match args.first().map(String::as_str) {
         Some("quant-check") => {
+            let m = open(&model_path);
+            let mut count = 0;
+            for diff in m.tensors().iter().filter_map(model::verify::mismatch) {
+                println!("{diff}");
+                count += 1;
+            }
+            println!(
+                "base model: {} tensors, {count} layout mismatches",
+                m.tensors().len()
+            );
+            let w = model::Weights::from_gguf(m, ngram.as_deref(), false)
+                .unwrap_or_else(|e| cannot(format!("open model: {e}")));
             println!("ngram    {}", w.ngram);
             println!("UD-IQ4_XS layout matches. Weight contents and inference were not tested.");
         }
         Some("info") => {
+            let m = open(&model_path);
+            let c = model::Config::from_gguf(&m)
+                .unwrap_or_else(|e| cannot(format!("read config: {e}")));
+            if c.arch != model::Arch::Qwen4Exp {
+                println!("model    {}", model_path.display());
+                println!("arch     {}", c.arch.prefix());
+                println!("name     {}", m.kv_str("general.name").unwrap_or_default());
+                println!("context  trained {}", c.context_train);
+                println!(
+                    "layers   {} trunk ({} GDN, {} attention){}",
+                    c.n_layer,
+                    c.recurrent.iter().filter(|&&r| r).count(),
+                    c.recurrent.iter().filter(|&&r| !r).count(),
+                    if c.has_mtp() { " + MTP" } else { "" }
+                );
+                println!(
+                    "embd     {}  heads {}/{} x {}  experts {} top-{} ff {}",
+                    c.n_embd,
+                    c.n_head,
+                    c.n_head_kv,
+                    c.head_dim,
+                    c.n_expert,
+                    c.n_expert_used,
+                    c.expert_ff
+                );
+                println!(
+                    "subs     hc:{} ple:{} indexer:{} mtp:{}",
+                    c.has_hc(),
+                    c.has_ple(),
+                    c.has_indexer(),
+                    c.has_mtp()
+                );
+                println!("tensors  {}  vocab {}", m.tensors().len(), c.vocab);
+                return;
+            }
+            let w = model::Weights::from_gguf(m, ngram.as_deref(), false)
+                .unwrap_or_else(|e| cannot(format!("open model: {e}")));
             let c = &w.cfg;
-            println!("model    {model_path}");
+            println!("model    {}", model_path.display());
             println!("profile  {}", w.layout.name());
             println!("ngram    {}", w.ngram);
             let census: Vec<String> = model::verify::census(&w.model)
@@ -141,10 +177,12 @@ fn main() {
             } else {
                 text
             };
-            let tok = tokenizer::Tokenizer::from_gguf(&w.model).unwrap();
+            let m = open(&model_path);
+            let tok = tokenizer::Tokenizer::from_gguf(&m).unwrap();
             println!("{:?}", tok.encode(&text, special));
         }
         Some("render") => {
+            let m = open(&model_path);
             let mut s = String::new();
             std::io::stdin().read_to_string(&mut s).unwrap();
             let req: serde_json::Value = serde_json::from_str(&s).expect("request JSON");
@@ -157,7 +195,7 @@ fn main() {
                         std::process::exit(2)
                     })
                 });
-            let t = template::ChatTemplate::from_gguf(&w.model).unwrap();
+            let t = template::ChatTemplate::from_gguf(&m).unwrap();
             let tools = req.get("tools").map(template::normalize_tools);
             let prompt = t
                 .render(
@@ -170,7 +208,7 @@ fn main() {
                     eprintln!("template error: {e}");
                     std::process::exit(2)
                 });
-            let tok = tokenizer::Tokenizer::from_gguf(&w.model).unwrap();
+            let tok = tokenizer::Tokenizer::from_gguf(&m).unwrap();
             let ids = tok.encode(&prompt, true);
             println!("{prompt}\n---\n{} tokens: {ids:?}", ids.len());
         }

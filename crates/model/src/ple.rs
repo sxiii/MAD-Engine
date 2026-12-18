@@ -79,9 +79,11 @@ pub fn embedding(w: &Weights, rows: &[u64; N_HEADS]) -> Vec<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Arch;
 
     pub(super) fn cfg() -> Config {
         Config {
+            arch: Arch::Qwen4Exp,
             n_embd: 2048,
             n_layer: 40,
             n_layer_total: 41,

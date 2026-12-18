@@ -1,12 +1,36 @@
 //! Hyperparameters read from the GGUF metadata.
+//!
+//! Two GGUF architectures are recognised, each with its own expected shape (the engine is not
+//! general): `qwen4exp` (Qwen4-35B-A3B: hyper-connections, PLE, sparse-attention indexer, MTP
+//! block) and `qwen35moe` (Qwen3.6-35B-A3B: no hyper-connections, no PLE, no indexer, and the
+//! UD-IQ4_XS file carries no MTP block). Anything else fails loudly.
 
 use super::*;
 
+/// The GGUF architectures this crate can read. The GPU engine currently serves only
+/// [`Arch::Qwen4Exp`]; [`Arch::Qwen35Moe`] parses so the CLI and tooling can inspect it, and
+/// [`Weights::from_gguf`] refuses it until the engine port lands (TODO QM section).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Arch {
+    Qwen4Exp,
+    Qwen35Moe,
+}
+
+impl Arch {
+    pub fn prefix(self) -> &'static str {
+        match self {
+            Arch::Qwen4Exp => "qwen4exp",
+            Arch::Qwen35Moe => "qwen35moe",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Config {
+    pub arch: Arch,
     pub n_embd: usize,        // 2048
     pub n_layer: usize,       // 40 trunk layers
-    pub n_layer_total: usize, // 41 incl. MTP block
+    pub n_layer_total: usize, // 41 incl. MTP block (qwen4exp); 40 without one (qwen35moe)
     pub n_head: usize,        // 16
     pub n_head_kv: usize,     // 2
     pub head_dim: usize,      // 256 (key and value length)
@@ -23,14 +47,14 @@ pub struct Config {
     pub ssm_groups: usize,          // 16 key heads
     pub ssm_dt_rank: usize,         // 32 value heads
     pub ssm_inner: usize,           // 4096
-    pub hc: usize,                  // 4 hyper-connection streams
-    pub hc_rank: usize,             // 256
-    pub idx_heads: usize,           // 4
+    pub hc: usize,                  // 4 hyper-connection streams (1 = none, qwen35moe)
+    pub hc_rank: usize,             // 256 (0 when hc == 1)
+    pub idx_heads: usize,           // 4 (0 = no sparse-attention indexer, qwen35moe)
     pub idx_head_dim: usize,        // 128
     pub idx_top_k: usize,           // 2048
-    pub compress_ratio: usize,      // 4
+    pub compress_ratio: usize,      // 4 (0 = no K/V compression)
     pub recurrent: Vec<bool>,       // per trunk layer
-    pub ple_layer: usize,           // 1
+    pub ple_layer: usize,           // 1 (0 = no PLE)
     pub ple_ngram: usize,           // 3
     pub ple_heads_per_ngram: usize, // 8
     pub ple_conv_kernel: usize,     // 4
@@ -49,6 +73,25 @@ pub struct Config {
     pub context_train: usize,
 }
 
+impl Config {
+    /// Hyper-connections (residual stream mixer) exist only on `qwen4exp`.
+    pub fn has_hc(&self) -> bool {
+        self.hc > 1
+    }
+    /// Per-layer embeddings / n-gram PLE exist only on `qwen4exp`.
+    pub fn has_ple(&self) -> bool {
+        self.ple_layer != 0
+    }
+    /// The sparse-attention indexer exists only on `qwen4exp`.
+    pub fn has_indexer(&self) -> bool {
+        self.idx_top_k != 0
+    }
+    /// A next-token (MTP) draft block exists only when the file carries one.
+    pub fn has_mtp(&self) -> bool {
+        self.n_layer_total != self.n_layer
+    }
+}
+
 fn ints(m: &Model, k: &str) -> Result<Vec<u64>> {
     m.kv(k)
         .and_then(|v| v.as_array())
@@ -60,72 +103,130 @@ fn ints(m: &Model, k: &str) -> Result<Vec<u64>> {
 
 impl Config {
     pub fn from_gguf(m: &Model) -> Result<Config> {
-        let arch = m.kv_str("general.architecture")?;
-        if arch != "qwen4exp" {
-            return Err(Error(format!("architecture {arch}, expected qwen4exp")));
-        }
-        let a = |k: &str| m.kv_u64(&format!("qwen4exp.{k}")).map(|v| v as usize);
-        let n_layer_total = a("block_count")?;
-        let nextn = a("nextn_predict_layers")?;
-        let rec: Vec<bool> = m
-            .kv("qwen4exp.attention.recurrent_layers")
+        let arch = match m.kv_str("general.architecture")? {
+            "qwen4exp" => Arch::Qwen4Exp,
+            "qwen35moe" => Arch::Qwen35Moe,
+            other => {
+                return Err(Error(format!(
+                    "architecture {other}, expected qwen4exp or qwen35moe"
+                )));
+            }
+        };
+        let p = arch.prefix();
+        let a = |k: &str| m.kv_u64(&format!("{p}.{k}"));
+        let block_count = a("block_count")? as usize;
+        // The UD files of qwen35moe carry no draft block; qwen4exp always has exactly one.
+        let nextn = match a("nextn_predict_layers") {
+            Ok(v) => v as usize,
+            Err(_) if arch == Arch::Qwen35Moe => 0,
+            Err(e) => return Err(e.into()),
+        };
+        let n_layer_total = block_count;
+        let rec = match m.kv(&format!("{p}.attention.recurrent_layers")) {
+            Some(v) => v
+                .as_array()
+                .ok_or_else(|| Error("recurrent_layers is not an array".into()))?
+                .iter()
+                .map(|v| v.as_bool().unwrap_or(false))
+                .collect::<Vec<bool>>(),
+            None => {
+                // qwen35moe has no bool array: the pattern comes from full_attention_interval.
+                let interval = a("full_attention_interval")? as usize;
+                if interval == 0 {
+                    return Err(Error(
+                        "missing recurrent_layers and full_attention_interval".into(),
+                    ));
+                }
+                (0..n_layer_total)
+                    .map(|il| (il + 1) % interval != 0)
+                    .collect()
+            }
+        };
+        let sec = ints(m, &format!("{p}.rope.dimension_sections"))?;
+        let ple_layers: Vec<u64> = m
+            .kv(&format!("{p}.ple.layers"))
             .and_then(|v| v.as_array())
-            .ok_or_else(|| Error("missing recurrent_layers".into()))?
-            .iter()
-            .map(|v| v.as_bool().unwrap_or(false))
-            .collect();
-        let sec = ints(m, "qwen4exp.rope.dimension_sections")?;
-        let ple_layers = ints(m, "qwen4exp.ple.layers")?;
-        let cr = ints(m, "qwen4exp.attention.compress_ratios")?;
+            .map(|a| {
+                a.iter()
+                    .map(|v| {
+                        v.as_u64()
+                            .ok_or_else(|| Error("ple.layers: non-integer".into()))
+                    })
+                    .collect::<Result<Vec<_>>>()
+            })
+            .transpose()?
+            .unwrap_or_default();
+        let cr: Vec<u64> = m
+            .kv(&format!("{p}.attention.compress_ratios"))
+            .and_then(|v| v.as_array())
+            .map(|a| {
+                a.iter()
+                    .map(|v| {
+                        v.as_u64()
+                            .ok_or_else(|| Error("compress_ratios: non-integer".into()))
+                    })
+                    .collect::<Result<Vec<_>>>()
+            })
+            .transpose()?
+            .unwrap_or_default();
         if nextn > n_layer_total
             || rec.len() < n_layer_total - nextn
             || sec.len() != 4
-            || ple_layers.len() != 1
+            || (!ple_layers.is_empty() && ple_layers.len() != 1)
         {
             return Err(Error("invalid layer, RoPE or PLE metadata".into()));
         }
+        // Optional-subsystem defaults: 0 / empty means "not in this file".
+        let opt = |k: &str| a(k).map(|v| v as usize).unwrap_or(0);
+        let opt_arr = |k: &str| -> Vec<u64> {
+            m.kv(&format!("{p}.{k}"))
+                .and_then(|v| v.as_array())
+                .map(|a| a.iter().filter_map(|v| v.as_u64()).collect())
+                .unwrap_or_default()
+        };
         let c = Config {
-            n_embd: a("embedding_length")?,
+            arch,
+            n_embd: a("embedding_length")? as usize,
             n_layer: n_layer_total - nextn,
             n_layer_total,
-            n_head: a("attention.head_count")?,
-            n_head_kv: a("attention.head_count_kv")?,
-            head_dim: a("attention.key_length")?,
-            rope_dims: a("rope.dimension_count")?,
+            n_head: a("attention.head_count")? as usize,
+            n_head_kv: a("attention.head_count_kv")? as usize,
+            head_dim: a("attention.key_length")? as usize,
+            rope_dims: a("rope.dimension_count")? as usize,
             rope_sections: [
                 sec[0] as usize,
                 sec[1] as usize,
                 sec[2] as usize,
                 sec[3] as usize,
             ],
-            rope_freq_base: m.kv_f64("qwen4exp.rope.freq_base")?,
-            rms_eps: m.kv_f64("qwen4exp.attention.layer_norm_rms_epsilon")? as f32,
-            n_expert: a("expert_count")?,
-            n_expert_used: a("expert_used_count")?,
-            expert_ff: a("expert_feed_forward_length")?,
-            shared_ff: a("expert_shared_feed_forward_length")?,
-            ssm_conv_kernel: a("ssm.conv_kernel")?,
-            ssm_state: a("ssm.state_size")?,
-            ssm_groups: a("ssm.group_count")?,
-            ssm_dt_rank: a("ssm.time_step_rank")?,
-            ssm_inner: a("ssm.inner_size")?,
-            hc: a("hyper_connection.count")?,
-            hc_rank: a("hyper_connection.low_rank")?,
-            idx_heads: a("attention.indexer.head_count")?,
-            idx_head_dim: a("attention.indexer.key_length")?,
-            idx_top_k: a("attention.indexer.top_k")?,
+            rope_freq_base: m.kv_f64(&format!("{p}.rope.freq_base"))?,
+            rms_eps: m.kv_f64(&format!("{p}.attention.layer_norm_rms_epsilon"))? as f32,
+            n_expert: a("expert_count")? as usize,
+            n_expert_used: a("expert_used_count")? as usize,
+            expert_ff: a("expert_feed_forward_length")? as usize,
+            shared_ff: a("expert_shared_feed_forward_length")? as usize,
+            ssm_conv_kernel: opt("ssm.conv_kernel"),
+            ssm_state: opt("ssm.state_size"),
+            ssm_groups: opt("ssm.group_count"),
+            ssm_dt_rank: opt("ssm.time_step_rank"),
+            ssm_inner: opt("ssm.inner_size"),
+            hc: opt("hyper_connection.count").max(if arch == Arch::Qwen35Moe { 1 } else { 0 }),
+            hc_rank: opt("hyper_connection.low_rank"),
+            idx_heads: opt("attention.indexer.head_count"),
+            idx_head_dim: opt("attention.indexer.key_length"),
+            idx_top_k: opt("attention.indexer.top_k"),
             compress_ratio: cr.iter().copied().find(|&v| v != 0).unwrap_or(0) as usize,
             recurrent: rec[..n_layer_total - nextn].to_vec(),
-            ple_layer: ple_layers[0] as usize,
-            ple_ngram: a("ple.ngram_size")?,
-            ple_heads_per_ngram: a("ple.heads_per_ngram")?,
-            ple_conv_kernel: a("ple.conv_kernel")?,
-            ple_dim: a("embedding_length_per_layer_input")?,
-            ple_eos: a("ple.eos_token_id")? as u32,
-            ple_image: a("ple.image_token_id")? as u32,
-            ple_multipliers: ints(m, "qwen4exp.ple.layer_multipliers")?,
-            ple_head_offsets: ints(m, "qwen4exp.ple.head_offsets")?,
-            ple_head_vocab: ints(m, "qwen4exp.ple.head_vocab_sizes")?,
+            ple_layer: ple_layers.first().copied().unwrap_or(0) as usize,
+            ple_ngram: opt("ple.ngram_size"),
+            ple_heads_per_ngram: opt("ple.heads_per_ngram"),
+            ple_conv_kernel: opt("ple.conv_kernel"),
+            ple_dim: opt("embedding_length_per_layer_input"),
+            ple_eos: opt("ple.eos_token_id") as u32,
+            ple_image: opt("ple.image_token_id") as u32,
+            ple_multipliers: opt_arr("ple.layer_multipliers"),
+            ple_head_offsets: opt_arr("ple.head_offsets"),
+            ple_head_vocab: opt_arr("ple.head_vocab_sizes"),
             ple_global_scale: m
                 .kv("mad.ple.global_scale")
                 .and_then(|v| v.as_f64())
@@ -137,18 +238,17 @@ impl Config {
                 .unwrap_or(0),
             eos: m.kv_u64("tokenizer.ggml.eos_token_id")? as u32,
             pad: m.kv_u64("tokenizer.ggml.padding_token_id")? as u32,
-            context_train: a("context_length")?,
+            context_train: a("context_length")? as usize,
         };
         c.check()?;
         Ok(c)
     }
 
-    /// This engine supports exactly one shape. Fail loudly on anything else.
+    /// Each architecture supports exactly one shape. Fail loudly on anything else.
     fn check(&self) -> Result<()> {
-        let expect = [
+        let mut expect = vec![
             ("n_embd", self.n_embd, 2048),
             ("n_layer", self.n_layer, 40),
-            ("n_layer_total", self.n_layer_total, 41),
             ("n_head", self.n_head, 16),
             ("n_head_kv", self.n_head_kv, 2),
             ("head_dim", self.head_dim, 256),
@@ -162,18 +262,31 @@ impl Config {
             ("ssm_groups", self.ssm_groups, 16),
             ("ssm_dt_rank", self.ssm_dt_rank, 32),
             ("ssm_inner", self.ssm_inner, 4096),
-            ("hc", self.hc, 4),
-            ("hc_rank", self.hc_rank, 256),
-            ("idx_heads", self.idx_heads, 4),
-            ("idx_head_dim", self.idx_head_dim, 128),
-            ("idx_top_k", self.idx_top_k, 2048),
-            ("compress_ratio", self.compress_ratio, 4),
-            ("ple_layer", self.ple_layer, 1),
-            ("ple_ngram", self.ple_ngram, 3),
-            ("ple_heads_per_ngram", self.ple_heads_per_ngram, 8),
-            ("ple_dim", self.ple_dim, 128),
             ("vocab", self.vocab, 248320),
         ];
+        if self.arch == Arch::Qwen4Exp {
+            expect.extend_from_slice(&[
+                ("n_layer_total", self.n_layer_total, 41),
+                ("hc", self.hc, 4),
+                ("hc_rank", self.hc_rank, 256),
+                ("idx_heads", self.idx_heads, 4),
+                ("idx_head_dim", self.idx_head_dim, 128),
+                ("idx_top_k", self.idx_top_k, 2048),
+                ("compress_ratio", self.compress_ratio, 4),
+                ("ple_layer", self.ple_layer, 1),
+                ("ple_ngram", self.ple_ngram, 3),
+                ("ple_heads_per_ngram", self.ple_heads_per_ngram, 8),
+                ("ple_dim", self.ple_dim, 128),
+            ]);
+        } else {
+            // Qwen3.6-35B-A3B: the UD file has no MTP block; an MTP-GGUF file adds it back.
+            expect.push(("n_layer_total", self.n_layer_total, 40));
+            expect.push(("hc", self.hc, 1));
+            expect.push(("hc_rank", self.hc_rank, 0));
+            expect.push(("idx_top_k", self.idx_top_k, 0));
+            expect.push(("compress_ratio", self.compress_ratio, 0));
+            expect.push(("ple_layer", self.ple_layer, 0));
+        }
         for (k, got, want) in expect {
             if got != want {
                 return Err(Error(format!(
@@ -186,19 +299,20 @@ impl Config {
                 return Err(Error(format!("unsupported layer pattern at layer {i}")));
             }
         }
-        if self.ple_head_offsets.len() != 16
-            || self.ple_head_vocab.len() != 16
-            || self.ple_multipliers.len() != 3
-            || self
-                .ple_head_offsets
-                .iter()
-                .zip(&self.ple_head_vocab)
-                .any(|(&start, &len)| {
-                    len == 0
-                        || start
-                            .checked_add(len)
-                            .is_none_or(|end| end > crate::ngram::ROWS)
-                })
+        if self.has_ple()
+            && (self.ple_head_offsets.len() != 16
+                || self.ple_head_vocab.len() != 16
+                || self.ple_multipliers.len() != 3
+                || self
+                    .ple_head_offsets
+                    .iter()
+                    .zip(&self.ple_head_vocab)
+                    .any(|(&start, &len)| {
+                        len == 0
+                            || start
+                                .checked_add(len)
+                                .is_none_or(|end| end > crate::ngram::ROWS)
+                    }))
         {
             return Err(Error("unexpected PLE table geometry".into()));
         }

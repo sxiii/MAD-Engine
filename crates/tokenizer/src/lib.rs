@@ -1,4 +1,5 @@
-//! Tokenizer for Qwen4-35B-A3B: GGUF `tokenizer.ggml.model = gpt2`, `pre = qwen4`.
+//! Tokenizer for Qwen4-35B-A3B and Qwen3.6-35B-A3B: GGUF `tokenizer.ggml.model = gpt2`,
+//! `pre = qwen4` or `pre = qwen35` (the same custom regex in llama.cpp).
 //!
 //! Port of llama.cpp's behaviour (MIT): `unicode_regex_split_custom_qwen35` (src/unicode.cpp) for the
 //! pre-tokenizer, `llm_tokenizer_bpe_session::tokenize` (src/llama-vocab.cpp) for the merges, with
@@ -203,10 +204,14 @@ pub struct Tokenizer {
 
 impl Tokenizer {
     pub fn from_gguf(m: &gguf::Model) -> Result<Tokenizer, String> {
+        // qwen4 and qwen35 share llama.cpp's `unicode_regex_split_custom_qwen35` pre-tokenizer.
         if m.kv_str("tokenizer.ggml.model").ok() != Some("gpt2")
-            || m.kv_str("tokenizer.ggml.pre").ok() != Some("qwen4")
+            || !matches!(
+                m.kv_str("tokenizer.ggml.pre").ok(),
+                Some("qwen4" | "qwen35")
+            )
         {
-            return Err("tokenizer must be gpt2 / qwen4".into());
+            return Err("tokenizer must be gpt2 / qwen4 / qwen35".into());
         }
         let arr = |k: &str| {
             m.kv(k)

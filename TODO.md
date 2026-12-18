@@ -130,6 +130,45 @@ benchmarks or memory spill.
 
 ---
 
+## QM — Qwen3.6-35B-A3B (`qwen35moe`) as a second model (user request 2026-12-18)
+
+The user asked whether Qwen3.6-35B-A3B fits this engine or needs a fork; the diff (`research/13`)
+shows the same skeleton minus hyper-connections, PLE, the indexer and (in the UD file) the MTP
+block, so it stays in-repo behind the arch, not a fork. Spec and tensor map: `research/13`. Built
+2026-12-18: `Config::from_gguf` parses `qwen35moe` (recurrent pattern from
+`full_attention_interval`, absent subsystems read as off); `Weights::from_gguf` refuses it with a
+loud TODO QM error; `amd-engine info/tokenize/render` inspect any parsed arch without the GPU
+(tokenizer accepts `pre = qwen35`, the same llama.cpp regex as qwen4); the chat template needed no
+change (the crate renders the GGUF-embedded Jinja). Verified on the first 40 MB of
+`unsloth/Qwen3.6-35B-A3B-UD-IQ4_XS.gguf` (sparse-padded to full size): `info` prints the shape,
+`tokenize` and `render` produce ids (18-token haiku prompt renders through the thinking template).
+No card involved; the model file itself is not local yet (`~/models/qwen3.6.gguf` is a dead ollama
+symlink).
+
+- [x] QM1 `host` `model`: Qwen3.6 weight views, done 2026-12-18 as a **parallel struct, not
+  optionals on `Weights`** — `model::qwen35::{Qwen35Weights, Q35Layer, Q35Mixer, Q35Gdn, Q35Attn}`
+  (`crates/model/src/qwen35.rs`): plain residual (attn_norm + post_attention_norm), GDN from the
+  separate `attn_qkv` + `attn_gate` + `ssm_alpha`/`ssm_beta`, dense attention without indexer
+  tensors, MoE shared with the Qwen4 loader, MTP refused (`has_mtp()`), and a full tensor-coverage
+  assert (all 733 tensors referenced, nothing extra) at load. The 90 `hc_attn`/`mtp`/`ple_table`
+  call sites in engine/reference/server would all have to grow an `Option`, buying nothing while
+  the engine graph is Qwen4-only. The `load.rs` guard **stays** until QM3 (the engine still cannot
+  run this arch); `cargo test -p model` green with `AMD_ENGINE_QWEN36` on the real UD-IQ4_XS header.
+- [~] QM2 `host` `reference`: CPU forward for `qwen35moe` **built 2026-12-18, parity pending**.
+  `reference::qwen35::{Q35Reference, Q35State}` (`crates/reference/src/qwen35.rs` + `qwen35/layers.rs`):
+  plain residual, dense GQA attention with sigmoid output gate, GDN as research/01 §5 with the
+  **`silu(z)`** output gate (qwen35moe.cpp:272-275 — qwen4exp uses `sigmoid(z)`), same MoE. Shape
+  smoke over all 40 layers passes on the UD-Q4_K_XS header
+  (`crates/reference/tests/qwen35_smoke.rs`, `AMD_ENGINE_QWEN36`). Parity vs llama.cpp
+  (`~/llama.cpp-rdna3` has `qwen35moe.cpp` + a build) needs the full model: **the quant crate has no
+  IQ3_S**, so UD-IQ4_XS experts (IQ3_S) cannot dequantise — use UD-Q4_K_XL (Q4_K/Q5_K/Q8_0 only) or
+  add IQ3_S. Tensor-dump integration and the parity test are the remaining half of QM2/QM5.
+- [ ] QM3 card `engine`: prefill/decode graph without the HC mixers and without the indexer/sparse
+  path; retune the grids (`tools/tune`); F16-prefill budget at 262144 ctx. Gate: KL gate + B7.
+- [ ] QM4 `host` serving: MTP speculation off unless the file carries `nextn` (the MTP-GGUF does);
+  vision tower against `mmproj-BF16.gguf`.
+- [ ] QM5 card gates: KL vs QM2, B7 bench, needle at 262144; then the README's "one model" line.
+
 ## LW — Long windows 307,200 / 524,288 / 1,048,576 (user request 2026-12-11)
 
 The user asked for 300K / 500K / 1M context. The model is trained at 1,048,576 (`research/00`, GGUF

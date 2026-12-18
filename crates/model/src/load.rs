@@ -2,7 +2,7 @@
 
 use super::*;
 
-fn get(m: &Model, name: &str) -> Result<View> {
+pub(crate) fn get(m: &Model, name: &str) -> Result<View> {
     m.tensor(name)
         .map(View::whole)
         .ok_or_else(|| Error(format!("missing tensor {name}")))
@@ -39,7 +39,7 @@ fn experts(m: &Model, name: &str) -> Result<Experts> {
     })
 }
 
-fn moe(m: &Model, il: usize) -> Result<Moe> {
+pub(crate) fn moe(m: &Model, il: usize) -> Result<Moe> {
     let p = |s: &str| format!("blk.{il}.{s}");
     Ok(Moe {
         router: get(m, &p("ffn_gate_inp.weight"))?,
@@ -164,6 +164,14 @@ impl Weights {
         mtp_q4k: bool,
     ) -> Result<Weights> {
         let cfg = Config::from_gguf(&model)?;
+        if cfg.arch != Arch::Qwen4Exp {
+            return Err(Error(format!(
+                "{}: the GPU engine serves qwen4exp (Qwen4-35B-A3B) only; the {} engine port is \
+                 not built (TODO QM)",
+                model.kv_str("general.name").unwrap_or_default(),
+                cfg.arch.prefix()
+            )));
+        }
         let layout = crate::verify::check(&model)?;
         // after the layout check: the file's Q5_K contract is verified before anything is repacked
         let repacked = if mtp_q4k {

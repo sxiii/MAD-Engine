@@ -1,4 +1,6 @@
-//! The one model this engine runs: Qwen4-35B-A3B, GGUF arch `qwen4exp`, Unsloth UD-IQ4_XS.
+//! The model this engine runs: Qwen4-35B-A3B, GGUF arch `qwen4exp`, Unsloth UD-IQ4_XS.
+//! `Config` also parses `qwen35moe` (Qwen3.6-35B-A3B) for inspection, but [`Weights::from_gguf`]
+//! refuses it until the engine port lands (TODO QM).
 //!
 //! `Config` reads the hyperparameters and refuses anything that differs from the expected shape
 //! (this engine is not general). `Weights` gives typed per-layer views; fused GGUF tensors are split
@@ -19,6 +21,7 @@ mod config;
 pub use config::*;
 pub mod draft;
 mod load;
+pub mod qwen35;
 pub use load::repack_mtp_experts;
 pub mod verify;
 
