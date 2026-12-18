@@ -82,8 +82,9 @@ serve() {
     local log; log=$(mktemp)
     ./target/release/amd-engine-server --model "$GGUF" --port "$port" --ctx 65536 --no-hud \
         >"$log" 2>&1 &
-    local pid=$!
+    pid=$!   # global: the EXIT trap outlives this function, so 'local' would break it
     finish() {
+        [ -n "${pid:-}" ] || return 0
         kill "$pid" 2>/dev/null || true
         wait "$pid" 2>/dev/null || true
     }
@@ -98,11 +99,13 @@ serve() {
     echo "-- health ok after ${i}s"
     local body
     body=$(curl -s "http://127.0.0.1:$port/v1/chat/completions" -H content-type:application/json \
-        -d '{"messages":[{"role":"user","content":"Reply with exactly: hello"}],"max_tokens":16,"temperature":0}')
+        -d '{"messages":[{"role":"user","content":"Reply with exactly: hello"}],"max_tokens":512,"temperature":0}')
     python3 - "$body" <<'EOF'
 import json, sys
 r = json.loads(sys.argv[1])
-c = r["choices"][0]["message"]["content"].strip().lower()
+m = r["choices"][0]["message"]
+# the model thinks first: accept content OR reasoning_content, budget must cover both
+c = ((m.get("content") or "") + " " + (m.get("reasoning_content") or "")).strip().lower()
 u = r.get("usage", {})
 assert u.get("completion_tokens", 0) > 0, f"no completion tokens: {r}"
 assert "hello" in c, f"unexpected content: {c!r}"
@@ -110,13 +113,13 @@ print(f"non-streaming ok: {c!r}, completion_tokens={u['completion_tokens']}")
 EOF
     local n
     n=$(curl -sN "http://127.0.0.1:$port/v1/chat/completions" -H content-type:application/json \
-        -d '{"messages":[{"role":"user","content":"Count from one to five, one word per line."}],"max_tokens":32,"temperature":0,"stream":true}' \
+        -d '{"messages":[{"role":"user","content":"Count from one to five, one word per line."}],"max_tokens":512,"temperature":0,"stream":true}' \
         | grep -c '^data: ')
     ((n > 2)) || { echo "streaming produced $n SSE events; log:"; cat "$log"; exit 1; }
     echo "-- streaming ok: $n SSE events"
     # a second request on the same loaded model (no reload between)
     curl -sf "http://127.0.0.1:$port/v1/chat/completions" -H content-type:application/json \
-        -d '{"messages":[{"role":"user","content":"Say ok"}],"max_tokens":8,"temperature":0}' >/dev/null \
+        -d '{"messages":[{"role":"user","content":"Say ok"}],"max_tokens":512,"temperature":0}' >/dev/null \
         && echo "-- second request ok"
     echo "SERVE PASS"
 }
