@@ -186,9 +186,11 @@ symlink).
   byte index — bit-exact vs `deq_q4_k` now, `q35_dbg`), and `norm_silu` spec-constant id (`SILU` is
   id 1; `&[1]` set id 0, so q35 GDN ran the qwen4 sigmoid gate). Tooling: `tools/q35-test.sh
   {host,card,bisect,regress}`; `q35_bisect` (per-layer residual vs the QM2 trace) and
-  `gdn::debug::gdn0_vs_reference` (stage-by-stage GDN isolation). Open: `q35_bisect` still shows a
-  residual rel-L2 ≈ 8.8e-2 at the first dense-attention layer (3) — sub-argmax at 32 tokens, but
-  chase it before long contexts (QM5); prefill graph, grid retune, 262144 budget. Original notes —
+  `gdn::debug::gdn0_vs_reference` and `attn::debug::attn3_vs_reference` (stage-by-stage isolation).
+  The layer-3 attention drift was the QM2 **reference**'s bug, not the engine's: it normalized Q over
+  512 dims (q|gate together) while llama.cpp's `ggml_rms_norm` reduces the 256-dim Q view per head
+  (fixed `5899bbf`). After it: `q35_bisect` green on all 40 layers (rel-L2 ≤ 7e-6, f32 noise) and
+  card parity KL ≤ 1.8e-8. Remaining QM3: prefill graph, grid retune, 262144 budget. Original notes —
   `DeviceWeights::q35` (from `general.architecture`) discriminates every `from_weights`; the
   `qwen35moe` views live in `engine/src/q35.rs` (separate GDN qkv/gate/alpha/beta, no indexer, no
   HC/PLE/MTP), the step records through `decode/record35.rs` (plain 2048 residual with
