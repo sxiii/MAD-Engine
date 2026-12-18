@@ -24,6 +24,7 @@ mod slots;
 mod sparse;
 pub use record::*;
 pub use slots::{SLOTS_MIN, kv_slots};
+pub use sparse::{shallow_limit, shallow_next};
 
 /// Blocks kept by the indexer (`idx_top_k / compress_ratio` = 2048 / 4).
 pub const TOP_BLOCKS: u32 = 512;
@@ -60,7 +61,6 @@ pub(crate) struct PrepArgs {
     pub(crate) mpos: u64,
 }
 unsafe impl Args for PrepArgs {}
-
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub(crate) struct ScoreArgs {
