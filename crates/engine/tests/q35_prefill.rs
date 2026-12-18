@@ -309,3 +309,112 @@ fn env_list(key: &str, defaults: &[usize]) -> Vec<usize> {
         Err(_) => defaults.to_vec(),
     }
 }
+
+/// Ground-truth variant of `prefill_layers35`: the CPU reference replaces the step path, so a
+/// divergence localises to the prefill itself instead of blaming one of the two GPU paths. The CPU
+/// forward runs the whole prompt in one chunk (fp32, dequantised weights) and is slow by design —
+/// this test exists to be run once, not in CI. `PF_LLAYERS` picks the checkpoints as above.
+#[test]
+#[ignore = "needs the GPU and AMD_ENGINE_QWEN36"]
+fn prefill35_vs_cpu() {
+    let Ok(mp) = std::env::var("AMD_ENGINE_QWEN36") else {
+        return eprintln!("AMD_ENGINE_QWEN36 absent, skipped");
+    };
+    let env = |k: &str, d: usize| std::env::var(k).ok().map_or(d, |v| v.parse().unwrap());
+    let (p0, n) = (env("PF_P0", 64), env("PF_NL", 64));
+    let w = model::qwen35::open(&mp).unwrap();
+    let tok = tokenizer::Tokenizer::from_gguf(&w.model).unwrap();
+    let mut text = String::new();
+    while tok.encode(&text, true).len() < p0 + n {
+        text.push_str(&format!(
+            "The capital of France is Paris, a city on the Seine. Столица России — Москва. {p0}.\n"
+        ));
+    }
+    let ids: Vec<u32> = tok.encode(&text, true).into_iter().take(p0 + n).collect();
+    assert_eq!(ids.len(), p0 + n, "prompt too short");
+    let d = 2048usize;
+    let layers = env_list("PF_LLAYERS", &[12, 13, 14, 15, 16, 20, 32, 40]);
+
+    // the CPU ground truth: one chunk of p0 + n tokens, the per-layer residual rebuilt from the
+    // trace exactly like q35_bisect does for the last token
+    let t0 = Instant::now();
+    let r = reference::qwen35::Q35Reference::new(&w, reference::qwen35::Q35Opts::default());
+    let mut st = reference::qwen35::Q35State::new(&w);
+    let mut trace: Vec<Vec<f32>> = Vec::new();
+    r.logits_traced(&mut st, &ids, Some(&mut trace));
+    println!(
+        "CPU forward of {} tokens in {:.0}s",
+        p0 + n,
+        t0.elapsed().as_secs_f64()
+    );
+    let mut want: std::collections::BTreeMap<usize, Vec<Vec<f32>>> =
+        layers.iter().map(|&l| (l, Vec::new())).collect();
+    for (t, &id) in ids[p0..p0 + n].iter().enumerate() {
+        let pos = p0 + t;
+        let mut res = w.token_embd.dequant_rows(&w.model, id as u64, 1);
+        for li in 0..w.cfg.n_layer as usize {
+            for seg in [2 * li, 2 * li + 1] {
+                let row = &trace[seg][pos * d..(pos + 1) * d];
+                for (x, &v) in res.iter_mut().zip(row) {
+                    *x += v;
+                }
+            }
+            if let Some(slot) = want.get_mut(&(li + 1)) {
+                slot.push(res[..d].to_vec());
+            }
+        }
+    }
+
+    let g = Gpu::new().unwrap();
+    let (dw, _) = load(&g, &w.model, 1 << 30).unwrap();
+    let mut dec = Decoder::new(
+        &g,
+        &dw,
+        CTX,
+        w.cfg.rms_eps,
+        w.cfg.rope_freq_base as f32,
+        false,
+    )
+    .unwrap();
+    let zero = vec![0f32; 2048];
+    let mut worst = 0f64;
+    for &nl in &layers {
+        // SAFETY: single-threaded test
+        unsafe { std::env::set_var("PF_LAYERS", nl.to_string()) };
+        dec.reset().unwrap();
+        for pos in 0..p0 {
+            dec.step_quiet(ids[pos], pos as u32, &zero).unwrap();
+        }
+        let ples = vec![0f32; n * 2048];
+        dec.prefill(&ids[p0..p0 + n], p0 as u32, &ples, false)
+            .unwrap();
+        let want_rows = &want[&nl];
+        let mut e: Vec<(f64, usize)> = (0..n)
+            .map(|t| {
+                let got = dec.prefill_residual(t as u32).unwrap();
+                (rel_l2(&got[..d], &want_rows[t][..d]), t)
+            })
+            .collect();
+        e.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let kind = if w.cfg.is_recurrent(nl - 1) {
+            "gdn "
+        } else {
+            "attn"
+        };
+        println!(
+            "  after {nl:>2} layers ({kind}): {:.2e} / {:.2e} (token {})",
+            e[n / 2].0,
+            e[n - 1].0,
+            e[n - 1].1
+        );
+        worst = worst.max(e[n - 1].0);
+    }
+    unsafe { std::env::remove_var("PF_LAYERS") };
+    println!("worst vs the CPU reference {worst:.3e}");
+    assert!(
+        worst < 0.05,
+        "prefill diverges from the CPU reference: {worst:e}"
+    );
+    dec.destroy();
+    dw.free(&g);
+}
