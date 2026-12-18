@@ -206,9 +206,29 @@ fn prefill_layers35() {
             want.push(dec.snapshots().unwrap().res.clone());
         }
     }
-    println!("chunk of {n} tokens at position {p0}: residual rel-L2 after L layers");
+    println!(
+        "chunk of {n} tokens at position {p0}: residual rel-L2 after L layers \
+         (PF_F16={:?}, PF_MOE_MV={:?})",
+        std::env::var("PF_F16"),
+        std::env::var("PF_MOE_MV"),
+    );
+    // the L = 0 expectation: the CPU dequant of each chunk token's embedding row
+    let m = gguf::Model::open(&mp).unwrap();
+    let et = m.tensor("token_embd.weight").unwrap();
+    let payload = m.data(et);
+    let rb = et.row_byte_len() as usize;
+    let embeds: Vec<Vec<f32>> = ids[p0..p0 + n]
+        .iter()
+        .map(|&tok| {
+            let mut v = vec![0f32; 2048];
+            quant::deq_q4_k(&payload[tok as usize * rb..(tok as usize + 1) * rb], &mut v);
+            v
+        })
+        .collect();
     let mut worst_all = 0f64;
-    for layers in [1usize, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 28, 32, 36, 40] {
+    for layers in [
+        0usize, 1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 28, 32, 36, 40,
+    ] {
         // SAFETY: single-threaded test
         unsafe { std::env::set_var("PF_LAYERS", layers.to_string()) };
         dec.reset().unwrap();
@@ -225,7 +245,12 @@ fn prefill_layers35() {
                     got.iter().all(|v| v.is_finite()),
                     "layer {layers} token {t}: not finite"
                 );
-                (rel_l2(&got[..2048], &want[t][layers - 1][..2048]), t)
+                let want_row: &[f32] = if layers == 0 {
+                    &embeds[t]
+                } else {
+                    &want[t][layers - 1][..2048]
+                };
+                (rel_l2(&got[..2048], want_row), t)
             })
             .collect();
         e.sort_by(|a, b| a.0.total_cmp(&b.0));
