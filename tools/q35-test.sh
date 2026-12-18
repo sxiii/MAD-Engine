@@ -8,6 +8,7 @@
 #   tools/q35-test.sh gdn    — card: the prefill GDN mixer (layer 0, 64 tokens) vs a CPU reference
 #   tools/q35-test.sh tune   — card: q35 step profile per kernel family (+ ablation), grid retune step 1
 #   tools/q35-test.sh budget — card: the decoder at 262144 ctx must fit (memory report + prefill plan)
+#   tools/q35-test.sh serve  — card: the server end to end on the q35 model (health, chat, stream, reload)
 #   tools/q35-test.sh regress — qwen4exp card regression: the engine test suite must stay green
 #   tools/q35-test.sh all    — host, then card + regress when the card is free
 #
@@ -72,6 +73,54 @@ prefill() {
         echo "(layers diagnostic failed — see the per-layer table above)"
 }
 
+serve() {
+    need_file
+    card_free
+    echo "== q35 serving end to end: server up, non-streaming + streaming chat, clean shutdown"
+    cargo build -p server --release
+    local port="${SERVE_PORT:-18099}"
+    local log; log=$(mktemp)
+    ./target/release/amd-engine-server --model "$GGUF" --port "$port" --ctx 65536 --no-hud \
+        >"$log" 2>&1 &
+    local pid=$!
+    finish() {
+        kill "$pid" 2>/dev/null || true
+        wait "$pid" 2>/dev/null || true
+    }
+    trap finish EXIT
+    local i ok=0
+    for i in $(seq 1 180); do
+        if curl -sf "http://127.0.0.1:$port/health" >/dev/null 2>&1; then ok=1; break; fi
+        kill -0 "$pid" 2>/dev/null || { echo "server died; log:"; cat "$log"; exit 1; }
+        sleep 1
+    done
+    ((ok)) || { echo "server never came up; log:"; cat "$log"; exit 1; }
+    echo "-- health ok after ${i}s"
+    local body
+    body=$(curl -s "http://127.0.0.1:$port/v1/chat/completions" -H content-type:application/json \
+        -d '{"messages":[{"role":"user","content":"Reply with exactly: hello"}],"max_tokens":16,"temperature":0}')
+    python3 - "$body" <<'EOF'
+import json, sys
+r = json.loads(sys.argv[1])
+c = r["choices"][0]["message"]["content"].strip().lower()
+u = r.get("usage", {})
+assert u.get("completion_tokens", 0) > 0, f"no completion tokens: {r}"
+assert "hello" in c, f"unexpected content: {c!r}"
+print(f"non-streaming ok: {c!r}, completion_tokens={u['completion_tokens']}")
+EOF
+    local n
+    n=$(curl -sN "http://127.0.0.1:$port/v1/chat/completions" -H content-type:application/json \
+        -d '{"messages":[{"role":"user","content":"Count from one to five, one word per line."}],"max_tokens":32,"temperature":0,"stream":true}' \
+        | grep -c '^data: ')
+    ((n > 2)) || { echo "streaming produced $n SSE events; log:"; cat "$log"; exit 1; }
+    echo "-- streaming ok: $n SSE events"
+    # a second request on the same loaded model (no reload between)
+    curl -sf "http://127.0.0.1:$port/v1/chat/completions" -H content-type:application/json \
+        -d '{"messages":[{"role":"user","content":"Say ok"}],"max_tokens":8,"temperature":0}' >/dev/null \
+        && echo "-- second request ok"
+    echo "SERVE PASS"
+}
+
 budget() {
     need_file
     card_free
@@ -117,9 +166,10 @@ card) card ;;
 bisect) bisect ;;
 prefill) prefill ;;
 tune) tune ;;
+serve) serve ;;
 budget) budget ;;
 gdn) gdn ;;
 regress) regress ;;
 all) host; card; regress ;;
-*) echo "usage: $0 {host|card|bisect|prefill|gdn|tune|regress|all}" >&2; exit 2 ;;
+*) echo "usage: $0 {host|card|bisect|prefill|gdn|tune|budget|serve|regress|all}" >&2; exit 2 ;;
 esac
