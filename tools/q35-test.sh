@@ -6,6 +6,7 @@
 #   tools/q35-test.sh bisect — card: per-layer residual vs the QM2 trace; prints the first diverging layer
 #   tools/q35-test.sh prefill — card: q35 prefill chunks vs steps (KL informational) + layers diagnostic
 #   tools/q35-test.sh gdn    — card: the prefill GDN mixer (layer 0, 64 tokens) vs a CPU reference
+#   tools/q35-test.sh tune   — card: q35 step profile per kernel family (+ ablation), grid retune step 1
 #   tools/q35-test.sh regress — qwen4exp card regression: the engine test suite must stay green
 #   tools/q35-test.sh all    — host, then card + regress when the card is free
 #
@@ -70,6 +71,13 @@ prefill() {
         echo "(layers diagnostic failed — see the per-layer table above)"
 }
 
+tune() {
+    need_file
+    card_free
+    echo "== q35 step profile (per-family GPU µs, QM3 grid retune step 1)"
+    cargo run -p engine --release --example q35_profile -- --steps 48 --depth 1024 --abl 1
+}
+
 gdn() {
     need_file
     card_free
@@ -88,8 +96,9 @@ host) host ;;
 card) card ;;
 bisect) bisect ;;
 prefill) prefill ;;
+tune) tune ;;
 gdn) gdn ;;
 regress) regress ;;
 all) host; card; regress ;;
-*) echo "usage: $0 {host|card|bisect|prefill|gdn|regress|all}" >&2; exit 2 ;;
+*) echo "usage: $0 {host|card|bisect|prefill|gdn|tune|regress|all}" >&2; exit 2 ;;
 esac
