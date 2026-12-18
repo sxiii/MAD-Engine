@@ -32,6 +32,12 @@ impl<'g> Decoder<'g> {
             .ok()
             .and_then(|v| v.parse::<i32>().ok())
             .unwrap_or(-1);
+        // PF_MIX_BREAK = li stops after layer li's mixer add: the residual then stands before that
+        // layer's MoE, splitting a divergence into mixer vs routing/experts (QM3 bisection).
+        let mix_break = std::env::var("PF_MIX_BREAK")
+            .ok()
+            .and_then(|v| v.parse::<i32>().ok())
+            .unwrap_or(-1);
         let res = a.res;
         self.k
             .ple
@@ -58,6 +64,9 @@ impl<'g> Decoder<'g> {
                 .plain
                 .record_add_cols(&mut r, res, a.out, res, 8192, 2048, 8192, n);
             r.barrier();
+            if mix_break >= 0 && li as i32 == mix_break {
+                break;
+            }
             if until_gdn && li == 0 {
                 break;
             }

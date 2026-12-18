@@ -333,7 +333,15 @@ fn prefill35_vs_cpu() {
     let ids: Vec<u32> = tok.encode(&text, true).into_iter().take(p0 + n).collect();
     assert_eq!(ids.len(), p0 + n, "prompt too short");
     let d = 2048usize;
-    let layers = env_list("PF_LLAYERS", &[12, 13, 14, 15, 16, 20, 32, 40]);
+    // PF_MIX_BREAK = li stops the trunk after layer li's mixer add: the residual then stands
+    // before that layer's MoE, splitting a divergence into mixer vs routing/experts.
+    let mix_stop = std::env::var("PF_MIX_BREAK")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok());
+    let layers = match mix_stop {
+        Some(s) => vec![s + 1],
+        None => env_list("PF_LLAYERS", &[12, 13, 14, 15, 16, 20, 32, 40]),
+    };
 
     // the CPU ground truth: one chunk of p0 + n tokens, the per-layer residual rebuilt from the
     // trace exactly like q35_bisect does for the last token
@@ -353,11 +361,17 @@ fn prefill35_vs_cpu() {
         let pos = p0 + t;
         let mut res = w.token_embd.dequant_rows(&w.model, id as u64, 1);
         for li in 0..w.cfg.n_layer as usize {
-            for seg in [2 * li, 2 * li + 1] {
-                let row = &trace[seg][pos * d..(pos + 1) * d];
-                for (x, &v) in res.iter_mut().zip(row) {
-                    *x += v;
-                }
+            let row = &trace[2 * li][pos * d..(pos + 1) * d];
+            for (x, &v) in res.iter_mut().zip(row) {
+                *x += v;
+            }
+            if mix_stop == Some(li) {
+                want.get_mut(&(li + 1)).unwrap().push(res[..d].to_vec());
+                break; // the mixer add is where PF_MIX_BREAK stops the trunk
+            }
+            let row = &trace[2 * li + 1][pos * d..(pos + 1) * d];
+            for (x, &v) in res.iter_mut().zip(row) {
+                *x += v;
             }
             if let Some(slot) = want.get_mut(&(li + 1)) {
                 slot.push(res[..d].to_vec());
@@ -380,7 +394,12 @@ fn prefill35_vs_cpu() {
     let mut worst = 0f64;
     for &nl in &layers {
         // SAFETY: single-threaded test
-        unsafe { std::env::set_var("PF_LAYERS", nl.to_string()) };
+        unsafe {
+            std::env::set_var("PF_LAYERS", nl.to_string());
+            if mix_stop == Some(nl - 1) {
+                std::env::set_var("PF_MIX_BREAK", (nl - 1).to_string());
+            }
+        };
         dec.reset().unwrap();
         for pos in 0..p0 {
             dec.step_quiet(ids[pos], pos as u32, &zero).unwrap();
@@ -409,7 +428,10 @@ fn prefill35_vs_cpu() {
         );
         worst = worst.max(e[n - 1].0);
     }
-    unsafe { std::env::remove_var("PF_LAYERS") };
+    unsafe {
+        std::env::remove_var("PF_LAYERS");
+        std::env::remove_var("PF_MIX_BREAK");
+    }
     println!("worst vs the CPU reference {worst:.3e}");
     assert!(
         worst < 0.05,
