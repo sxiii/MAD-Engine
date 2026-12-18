@@ -180,7 +180,15 @@ symlink).
 - [x] FWSP vendored into this workspace 2026-12-18 (`crates/fwsp-core|oqe-conv|plegg|loopguard`,
   commit `19afcb1`); the workspace builds and tests without the external `~/crates` symlink, so
   the MAD-FWSP repo can retire once the user confirms.
-- [~] QM3 card `engine`: **decode step done 2026-12-18 (host-verified only, no card run yet)** —
+- [~] QM3 card `engine`: **card-verified 2026-12-18** — `tools/q35-test.sh card` green on RX 7900
+  XTX (32 greedy tokens, 0 wrong on both prompts, ~5.3 ms/token ≈ 190 tok/s; ru keeps one 0.0125
+  near-tie). Card bugs fixed on the way: `embed_q4k` (missing q nibble, dmin half, `(sub>>1)*32`
+  byte index — bit-exact vs `deq_q4_k` now, `q35_dbg`), and `norm_silu` spec-constant id (`SILU` is
+  id 1; `&[1]` set id 0, so q35 GDN ran the qwen4 sigmoid gate). Tooling: `tools/q35-test.sh
+  {host,card,bisect,regress}`; `q35_bisect` (per-layer residual vs the QM2 trace) and
+  `gdn::debug::gdn0_vs_reference` (stage-by-stage GDN isolation). Open: `q35_bisect` still shows a
+  residual rel-L2 ≈ 8.8e-2 at the first dense-attention layer (3) — sub-argmax at 32 tokens, but
+  chase it before long contexts (QM5); prefill graph, grid retune, 262144 budget. Original notes —
   `DeviceWeights::q35` (from `general.architecture`) discriminates every `from_weights`; the
   `qwen35moe` views live in `engine/src/q35.rs` (separate GDN qkv/gate/alpha/beta, no indexer, no
   HC/PLE/MTP), the step records through `decode/record35.rs` (plain 2048 residual with
