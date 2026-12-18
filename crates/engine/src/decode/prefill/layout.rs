@@ -162,7 +162,7 @@ pub(super) fn gdn_s(base: u64, t: u64, wbig: u64, split: bool) -> (GdnS, u64) {
     );
     let s = GdnS {
         qkvz: b.take(t * 12288 * 4),
-        ba: b.take(t * 64 * 4),
+        ba: b.take(t * 128 * 4),
         qkv,
         o: out,
         y: out,

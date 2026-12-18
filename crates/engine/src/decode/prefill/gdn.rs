@@ -124,7 +124,16 @@ impl<'g> Decoder<'g> {
                     s.qkvz + 8192 * 4,
                     12288,
                 ),
-                mixed("gemm_f16:q35_ba", w.ba_ty, w.ba, w.ba_rb, 32, wba, s.ba, 64),
+                mixed(
+                    "gemm_f16:q35_ba",
+                    w.ba_ty,
+                    w.ba,
+                    w.ba_rb,
+                    32,
+                    wba,
+                    s.ba,
+                    128,
+                ),
                 mixed(
                     "gemm_f16:q35_alpha",
                     w.ba_ty,
@@ -133,7 +142,7 @@ impl<'g> Decoder<'g> {
                     32,
                     wal,
                     s.ba + 32 * 4,
-                    64,
+                    128,
                 ),
             ]
         } else {
@@ -172,15 +181,25 @@ impl<'g> Decoder<'g> {
         }
         r.barrier();
         self.pf_mul2(r, pf, &in_prods[0], n);
-        for p in &in_prods[1..] {
-            self.pf_mul(r, pf, p, n);
+        // qwen35moe splits beta/alpha into two 32-row products sharing one 128-float ba slot: the
+        // GEMM writes pad(32) = 64 rows each, so beta's zero padding occupies the rows alpha then
+        // overwrites — beta must finish before alpha starts (qwen4exp's fused ba is one product).
+        if w.q35 {
+            self.pf_mul(r, pf, &in_prods[1], n); // z
+            self.pf_mul(r, pf, &in_prods[2], n); // beta
+            r.barrier();
+            self.pf_mul(r, pf, &in_prods[3], n); // alpha
+        } else {
+            for p in &in_prods[1..] {
+                self.pf_mul(r, pf, p, n);
+            }
         }
         r.barrier();
         if stage == 0 {
             dbg(r, s.qkvz, 12288, 8192, 0); // the q | k | v projections
         }
         if stage == 4 {
-            dbg(r, s.ba, 64, 64, 0); // the beta | alpha projections
+            dbg(r, s.ba, if w.q35 { 128 } else { 64 }, 64, 0); // the beta | alpha projections
         }
         if stage == 5 {
             dbg(r, s.qkvz + 8192 * 4, 12288, 4096, 0); // the z gate projections
@@ -224,6 +243,7 @@ impl<'g> Decoder<'g> {
                 }
             }
         }
+        let ba_stride = if w.q35 { 128 } else { 64 }; // q35 packs beta | alpha in a 128-float slot
         let sequential = |r: &mut Recorder<'g>| {
             r.dispatch(
                 &pf.delta.0,
@@ -236,7 +256,7 @@ impl<'g> Decoder<'g> {
                     a: w.a,
                     o: s.o,
                     n: nr,
-                    ba_stride: 64,
+                    ba_stride,
                     n_all: n,
                     pad: 0,
                 },
@@ -253,7 +273,7 @@ impl<'g> Decoder<'g> {
                 o: s.o,
                 scr: a.fam + bytes,
                 n: nr,
-                ba_stride: 64,
+                ba_stride,
                 n_all: n,
                 pad: 0,
             };
