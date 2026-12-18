@@ -316,7 +316,17 @@ impl MoeKernels {
             ..Batch::ONE
         };
         if routed {
-            mv.record_batch(r, w.gate.ty, w.gate.addr, 2048, w.gate.rb, FF, x, s.g, &gu(&w.gate));
+            mv.record_batch(
+                r,
+                w.gate.ty,
+                w.gate.addr,
+                2048,
+                w.gate.rb,
+                FF,
+                x,
+                s.g,
+                &gu(&w.gate),
+            );
             mv.record_batch(r, w.up.ty, w.up.addr, 2048, w.up.rb, FF, x, s.u, &gu(&w.up));
         }
         if shared {

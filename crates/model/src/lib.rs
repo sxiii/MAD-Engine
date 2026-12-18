@@ -164,6 +164,9 @@ impl Attn {
     }
 }
 
+// The variants never coexist (one mixer per layer) and the layer count is small, so the
+// indirection a Box would add to every gdn step is not worth 256 bytes of padding.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone)]
 pub enum Mixer {
     Gdn(Gdn),

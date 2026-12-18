@@ -7,10 +7,10 @@ fn main() {
     let m = Model::open(&a[1]).unwrap();
     let filter = a.get(2);
     for t in m.tensors() {
-        if let Some(f) = filter {
-            if !t.name.contains(f.as_str()) {
-                continue;
-            }
+        if let Some(f) = filter
+            && !t.name.contains(f.as_str())
+        {
+            continue;
         }
         println!("{} {:?} {:?} aq={:?}", t.name, t.dims, t.ty, t.aq.is_some());
     }

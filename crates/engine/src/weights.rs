@@ -252,7 +252,10 @@ fn upload(
         // addr указывает сразу на weight||scales||biases, bytes без 32 B.
         // (План резервирует полный n_bytes, лишние 32 B в арене безвредны.)
         let (bytes, addr_off) = match &t.aq {
-            Some(_) => (pl.bytes - gguf::AqMeta::HEADER_BYTES, pl.offset + gguf::AqMeta::HEADER_BYTES),
+            Some(_) => (
+                pl.bytes - gguf::AqMeta::HEADER_BYTES,
+                pl.offset + gguf::AqMeta::HEADER_BYTES,
+            ),
             None => (pl.bytes, pl.offset),
         };
         tensors.push(DeviceTensor {

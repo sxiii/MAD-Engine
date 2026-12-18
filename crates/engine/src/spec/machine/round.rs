@@ -251,10 +251,7 @@ impl<'a> Gen<'a> {
         let taken = v.taken;
         // MAD-FWSP: an out-of-vocabulary token here means the target sampler saw no candidate
         // (all logits NaN); fail cleanly instead of pushing it into the token stream.
-        if let Some(&bad) = taken
-            .iter()
-            .find(|&&t| t >= crate::sample::N_VOCAB)
-        {
+        if let Some(&bad) = taken.iter().find(|&&t| t >= crate::sample::N_VOCAB) {
             return Err(gpu::Error::Missing(format!(
                 "the target sampler produced no candidate (all logits NaN?); bad token {bad:#x} at pos {}",
                 self.pos0

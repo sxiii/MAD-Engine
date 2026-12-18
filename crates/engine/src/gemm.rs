@@ -244,6 +244,7 @@ impl Gemm {
 
     /// Decodes rows `[0, rows)` of the matrix at `w` (row length `k`) into f16 tiles at `dst`
     /// ([`Gemm::w_scratch`]; padding rows are zeroed).
+    #[allow(clippy::too_many_arguments)] // a kernel recording call: every arg is one push constant
     pub fn record_decode(
         &self,
         r: &mut Recorder<'_>,

@@ -45,7 +45,10 @@ fn trace_dispatch(name: &str, groups: [u32; 3], bytes: &[u8]) {
     }
     let line = format!(
         "ktrace t={t:.6} {name} g={}x{}x{} args={}",
-        groups[0], groups[1], groups[2], args.trim_end()
+        groups[0],
+        groups[1],
+        groups[2],
+        args.trim_end()
     );
     eprintln!("{line}");
     // keep the tail for the fault report: the last dispatches submitted before a page fault are
@@ -214,10 +217,7 @@ impl<'g> Recorder<'g> {
                 d.destroy_fence(fence, None);
             }
             let _ = d.reset_command_buffer(self.cb, vk::CommandBufferResetFlags::RELEASE_RESOURCES);
-            let _ = d.begin_command_buffer(
-                self.cb,
-                &vk::CommandBufferBeginInfo::default(),
-            );
+            let _ = d.begin_command_buffer(self.cb, &vk::CommandBufferBeginInfo::default());
             self.bound = vk::Pipeline::null();
         }
         // surface the fault right here, with this dispatch still last in the trace ring

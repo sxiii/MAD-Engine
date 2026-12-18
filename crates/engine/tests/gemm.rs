@@ -159,7 +159,15 @@ fn gemm_vs_reference() {
             r.fill(&bbuf, 0, bbuf.size, 0x7e00_7e00);
             r.fill(&cbuf, 0, cbuf.size, 0x7fc0_0000);
             r.barrier();
-            gm.record_decode(r, t.ty, wbuf.addr, k, t.ty.row_bytes(k as u64), rows, abuf.addr);
+            gm.record_decode(
+                r,
+                t.ty,
+                wbuf.addr,
+                k,
+                t.ty.row_bytes(k as u64),
+                rows,
+                abuf.addr,
+            );
             gm.record_pack(r, xbuf.addr, k, k, nt, bbuf.addr, blo);
             r.barrier();
             gm.record_mul(r, abuf.addr, rows, k, bbuf.addr, blo, nt, cbuf.addr, rp);
@@ -298,7 +306,17 @@ fn gemm_vs_reference() {
             v.sort_by(f64::total_cmp);
             v[3]
         };
-        let dec = time(&|r| gm.record_decode(r, t.ty, wbuf.addr, k, t.ty.row_bytes(k as u64), rows, abuf.addr));
+        let dec = time(&|r| {
+            gm.record_decode(
+                r,
+                t.ty,
+                wbuf.addr,
+                k,
+                t.ty.row_bytes(k as u64),
+                rows,
+                abuf.addr,
+            )
+        });
         let macs = rp as f64 * nb as f64 * k as f64;
         let mut tl = String::new();
         for tile in [(4, 4), (2, 2), (1, 1), (4, 1), (1, 4), (2, 4), (4, 2)] {

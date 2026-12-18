@@ -76,7 +76,7 @@ fn qwen35_logits_match_llama_cpp_cpu() {
             "{name}: max_abs {:.3e} kl {kl:.3e} top1_agree {top}",
             d.max_abs
         );
-        if !(kl < 2.5e-2) {
+        if kl >= 2.5e-2 {
             failures.push(format!("{name}: kl {kl:.3e}"));
         }
     }

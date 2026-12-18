@@ -136,8 +136,7 @@ impl PleW {
             matches!(
                 te.ty,
                 GgmlType::Q5_K | GgmlType::AQ4 | GgmlType::AQ8 | GgmlType::Q4_K
-            )
-                && te.dims == vec![2048, 248_320],
+            ) && te.dims == vec![2048, 248_320],
             "token_embd: {} {:?}",
             te.ty,
             te.dims

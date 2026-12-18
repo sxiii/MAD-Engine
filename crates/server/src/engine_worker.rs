@@ -182,11 +182,7 @@ fn serve(
             if let Some(t) = dw.get(name) {
                 eprintln!(
                     "MAD_VERIFY place {name}: addr={:#x} bytes={} heap={:?} arena={} offset={:#x}",
-                    t.addr,
-                    t.bytes,
-                    t.heap,
-                    t.arena,
-                    t.offset
+                    t.addr, t.bytes, t.heap, t.arena, t.offset
                 );
             }
         }

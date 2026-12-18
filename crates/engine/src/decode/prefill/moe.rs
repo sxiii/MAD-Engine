@@ -143,7 +143,17 @@ impl<'g> Decoder<'g> {
                     s.g,
                     &gu(&w.gate),
                 );
-                mv.record_batch(r, w.up.ty, w.up.addr, 2048, w.up.rb, FF, a.mixed, s.u, &gu(&w.up));
+                mv.record_batch(
+                    r,
+                    w.up.ty,
+                    w.up.addr,
+                    2048,
+                    w.up.rb,
+                    FF,
+                    a.mixed,
+                    s.u,
+                    &gu(&w.up),
+                );
                 r.barrier();
                 self.pf_mul(r, pf, &sd, padded);
                 swiglu(r, s.g, s.u, s.h, n * N_USED * FF);

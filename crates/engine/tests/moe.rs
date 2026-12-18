@@ -251,12 +251,39 @@ fn moe_micro() {
     });
     time("router F32 256 x 2048 (2 MB)", &|r, l| {
         let w = &ws[l].router;
-        mv.record(r, w.ty, w.addr, 2048, w.ty.row_bytes(2048), 256, x, s.logits)
+        mv.record(
+            r,
+            w.ty,
+            w.addr,
+            2048,
+            w.ty.row_bytes(2048),
+            256,
+            x,
+            s.logits,
+        )
     });
     time("shared gate + up (2 x 512 x 2048)", &|r, l| {
         let w = &ws[l];
-        mv.record(r, w.sh_gate.ty, w.sh_gate.addr, 2048, w.sh_gate.ty.row_bytes(2048), 512, x, s.sg);
-        mv.record(r, w.sh_up.ty, w.sh_up.addr, 2048, w.sh_up.ty.row_bytes(2048), 512, x, s.su);
+        mv.record(
+            r,
+            w.sh_gate.ty,
+            w.sh_gate.addr,
+            2048,
+            w.sh_gate.ty.row_bytes(2048),
+            512,
+            x,
+            s.sg,
+        );
+        mv.record(
+            r,
+            w.sh_up.ty,
+            w.sh_up.addr,
+            2048,
+            w.sh_up.ty.row_bytes(2048),
+            512,
+            x,
+            s.su,
+        );
     });
     let bt = |w: &engine::moe::Mat, l: usize, xs: u32, ys: u32| Batch {
         slots: 8,

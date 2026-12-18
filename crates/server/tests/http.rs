@@ -149,6 +149,10 @@ fn scripted_whole(
                     let _ = done.send(());
                     continue;
                 }
+                Command::ReloadPle { rows, done } => {
+                    let _ = done.send(Ok(rows.len()));
+                    continue;
+                }
             };
             let (mut toks, pace, fail, round) = {
                 let mut s = s.lock().unwrap();

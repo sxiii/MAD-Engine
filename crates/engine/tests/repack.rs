@@ -114,7 +114,17 @@ fn mvd_q8_0_repack() {
     let record = |rec: &mut gpu::Recorder<'_>, mat: &(u64, u64, u64), cols: u32, repacked: bool| {
         if !repacked {
             let bt = Batch::cols(cols, K as u32, ROWS as u32);
-            mv.record_batch(rec, GgmlType::Q8_0, mat.0, K as u64, GgmlType::Q8_0.row_bytes(K as u64), ROWS as u32, x, y, &bt);
+            mv.record_batch(
+                rec,
+                GgmlType::Q8_0,
+                mat.0,
+                K as u64,
+                GgmlType::Q8_0.row_bytes(K as u64),
+                ROWS as u32,
+                x,
+                y,
+                &bt,
+            );
             return;
         }
         let args = MvArgs {

@@ -147,11 +147,7 @@ pub fn check(m: &Model) -> Result<Layout> {
             crate::ngram::NAME
         )));
     }
-    let have = count_types(
-        m.tensors()
-            .iter()
-            .filter(|t| t.name != crate::ngram::NAME),
-    );
+    let have = count_types(m.tensors().iter().filter(|t| t.name != crate::ngram::NAME));
     if have != MAD_LFO_CENSUS {
         return Err(Error(format!(
             "{not_it}: its primary tensors are {}, expected {}",

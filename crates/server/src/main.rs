@@ -325,7 +325,9 @@ fn main() {
             o.max_rows
         );
         if server::fwsp::kill_switch_active() {
-            eprintln!("amd-engine-server: FWSP_AUTO_APPLY=0 — kill-switch активен (apply → dry-run)");
+            eprintln!(
+                "amd-engine-server: FWSP_AUTO_APPLY=0 — kill-switch активен (apply → dry-run)"
+            );
         }
         app.fwsp = Some(o);
     }

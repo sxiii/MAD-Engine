@@ -268,9 +268,7 @@ impl<'g> Decoder<'g> {
                         }
                         None
                     };
-                    if let (Some((sb1, o1)), Some((sb2, o2))) =
-                        (pick(s.hc.xn), pick(s.res[cur]))
-                    {
+                    if let (Some((sb1, o1)), Some((sb2, o2))) = (pick(s.hc.xn), pick(s.res[cur])) {
                         r.copy(sb1, o1, &self.step, STEP_NANCHK + 128, 4096);
                         r.copy(sb2, o2, &self.step, STEP_NANCHK + 128 + 4096, 4096);
                     }
@@ -539,10 +537,24 @@ impl<'g> Decoder<'g> {
                 gamma(flags[8], 80),
             );
             // MAD-FWSP: the first bad element index per slot (nan_check word slot+16)
-            let ix = |s: usize| if flags[16 + s] == u32::MAX { "-".to_string() } else { flags[16 + s].to_string() };
+            let ix = |s: usize| {
+                if flags[16 + s] == u32::MAX {
+                    "-".to_string()
+                } else {
+                    flags[16 + s].to_string()
+                }
+            };
             eprintln!(
                 "nan_idx window pos={pos}: res={} mixed={} out={} gdn={} xn={} li={} lo={} g={} gamma={}",
-                ix(0), ix(1), ix(2), ix(3), ix(4), ix(5), ix(6), ix(7), ix(8),
+                ix(0),
+                ix(1),
+                ix(2),
+                ix(3),
+                ix(4),
+                ix(5),
+                ix(6),
+                ix(7),
+                ix(8),
             );
             if !quiet {
                 // MAD_KTRACE: residual vs logits vs PLE statistics on the first sampled windows —

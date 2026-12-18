@@ -20,7 +20,7 @@ fn embed_rows() {
     // upload exactly like the engine's arena: payload (header stripped) at offset 0, emb = addr
     let bytes = m.data(t);
     let payload = &bytes[32..];
-    let mut w = g.buffer(Heap::Bar, payload.len() as u64).unwrap();
+    let w = g.buffer(Heap::Bar, payload.len() as u64).unwrap();
     unsafe {
         std::ptr::copy_nonoverlapping(payload.as_ptr(), w.mapped().unwrap(), payload.len());
     }
@@ -68,7 +68,10 @@ fn embed_rows() {
                 for q in 0..64 {
                     let v = s * (row[gi * 64 + q] as f32) + b;
                     let got = sl[gi * 64 + q];
-                    assert!(got.is_finite(), "tok {tok} stream {st_i}: non-finite at {gi}");
+                    assert!(
+                        got.is_finite(),
+                        "tok {tok} stream {st_i}: non-finite at {gi}"
+                    );
                     assert!(
                         (got - v).abs() <= 1e-6 * v.abs().max(1.0),
                         "tok {tok} stream {st_i}: {gi} got {got} want {v}"

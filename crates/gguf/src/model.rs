@@ -112,7 +112,11 @@ impl Model {
         };
         let end = off as usize + bytes.len();
         if end > b.len() {
-            return bad(format!("{name}: patch {off}+{} beyond {}", bytes.len(), b.len()));
+            return bad(format!(
+                "{name}: patch {off}+{} beyond {}",
+                bytes.len(),
+                b.len()
+            ));
         }
         b[off as usize..end].copy_from_slice(bytes);
         Ok(())
@@ -263,7 +267,11 @@ impl Model {
         let rb = t.row_byte_len() as usize;
         let d = self.data(t);
         // AQ tensors carry a 32-byte MFAQ header before the row data.
-        let base = if t.aq.is_some() { AqMeta::HEADER_BYTES as usize } else { 0 };
+        let base = if t.aq.is_some() {
+            AqMeta::HEADER_BYTES as usize
+        } else {
+            0
+        };
         &d[base + r0 as usize * rb..base + (r0 + n) as usize * rb]
     }
 }

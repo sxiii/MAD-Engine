@@ -390,7 +390,10 @@ impl GgufFile {
             let a = AqMeta::parse(&f.mmap[start..end])
                 .ok_or_else(|| Error::Format(format!("{}: bad MFAQ header", t.name)))?;
             if a.bits != bits_expect {
-                return bad(format!("{}: MFAQ bits {} != type {bits_expect}", t.name, a.bits));
+                return bad(format!(
+                    "{}: MFAQ bits {} != type {bits_expect}",
+                    t.name, a.bits
+                ));
             }
             if !matches!(a.group_size, 32 | 64 | 128) {
                 return bad(format!("{}: MFAQ group_size {}", t.name, a.group_size));

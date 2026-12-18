@@ -462,10 +462,28 @@ fn hc_micro() {
         pf.record(r, mw.down, 2_262_400, sink)
     });
     time("old mv down Q8_0 260 x 8192 (33 WGs)", &|r, _| {
-        mv.record(r, mw.down_ty, mw.down, 8192, mw.down_ty.row_bytes(8192), 260, xn, li)
+        mv.record(
+            r,
+            mw.down_ty,
+            mw.down,
+            8192,
+            mw.down_ty.row_bytes(8192),
+            260,
+            xn,
+            li,
+        )
     });
     time("old mv up Q6_K 8192 x 256", &|r, _| {
-        mv.record(r, mw.up_ty, mw.up, 256, mw.up_ty.row_bytes(256), 8192, li, xn)
+        mv.record(
+            r,
+            mw.up_ty,
+            mw.up,
+            256,
+            mw.up_ty.row_bytes(256),
+            8192,
+            li,
+            xn,
+        )
     });
     time("fused mixer (A + barrier + B), with combine", &|r, i| {
         let (ri, ro, ii, io) = if i % 2 == 0 {

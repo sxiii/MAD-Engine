@@ -60,10 +60,7 @@ fn greedy_vs_q35_reference() {
     let w = model::qwen35::open(&mp).unwrap();
     let tok = tokenizer::Tokenizer::from_gguf(&w.model).unwrap();
     let prompts: Vec<(&str, Vec<u32>)> = vec![
-        (
-            "fact",
-            tok.encode("The capital of France is", true),
-        ),
+        ("fact", tok.encode("The capital of France is", true)),
         ("ru", tok.encode("Столица России —", true)),
     ];
     let g = Gpu::new().unwrap();
@@ -90,7 +87,9 @@ fn greedy_vs_q35_reference() {
         let mut pos = 0usize;
         let t0 = Instant::now();
         while gl.len() < n_gen {
-            let (o, _) = dec.step(seq[pos], pos as u32, &zero, &SampleParams::greedy()).unwrap();
+            let (o, _) = dec
+                .step(seq[pos], pos as u32, &zero, &SampleParams::greedy())
+                .unwrap();
             if pos + 1 >= np {
                 gl.push(dec.logits().unwrap());
                 seq.push(o.token);

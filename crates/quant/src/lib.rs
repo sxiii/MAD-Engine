@@ -184,15 +184,27 @@ pub fn deq_aq(bits: u32, group_size: u64, row_words: u64, b: &[u8], y: &mut [f32
     assert!(matches!(bits, 2 | 4 | 8), "AQ bits {bits}");
     let vpw = 32 / bits;
     let values = row_words as usize * vpw as usize;
-    assert!((values as u64).is_multiple_of(group_size), "AQ: row not a multiple of group_size");
+    assert!(
+        (values as u64).is_multiple_of(group_size),
+        "AQ: row not a multiple of group_size"
+    );
     let groups = (values as u64 / group_size) as usize;
     let row_bytes = values / (vpw as usize) * 4 + groups * 4;
     // any whole number of consecutive rows: `b` and `y` are row-multiples
     assert_eq!(y.len() % values, 0, "AQ: output length mismatch");
     let rows = y.len() / values;
-    assert!(b.len() >= rows * row_bytes, "AQ: input too short for {rows} rows");
+    assert!(
+        b.len() >= rows * row_bytes,
+        "AQ: input too short for {rows} rows"
+    );
     for r in 0..rows {
-        deq_aq_row(bits, group_size, row_words, &b[r * row_bytes..(r + 1) * row_bytes], &mut y[r * values..(r + 1) * values]);
+        deq_aq_row(
+            bits,
+            group_size,
+            row_words,
+            &b[r * row_bytes..(r + 1) * row_bytes],
+            &mut y[r * values..(r + 1) * values],
+        );
     }
 }
 
@@ -210,9 +222,7 @@ fn deq_aq_row(bits: u32, group_size: u64, row_words: u64, b: &[u8], y: &mut [f32
     for g in 0..groups {
         let s = bf16_to_f32(u16::from_le_bytes([scales[2 * g], scales[2 * g + 1]]));
         let bias = bf16_to_f32(u16::from_le_bytes([biases[2 * g], biases[2 * g + 1]]));
-        for w in weights[g * words_per_group * 4..(g + 1) * words_per_group * 4]
-            .chunks_exact(4)
-        {
+        for w in weights[g * words_per_group * 4..(g + 1) * words_per_group * 4].chunks_exact(4) {
             let word = u32::from_le_bytes([w[0], w[1], w[2], w[3]]);
             for k in 0..vpw as usize {
                 let q = match bits {

@@ -158,7 +158,13 @@ impl HcFused {
         for ty in [GgmlType::Q8_0, GgmlType::Q5_K, GgmlType::AQ8, GgmlType::AQ4] {
             hf.kernel(gpu, true, ty, 1)?;
         }
-        for ty in [GgmlType::Q6_K, GgmlType::Q8_0, GgmlType::Q5_K, GgmlType::AQ8, GgmlType::AQ4] {
+        for ty in [
+            GgmlType::Q6_K,
+            GgmlType::Q8_0,
+            GgmlType::Q5_K,
+            GgmlType::AQ8,
+            GgmlType::AQ4,
+        ] {
             hf.kernel(gpu, false, ty, 1)?;
         }
         Ok(hf)

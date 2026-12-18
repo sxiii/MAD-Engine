@@ -50,7 +50,7 @@ fn matvec_all_types() {
         };
         // MAD-FWSP: parity only needs a sample; cap by BYTES so small-row tensors (K=256 heads,
         // 8192 rows) still test every row while the 11.9-GiB n-gram table stays bounded
-        let rows = rows.min((600_000_000 / rb.max(1)) as u64);
+        let rows = rows.min(600_000_000 / rb.max(1));
         let bytes = rb * rows;
         let wbuf = g.buffer(Heap::Device, bytes.next_multiple_of(256)).unwrap();
         st.upload(&g, &wbuf, 0, m.rows(t, r0, rows)).unwrap();
@@ -273,7 +273,17 @@ fn mv_unrolled_slots() {
     let mut rec = g.record(false).unwrap();
     rec.fill(&ar.buffer, y - base, out.len() as u64, 0);
     rec.barrier();
-    mv.record_batch(&mut rec, ty, w, K.into(), ty.row_bytes(K.into()), ROWS, x, y, &bt);
+    mv.record_batch(
+        &mut rec,
+        ty,
+        w,
+        K.into(),
+        ty.row_bytes(K.into()),
+        ROWS,
+        x,
+        y,
+        &bt,
+    );
     rec.barrier_host();
     g.run(&rec.finish().unwrap()).unwrap();
     g.download(&ar.buffer, y - base, &mut out).unwrap();
@@ -459,7 +469,17 @@ fn mv_cols() {
             rec.fill(&ar.buffer, y4 - base, 4 * 16384 * 4, 0x7fc0_0000);
             rec.barrier();
             let bt = Batch::cols(cols, k32, 16384);
-            mv.record_batch(&mut rec, t.ty, t.addr, k, t.ty.row_bytes(k), rows, x, y4, &bt);
+            mv.record_batch(
+                &mut rec,
+                t.ty,
+                t.addr,
+                k,
+                t.ty.row_bytes(k),
+                rows,
+                x,
+                y4,
+                &bt,
+            );
             rec.barrier_host();
             g.run(&rec.finish().unwrap()).unwrap();
             let b = read(y4, 4 * 16384);
@@ -511,7 +531,17 @@ fn mv_cols() {
                 ..Batch::ONE
             };
             let mut rec = g.record(false).unwrap();
-            mv.record_batch(&mut rec, t.ty, t.addr, k, t.ty.row_bytes(k), rows, x, y1, &bt);
+            mv.record_batch(
+                &mut rec,
+                t.ty,
+                t.addr,
+                k,
+                t.ty.row_bytes(k),
+                rows,
+                x,
+                y1,
+                &bt,
+            );
             mv.record_batch(
                 &mut rec,
                 t.ty,
@@ -842,7 +872,17 @@ fn mvd_q8_0_layers() {
         rec.fill(&ar.buffer, y - base, 4 * 2048 * 4, 0x7fc0_0000);
         rec.barrier();
         let bt = Batch::cols(4, 4096, 2048);
-        mv.record_batch(&mut rec, dt.ty, dt.addr, 4096, dt.ty.row_bytes(4096), 2048, x, y, &bt);
+        mv.record_batch(
+            &mut rec,
+            dt.ty,
+            dt.addr,
+            4096,
+            dt.ty.row_bytes(4096),
+            2048,
+            x,
+            y,
+            &bt,
+        );
         rec.barrier_host();
         g.run(&rec.finish().unwrap()).unwrap();
         let mut got = vec![0f32; 4 * 2048];

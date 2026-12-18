@@ -27,7 +27,15 @@ impl<'g> Decoder<'g> {
             c,
             cs: rows,
         };
-        let key = emb("gemm_f16:ple_key", w.key_ty, w.key, w.key_rb, 8192, a.wbig, s.key);
+        let key = emb(
+            "gemm_f16:ple_key",
+            w.key_ty,
+            w.key,
+            w.key_rb,
+            8192,
+            a.wbig,
+            s.key,
+        );
         let value = emb(
             "gemm_f16:ple_val",
             w.value_ty,

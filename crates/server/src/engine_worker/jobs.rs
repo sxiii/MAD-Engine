@@ -57,9 +57,8 @@ pub(super) fn serve_jobs(
                 // plegg table (it returns immediately; `reload_ple_rows`
                 // itself refuses a non-owned table). An exclusive borrow here
                 // is sound under exactly the guarantee `Arc::get_mut` relied on.
-                let w: &mut model::Weights = unsafe {
-                    &mut *(std::sync::Arc::as_ptr(shop.w_arc) as *mut model::Weights)
-                };
+                let w: &mut model::Weights =
+                    unsafe { &mut *(std::sync::Arc::as_ptr(shop.w_arc) as *mut model::Weights) };
                 let res = w.reload_ple_rows(&rows).map_err(|e| e.to_string());
                 let _ = done.send(res);
                 continue;

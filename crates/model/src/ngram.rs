@@ -78,7 +78,8 @@ pub(crate) fn select_mad(model: &Model) -> Result<Table> {
     let t = model
         .tensor(NAME)
         .ok_or_else(|| Error(format!("missing {NAME}")))?;
-    let a = t.aq.ok_or_else(|| Error(format!("{NAME}: not an AQ tensor")))?;
+    let a =
+        t.aq.ok_or_else(|| Error(format!("{NAME}: not an AQ tensor")))?;
     anyhow_ensure(
         t.dims == vec![128, ROWS] && a.bits == 4 && a.group_size == 32,
         format!(
@@ -99,11 +100,7 @@ pub(crate) fn select_mad(model: &Model) -> Result<Table> {
 }
 
 fn anyhow_ensure(ok: bool, msg: String) -> Result<()> {
-    if ok {
-        Ok(())
-    } else {
-        Err(Error(msg))
-    }
+    if ok { Ok(()) } else { Err(Error(msg)) }
 }
 
 /// MAD-FWSP: the `*.plegg` sidecar mirror of the bundled LFO table becomes
@@ -112,15 +109,24 @@ fn anyhow_ensure(ok: bool, msg: String) -> Result<()> {
 /// re-reads it without touching the pristine GGUF.
 fn select_plegg(model: &mut Model, p: &Path) -> Result<Table> {
     use std::io::Read;
-    let shard = model.tensor(NAME).ok_or_else(|| Error(format!("missing {NAME}")))?.shard;
+    let shard = model
+        .tensor(NAME)
+        .ok_or_else(|| Error(format!("missing {NAME}")))?
+        .shard;
     {
         let t0 = model.tensor(NAME).unwrap();
         anyhow_ensure(
             t0.dims == vec![128, ROWS] && t0.row_byte_len() == 80,
-            format!("{NAME}: {:?} row_bytes={} — plegg needs [128, {ROWS}] × 80", t0.dims, t0.row_byte_len()),
+            format!(
+                "{NAME}: {:?} row_bytes={} — plegg needs [128, {ROWS}] × 80",
+                t0.dims,
+                t0.row_byte_len()
+            ),
         )?;
         anyhow_ensure(
-            t0.aq.as_ref().is_some_and(|a| a.bits == 4 && a.group_size == 32),
+            t0.aq
+                .as_ref()
+                .is_some_and(|a| a.bits == 4 && a.group_size == 32),
             format!("{NAME}: plegg needs AQ4 gs=32"),
         )?;
     }
@@ -135,7 +141,10 @@ fn select_plegg(model: &mut Model, p: &Path) -> Result<Table> {
     let mut hbuf = [0u8; 4096];
     sf.read_exact(&mut hbuf)
         .map_err(|e| Error(format!("plegg {p:?}: short header ({e})")))?;
-    anyhow_ensure(&hbuf[0..8] == b"PLEGG001", format!("plegg {p:?}: bad magic"))?;
+    anyhow_ensure(
+        &hbuf[0..8] == b"PLEGG001",
+        format!("plegg {p:?}: bad magic"),
+    )?;
     let row_bytes = u32::from_le_bytes(hbuf[12..16].try_into().unwrap()) as u64;
     let row_count = u64::from_le_bytes(hbuf[16..24].try_into().unwrap());
     anyhow_ensure(
@@ -144,7 +153,9 @@ fn select_plegg(model: &mut Model, p: &Path) -> Result<Table> {
     )?;
     let mut buf = vec![0u8; 1 << 22];
     loop {
-        let n = sf.read(&mut buf).map_err(|e| Error(format!("plegg {p:?}: read ({e})")))?;
+        let n = sf
+            .read(&mut buf)
+            .map_err(|e| Error(format!("plegg {p:?}: read ({e})")))?;
         if n == 0 {
             break;
         }
@@ -163,7 +174,7 @@ fn select_plegg(model: &mut Model, p: &Path) -> Result<Table> {
         offset: 0,
         row_bytes: 80,
         bytes: ROWS * 80,
-        mapped_bytes: (32 + ROWS * 80) as u64,
+        mapped_bytes: 32 + ROWS * 80,
         owned: true,
     })
 }
@@ -171,10 +182,10 @@ fn select_plegg(model: &mut Model, p: &Path) -> Result<Table> {
 /// Called only after verifying the original layout, including the bundled table.
 pub(crate) fn select(model: &mut Model, path: Option<&Path>) -> Result<Table> {
     // MAD-FWSP: plegg mirror works with the single-shard MAD layout too.
-    if let Some(p) = path {
-        if p.extension().and_then(|e| e.to_str()) == Some("plegg") {
-            return select_plegg(model, p);
-        }
+    if let Some(p) = path
+        && p.extension().and_then(|e| e.to_str()) == Some("plegg")
+    {
+        return select_plegg(model, p);
     }
     if model.files.len() != 2 {
         return if path.is_none() {

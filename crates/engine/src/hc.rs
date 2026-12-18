@@ -65,10 +65,7 @@ pub struct MixerW {
 impl MixerW {
     /// Bytes of the down(+inject) and up matrices.
     pub fn bytes(&self) -> (u64, u64) {
-        (
-            (256 + self.n_inj as u64) * self.down_rb,
-            8192 * self.up_rb,
-        )
+        ((256 + self.n_inj as u64) * self.down_rb, 8192 * self.up_rb)
     }
 
     /// `prefix` = `blk.N.hc_attn`, `blk.N.hc_ffn`, `blk.40.nextn.hc_head` or `output_hc`.
@@ -162,7 +159,16 @@ impl Hc {
             },
         );
         r.barrier();
-        mv.record(r, w.down_ty, w.down, 8192, w.down_rb, 256 + w.n_inj, s.xn, s.li);
+        mv.record(
+            r,
+            w.down_ty,
+            w.down,
+            8192,
+            w.down_rb,
+            256 + w.n_inj,
+            s.xn,
+            s.li,
+        );
         r.barrier();
         r.dispatch(
             &self.act,

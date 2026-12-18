@@ -213,11 +213,15 @@ impl Gpu {
         let ktrace = std::env::var("MAD_KTRACE").is_ok_and(|v| v == "1")
             && !REPORTED.swap(true, std::sync::atomic::Ordering::Relaxed);
         if ktrace {
-            eprintln!("gpu fault query: {r:?}, {} address(es), {} vendor info(s), {} B binary",
-                counts.address_info_count, counts.vendor_info_count, counts.vendor_binary_size);
+            eprintln!(
+                "gpu fault query: {r:?}, {} address(es), {} vendor info(s), {} B binary",
+                counts.address_info_count, counts.vendor_info_count, counts.vendor_binary_size
+            );
             for a in &addrs {
-                eprintln!("  addr {:#018x} type={:?} precision={:?}",
-                    a.reported_address, a.address_type, a.address_precision);
+                eprintln!(
+                    "  addr {:#018x} type={:?} precision={:?}",
+                    a.reported_address, a.address_type, a.address_precision
+                );
             }
             for vinfo in &vendor {
                 eprintln!(
@@ -238,7 +242,11 @@ impl Gpu {
                 }
             }
             if run.len() >= 4 {
-                eprintln!("  bin+{:06}: {}", binary.len() - run.len(), String::from_utf8_lossy(&run));
+                eprintln!(
+                    "  bin+{:06}: {}",
+                    binary.len() - run.len(),
+                    String::from_utf8_lossy(&run)
+                );
             }
             for chunk in binary.chunks(32) {
                 let mut hex = String::new();
@@ -254,10 +262,17 @@ impl Gpu {
         }
         // attribute the fault: dump the live allocation map (sorted). Faults on this driver have all
         // equalled a valid in-buffer address with bit 32 set, so mark those variants too.
-        if let Some(fa) = addrs.first().map(|a| a.reported_address)
+        if let Some(fa) = addrs
+            .first()
+            .map(|a| a.reported_address)
             .filter(|_| !DUMPED.swap(true, std::sync::atomic::Ordering::Relaxed))
         {
-            let variants = [fa, fa ^ (1u64 << 32), fa.wrapping_add(1u64 << 32), fa.wrapping_sub(1u64 << 32)];
+            let variants = [
+                fa,
+                fa ^ (1u64 << 32),
+                fa.wrapping_add(1u64 << 32),
+                fa.wrapping_sub(1u64 << 32),
+            ];
             let mut v: Vec<(u64, u64, Heap, String)> = self.allocs.borrow().clone();
             v.sort_by_key(|(a, ..)| *a);
             eprintln!("gpu fault at {fa:#x}; live allocations:");
@@ -271,7 +286,10 @@ impl Gpu {
                     }
                     _ => "",
                 };
-                eprintln!("  {lo:#018x}..{:018x} {sz:>12} {h:?} {label}{mark}", lo + sz);
+                eprintln!(
+                    "  {lo:#018x}..{:018x} {sz:>12} {h:?} {label}{mark}",
+                    lo + sz
+                );
             }
         }
         Err(set_lost(format!(

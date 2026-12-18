@@ -4,7 +4,6 @@
 
 use std::fs::OpenOptions;
 use std::io::{Read, Seek, SeekFrom, Write};
-use std::path::Path;
 
 fn paths() -> Option<(std::path::PathBuf, std::path::PathBuf)> {
     let gguf = std::env::var_os("LFO_GGUF")
@@ -20,7 +19,7 @@ fn reload_ple_rows_patches_owned() {
         eprintln!("skip: LFO artifacts not present");
         return;
     };
-    let mut w = model::Weights::open_with_ngram(&gguf, Some(&plegg.as_path()), false).unwrap();
+    let mut w = model::Weights::open_with_ngram(&gguf, Some(plegg.as_path()), false).unwrap();
     assert!(w.plegg.is_some(), "plegg path recorded");
     assert!(w.ngram.owned, "table is the owned mirror");
 
@@ -34,7 +33,11 @@ fn reload_ple_rows_patches_owned() {
     let baseline = w.ple_table.dequant_rows(&w.model, row, 1);
 
     // tamper the sidecar row: zero the first code byte (values must move)
-    let mut f = OpenOptions::new().read(true).write(true).open(&plegg).unwrap();
+    let mut f = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(&plegg)
+        .unwrap();
     let orig = srow(&mut f);
     let mut tampered = orig.clone();
     tampered[0] = 0;
@@ -48,7 +51,11 @@ fn reload_ple_rows_patches_owned() {
     assert_ne!(after, baseline, "reloaded row must differ after the tamper");
 
     // restore exactly, reload again, and the decode must be the baseline
-    let mut f = OpenOptions::new().read(true).write(true).open(&plegg).unwrap();
+    let mut f = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(&plegg)
+        .unwrap();
     f.seek(SeekFrom::Start(4096 + row * 80)).unwrap();
     f.write_all(&orig).unwrap();
     f.sync_all().unwrap();

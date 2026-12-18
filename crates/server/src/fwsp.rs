@@ -11,7 +11,7 @@ use std::path::PathBuf;
 
 use fwsp_core::apply;
 use fwsp_core::journal::{Journal, Status};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// Режим `--fwsp`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,9 +61,7 @@ impl Options {
     /// Parse and check `--fwsp MODE [--fwsp-journal PATH] [--fwsp-max-rows N]`
     /// together with `--ngram`. Errors are user-facing (`main` turns them into a
     /// clean exit). `None` when `--fwsp` was not passed.
-    pub fn from_args(
-        arg: &dyn Fn(&str) -> Option<String>,
-    ) -> Result<Option<Options>, String> {
+    pub fn from_args(arg: &dyn Fn(&str) -> Option<String>) -> Result<Option<Options>, String> {
         let Some(mode_s) = arg("--fwsp") else {
             return Ok(None);
         };
@@ -88,7 +86,10 @@ impl Options {
         f.read_exact(&mut magic)
             .map_err(|e| format!("--fwsp: read {}: {e}", plegg.display()))?;
         if &magic != b"PLEGG001" {
-            return Err(format!("--fwsp: {} is not a plegg file (bad magic)", plegg.display()));
+            return Err(format!(
+                "--fwsp: {} is not a plegg file (bad magic)",
+                plegg.display()
+            ));
         }
         let journal = match arg("--fwsp-journal") {
             Some(p) => PathBuf::from(p),
@@ -175,7 +176,7 @@ impl Options {
             Ok(f) => f,
             // журнала ещё нет (ни одного хода) — пустой хвост, не ошибка
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                return Ok(json!({ "tail": [], "count": 0 }))
+                return Ok(json!({ "tail": [], "count": 0 }));
             }
             Err(e) => return Err(format!("journal {}: {e}", self.journal.display())),
         };
@@ -183,7 +184,8 @@ impl Options {
         // последние ~64 KiB хватает на 1000 строк; если нет — читаем весь файл
         let mut reader: Box<dyn BufRead> = if len > 65_536 {
             let mut f2 = f;
-            f2.seek(SeekFrom::End(-(65_536i64))).map_err(|e| e.to_string())?;
+            f2.seek(SeekFrom::End(-(65_536i64)))
+                .map_err(|e| e.to_string())?;
             Box::new(BufReader::new(f2))
         } else {
             Box::new(BufReader::new(f))
@@ -227,8 +229,7 @@ impl Options {
             })
             .map(|(_, (rec, _))| rec.row)
             .collect();
-        let reverted = apply::revert(&t, &journal, turn_id)
-            .map_err(|e| format!("revert: {e}"))?;
+        let reverted = apply::revert(&t, &journal, turn_id).map_err(|e| format!("revert: {e}"))?;
         Ok(json!({
             "ok": true,
             "turn_id": turn_id,

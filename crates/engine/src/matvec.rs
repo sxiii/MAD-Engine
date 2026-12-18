@@ -384,7 +384,10 @@ impl MatVec {
                 } else {
                     vec![lpr, wg, unroll as u32, ncol, vlpr]
                 };
-                let k = r.gpu().kernel(name, spv, wave, &spec).expect("mat-vec pipeline");
+                let k = r
+                    .gpu()
+                    .kernel(name, spv, wave, &spec)
+                    .expect("mat-vec pipeline");
                 ks.push((key, k));
                 ks.len() - 1
             }

@@ -343,9 +343,7 @@ fn fwsp_opts(app: &App) -> Result<crate::fwsp::Options, ApiError> {
     })
 }
 
-pub(super) async fn fwsp_status(
-    State(app): State<Arc<App>>,
-) -> Result<Json<Value>, ApiError> {
+pub(super) async fn fwsp_status(State(app): State<Arc<App>>) -> Result<Json<Value>, ApiError> {
     let o = fwsp_opts(&app)?;
     let v = tokio::task::spawn_blocking(move || o.status())
         .await
@@ -389,7 +387,7 @@ pub(super) async fn fwsp_revert(
                 status: StatusCode::BAD_REQUEST,
                 kind: "bad_request",
                 msg: "turn_id must be a string or omitted (revert everything applied)".into(),
-            })
+            });
         }
     };
     let v = tokio::task::spawn_blocking(move || o.revert(turn_id.as_deref()))

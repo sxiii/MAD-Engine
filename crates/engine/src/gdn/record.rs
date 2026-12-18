@@ -304,7 +304,17 @@ impl GdnKernels {
             );
         }
         r.barrier();
-        mv.record_batch(r, w.out_ty, w.out, 4096, w.out_rb, 2048, s.y, out, &bt(2048, 4096));
+        mv.record_batch(
+            r,
+            w.out_ty,
+            w.out,
+            4096,
+            w.out_rb,
+            2048,
+            s.y,
+            out,
+            &bt(2048, 4096),
+        );
         r.relabel("gdn_out");
         if let Some(l) = &w.out_lora {
             self.lora
