@@ -214,7 +214,11 @@ symlink).
   gate median 5.56e-5, both prefill tests pass. Exact mode would beat the tie gaps but
   `pf_attn35` has no f32 path
   — wiring exact/f32 dense attention for q35 is the deferred parity project.
-  Remaining QM3: grid retune, 262144 budget, optional exact-attention project. Original notes —
+  262144 budget measured 2026-12-18 (`tests/q35_budget.rs`, `tools/q35-test.sh budget`): F16
+  untiered does NOT fit (out on the 10th dense K/V buffer, ~283 MiB short); Q8_0 fits with
+  864 MiB free (device 21.3 of 22.45 GiB, prefill plan 280 MiB included) → serving q35 at
+  262144 means Q8_0 KV. Remaining QM3: grid retune (profile example `q35_profile` built,
+  `tools/q35-test.sh tune`), optional exact-attention project. Original notes —
   `DeviceWeights::q35` (from `general.architecture`) discriminates every `from_weights`; the
   `qwen35moe` views live in `engine/src/q35.rs` (separate GDN qkv/gate/alpha/beta, no indexer, no
   HC/PLE/MTP), the step records through `decode/record35.rs` (plain 2048 residual with
