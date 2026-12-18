@@ -10,7 +10,6 @@
 //! 4 dispatches, 2 barriers (embed, then key ‖ value → mix).
 
 use crate::matvec::MatVec;
-use crate::sample::N_VOCAB;
 use crate::weights::DeviceWeights;
 use gguf::GgmlType;
 use gpu::{Args, Gpu, Kernel, Recorder, Result, kernels};

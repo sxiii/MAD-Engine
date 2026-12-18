@@ -4,6 +4,7 @@
 //! constant), and Q4_K (`embed_q4k.comp`, the Qwen3.6 IQ4_XS file).
 
 use crate::ple::{EmbedAqArgs, EmbedArgs, PleKernels, PleW};
+use crate::sample::N_VOCAB;
 use gguf::GgmlType;
 use gpu::Recorder;
 
