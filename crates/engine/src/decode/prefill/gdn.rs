@@ -2,6 +2,21 @@
 
 use super::*;
 
+/// Debug copy of the QM3 bisection (`PF_GDN_STAGE`): `dst[t][i] = src[t][i]` for the first
+/// `width` floats of each of `cols` columns.
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct DbgCopyArgs {
+    src: u64,
+    dst: u64,
+    src_stride: u32,
+    dst_stride: u32,
+    width: u32,
+    cols: u32,
+    pad: u32,
+}
+unsafe impl Args for DbgCopyArgs {}
+
 // D3 uses the tail of the shared family region after the live GDN buffers.
 // Each 16-token block holds 16 pairs of K,Q and 32 sets of T,P and gates.
 #[cfg(feature = "kernel-tuning")]
@@ -18,6 +33,7 @@ pub(super) fn prep_kernels(gpu: &Gpu) -> Result<[Kernel; 2]> {
 impl<'g> Decoder<'g> {
     /// GDN layer of a chunk: `mixed` → `out`; the state and the conv window advance by the `nr` real
     /// tokens (the first of the chunk's `n`).
+    #[allow(clippy::too_many_arguments)] // the QM3 bisection adds the residual `res`
     pub(super) fn pf_gdn(
         &self,
         r: &mut Recorder<'g>,
@@ -26,8 +42,35 @@ impl<'g> Decoder<'g> {
         state: u64,
         n: u32,
         nr: u32,
+        res: u64,
     ) {
         let a = &pf.a;
+        // Debug: PF_GDN_STAGE = 0 projections | 1 conv | 2 delta | 3 gated norm — the stage's first
+        // `width` floats per token are copied into `res` (the QM3 bisection, tests/q35_gdn.rs).
+        let stage = std::env::var("PF_GDN_STAGE")
+            .ok()
+            .and_then(|v| v.parse::<i32>().ok())
+            .unwrap_or(-1);
+        let dbg_k = (stage >= 0).then(|| {
+            self.gpu
+                .kernel("pf_dbg_copy", kernels::PF_DBG_COPY, 32, &[])
+                .expect("pf_dbg_copy pipeline")
+        });
+        let dbg = |r: &mut Recorder<'g>, src: u64, ss: u32, width: u32| {
+            r.dispatch(
+                dbg_k.as_ref().unwrap(),
+                [width / 256, n, 1],
+                &DbgCopyArgs {
+                    src,
+                    dst: res,
+                    src_stride: ss,
+                    dst_stride: 8192,
+                    width,
+                    cols: n,
+                    pad: 0,
+                },
+            );
+        };
         let (s, bytes) = gdn_s(a.fam, pf_max() as u64, a.wbig, pf.exp_split);
         assert!(bytes <= a.fam_bytes);
         let g = &pf.gemm;
@@ -133,6 +176,9 @@ impl<'g> Decoder<'g> {
             self.pf_mul(r, pf, p, n);
         }
         r.barrier();
+        if stage == 0 {
+            dbg(r, s.qkvz, 12288, 8192); // the q | k | v projections
+        }
         let win = GdnState::win(state);
         r.dispatch(
             &pf.conv,
@@ -148,6 +194,9 @@ impl<'g> Decoder<'g> {
         );
         self.pf_dec(r, pf, &out);
         r.barrier();
+        if stage == 1 {
+            dbg(r, s.qkv, 8192, 8192); // the conv output (normed q | k | v)
+        }
         // the conv window becomes the raw projections of the last three tokens of [window | chunk]
         // (oldest first; a row that stays in the window moves down before its place is written)
         let st = &self.states.buffer;
@@ -211,6 +260,9 @@ impl<'g> Decoder<'g> {
         #[cfg(not(feature = "kernel-tuning"))]
         sequential(r);
         r.barrier();
+        if stage == 2 {
+            dbg(r, s.o, 4096, 4096); // the delta rule output
+        }
         // pack16 supplies zeroes beyond the last real row. Exact mat-vecs
         // bypass packing and read all four columns of their final batch.
         let rows = if pf.exact { n } else { nr };
@@ -235,6 +287,9 @@ impl<'g> Decoder<'g> {
             },
         );
         r.barrier();
+        if stage == 3 {
+            dbg(r, s.y, 4096, 4096); // the silu(z) gated norm output
+        }
         g.record_pack(r, s.y, 4096, 4096, rows, s.y16, s.y16_lo);
         r.barrier();
         self.pf_mul(r, pf, &out, n);

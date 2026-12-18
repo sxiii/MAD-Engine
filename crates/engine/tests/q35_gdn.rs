@@ -50,12 +50,28 @@ fn gdn_chunk35() {
         false,
     )
     .unwrap();
+    // PF_GDN_STAGE = 0 projections | 1 conv | 2 delta | 3 gated norm: the residual is that stage's
+    // buffer (copied by the engine), compared against the same stage on the CPU. Unset: the whole
+    // mixer (PF_UNTIL_GDN), the residual against embedding + the out projection.
+    let stage = std::env::var("PF_GDN_STAGE")
+        .ok()
+        .and_then(|v| v.parse::<i32>().ok())
+        .unwrap_or(-1);
+    let width = match stage {
+        0 | 1 => 8192,
+        2 | 3 => 4096,
+        _ => 2048,
+    };
     dec.reset().unwrap();
-    // SAFETY: single-threaded test; the knob is read at record time
-    unsafe { std::env::set_var("PF_UNTIL_GDN", "1") };
+    // SAFETY: single-threaded test; the knobs are read at record time
+    if stage < 0 {
+        unsafe { std::env::set_var("PF_UNTIL_GDN", "1") };
+    }
     let ples = vec![0f32; n * 2048];
     dec.prefill(&ids, 0, &ples, false).unwrap();
-    unsafe { std::env::remove_var("PF_UNTIL_GDN") };
+    if stage < 0 {
+        unsafe { std::env::remove_var("PF_UNTIL_GDN") };
+    }
     let got: Vec<Vec<f32>> = (0..n)
         .map(|t| dec.prefill_residual(t as u32).unwrap())
         .collect();
@@ -122,7 +138,7 @@ fn gdn_chunk35() {
                 *v *= sc2;
             }
         }
-        last3 = vec![last3[1].clone(), last3[2].clone(), qkv];
+        last3 = vec![last3[1].clone(), last3[2].clone(), qkv.clone()];
         // the delta rule on the state, then the silu(z) gated norm
         let mut o_t = vec![0f32; 4096];
         for j in 0..32 {
@@ -156,9 +172,17 @@ fn gdn_chunk35() {
                 y_t[h * 128 + i] = seg[i] * sc3 * gnorm_g[i] * zv / (1.0 + (-zv).exp());
             }
         }
-        let out = matvec(&wout, 2048, &y_t);
-        let want: Vec<f32> = emb.iter().zip(&out).map(|(e, o)| e + o).collect();
-        let (rel, mx) = stat(&got[t][..2048], &want);
+        let want: Vec<f32> = match stage {
+            0 => qkv, // the projections
+            1 => cv,  // the conv output
+            2 => o_t, // the delta output
+            3 => y_t, // the gated norm output
+            _ => {
+                let out = matvec(&wout, 2048, &y_t);
+                emb.iter().zip(&out).map(|(e, o)| e + o).collect()
+            }
+        };
+        let (rel, mx) = stat(&got[t][..width], &want);
         println!("token {t:2}: rel-L2 {rel:.3e} max|Δ| {mx:.3e}");
         worst = worst.max(rel);
     }

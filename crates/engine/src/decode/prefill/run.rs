@@ -105,7 +105,7 @@ impl<'g> Decoder<'g> {
                 r.barrier();
                 if side == 0 {
                     match &l.mixer {
-                        Mixer::Gdn(w, st) => self.pf_gdn(&mut r, pf, w, *st, n, nr),
+                        Mixer::Gdn(w, st) => self.pf_gdn(&mut r, pf, w, *st, n, nr, a.res),
                         Mixer::Attn(w, c) => self.pf_attn(&mut r, pf, w, c, n, nr, pos0, il / 4),
                     }
                 } else {

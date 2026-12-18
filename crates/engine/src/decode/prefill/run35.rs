@@ -26,6 +26,12 @@ impl<'g> Decoder<'g> {
         // Debug: PF_UNTIL_GDN = stop after layer 0's mixer residual add (the QM3 bisection of
         // `gdn_chunk35`: the GDN mixer alone against a CPU reference).
         let until_gdn = std::env::var("PF_UNTIL_GDN").is_ok_and(|v| v == "1");
+        // Debug: PF_GDN_STAGE = 0..3 stops before the residual add and leaves the stage's buffer
+        // (copied by `pf_gdn` into `res`) as the chunk's residual.
+        let dbg_stage = std::env::var("PF_GDN_STAGE")
+            .ok()
+            .and_then(|v| v.parse::<i32>().ok())
+            .unwrap_or(-1);
         let res = a.res;
         self.k
             .ple
@@ -41,8 +47,11 @@ impl<'g> Decoder<'g> {
                 .record_pack(&mut r, a.mixed, 2048, 2048, n, a.mixed16, a.mixed16_lo);
             r.barrier();
             match &l.mixer {
-                Mixer::Gdn(w, st) => self.pf_gdn(&mut r, pf, w, *st, n, nr),
+                Mixer::Gdn(w, st) => self.pf_gdn(&mut r, pf, w, *st, n, nr, res),
                 Mixer::Attn(w, c) => self.pf_attn35(&mut r, pf, w, c, n, nr),
+            }
+            if dbg_stage >= 0 {
+                break; // PF_GDN_STAGE: the residual is the stage copy, nothing is added
             }
             r.barrier();
             self.k
