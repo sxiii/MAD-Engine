@@ -64,24 +64,29 @@ fn needle_logprob() {
 
     let g = Gpu::new().unwrap();
     let (dw, _) = load(&g, &w.model, 1 << 30).unwrap();
-    let mut dec = Decoder::with_tier(
-        &g,
-        &dw,
-        CTX,
-        w.cfg.rms_eps,
-        w.cfg.rope_freq_base as f32,
-        false,
-        true,
-        CTX,
-    )
-    .unwrap();
-    dec.prefill_alloc().unwrap();
+    let new_dec = || {
+        let mut d = Decoder::with_tier(
+            &g,
+            &dw,
+            CTX,
+            w.cfg.rms_eps,
+            w.cfg.rope_freq_base as f32,
+            false,
+            true,
+            CTX,
+        )
+        .unwrap();
+        d.prefill_alloc().unwrap();
+        d
+    };
+    let mut dec = new_dec();
     let chunk = engine::decode::pf_max().max(1) as usize;
     // q35 has no PLE: prefill wants one zero slot per row, step exactly one
     let (zero, chunk_zero) = (vec![0f32; 2048], vec![0f32; chunk * 2048]);
     let greedy = SampleParams::greedy();
     let mut failed = Vec::new();
-    // NEEDLE_ONLY = comma-separated case sizes (e.g. 128000): run a subset of the cases
+    // NEEDLE_ONLY = comma-separated case sizes, run in the order given (e.g. 128000,64000);
+    // NEEDLE_FRESH = 1 builds a fresh decoder per case (bisects decoder-state carry-over)
     let only: Option<Vec<usize>> = std::env::var("NEEDLE_ONLY").ok().map(|v| {
         v.split(',')
             .map(|s| {
@@ -91,9 +96,23 @@ fn needle_logprob() {
             })
             .collect()
     });
-    for (size, at, name, value) in CASES {
-        if only.as_ref().is_some_and(|o| !o.contains(&size)) {
-            continue;
+    let fresh = std::env::var("NEEDLE_FRESH").is_ok_and(|v| v == "1");
+    let picked: Vec<(usize, f64, &str, &str)> = match &only {
+        Some(o) => o
+            .iter()
+            .map(|&s| {
+                CASES
+                    .iter()
+                    .copied()
+                    .find(|c| c.0 == s)
+                    .expect("NEEDLE_ONLY case")
+            })
+            .collect(),
+        None => CASES.to_vec(),
+    };
+    for (size, at, name, value) in picked {
+        if fresh {
+            dec = new_dec();
         }
         let msg =
             serde_json::json!([{"role": "user", "content": message(body, size, at, name, value)}]);
