@@ -14,6 +14,8 @@ use crate::weights::DeviceWeights;
 use gguf::GgmlType;
 use gpu::{Args, Gpu, Kernel, Recorder, Result, kernels};
 
+#[cfg(test)]
+mod debug;
 mod record;
 pub use record::*;
 
