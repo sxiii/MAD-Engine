@@ -1,0 +1,96 @@
+//! qwen35moe serving options (QM4): what the server forces and refuses before it starts the
+//! minimal q35 worker (`engine_worker::run35`). The q35 file carries no MTP block, no PLE table
+//! and no indexer, so every qwen4exp-only mechanism is off or refused here; the KV format follows
+//! the 262144 budget measurement (`engine/tests/q35_budget.rs`): F16 fits up to 131072, 262144
+//! needs Q8_0, and the cache is untiered at any context.
+
+use crate::engine_worker::Options;
+use std::sync::Arc;
+
+/// The architecture dispatch of `main`: a qwen35moe file forces the q35 options and serves
+/// without `model::Weights`; any other file opens the qwen4exp weights as before.
+/// `(model path, header, q4 weights or None for q35, MTP revision)`.
+type Opened = (
+    String,
+    model::gguf::Model,
+    Option<Arc<model::Weights>>,
+    Option<model::verify::MtpRevision>,
+);
+
+pub fn dispatch(
+    model: Option<String>,
+    ngram_table: Option<String>,
+    mtp_q4k: bool,
+    args: &[String],
+    opt: &mut Options,
+) -> Result<Opened, String> {
+    // the table resolves before the model, as it always did
+    model::ngram::resolve(ngram_table.clone().map(Into::into)).map_err(|e| e.to_string())?;
+    let path = match model {
+        Some(p) => p,
+        None => model::gguf::locate::find_model().map(|p| p.display().to_string())?,
+    };
+    let head = model::gguf::Model::open(&path).map_err(|e| format!("cannot open {path}: {e}"))?;
+    if head.kv_str("general.architecture").ok() != Some("qwen35moe") {
+        let (w, m) = crate::ngram::load(Some(path.clone()), ngram_table, mtp_q4k)?;
+        return Ok((path, head, Some(w), Some(m)));
+    }
+    guard(args, opt)?;
+    Ok((path, head, None, None))
+}
+
+/// The worker thread: the qwen4exp loop for q4 weights, the minimal one for q35.
+#[allow(clippy::too_many_arguments)]
+pub fn spawn(
+    w: Option<Arc<model::Weights>>,
+    rx: std::sync::mpsc::Receiver<crate::worker::Command>,
+    model_path: String,
+    eog: Vec<u32>,
+    special: Vec<u32>,
+    opt: Options,
+    loaded: Arc<std::sync::atomic::AtomicBool>,
+    stopped: Arc<std::sync::atomic::AtomicBool>,
+) {
+    match w {
+        Some(w) => crate::engine_worker::run(rx, w, eog, special, opt, loaded, stopped),
+        None => crate::engine_worker::run35::run(rx, model_path.into(), eog, opt, loaded, stopped),
+    }
+}
+
+/// `Err(reason)` = a flag the q35 path cannot serve. On `Ok` the options are forced for q35:
+/// depth off, no suffix, no shortlist, untiered cache.
+pub fn guard(args: &[String], opt: &mut Options) -> Result<(), String> {
+    let has = |k: &str| args.iter().any(|x| x == k);
+    if opt.seqs != 1 {
+        return Err("--seqs: qwen35moe serves one sequence".into());
+    }
+    if opt.host_expert_layers != 0 {
+        return Err("--host-expert-layers: not wired for qwen35moe".into());
+    }
+    if has("--lora") {
+        return Err("--lora: not wired for qwen35moe".into());
+    }
+    if opt.vision.is_some() {
+        return Err("--mmproj: the qwen35moe path runs without a vision tower".into());
+    }
+    if has("--fwsp") {
+        return Err("--fwsp: not wired for qwen35moe".into());
+    }
+    if opt.ctx > 262144 {
+        return Err("--ctx: qwen35moe serves up to 262144".into());
+    }
+    if opt.ctx == 262144 && !opt.kv_q8 {
+        return Err(
+            "--ctx 262144 with qwen35moe needs --kv q8 (the F16 cache does not fit the card)"
+                .into(),
+        );
+    }
+    if opt.depth.drafts() > 0 {
+        eprintln!("amd-engine-server: --spec forced off, qwen35moe carries no MTP block");
+    }
+    opt.depth = engine::spec::Depth::Off;
+    opt.suffix = None;
+    opt.shortlist = 0;
+    opt.hot = opt.ctx; // untiered: the dense path reads the whole cache on the card
+    Ok(())
+}

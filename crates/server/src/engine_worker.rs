@@ -1,9 +1,7 @@
 //! The thread that owns the GPU: loads the model for the first request, serves the jobs on one decoder
 //! and one [`Session`] (prefix reuse, checkpoints, parked sequences) — one at a time, or two side by
-//! side with `--seqs 2` (`jobs.rs`) — and frees the card after `idle` without a request.
-//!
-//! After a GPU error the thread unloads and refuses every later request: a lost device usually means
-//! an amdgpu reset, and the workload must not be repeated blindly from a desktop session.
+//! side with `--seqs 2` (`jobs.rs`) — and frees the card after `idle` without a request. After a GPU
+//! error it unloads and refuses every later request: a lost device usually means an amdgpu reset.
 
 use crate::hud;
 use crate::tower::Tower;
@@ -23,6 +21,7 @@ mod held;
 mod jobs;
 mod request;
 mod run;
+pub mod run35;
 
 fn failure(e: gpu::Error) -> Failure {
     match e {

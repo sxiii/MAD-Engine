@@ -20,22 +20,20 @@
 //! call draft 3 and verify them by margins 0.5,1,2 (TODO Z6); `--call-margins a,b,c` sets others,
 //! `--no-call-margins` keeps the request's depth there too.
 //!
-//! `--stream-whole`: a streaming answer carries the whole decode in one burst when it ends instead
-//! of a delta per few tokens — the client's wall time over the completion tokens is then the outside
-//! generation speed, to compare against the `timings` the engine reports.
+//! `--stream-whole`: a streaming answer carries the whole decode in one burst when it ends instead of
+//! a delta per few tokens — the client's wall time then compares against the engine's `timings`.
 //!
-//! `--mmproj FILE` enables base64 images. Both resize targets default to 1024 tokens.
-//! `--image-strict-max` enforces the upper limit. The vision tower streams any weights
-//! that do not fit above `--vision-reserve MIB` (minimum 256 MiB) from host memory.
-//! Startup reads the tokenizer and template from the model. The first chat request
-//! loads the weights after a VRAM budget check unless `--preload` was requested.
+//! `--mmproj FILE` enables base64 images (resize targets default to 1024 tokens; `--image-strict-max`
+//! enforces the upper limit; the tower streams weights above `--vision-reserve MIB` from host memory).
+//! Startup reads the tokenizer and template from the model; the first chat request loads the weights
+//! after a VRAM budget check unless `--preload` was requested.
 
 mod args;
 mod mmproj;
-mod ngram;
 
 use server::api::{App, router};
-use server::engine_worker::{self, Options};
+use server::engine_worker::Options;
+use server::q35;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
@@ -124,8 +122,7 @@ fn main() {
         Ok(d) if d <= 3 => d,
         _ => die("--spec: 0 to 3".into()),
     };
-    // margins: two gate depth 2 (default 0.5,1), three gate depth 3 (TODO S2); a count that does not
-    // match the depth is ignored
+    // margins: two gate depth 2 (default 0.5,1), three gate depth 3 (TODO S2); a mismatched count is ignored
     let mut margins = if n == 2 { opt.depth.margins() } else { None };
     if flag("--no-margins") {
         margins = None;
@@ -196,8 +193,7 @@ fn main() {
     let images = mmproj::plan(&a, opt.ctx).unwrap_or_else(|e| die(e));
     opt.vision = images.options;
     let addr = args::address(&parsed("--host", "127.0.0.1"), &parsed("--port", "8090"));
-    // The control center (TODO U1): a redrawn screen when the server runs in a terminal; the
-    // llama-swap route pipes its output and never sees it. `--hud` / `--no-hud` override the check.
+    // The control center (TODO U1): a redrawn screen in a terminal; a piped route never sees it.
     let hud_on = if a.iter().any(|x| x == "--no-hud") {
         false
     } else if a.iter().any(|x| x == "--hud") {
@@ -222,11 +218,17 @@ fn main() {
     });
     opt.hud = hud_state.clone();
 
-    let (w, mtp) =
-        ngram::load(arg("--model"), arg("--ngram"), flag("--mtp-q4k")).unwrap_or_else(|e| die(e));
+    let (model_path, head, w, mtp) = q35::dispatch(
+        arg("--model"),
+        arg("--ngram"),
+        flag("--mtp-q4k"),
+        &a,
+        &mut opt,
+    )
+    .unwrap_or_else(|e| die(e));
     let model_id = arg("--model-id");
-    if suffix_arg.as_deref() == Some("auto") {
-        let tok = tokenizer::Tokenizer::from_gguf(&w.model).unwrap_or_else(|e| die(e));
+    if w.is_some() && suffix_arg.as_deref() == Some("auto") {
+        let tok = tokenizer::Tokenizer::from_gguf(&head).unwrap_or_else(|e| die(e));
         let id = |s: &str| {
             tok.token_id(s)
                 .unwrap_or_else(|| die(format!("no token {s}")))
@@ -263,8 +265,7 @@ fn main() {
     }
     let (tx, rx) = std::sync::mpsc::channel();
     let loaded = Arc::new(AtomicBool::new(false));
-    let mut app =
-        App::new(&w.model, opt.ctx as usize, tx, loaded.clone()).unwrap_or_else(|e| die(e));
+    let mut app = App::new(&head, opt.ctx as usize, tx, loaded.clone()).unwrap_or_else(|e| die(e));
     if let Some(id) = model_id {
         app.model_id = id;
     }
@@ -356,12 +357,12 @@ fn main() {
     }
     let exe = std::env::current_exe().ok();
     app.config = serde_json::json!({
-        "ngram": ngram::metadata(&w, flag("--hash-weights")),
+        "ngram": w.as_ref().map(|w| server::ngram::metadata(w, flag("--hash-weights"))),
         "mtp_q4k": flag("--mtp-q4k"),
         "mmproj": opt.vision.as_ref().map(|_| true),
         "image_tokens": opt.vision.as_ref().map(|_| [images.min, images.max, images.cap]),
         "image_strict_max": opt.vision.as_ref().map(|_| images.strict_max),
-        "mtp_block": mtp.name(),
+        "mtp_block": mtp.map(|m| m.name()),
         "reasoning_budget": app.reasoning_budget,
         "no_tools_note": app.no_tools_note,
         "stream_whole": app.stream_whole,
@@ -409,7 +410,7 @@ fn main() {
     };
     let worker = std::thread::Builder::new()
         .name("engine".into())
-        .spawn(move || engine_worker::run(rx, w, eog, special, opt, loaded, stopped))
+        .spawn(move || q35::spawn(w, rx, model_path, eog, special, opt, loaded, stopped))
         .unwrap();
     // the control center's thread (TODO U1): `x` on its keyboard ends the server like Ctrl-C
     let (hud_shutdown_tx, mut hud_shutdown_rx) = tokio::sync::mpsc::channel(1);
@@ -442,8 +443,7 @@ fn main() {
             _ = hud_shutdown_rx.recv() => {}
         }
     });
-    // Dropping the runtime drops every connection: running requests are cancelled, the job channel
-    // closes, and the engine thread frees the card before the process ends.
+    // Dropping the runtime drops every connection; the engine thread frees the card on the way out.
     drop(rt);
     worker.join().unwrap();
     // the HUD thread restores the terminal on its way out (TODO U1)
