@@ -56,13 +56,13 @@ impl<'g> Decoder<'g> {
                 .kernel("pf_dbg_copy", kernels::PF_DBG_COPY, 32, &[])
                 .expect("pf_dbg_copy pipeline")
         });
-        let dbg = |r: &mut Recorder<'g>, src: u64, ss: u32, width: u32| {
+        let dbg = |r: &mut Recorder<'g>, src: u64, ss: u32, width: u32, doff: u32| {
             r.dispatch(
                 dbg_k.as_ref().unwrap(),
-                [width / 256, n, 1],
+                [width.div_ceil(256), n, 1],
                 &DbgCopyArgs {
                     src,
-                    dst: res,
+                    dst: res + u64::from(doff) * 4,
                     src_stride: ss,
                     dst_stride: 8192,
                     width,
@@ -177,7 +177,13 @@ impl<'g> Decoder<'g> {
         }
         r.barrier();
         if stage == 0 {
-            dbg(r, s.qkvz, 12288, 8192); // the q | k | v projections
+            dbg(r, s.qkvz, 12288, 8192, 0); // the q | k | v projections
+        }
+        if stage == 4 {
+            dbg(r, s.ba, 64, 64, 0); // the beta | alpha projections
+        }
+        if stage == 5 {
+            dbg(r, s.qkvz + 8192 * 4, 12288, 4096, 0); // the z gate projections
         }
         let win = GdnState::win(state);
         r.dispatch(
@@ -195,7 +201,7 @@ impl<'g> Decoder<'g> {
         self.pf_dec(r, pf, &out);
         r.barrier();
         if stage == 1 {
-            dbg(r, s.qkv, 8192, 8192); // the conv output (normed q | k | v)
+            dbg(r, s.qkv, 8192, 8192, 0); // the conv output (normed q | k | v)
         }
         // the conv window becomes the raw projections of the last three tokens of [window | chunk]
         // (oldest first; a row that stays in the window moves down before its place is written)
@@ -261,7 +267,8 @@ impl<'g> Decoder<'g> {
         sequential(r);
         r.barrier();
         if stage == 2 {
-            dbg(r, s.o, 4096, 4096); // the delta rule output
+            dbg(r, s.o, 4096, 4096, 0); // the delta rule output
+            r.barrier(); // isolate the copy from the in-place gnorm that follows
         }
         // pack16 supplies zeroes beyond the last real row. Exact mat-vecs
         // bypass packing and read all four columns of their final batch.
@@ -287,8 +294,11 @@ impl<'g> Decoder<'g> {
             },
         );
         r.barrier();
+        if stage == 2 {
+            dbg(r, s.y, 4096, 4096, 4096); // the gated norm output, beside the delta output
+        }
         if stage == 3 {
-            dbg(r, s.y, 4096, 4096); // the silu(z) gated norm output
+            dbg(r, s.y, 4096, 4096, 0); // the silu(z) gated norm output
         }
         g.record_pack(r, s.y, 4096, 4096, rows, s.y16, s.y16_lo);
         r.barrier();

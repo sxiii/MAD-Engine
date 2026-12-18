@@ -22,6 +22,30 @@ fn stat(gpu: &[f32], want: &[f32]) -> (f64, f64) {
     ((d / n.max(1e-30)).sqrt(), mx)
 }
 
+fn scaled_stat(gpu: &[f32], want: &[f32], seg: usize) -> (f64, f64) {
+    // rel-L2 after removing the best least-squares scale per `seg`-element segment, plus the mean
+    // |scale - 1|. A near-zero first value with a non-zero second says `gpu` differs from `want`
+    // only by a per-segment scale (which the gated RMS norm would absorb).
+    let (mut d, mut n, mut csum, mut cnt) = (0f64, 0f64, 0f64, 0f64);
+    for (g, w) in gpu.chunks(seg).zip(want.chunks(seg)) {
+        let gw = g
+            .iter()
+            .zip(w)
+            .map(|(&x, &y)| x as f64 * y as f64)
+            .sum::<f64>();
+        let ww = w.iter().map(|&y| y as f64 * y as f64).sum::<f64>();
+        let c = if ww > 0.0 { gw / ww } else { 1.0 };
+        csum += (c - 1.0).abs();
+        cnt += 1.0;
+        for (x, y) in g.iter().zip(w) {
+            let e = *x as f64 * c - *y as f64;
+            d += e * e;
+            n += (*y as f64).powi(2);
+        }
+    }
+    ((d / n.max(1e-30)).sqrt(), csum / cnt.max(1.0))
+}
+
 #[test]
 #[ignore = "needs the GPU and AMD_ENGINE_QWEN36"]
 fn gdn_chunk35() {
@@ -59,7 +83,10 @@ fn gdn_chunk35() {
         .unwrap_or(-1);
     let width = match stage {
         0 | 1 => 8192,
-        2 | 3 => 4096,
+        2 => 8192, // delta output (0..4096) + the gated norm output (4096..8192)
+        3 => 4096,
+        4 => 64,
+        5 => 4096,
         _ => 2048,
     };
     dec.reset().unwrap();
@@ -172,19 +199,48 @@ fn gdn_chunk35() {
                 y_t[h * 128 + i] = seg[i] * sc3 * gnorm_g[i] * zv / (1.0 + (-zv).exp());
             }
         }
-        let want: Vec<f32> = match stage {
-            0 => qkv, // the projections
-            1 => cv,  // the conv output
-            2 => o_t, // the delta output
-            3 => y_t, // the gated norm output
-            _ => {
-                let out = matvec(&wout, 2048, &y_t);
-                emb.iter().zip(&out).map(|(e, o)| e + o).collect()
+        let want: Vec<f32> = if stage == 2 {
+            Vec::new() // stage 2 is compared in two halves below; o_t / y_t are used directly
+        } else {
+            match stage {
+                0 => qkv,         // the projections
+                1 => cv,          // the conv output
+                3 => y_t.clone(), // the gated norm output
+                4 => {
+                    let mut b = Vec::with_capacity(64);
+                    b.extend_from_slice(&beta_l);
+                    b.extend_from_slice(&alpha_l);
+                    b
+                } // the beta | alpha projections
+                5 => z,           // the z gate projections
+                _ => {
+                    let out = matvec(&wout, 2048, &y_t);
+                    emb.iter().zip(&out).map(|(e, o)| e + o).collect()
+                }
             }
         };
-        let (rel, mx) = stat(&got[t][..width], &want);
-        println!("token {t:2}: rel-L2 {rel:.3e} max|Δ| {mx:.3e}");
-        worst = worst.max(rel);
+        if stage == 2 {
+            // one run holds the delta output and the gated norm output: a mismatch in `o` that the
+            // norm absorbs shows as a clean `y`, isolating the copy race from a real divergence
+            let (ro, mo) = stat(&got[t][0..4096], &o_t);
+            let (ry, my) = stat(&got[t][4096..8192], &y_t);
+            let (so, sc) = scaled_stat(&got[t][0..4096], &o_t, 128);
+            println!(
+                "token {t:2}: o rel-L2 {ro:.3e} max|Δ| {mo:.3e} (head-scaled {so:.3e}, |Δscale| {sc:.3}) \
+                 | y rel-L2 {ry:.3e} max|Δ| {my:.3e}"
+            );
+            worst = worst.max(ro).max(ry);
+        } else {
+            let (rel, mx) = stat(&got[t][..width], &want);
+            let extra = if stage == 3 {
+                let (rs, sc) = scaled_stat(&got[t][..width], &want, 128);
+                format!(" (head-scaled {rs:.3e}, |Δscale| {sc:.3})")
+            } else {
+                String::new()
+            };
+            println!("token {t:2}: rel-L2 {rel:.3e} max|Δ| {mx:.3e}{extra}");
+            worst = worst.max(rel);
+        }
     }
     println!("worst rel-L2 {worst:.3e}");
     assert!(
