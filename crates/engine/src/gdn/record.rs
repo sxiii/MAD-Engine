@@ -43,8 +43,9 @@ impl GdnKernels {
             conv: gpu.kernel("gdn_conv", kernels::GDN_CONV, 32, &[])?,
             delta: gpu.kernel("gdn_delta", kernels::GDN_DELTA, 32, &[])?,
             norm: gpu.kernel("gdn_gnorm", kernels::GDN_GNORM, 32, &[])?,
-            // the same with the `silu(z)` output gate of `qwen35moe` (TODO QM3)
-            norm_silu: gpu.kernel("gdn_gnorm", kernels::GDN_GNORM, 32, &[1])?,
+            // the same with the `silu(z)` output gate of `qwen35moe` (TODO QM3): the spec list maps
+            // constant ids in order, and `SILU` is declared with id 1, so id 0 has to be filled
+            norm_silu: gpu.kernel("gdn_gnorm", kernels::GDN_GNORM, 32, &[0, 1])?,
             conv_win: gpu.kernel("gdn_conv_win", kernels::GDN_CONV_WIN, 32, &[])?,
             delta_win: gpu.kernel("gdn_delta_win", kernels::GDN_DELTA_WIN, 32, &[])?,
             lora: crate::lora::LoraKernels::new(gpu)?,
