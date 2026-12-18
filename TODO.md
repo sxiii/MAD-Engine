@@ -154,7 +154,16 @@ symlink).
   call sites in engine/reference/server would all have to grow an `Option`, buying nothing while
   the engine graph is Qwen4-only. The `load.rs` guard **stays** until QM3 (the engine still cannot
   run this arch); `cargo test -p model` green with `AMD_ENGINE_QWEN36` on the real UD-IQ4_XS header.
-- [~] QM2 `host` `reference`: CPU forward for `qwen35moe` **built 2026-12-18, parity pending**.
+- [x] QM2 `host` `reference`: CPU forward for `qwen35moe` **done 2026-12-18, parity at the
+  distribution level** (model downloaded: `~/ai-models/qwen36/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf`,
+  `~/models/qwen3.6.gguf` relinked). Vs `~/llama.cpp-rdna3` CPU via `tensor-dump-rdna3` (the tool
+  needed no port — it is regex-generic): last-token KL 7.6e-3 (abc) / 1.7e-2 (cjk) < 2.5e-2 gate;
+  greedy 12-token run shares an 8-token contiguous run with llama.cpp's — the first sampled token
+  is a 0.003-nat photo finish and the paths re-converge, i.e. rounding chaos, not structure (layer 0
+  max |Δ| 1.1e-3 = Q8 rounding scale; the UD file mixes Q4_K/Q5_K/Q8_0, so exact mode-A emulation
+  would need per-layer residual dumps — left to QM5). K/V cached as F16 like llama.cpp's default.
+  Tests: `qwen35_parity.rs`, `q35_greedy.rs`, `q35_diff.rs` (diagnostic). **Built 2026-12-18,
+  parity pending** (superseded note):
   `reference::qwen35::{Q35Reference, Q35State}` (`crates/reference/src/qwen35.rs` + `qwen35/layers.rs`):
   plain residual, dense GQA attention with sigmoid output gate, GDN as research/01 §5 with the
   **`silu(z)`** output gate (qwen35moe.cpp:272-275 — qwen4exp uses `sigmoid(z)`), same MoE. Shape

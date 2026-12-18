@@ -124,6 +124,7 @@ fn host_formats_are_confined_to_the_single_table_slot() {
         dims: vec![128, ROWS],
         offset: 0,
         shard: 1,
+        aq: None,
     };
     assert!(verify::mismatch(&t).is_none());
     t.ty = GgmlType::BF16;

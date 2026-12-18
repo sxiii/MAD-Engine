@@ -90,6 +90,7 @@ fn same_counts_do_not_imply_the_same_layout() {
         shard: 0,
         offset: 0,
         ty: IQ4_XS,
+        aq: None,
     };
     let mut draft = TensorInfo {
         name: "blk.40.ffn_up_exps.weight".into(),

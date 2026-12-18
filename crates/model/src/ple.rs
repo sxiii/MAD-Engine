@@ -84,6 +84,7 @@ mod tests {
     pub(super) fn cfg() -> Config {
         Config {
             arch: Arch::Qwen4Exp,
+            ple_global_scale: 1.0,
             n_embd: 2048,
             n_layer: 40,
             n_layer_total: 41,

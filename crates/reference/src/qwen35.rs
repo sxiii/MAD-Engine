@@ -10,7 +10,7 @@
 //! Not yet checked against llama.cpp graph tensors (parity is QM5); the structure mirrors
 //! `Reference::gdn` / `Reference::moe` step for step.
 
-use super::ops::{dot, matmul, mrope_cache, rms_norm, rope_apply, sigmoid};
+use super::ops::{dot, matmul, mrope_cache, rms_norm, rope_apply, round_f16, sigmoid};
 mod layers;
 
 use model::{Arch, View, qwen35::Qwen35Weights};
@@ -80,12 +80,23 @@ impl Q35State {
 pub struct Q35Reference<'w> {
     w: &'w Qwen35Weights,
     opts: Q35Opts,
+    /// Collect per-layer (mixer out, ffn out) for the parity diagnostics (QM2).
+    trace: bool,
 }
 
 impl<'w> Q35Reference<'w> {
     pub fn new(w: &'w Qwen35Weights, opts: Q35Opts) -> Self {
         assert_eq!(w.cfg.arch, Arch::Qwen35Moe);
-        Self { w, opts }
+        Self {
+            w,
+            opts,
+            trace: false,
+        }
+    }
+
+    pub fn with_trace(mut self) -> Self {
+        self.trace = true;
+        self
     }
 
     fn mm(&self, v: &View, x: &[f32]) -> Vec<f32> {
@@ -99,6 +110,17 @@ impl<'w> Q35Reference<'w> {
     /// Forward over the whole token list from a fresh state; returns the last-token logits.
     /// Text-only, single sequence, one chunk (tests and parity dumps use short prompts).
     pub fn logits(&self, st: &mut Q35State, toks: &[u32]) -> Vec<f32> {
+        self.logits_traced(st, toks, None)
+    }
+
+    /// Like [`logits`], and with `Some(out)` appends one `T × 2048` row per layer: the mixer
+    /// output (llama.cpp `linear_attn_out` / `attn_output`) then the FFN output (`ffn_out`).
+    pub fn logits_traced(
+        &self,
+        st: &mut Q35State,
+        toks: &[u32],
+        out: Option<&mut Vec<Vec<f32>>>,
+    ) -> Vec<f32> {
         let base = st.next_pos as usize;
         for (i, &tk) in toks.iter().enumerate() {
             st.toks.push(tk);
@@ -106,10 +128,15 @@ impl<'w> Q35Reference<'w> {
             st.pos.push([p, p, p]);
         }
         st.next_pos += toks.len() as u32;
-        self.forward(st, toks)
+        self.forward(st, toks, out)
     }
 
-    fn forward(&self, st: &mut Q35State, toks: &[u32]) -> Vec<f32> {
+    fn forward(
+        &self,
+        st: &mut Q35State,
+        toks: &[u32],
+        mut out: Option<&mut Vec<Vec<f32>>>,
+    ) -> Vec<f32> {
         let w = self.w;
         let c = &w.cfg;
         let t_n = toks.len();
@@ -156,6 +183,10 @@ impl<'w> Q35Reference<'w> {
                 ));
             }
             let ffn = self.moe(&l.moe, &xn);
+            if let Some(o) = out.as_deref_mut() {
+                o.push(mix.clone());
+                o.push(ffn.clone());
+            }
             for t in 0..t_n {
                 for i in 0..D {
                     res[t * D + i] += ffn[t * D + i];
@@ -225,6 +256,9 @@ impl<'w> Q35Reference<'w> {
                 k[t * kv_dim + h * hd..t * kv_dim + (h + 1) * hd].copy_from_slice(&kr);
             }
         }
+        // llama.cpp's attention reads K/V through the cache type (F16 by default)
+        let k: Vec<f32> = k.iter().map(|&x| round_f16(x)).collect();
+        let v0: Vec<f32> = v0.iter().map(|&x| round_f16(x)).collect();
         cache.0.extend_from_slice(&k);
         cache.1.extend_from_slice(&v0);
         let (kc, vc) = (&cache.0, &cache.1);

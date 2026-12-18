@@ -184,7 +184,7 @@ pub fn deq_aq(bits: u32, group_size: u64, row_words: u64, b: &[u8], y: &mut [f32
     assert!(matches!(bits, 2 | 4 | 8), "AQ bits {bits}");
     let vpw = 32 / bits;
     let values = row_words as usize * vpw as usize;
-    assert!(values as u64 % group_size == 0, "AQ: row not a multiple of group_size");
+    assert!((values as u64).is_multiple_of(group_size), "AQ: row not a multiple of group_size");
     let groups = (values as u64 / group_size) as usize;
     let row_bytes = values / (vpw as usize) * 4 + groups * 4;
     // any whole number of consecutive rows: `b` and `y` are row-multiples
