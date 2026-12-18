@@ -408,19 +408,20 @@ fn prefill35_vs_cpu() {
         for pos in 0..p0 {
             dec.step_quiet(ids[pos], pos as u32, &zero).unwrap();
         }
+        let mut got: Vec<Vec<f32>> = Vec::new();
         let mut p = p0;
         while p < p0 + n {
             let hi = (p + chunk).min(p0 + n);
             let ples = vec![0f32; (hi - p) * 2048];
             dec.prefill(&ids[p..hi], p as u32, &ples, false).unwrap();
+            for t in 0..(hi - p) {
+                got.push(dec.prefill_residual(t as u32).unwrap());
+            }
             p = hi;
         }
         let want_rows = &want[&nl];
         let mut e: Vec<(f64, usize)> = (0..n)
-            .map(|t| {
-                let got = dec.prefill_residual(t as u32).unwrap();
-                (rel_l2(&got[..d], &want_rows[t][..d]), t)
-            })
+            .map(|t| (rel_l2(&got[t][..d], &want_rows[t][..d]), t))
             .collect();
         e.sort_by(|a, b| a.0.total_cmp(&b.0));
         let kind = if w.cfg.is_recurrent(nl - 1) {
