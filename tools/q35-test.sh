@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# QM/QM3 test driver for the qwen35moe (Qwen3.6-35B-A3B) engine path. Stages:
+#
+#   tools/q35-test.sh host   — build + host-only tests (weight views, config, CPU reference); no card
+#   tools/q35-test.sh card   — card smoke: q35 GPU decode step vs the QM2 CPU reference (needs a free card)
+#   tools/q35-test.sh regress — qwen4exp card regression: the engine test suite must stay green
+#   tools/q35-test.sh all    — host, then card + regress when the card is free
+#
+# Env: QWEN36_GGUF (default the IQ4_XS file), E2E_Q35_N (generated tokens, default 32).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+GGUF="${QWEN36_GGUF:-$HOME/ai-models/qwen36/Qwen3.6-35B-A3B-IQ4_XS-Q8_0.gguf}"
+export AMD_ENGINE_QWEN36="$GGUF"
+export QWEN36_GGUF="$GGUF"
+N="${E2E_Q35_N:-32}"
+
+need_file() {
+    [ -f "$GGUF" ] || { echo "no model at $GGUF (set QWEN36_GGUF)" >&2; exit 1; }
+}
+
+host() {
+    need_file
+    echo "== build"
+    cargo build --workspace
+    echo "== engine weight views (host)"
+    cargo test -p engine --test q35_views
+    echo "== model config/views + CPU reference parity (host)"
+    cargo test -p model -p reference
+}
+
+card_free() {
+    local vram
+    vram=$(($(cat /sys/class/drm/card1/device/mem_info_vram_used) / 1048576))
+    if ((vram > 3072)); then
+        echo "VRAM holds ${vram} MiB: free the card first (\`llm down\`)." >&2
+        exit 1
+    fi
+}
+
+card() {
+    need_file
+    card_free
+    echo "== q35 GPU decode vs QM2 CPU reference ($N tokens)"
+    cargo test -p engine --release --test q35_e2e -- --ignored --nocapture
+}
+
+regress() {
+    card_free
+    echo "== qwen4exp engine suite (card)"
+    cargo test -p engine --release
+}
+
+case "${1:-all}" in
+host) host ;;
+card) card ;;
+regress) regress ;;
+all) host; card; regress ;;
+*) echo "usage: $0 {host|card|regress|all}" >&2; exit 2 ;;
+esac
