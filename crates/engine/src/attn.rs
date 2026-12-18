@@ -24,7 +24,6 @@ mod slots;
 mod sparse;
 pub use record::*;
 pub use slots::{SLOTS_MIN, kv_slots};
-pub use sparse::{shallow_limit, shallow_next};
 
 /// Blocks kept by the indexer (`idx_top_k / compress_ratio` = 2048 / 4).
 pub const TOP_BLOCKS: u32 = 512;
