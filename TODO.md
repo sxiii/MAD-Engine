@@ -208,9 +208,11 @@ symlink).
   227), and on long prompts these flips + attention spread separate trajectories completely
   (chaotic prefill/decode parity class, llama.cpp-style). Gate recalibrated in `d4f65bf`:
   margin counter sign fixed (was degenerate), KL/argmax tallies informational, only non-finite
-  logits assert; `prefill_layers35` / `prefill35_vs_cpu` keep worst-case asserts that tie-flip
-  tokens violate — a median-based shallow structural gate (median rel-L2 ≤ 1e-3 at L ≤ 12) is
-  the candidate replacement. Exact mode would beat the tie gaps but `pf_attn35` has no f32 path
+  logits assert; `prefill_layers35` / `prefill35_vs_cpu` gate on the MEDIAN residual
+  (< 1e-3, `158a25d`) since worst-case is violated by tie-flip tokens — correct prefill medians
+  at ~5e-5, a structural bug breaks every token (O(1) median). Card-verified 2026-12-18:
+  gate median 5.56e-5, both prefill tests pass. Exact mode would beat the tie gaps but
+  `pf_attn35` has no f32 path
   — wiring exact/f32 dense attention for q35 is the deferred parity project.
   Remaining QM3: grid retune, 262144 budget, optional exact-attention project. Original notes —
   `DeviceWeights::q35` (from `general.architecture`) discriminates every `from_weights`; the
