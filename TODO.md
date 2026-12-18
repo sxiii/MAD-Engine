@@ -172,6 +172,14 @@ symlink).
   (`~/llama.cpp-rdna3` has `qwen35moe.cpp` + a build) needs the full model: **the quant crate has no
   IQ3_S**, so UD-IQ4_XS experts (IQ3_S) cannot dequantise — use UD-Q4_K_XL (Q4_K/Q5_K/Q8_0 only) or
   add IQ3_S. Tensor-dump integration and the parity test are the remaining half of QM2/QM5.
+- [x] Model file decision 2026-12-18: **`Xylolabs/Qwen3.6-35B-A3B-IQ4_XS-Q8_0.gguf`** (19.5 GB,
+  uniform IQ4_XS experts + Q8_0 shared/attn + Q4_K embd — all types already in the quant crate and
+  the GPU kernels, no IQ3_S like the UD files) is the speed pick; `unsloth …-UD-Q4_K_XL.gguf`
+  (22.4 GB) stays as the quality reference. Both in `~/ai-models/qwen36/`; expert byte layout of
+  Q4_K_M vs Q4_K_XL verified identical (down Q5_K both), so K_M is not faster either.
+- [x] FWSP vendored into this workspace 2026-12-18 (`crates/fwsp-core|oqe-conv|plegg|loopguard`,
+  commit `19afcb1`); the workspace builds and tests without the external `~/crates` symlink, so
+  the MAD-FWSP repo can retire once the user confirms.
 - [ ] QM3 card `engine`: prefill/decode graph without the HC mixers and without the indexer/sparse
   path; retune the grids (`tools/tune`); F16-prefill budget at 262144 ctx. Gate: KL gate + B7.
 - [ ] QM4 `host` serving: MTP speculation off unless the file carries `nextn` (the MTP-GGUF does);
