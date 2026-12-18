@@ -448,11 +448,8 @@ fn prefill35_vs_cpu() {
         let pos = p0 + n - 1;
         let mut res = w.token_embd.dequant_rows(&w.model, ids[pos] as u64, 1);
         for l in 0..=li {
-            for &seg in if l == li {
-                &[2 * l][..]
-            } else {
-                &[2 * l, 2 * l + 1][..]
-            } {
+            let segs = [2 * l, 2 * l + 1];
+            for &seg in &segs[..if l == li { 1 } else { 2 }] {
                 let row = &trace[seg][pos * d..(pos + 1) * d];
                 for (x, &v) in res.iter_mut().zip(row) {
                     *x += v;
