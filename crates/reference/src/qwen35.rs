@@ -228,12 +228,13 @@ impl<'w> Q35Reference<'w> {
         let mut k = vec![0f32; t_n * kv_dim];
         for t in 0..t_n {
             for h in 0..nh {
+                // llama.cpp normalizes the Q view of hd dims per head (ggml_rms_norm reduces axis 0
+                // over the [n_embd_head, n_head, n_tokens] view); the gate rows stay unnormalized
                 let qr = rms_norm(
-                    &qg[t * nh * 2 * hd + h * 2 * hd..t * nh * 2 * hd + (h + 1) * 2 * hd],
+                    &qg[t * nh * 2 * hd + h * 2 * hd..t * nh * 2 * hd + h * 2 * hd + hd],
                     Some(&qn),
                     eps,
                 );
-                // rms over the 256 q dims; gate rows follow the q rows
                 for i in 0..hd {
                     q[t * nh * hd + h * hd + i] = qr[i];
                     gate[t * nh * hd + h * hd + i] = qg[t * nh * 2 * hd + h * 2 * hd + hd + i];
