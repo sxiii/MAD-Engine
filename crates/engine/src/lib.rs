@@ -18,6 +18,7 @@ pub mod matvec;
 pub mod moe;
 pub mod plain;
 pub mod ple;
+mod ple_embed;
 pub mod q35;
 pub mod sample;
 pub mod spec;
