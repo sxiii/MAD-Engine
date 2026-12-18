@@ -1,0 +1,41 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// Token embedding for a Q4_K token_embd (Qwen3.6 IQ4_XS file; a 2048 row = 8 × 144 B).
+// e = dequant(token_embd[tok]) (Q4_K: one d/dmin per 256-value block, 8 sub-blocks of 32 with 6-bit
+// scale/min), res[s * 2048 + i] = e[i] for the 4 streams. Same arithmetic as ggml's
+// dequantize_row_q4_K: y = d * sc - dmin * m. 8 workgroups (one per block) of 256 threads.
+#include "common.glsl"
+layout(local_size_x = 256) in;
+layout(push_constant, scalar) uniform P {
+    U32Buf step;   // u32[1] = token id
+    U8Buf emb;     // token_embd, 1152 B per row (8 × 144)
+    F32Buf res;    // out f32[4 × 2048]
+    uint rows;     // number of embedding rows (token bound)
+} p;
+
+void main() {
+    // verify window: grid y = column; token of column c = step word 1 + c, res [c][8192]
+    uint col = gl_WorkGroupID.y;
+    // MAD-FWSP fault guard: an out-of-range id decodes row 0, never OOB
+    uint tok = p.step.v[1u + col] < p.rows ? p.step.v[1u + col] : 0u;
+    uint sb = gl_WorkGroupID.x, j = gl_LocalInvocationIndex;
+    uint64_t row = uint64_t(p.emb) + uint64_t(tok) * 1152ul + uint64_t(sb) * 144ul;
+    U8Buf b = U8Buf(row);
+    vec2 dm = unpackHalf2x16(uint(b.v[0]) | (uint(b.v[1]) << 8));
+    precise float d = float(dm.x);
+    precise float dmin = float(dm.y);
+    uint sub = j >> 5; // 8 sub-blocks of 32 values; even subs hold low nibbles, odd the high
+    // The 6-bit scale/min unpack of the K-quants (ggml get_scale_min_k4), inlined (no array args in GLSL)
+    uint sc, mn;
+    if (sub < 4u) {
+        sc = uint(b.v[sub]) & 63u;
+        mn = uint(b.v[sub + 4u]) & 63u;
+    } else {
+        sc = (uint(b.v[sub + 4u]) & 0x0Fu) | ((uint(b.v[sub - 4u]) & 0xC0u) >> 2u);
+        mn = (uint(b.v[sub + 4u]) >> 4u) | ((uint(b.v[sub]) & 0xC0u) >> 4u);
+    }
+    uint q = (uint(b.v[16u + sub * 32u + (j & 31u)]) >> (4u * (sub & 1u))) & 15u;
+    precise float y = d * float(sc) - dmin * float(mn);
+    uint i = sb * 256u + j;
+    [[unroll]] for (uint s = 0u; s < 4u; s++) p.res.v[8192u * col + s * 2048u + i] = y;
+}

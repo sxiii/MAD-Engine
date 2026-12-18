@@ -96,7 +96,8 @@ fn mvr_q4_k_int8() {
                 y_stride: ROWS as u32,
                 ..Batch::ONE
             };
-            mv.record_batch(rec, t.ty, t.addr, K as u64, ROWS as u32, x, y, &bt);
+            mv.record_batch(
+                rec, t.ty, t.addr, K as u64, t.ty.row_bytes(K as u64), ROWS as u32, x, y, &bt);
             return;
         }
         let args = MvArgs {

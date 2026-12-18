@@ -134,7 +134,10 @@ impl PleW {
             t("blk.1.ple_conv1d.weight"),
         );
         assert!(
-            matches!(te.ty, GgmlType::Q5_K | GgmlType::AQ4 | GgmlType::AQ8)
+            matches!(
+                te.ty,
+                GgmlType::Q5_K | GgmlType::AQ4 | GgmlType::AQ8 | GgmlType::Q4_K
+            )
                 && te.dims == vec![2048, 248_320],
             "token_embd: {} {:?}",
             te.ty,
@@ -189,6 +192,8 @@ pub struct PleKernels {
     /// MAD-FWSP: AQ-вариант embed (bits — spec constant 0; создаётся под AQ4 и AQ8).
     pub(crate) embed_aq: Kernel,
     pub(crate) embed_aq8: Kernel,
+    /// Qwen3.6 IQ4_XS file: token_embd is Q4_K (1152 B rows), embed.comp only decodes Q5_K.
+    pub(crate) embed_q4k: Kernel,
     pub(crate) mix: Kernel,
     pub(crate) mix_win: Kernel,
 }
@@ -199,6 +204,7 @@ impl PleKernels {
             embed: gpu.kernel("embed", kernels::EMBED, 32, &[])?,
             embed_aq: gpu.kernel("embed_aq", kernels::EMBED_AQ, 32, &[4])?,
             embed_aq8: gpu.kernel("embed_aq", kernels::EMBED_AQ, 32, &[8])?,
+            embed_q4k: gpu.kernel("embed_q4k", kernels::EMBED_Q4K, 32, &[])?,
             mix: gpu.kernel("ple_mix", kernels::PLE_MIX, 32, &[])?,
             mix_win: gpu.kernel("ple_mix_win", kernels::PLE_MIX_WIN, 32, &[])?,
         })
@@ -219,6 +225,10 @@ impl PleKernels {
         res: u64,
         cols: u32,
     ) {
+        if w.emb_ty == GgmlType::Q4_K {
+            r.dispatch(&self.embed_q4k, [8, cols, 1], &EmbedArgs { step, emb: w.emb, res, rows: N_VOCAB });
+            return;
+        }
         if matches!(w.emb_ty, GgmlType::AQ4 | GgmlType::AQ8) {
             let kern = if w.emb_ty == GgmlType::AQ8 {
                 &self.embed_aq8

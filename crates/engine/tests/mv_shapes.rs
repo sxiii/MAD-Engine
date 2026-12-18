@@ -301,8 +301,8 @@ fn mv_shapes() {
                     };
                     b.chain(gate.len(), &|r, l| {
                         let (ga, u) = (gate[l], up[l]);
-                        b.mv.record_batch(r, ga.ty, ga.addr, 2048, 512, x, y, &bt(ga));
-                        b.mv.record_batch(r, u.ty, u.addr, 2048, 512, x, y + 32 * 512 * 4, &bt(u));
+                        b.mv.record_batch(r, ga.ty, ga.addr, 2048, ga.ty.row_bytes(2048), 512, x, y, &bt(ga));
+                        b.mv.record_batch(r, u.ty, u.addr, 2048, u.ty.row_bytes(2048), 512, x, y + 32 * 512 * 4, &bt(u));
                     })
                 });
                 b.line(
@@ -341,7 +341,7 @@ fn mv_shapes() {
                             y_stride: 2048,
                             ..Batch::ONE
                         };
-                        b.mv.record_batch(r, d.ty, d.addr, 512, 2048, x, y, &bt);
+                        b.mv.record_batch(r, d.ty, d.addr, 512, d.ty.row_bytes(512), 2048, x, y, &bt);
                     })
                 });
                 b.line(
