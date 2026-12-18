@@ -428,6 +428,63 @@ fn prefill35_vs_cpu() {
         );
         worst = worst.max(e[n - 1].0);
     }
+    // PF_ROUTE = li: dump the last chunk token's routed-expert choice at layer li — the GPU
+    // prefill's route kernel output against the CPU reference's own top-8 over the same residual.
+    if let Ok(rl) = std::env::var("PF_ROUTE") {
+        let li: usize = rl.parse().unwrap();
+        unsafe {
+            std::env::remove_var("PF_MIX_BREAK");
+            std::env::set_var("PF_LAYERS", (li + 1).to_string());
+        }
+        dec.reset().unwrap();
+        for pos in 0..p0 {
+            dec.step_quiet(ids[pos], pos as u32, &zero).unwrap();
+        }
+        let ples = vec![0f32; n * 2048];
+        dec.prefill(&ids[p0..p0 + n], p0 as u32, &ples, false)
+            .unwrap();
+        let (g_ids, g_wts) = dec.prefill_route((n - 1) as u32).unwrap();
+        // the CPU's choice: the same token's residual at the same point, then the router's top-8
+        let pos = p0 + n - 1;
+        let mut res = w.token_embd.dequant_rows(&w.model, ids[pos] as u64, 1);
+        for l in 0..=li {
+            for &seg in if l == li {
+                &[2 * l][..]
+            } else {
+                &[2 * l, 2 * l + 1][..]
+            } {
+                let row = &trace[seg][pos * d..(pos + 1) * d];
+                for (x, &v) in res.iter_mut().zip(row) {
+                    *x += v;
+                }
+            }
+        }
+        let ly = &w.layers[li];
+        let pn = ly.post_norm.dequant(&w.model);
+        let mixed = reference::ops::rms_norm(&res, Some(&pn), w.cfg.rms_eps);
+        let logits =
+            reference::ops::matmul(&w.model, &ly.moe.router, &mixed, reference::ops::Act::F32);
+        let ne = w.cfg.n_expert;
+        let mut order: Vec<usize> = (0..ne).collect();
+        order.sort_by(|&a, &b| logits[b].total_cmp(&logits[a]).then(a.cmp(&b)));
+        let m = logits.iter().cloned().fold(f32::NEG_INFINITY, f32::max) as f64;
+        let es: Vec<f64> = logits.iter().map(|v| (*v as f64 - m).exp()).collect();
+        let sum_e: f64 = es.iter().sum();
+        let sel = &order[..8];
+        let sum: f64 = sel.iter().map(|&i| es[i] / sum_e).sum();
+        let c_ids: Vec<u32> = sel.iter().map(|&i| i as u32).collect();
+        let c_wts: Vec<f32> = sel
+            .iter()
+            .map(|&i| (es[i] / sum_e / sum.max(6.1035156e-5)) as f32)
+            .collect();
+        println!("PF_ROUTE {li}, token {}:", n - 1);
+        println!("  GPU ids {g_ids:?}");
+        println!("  CPU ids {c_ids:?}   match: {}", c_ids == g_ids);
+        println!("  GPU wts {g_wts:?}");
+        println!("  CPU wts {c_wts:?}");
+        let band: Vec<(usize, f32)> = order[5..11].iter().map(|&i| (i, logits[i])).collect();
+        println!("  CPU logits around the cut (rank 5..11): {band:?}");
+    }
     unsafe {
         std::env::remove_var("PF_LAYERS");
         std::env::remove_var("PF_MIX_BREAK");

@@ -299,6 +299,28 @@ impl<'g> Decoder<'g> {
             .collect())
     }
 
+    /// The routed experts' ids and weights the last recorded prefill layer's route kernel picked
+    /// for `token`: the family scratch keeps one layer's route output, so this reads the last
+    /// layer the chunk ran (the QM3 routing bisection, tests/q35_prefill.rs).
+    pub fn prefill_route(&self, token: u32) -> Result<(Vec<u32>, Vec<f32>)> {
+        let pf = self.pf.as_ref().expect("no prefill yet");
+        let (s, _) = moe_s(pf.a.fam, pf_max() as u64, pf.a.wbig, pf.exp_split);
+        let mut ids = vec![0u8; 32];
+        let mut wts = vec![0u8; 32];
+        self.gpu
+            .download(&pf.buf, s.ids + token as u64 * 32 - pf.buf.addr, &mut ids)?;
+        self.gpu
+            .download(&pf.buf, s.wts + token as u64 * 32 - pf.buf.addr, &mut wts)?;
+        Ok((
+            ids.chunks_exact(4)
+                .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
+                .collect(),
+            wts.chunks_exact(4)
+                .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
+                .collect(),
+        ))
+    }
+
     /// Allocates the prefill scratch before the first chunk: a server's VRAM use is then fixed once it is loaded, and a card without room for
     /// it fails the load (`OutOfBudget`) instead of the first long prompt.
     pub fn prefill_alloc(&mut self) -> Result<()> {
