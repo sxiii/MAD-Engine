@@ -313,7 +313,8 @@ fn env_list(key: &str, defaults: &[usize]) -> Vec<usize> {
 /// Ground-truth variant of `prefill_layers35`: the CPU reference replaces the step path, so a
 /// divergence localises to the prefill itself instead of blaming one of the two GPU paths. The CPU
 /// forward runs the whole prompt in one chunk (fp32, dequantised weights) and is slow by design —
-/// this test exists to be run once, not in CI. `PF_LLAYERS` picks the checkpoints as above.
+/// this test exists to be run once, not in CI. `PF_LLAYERS` picks the checkpoints as above;
+/// `PF_CHUNK` runs the GPU prefill in chunks (the between-chunk state carry-over).
 #[test]
 #[ignore = "needs the GPU and AMD_ENGINE_QWEN36"]
 fn prefill35_vs_cpu() {
@@ -333,6 +334,9 @@ fn prefill35_vs_cpu() {
     let ids: Vec<u32> = tok.encode(&text, true).into_iter().take(p0 + n).collect();
     assert_eq!(ids.len(), p0 + n, "prompt too short");
     let d = 2048usize;
+    // PF_CHUNK splits the GPU prefill into chunks (the state carry-over between them is what the
+    // gate exercises and a single chunk never does); the CPU reference always runs one chunk.
+    let chunk = env("PF_CHUNK", n);
     // PF_MIX_BREAK = li stops the trunk after layer li's mixer add: the residual then stands
     // before that layer's MoE, splitting a divergence into mixer vs routing/experts.
     let mix_stop = std::env::var("PF_MIX_BREAK")
@@ -404,9 +408,13 @@ fn prefill35_vs_cpu() {
         for pos in 0..p0 {
             dec.step_quiet(ids[pos], pos as u32, &zero).unwrap();
         }
-        let ples = vec![0f32; n * 2048];
-        dec.prefill(&ids[p0..p0 + n], p0 as u32, &ples, false)
-            .unwrap();
+        let mut p = p0;
+        while p < p0 + n {
+            let hi = (p + chunk).min(p0 + n);
+            let ples = vec![0f32; (hi - p) * 2048];
+            dec.prefill(&ids[p..hi], p as u32, &ples, false).unwrap();
+            p = hi;
+        }
         let want_rows = &want[&nl];
         let mut e: Vec<(f64, usize)> = (0..n)
             .map(|t| {
@@ -440,9 +448,13 @@ fn prefill35_vs_cpu() {
         for pos in 0..p0 {
             dec.step_quiet(ids[pos], pos as u32, &zero).unwrap();
         }
-        let ples = vec![0f32; n * 2048];
-        dec.prefill(&ids[p0..p0 + n], p0 as u32, &ples, false)
-            .unwrap();
+        let mut p = p0;
+        while p < p0 + n {
+            let hi = (p + chunk).min(p0 + n);
+            let ples = vec![0f32; (hi - p) * 2048];
+            dec.prefill(&ids[p..hi], p as u32, &ples, false).unwrap();
+            p = hi;
+        }
         let (g_ids, g_wts) = dec.prefill_route((n - 1) as u32).unwrap();
         // the CPU's choice: the same token's residual at the same point, then the router's top-8
         let pos = p0 + n - 1;
