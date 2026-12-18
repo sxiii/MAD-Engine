@@ -76,9 +76,9 @@ fn needle_logprob() {
     )
     .unwrap();
     dec.prefill_alloc().unwrap();
-    let zero = vec![0f32; 2048]; // q35 has no PLE
-    let greedy = SampleParams::greedy();
     let chunk = engine::decode::pf_max().max(1) as usize;
+    let zero = vec![0f32; chunk * 2048]; // q35 has no PLE; one zero slot per chunk row
+    let greedy = SampleParams::greedy();
     let mut failed = Vec::new();
     for (size, at, name, value) in CASES {
         let msg =
