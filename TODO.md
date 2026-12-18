@@ -196,13 +196,23 @@ symlink).
   dense attention mixers, both feeding the shared MoE machinery; dense attention reuses `attn_prep`
   (NO_IDX) and `attn_dense` column-major with `dense_chunks_pf` (≤ 33 partials, inside the existing
   `part` allocation), MTP / images / PF_EXACT refuse. Card gate `tools/q35-test.sh prefill`
-  (`q35_prefill.rs`: chunks vs steps, KL ≤ 0.25 worst / 2e-2 mean) — **pending card run**.
+  (`q35_prefill.rs`: chunks vs steps; KL informational — see the tie-flip note below).
   Prefill GDN divergence found 2026-12-18 via per-stage bisection (`PF_GDN_STAGE`, tests/q35_gdn.rs):
   `gemm_f16` writes `pad(rows)` = 64 rows per token, so q35's 32-row alpha product at `ba+32`
   with stride 64 spilled its zero padding into the next token's beta, and the two products raced
   (no barrier) — token 0 clean, 1+ wrong. Fixed in `2c54b17`: 128-float ba slot, stride-128
   products, beta->alpha barrier, delta `ba_stride` 128 for q35 (q4's fused product unchanged).
-  Remaining QM3: prefill card gate re-run, grid retune, 262144 budget. Original notes —
+  After the ba fix the prefill-vs-step KL gate still failed; bisection (PF_MIX_BREAK / PF_ROUTE /
+  vs-CPU via `Q35Reference`) proved no structural bug remains: split-f16 prefill logit noise
+  (~6e-4) flips router near-ties (proven: layer 13 token 63, gap 3.07e-4, expert 119 vs CPU's
+  227), and on long prompts these flips + attention spread separate trajectories completely
+  (chaotic prefill/decode parity class, llama.cpp-style). Gate recalibrated in `d4f65bf`:
+  margin counter sign fixed (was degenerate), KL/argmax tallies informational, only non-finite
+  logits assert; `prefill_layers35` / `prefill35_vs_cpu` keep worst-case asserts that tie-flip
+  tokens violate — a median-based shallow structural gate (median rel-L2 ≤ 1e-3 at L ≤ 12) is
+  the candidate replacement. Exact mode would beat the tie gaps but `pf_attn35` has no f32 path
+  — wiring exact/f32 dense attention for q35 is the deferred parity project.
+  Remaining QM3: grid retune, 262144 budget, optional exact-attention project. Original notes —
   `DeviceWeights::q35` (from `general.architecture`) discriminates every `from_weights`; the
   `qwen35moe` views live in `engine/src/q35.rs` (separate GDN qkv/gate/alpha/beta, no indexer, no
   HC/PLE/MTP), the step records through `decode/record35.rs` (plain 2048 residual with
