@@ -73,6 +73,9 @@ impl MixerW {
 
     /// `prefix` = `blk.N.hc_attn`, `blk.N.hc_ffn`, `blk.40.nextn.hc_head` or `output_hc`.
     pub fn from_weights(w: &DeviceWeights, prefix: &str) -> MixerW {
+        if w.q35 {
+            return MixerW::absent();
+        }
         let get = |s: &str| {
             w.get(&format!("{prefix}_{s}.weight"))
                 .unwrap_or_else(|| panic!("{prefix}_{s}"))

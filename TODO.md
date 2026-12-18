@@ -180,8 +180,15 @@ symlink).
 - [x] FWSP vendored into this workspace 2026-12-18 (`crates/fwsp-core|oqe-conv|plegg|loopguard`,
   commit `19afcb1`); the workspace builds and tests without the external `~/crates` symlink, so
   the MAD-FWSP repo can retire once the user confirms.
-- [ ] QM3 card `engine`: prefill/decode graph without the HC mixers and without the indexer/sparse
-  path; retune the grids (`tools/tune`); F16-prefill budget at 262144 ctx. Gate: KL gate + B7.
+- [~] QM3 card `engine`: **decode step done 2026-12-18 (host-verified only, no card run yet)** —
+  `DeviceWeights::q35` (from `general.architecture`) discriminates every `from_weights`; the
+  `qwen35moe` views live in `engine/src/q35.rs` (separate GDN qkv/gate/alpha/beta, no indexer, no
+  HC/PLE/MTP), the step records through `decode/record35.rs` (plain 2048 residual with
+  `res_norm`/`res_add`, dense attention `attn_dense.comp` + `attn_prep` `NO_IDX`, `silu` GDN gate
+  `gdn_gnorm` `SILU=1`); MTP absent (`Mtp::present`), window/prefill/split/draft refuse on this
+  arch (server: `Depth::Off`, prompts as quiet steps, untiered cache). Host test
+  `engine/tests/q35_views.rs` (`AMD_ENGINE_QWEN36=1`). Remaining: verify on the card (parity vs
+  QM2 KL gate), prefill graph, grid retune, 262144 budget. Gate: KL gate + B7.
 - [ ] QM4 `host` serving: MTP speculation off unless the file carries `nextn` (the MTP-GGUF does);
   vision tower against `mmproj-BF16.gguf`.
 - [ ] QM5 card gates: KL vs QM2, B7 bench, needle at 262144; then the README's "one model" line.

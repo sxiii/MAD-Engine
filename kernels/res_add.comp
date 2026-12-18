@@ -1,0 +1,20 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// Plain residual add of the qwen35moe path (TODO QM3): y[i] = a[i] + b[i] over the first 2048 values
+// (the residual buffers stay 8192 wide; only the first stream is live). One workgroup, 256 threads.
+#include "common.glsl"
+layout(local_size_x = 256) in;
+layout(push_constant, scalar) uniform P {
+    F32Buf a;      // f32[2048] the running residual
+    F32Buf b;      // f32[2048] the sublayer output
+    F32Buf y;      // out f32[2048]
+    uint pad;
+    uint pad2;
+} p;
+void main() {
+    uint i = gl_LocalInvocationIndex;
+    [[unroll]] for (uint t = 0u; t < 8u; t++) {
+        uint o = 256u * t + i;
+        p.y.v[o] = p.a.v[o] + p.b.v[o];
+    }
+}

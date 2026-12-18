@@ -44,6 +44,10 @@ pub struct DeviceWeights {
     index: HashMap<String, usize>,
     /// `adapter.lora.alpha` of the LoRA adapter merged in ([`load_adapter`]); 0 = no adapter.
     pub lora_alpha: f32,
+    /// The file is `qwen35moe` (Qwen3.6-35B-A3B, TODO QM3): the weight views read the separate
+    /// GDN qkv / gate / alpha / beta tensors, the attention layers have no indexer and the model
+    /// has no hyper-connections, no PLE and no MTP block.
+    pub q35: bool,
 }
 
 impl DeviceWeights {
@@ -170,6 +174,10 @@ fn load_planned(gpu: &Gpu, model: &Model, p: Plan) -> Result<(DeviceWeights, Loa
         .enumerate()
         .map(|(i, t)| (t.name.clone(), i))
         .collect();
+    // the arch discriminator of the whole engine path: every `from_weights` consults it
+    let q35 = model
+        .kv_str("general.architecture")
+        .is_ok_and(|s| s == "qwen35moe");
     // Fault attribution: note every tensor's device range in the gpu allocation registry, so
     // check_fault's dump names the tensor a page fault landed next to (or inside).
     for t in &tensors {
@@ -189,6 +197,7 @@ fn load_planned(gpu: &Gpu, model: &Model, p: Plan) -> Result<(DeviceWeights, Loa
             tensors,
             index,
             lora_alpha: 0.0,
+            q35,
         },
         report,
     ))
@@ -213,6 +222,7 @@ pub fn load_adapter(gpu: &Gpu, model: &Model) -> Result<DeviceWeights> {
     gpu.check_budget(Heap::Device, need, 0)?;
     let (mut dw, _) = load_planned(gpu, model, p)?;
     dw.lora_alpha = model.kv_f64("adapter.lora.alpha").unwrap_or(1.0) as f32;
+    // a LoRA adapter is always a qwen4exp file; the merge keeps the base model's discriminator
     Ok(dw)
 }
 

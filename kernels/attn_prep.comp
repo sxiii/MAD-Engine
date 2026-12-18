@@ -46,6 +46,9 @@ layout(constant_id = 1) const uint HOT = 0;
 // the cell index (which stays what the caches, the ring and the blocks count in). 0 = text: this kernel as
 // it was.
 layout(constant_id = 2) const uint MROPE = 0;
+// qwen35moe (TODO QM3): 1 = no indexer: workgroups 18..22 (the indexer key path) do nothing and
+// the cache has no pooled / ring planes.
+layout(constant_id = 3) const uint NO_IDX = 0;
 void rope_at(uint cell) {
     if (MROPE != 0u) rope_table3(uvec3(p.mpos.v[4u * cell], p.mpos.v[4u * cell + 1u], p.mpos.v[4u * cell + 2u]), p.rope_scale);
     else rope_table(cell, p.rope_scale);
@@ -92,6 +95,7 @@ float norm_rope(float x, float gamma, uint n, uint i) {
 void main() {
     uint g = gl_WorkGroupID.x, col = gl_WorkGroupID.y;
     uint i = gl_LocalInvocationIndex;
+    if (NO_IDX != 0u && g >= 18u) return;
     uint pos0 = p.step.v[0];
     uint pos = pos0 + col;
     if (g < 16u) {

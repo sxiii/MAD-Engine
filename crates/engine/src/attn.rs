@@ -208,10 +208,15 @@ pub struct AttnW {
     pub k_norm: u64,
     pub iq_norm: u64,
     pub ik_norm: u64,
+    /// `qwen35moe` (TODO QM3): no indexer, dense attention ([`crate::dense::record_dense`]).
+    pub dense: bool,
 }
 
 impl AttnW {
     pub fn from_weights(w: &DeviceWeights, il: usize) -> AttnW {
+        if w.q35 {
+            return AttnW::from_q35(w, il);
+        }
         let get = |s: &str, dims: &[u64]| {
             let t = w
                 .get(&format!("blk.{il}.{s}"))
@@ -244,6 +249,7 @@ impl AttnW {
             k_norm: f32t("attn_k_norm.weight", 256),
             iq_norm: f32t("indexer.q_norm.weight", 128),
             ik_norm: f32t("indexer.k_norm.weight", 128),
+            dense: false,
         }
     }
 }

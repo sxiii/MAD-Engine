@@ -1,0 +1,30 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// Plain RMS norm of the qwen35moe residual (TODO QM3): y[i] = x[i] · rsqrt(mean(x²) + eps) · gamma[i]
+// over 2048 values, one workgroup of 256 threads (8 values each).
+#include "common.glsl"
+layout(local_size_x = 256) in;
+layout(push_constant, scalar) uniform P {
+    F32Buf x;      // f32[2048]
+    F32Buf gamma;  // f32[2048]
+    F32Buf y;      // out f32[2048]
+    float eps;
+    uint pad;
+} p;
+shared float red[8];
+void main() {
+    uint i = gl_LocalInvocationIndex;
+    float v[8];
+    float ss = 0.0;
+    [[unroll]] for (uint t = 0u; t < 8u; t++) {
+        v[t] = p.x.v[256u * t + i];
+        ss += v[t] * v[t];
+    }
+    float s = subgroupAdd(ss);
+    if (gl_SubgroupInvocationID == 0u) red[gl_SubgroupID] = s;
+    barrier();
+    float tot = 0.0;
+    [[unroll]] for (uint w = 0u; w < 8u; w++) tot += red[w];
+    float sc = 1.0 / sqrt(tot / 2048.0 + p.eps);
+    [[unroll]] for (uint t = 0u; t < 8u; t++) p.y.v[256u * t + i] = v[t] * sc * p.gamma.v[256u * t + i];
+}

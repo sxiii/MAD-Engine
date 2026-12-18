@@ -42,6 +42,9 @@ impl<'g> Decoder<'g> {
 
     /// `quiet`: without the LM head and the sampler (prompt tokens whose prediction nobody reads).
     pub(super) fn record(&self, quiet: bool) -> Result<Recorded<'g>> {
+        if self.q35 {
+            return self.record35(quiet);
+        }
         let (k, s) = (&self.k, &self.s);
         let step = self.step.addr;
         let base = self.scratch.buffer.addr;

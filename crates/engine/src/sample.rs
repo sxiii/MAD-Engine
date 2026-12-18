@@ -184,7 +184,11 @@ impl HeadW {
         let t = w.get("output.weight").expect("output.weight");
         assert_eq!(t.dims, vec![2048, N_VOCAB as u64]);
         HeadW {
-            mixer: MixerW::from_weights(w, "output_hc"),
+            mixer: if w.q35 {
+                MixerW::absent()
+            } else {
+                MixerW::from_weights(w, "output_hc")
+            },
             ty: t.ty,
             w: t.addr,
             rb: t.bytes / t.dims[1],

@@ -64,6 +64,7 @@ impl<'g> Decoder<'g> {
     pub fn split_on(&mut self) -> Result<()> {
         assert_eq!(self.kv_hot, self.ctx, "split windows: untiered caches only");
         assert!(self.mpos.is_none(), "split windows: text only");
+        assert!(!self.q35, "qwen35moe: no split windows (TODO QM3)");
         self.flush()?;
         if self.split.is_none() {
             let g = self.gpu;

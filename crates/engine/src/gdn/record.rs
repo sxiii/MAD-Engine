@@ -23,6 +23,7 @@ pub struct GdnKernels {
     pub(crate) conv: Kernel,
     pub(crate) delta: Kernel,
     pub(crate) norm: Kernel,
+    pub(crate) norm_silu: Kernel,
     pub(crate) conv_win: Kernel,
     pub(crate) delta_win: Kernel,
     pub(crate) lora: crate::lora::LoraKernels,
@@ -42,6 +43,8 @@ impl GdnKernels {
             conv: gpu.kernel("gdn_conv", kernels::GDN_CONV, 32, &[])?,
             delta: gpu.kernel("gdn_delta", kernels::GDN_DELTA, 32, &[])?,
             norm: gpu.kernel("gdn_gnorm", kernels::GDN_GNORM, 32, &[])?,
+            // the same with the `silu(z)` output gate of `qwen35moe` (TODO QM3)
+            norm_silu: gpu.kernel("gdn_gnorm", kernels::GDN_GNORM, 32, &[1])?,
             conv_win: gpu.kernel("gdn_conv_win", kernels::GDN_CONV_WIN, 32, &[])?,
             delta_win: gpu.kernel("gdn_delta_win", kernels::GDN_DELTA_WIN, 32, &[])?,
             lora: crate::lora::LoraKernels::new(gpu)?,
@@ -105,8 +108,16 @@ impl GdnKernels {
         out: u64,
     ) {
         assert_eq!(state % 16, 0);
-        mv.record(r, w.qkvz_ty, w.qkvz, 2048, w.qkvz_rb, 12288, x, s.qkvz);
-        mv.record(r, w.ba_ty, w.ba, 2048, w.ba_rb, 64, x, s.ba);
+        if w.q35 {
+            // separate tensors into the fused scratch layout: q | k | v | z, then beta | alpha
+            mv.record(r, w.qkvz_ty, w.qkvz, 2048, w.qkvz_rb, 8192, x, s.qkvz);
+            mv.record(r, w.qkvz_ty, w.z, 2048, w.z_rb, 4096, x, s.qkvz + 8192 * 4);
+            mv.record(r, w.ba_ty, w.ba, 2048, w.ba_rb, 32, x, s.ba);
+            mv.record(r, w.ba_ty, w.alpha, 2048, w.alpha_rb, 32, x, s.ba + 32 * 4);
+        } else {
+            mv.record(r, w.qkvz_ty, w.qkvz, 2048, w.qkvz_rb, 12288, x, s.qkvz);
+            mv.record(r, w.ba_ty, w.ba, 2048, w.ba_rb, 64, x, s.ba);
+        }
         r.barrier();
         r.dispatch(
             &self.conv,
@@ -135,7 +146,7 @@ impl GdnKernels {
         );
         r.barrier();
         r.dispatch(
-            &self.norm,
+            if w.q35 { &self.norm_silu } else { &self.norm },
             [32, 1, 1],
             &NormArgs {
                 o: s.o,
@@ -360,6 +371,7 @@ impl GdnKernels {
             self.conv,
             self.delta,
             self.norm,
+            self.norm_silu,
             self.conv_win,
             self.delta_win,
         ] {

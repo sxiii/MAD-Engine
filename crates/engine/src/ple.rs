@@ -118,6 +118,9 @@ pub struct PleW {
 
 impl PleW {
     pub fn from_weights(w: &DeviceWeights) -> PleW {
+        if w.q35 {
+            return PleW::embed_only(w);
+        }
         let t = |n: &str| w.get(n).unwrap_or_else(|| panic!("{n}"));
         let f32t = |n: &str| {
             let x = t(n);

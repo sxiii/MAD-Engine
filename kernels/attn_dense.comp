@@ -1,0 +1,176 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// Dense full-range attention of the qwen35moe path (TODO QM3): every cell 0 ..= pos is attended
+// (there is no indexer selection). Split like attn_sparse over chunks of `span` cells per workgroup;
+// within a workgroup the cells run as 64-cell tiles with a running (m, l, acc) merge, and the partials
+// have the attn_sparse layout so attn_combine merges them unchanged: (m, l, acc[256]) per
+// (column, q head, chunk), 258 floats. Grid [nch, 2 · cols], 64 threads (2 waves); workgroup
+// (chunk c, column col, kv head j) covers the 8 q heads of kv head j (GQA 8:1).
+//
+// Per 64-cell tile, the same phase structure as attn_sparse (phase 1 lane = cell scores all 8 heads,
+// phase 2 wave = 4 heads reduces the tile max and the exp sum, phase 3 wave = 4 heads accumulates
+// v over dims 8·lane); the tile result is then merged into the running state. Cache cells: the same
+// F16 [cell][2][256] or Q8_0 layouts attn_prep writes (no tier, no slots, no M-RoPE).
+#include "common.glsl"
+#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+// 0: K/V cache in F16 [cell][2][256]; 1: Q8_0 cells {f16 d[8]; i8 q[256]} per kv head
+layout(constant_id = 0) const uint KVQ8 = 0;
+layout(local_size_x = 64) in;
+layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer W32 { uint v[]; };
+layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer QV4 { vec4 v[]; };
+layout(push_constant, scalar) uniform P {
+    U32Buf step;   // u32[0] = position of column 0
+    QV4 q;         // f32[col][16 × 256] roped queries
+    uint64_t kc;   // f16 [cell][2][256]
+    uint64_t vc;
+    F32Buf part;   // out f32 [col][16][nch][258]
+    float scale;   // 1 / 16
+    uint span;     // cells per workgroup, a multiple of 64
+    uint pad;
+} p;
+const uint NONE = 0xFFFFFFFFu;
+const float NINF = -1.0 / 0.0;
+shared uint cells[64];
+shared float sl[64 * 8];   // s[cell][head] of the tile
+shared float el[64 * 8];   // e[cell][head] of the tile
+shared float sh_m[8];      // the tile's per-head max
+shared float sh_l[8];      // the tile's per-head exp sum
+void main() {
+    uint col = gl_WorkGroupID.y >> 1, j = gl_WorkGroupID.y & 1u, c = gl_WorkGroupID.x;
+    uint w = gl_SubgroupID, l = gl_SubgroupInvocationID;
+    uint pos = p.step.v[0] + col;
+    uint n = pos + 1u;
+    uint lo = c * p.span;
+    // partial of head hh: (col · 16 + 8 j + hh) · nch + c, 258 floats
+    uint pb = (col * 16u + 8u * j) * gl_NumWorkGroups.x + c;
+    if (lo >= n) {
+        // empty chunk (uniform per workgroup): attn_combine skips m = -inf
+        if (w == 0u && l < 8u) {
+            uint base = (pb + l * gl_NumWorkGroups.x) * 258u;
+            p.part.v[base] = NINF;
+            p.part.v[base + 1u] = 0.0;
+        }
+        return;
+    }
+    // the thread's running state for its wave's 4 heads
+    float m_run[4];
+    float l_run[4];
+    float acc[4][8];
+    [[unroll]] for (uint k = 0u; k < 4u; k++) {
+        m_run[k] = NINF;
+        l_run[k] = 0.0;
+        [[unroll]] for (uint t = 0u; t < 8u; t++) acc[k][t] = 0.0;
+    }
+    uint qo = 1024u * col + 512u * j;   // vec4 index of q[col][8 j][0]
+    for (uint b0 = lo; b0 < min(lo + p.span, n); b0 += 64u) {
+        uint n_here = min(64u, n - b0);
+        // ---- phase 1: lane = cell slot 32 w + l; scores of the 8 q heads
+        {
+            uint slot = 32u * w + l;
+            uint i = slot;
+            uint cell = i < n_here ? b0 + i : NONE;
+            cells[slot] = cell;
+            uint cc = cell == NONE ? 0u : cell;
+            float s[8];
+            [[unroll]] for (uint hh = 0u; hh < 8u; hh++) s[hh] = 0.0;
+            if (KVQ8 != 0u) {
+                W32 kw = W32(p.kc + uint64_t(cc * 2u + j) * 272ul);
+                for (uint b = 0u; b < 8u; b++) {
+                    vec2 dd = unpackHalf2x16(kw.v[b >> 1]);
+                    float d = (b & 1u) == 0u ? dd.x : dd.y;
+                    float t[8];
+                    [[unroll]] for (uint hh = 0u; hh < 8u; hh++) t[hh] = 0.0;
+                    [[unroll]] for (uint g = 0u; g < 8u; g++) {
+                        int a = int(kw.v[4u + 8u * b + g]);
+                        vec4 x = vec4(bitfieldExtract(a, 0, 8), bitfieldExtract(a, 8, 8),
+                                      bitfieldExtract(a, 16, 8), bitfieldExtract(a, 24, 8));
+                        [[unroll]] for (uint hh = 0u; hh < 8u; hh++)
+                            t[hh] += dot(x, p.q.v[qo + 64u * hh + 8u * b + g]);
+                    }
+                    [[unroll]] for (uint hh = 0u; hh < 8u; hh++) s[hh] += d * t[hh];
+                }
+            } else {
+                W32 kw = W32(p.kc + uint64_t(cc * 2u + j) * 512ul);
+                for (uint b = 0u; b < 8u; b++) {
+                    float t[8];
+                    [[unroll]] for (uint hh = 0u; hh < 8u; hh++) t[hh] = 0.0;
+                    [[unroll]] for (uint g = 0u; g < 8u; g++) {
+                        vec4 x = vec4(unpackHalf2x16(kw.v[16u * b + 2u * g]),
+                                      unpackHalf2x16(kw.v[16u * b + 2u * g + 1u]));
+                        [[unroll]] for (uint hh = 0u; hh < 8u; hh++)
+                            t[hh] += dot(x, p.q.v[qo + 64u * hh + 8u * b + g]);
+                    }
+                    [[unroll]] for (uint hh = 0u; hh < 8u; hh++) s[hh] += t[hh];
+                }
+            }
+            [[unroll]] for (uint hh = 0u; hh < 8u; hh++)
+                sl[slot * 8u + hh] = cell == NONE ? NINF : s[hh] * p.scale;
+        }
+        barrier();
+        // ---- phase 2: wave = heads 4 w .. 4 w + 3; lane = cells 2 l, 2 l + 1
+        [[unroll]] for (uint k = 0u; k < 4u; k++) {
+            uint hh = 4u * w + k;
+            float a = sl[(2u * l) * 8u + hh], b = sl[(2u * l + 1u) * 8u + hh];
+            float m = subgroupMax(max(a, b));
+            float ea = exp(a - m), eb = exp(b - m);
+            el[(2u * l) * 8u + hh] = ea;
+            el[(2u * l + 1u) * 8u + hh] = eb;
+            float sum = subgroupAdd(ea + eb);
+            if (l == 0u) {
+                sh_m[hh] = m;
+                sh_l[hh] = sum;
+            }
+        }
+        barrier();
+        // ---- phase 3: wave = heads 4 w .. 4 w + 3; lane = dims 8 l .. 8 l + 7
+        {
+            float at[4][8];
+            [[unroll]] for (uint k = 0u; k < 4u; k++)
+                [[unroll]] for (uint t = 0u; t < 8u; t++) at[k][t] = 0.0;
+            for (uint i = 0u; i < n_here; i++) {
+                uint cell = cells[i];
+                float x[8];
+                float d = 1.0;
+                if (KVQ8 != 0u) {
+                    W32 vw = W32(p.vc + uint64_t(cell * 2u + j) * 272ul);
+                    vec2 dd = unpackHalf2x16(vw.v[l >> 3]);
+                    d = ((l >> 2) & 1u) == 0u ? dd.x : dd.y;
+                    int a = int(vw.v[4u + 2u * l]), b = int(vw.v[5u + 2u * l]);
+                    [[unroll]] for (uint t = 0u; t < 4u; t++) {
+                        x[t] = float(bitfieldExtract(a, int(8u * t), 8));
+                        x[4u + t] = float(bitfieldExtract(b, int(8u * t), 8));
+                    }
+                } else {
+                    W32 vw = W32(p.vc + uint64_t(cell * 2u + j) * 512ul);
+                    [[unroll]] for (uint t = 0u; t < 4u; t++) {
+                        vec2 v = unpackHalf2x16(vw.v[4u * l + t]);
+                        x[2u * t] = v.x;
+                        x[2u * t + 1u] = v.y;
+                    }
+                }
+                [[unroll]] for (uint k = 0u; k < 4u; k++) {
+                    float e = el[i * 8u + 4u * w + k] * d;
+                    [[unroll]] for (uint t = 0u; t < 8u; t++) at[k][t] += e * x[t];
+                }
+            }
+            // ---- merge the tile into the running (m, l, acc)
+            [[unroll]] for (uint k = 0u; k < 4u; k++) {
+                float mt = sh_m[4u * w + k], lt = sh_l[4u * w + k];
+                float mn = max(m_run[k], mt);
+                float fo = m_run[k] == NINF ? 0.0 : exp(m_run[k] - mn);
+                float fn = exp(mt - mn);
+                l_run[k] = l_run[k] * fo + lt * fn;
+                [[unroll]] for (uint t = 0u; t < 8u; t++)
+                    acc[k][t] = acc[k][t] * fo + at[k][t] * fn;
+                m_run[k] = mn;
+            }
+        }
+        barrier();
+    }
+    [[unroll]] for (uint k = 0u; k < 4u; k++) {
+        uint base = (pb + (4u * w + k) * gl_NumWorkGroups.x) * 258u;
+        p.part.v[base] = m_run[k];
+        p.part.v[base + 1u] = l_run[k];
+        [[unroll]] for (uint t = 0u; t < 8u; t++) p.part.v[base + 2u + 8u * l + t] = acc[k][t];
+    }
+}

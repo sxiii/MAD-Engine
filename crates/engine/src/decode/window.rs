@@ -397,6 +397,7 @@ impl<'g> Decoder<'g> {
         ples: &[f32],
         params: Option<&[SampleParams]>,
     ) -> Result<Option<gpu::Timings>> {
+        assert!(!self.q35, "qwen35moe: no verify window (TODO QM3)");
         let cols = toks.len();
         assert!((1..=MAX_COLS).contains(&cols), "1..=4 columns");
         assert!(

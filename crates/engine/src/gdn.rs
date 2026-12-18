@@ -135,6 +135,17 @@ pub struct GdnW {
     pub out_rb: u64,
     /// The `ssm_out` adapter matrix, if the loaded LoRA has one.
     pub out_lora: Option<crate::lora::LoraMat>,
+    /// `qwen35moe` (TODO QM3): the qkv, the z gate, beta and alpha are separate tensors
+    /// ([`GdnW::from_q35`]); the scratch layout the kernels read is the fused one either way.
+    pub q35: bool,
+    /// 4096 × 2048 (`attn_gate`), 0 unless [`GdnW::q35`].
+    pub z: u64,
+    /// Bytes of one z row (AQ-aware).
+    pub z_rb: u64,
+    /// 32 × 2048 (`ssm_alpha`), 0 unless [`GdnW::q35`].
+    pub alpha: u64,
+    /// Bytes of one alpha row (AQ-aware).
+    pub alpha_rb: u64,
 }
 
 impl GdnW {
@@ -151,6 +162,9 @@ impl GdnW {
             assert_eq!(t.ty, GgmlType::F32, "blk.{il}.{s}");
             t.addr
         };
+        if w.q35 {
+            return GdnW::from_q35(w, il);
+        }
         let qkvz = get("attn_qkv_gate.weight", &[2048, 12288]);
         let ba = get("ssm_beta_alpha.weight", &[2048, 64]);
         let out = get("ssm_out.weight", &[4096, 2048]);
@@ -169,6 +183,11 @@ impl GdnW {
             out: out.addr,
             out_rb: out.bytes / out.dims[1],
             out_lora: crate::lora::dense(w, &format!("blk.{il}.ssm_out.weight"), 4096, 2048),
+            q35: false,
+            z: 0,
+            z_rb: 0,
+            alpha: 0,
+            alpha_rb: 0,
         }
     }
 }

@@ -48,6 +48,7 @@ pub use memory::MemoryReport;
 mod mtp;
 mod pair;
 pub use pair::DraftAsk;
+mod record35;
 mod shortlist;
 mod split;
 pub use split::STEP_SEQ_B;
@@ -77,6 +78,9 @@ struct Layer {
     hc_ffn: MixerW,
     mixer: Mixer,
     moe: MoeW,
+    /// `qwen35moe` (TODO QM3): `attn_norm` / `post_attention_norm`, f32 [2048] each; 0 otherwise.
+    norm: u64,
+    post: u64,
 }
 
 struct Kernels {
@@ -92,6 +96,9 @@ struct Kernels {
     gather: Kernel,
     /// MAD_KTRACE: per-checkpoint NaN flagger (see `nan_check.comp`).
     nan: Kernel,
+    /// The `qwen35moe` plain residual (norm and add) and dense attention (TODO QM3).
+    plain: crate::plain::Plain,
+    dense: crate::dense::Dense,
 }
 
 /// Draft-head shortlist (TODO 6.2): the LM-head rows of the tokens the drafter may propose, gathered
@@ -147,6 +154,9 @@ struct Scratch {
 
 /// Device addresses of the MTP block (`blk.40` + `nextn.*`) and its own attention cache.
 struct Mtp {
+    /// False on the `qwen35moe` path (no `blk.40` in the file): every address below is 0 and the
+    /// draft entry points refuse ([`Decoder::draft`], `mtp_debug`).
+    present: bool,
     eh_ty: GgmlType,
     eh: u64,
     eh_rb: u64,
@@ -283,6 +293,11 @@ pub struct Decoder<'g> {
     /// would go on from the window, where a prompt takes one quiet step before its chunks
     /// ([`Decoder::prefill_ready`]) — so it does here, and gets the same bits.
     step_first: Option<u32>,
+    /// The file is `qwen35moe` (TODO QM3): plain residual, no HC / PLE / indexer / MTP, dense
+    /// attention, `silu` GDN gate; [`Decoder::record35`] records the step.
+    q35: bool,
+    /// f32 [2048] `output_norm`, the head's input norm on the `qwen35moe` path; 0 otherwise.
+    out_norm: u64,
 }
 
 /// Host time inside the decoder that [`gpu::HostClock`] does not show (TODO B4). Cumulative over the
@@ -397,6 +412,8 @@ impl<'g> Decoder<'g> {
         k.attn.destroy(g);
         k.smp.destroy(g);
         k.ple.destroy(g);
+        k.plain.destroy(g);
+        k.dense.destroy(g);
         g.destroy_kernel(k.mtp_in);
         g.destroy_kernel(k.gather);
     }

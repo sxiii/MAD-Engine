@@ -30,6 +30,8 @@ shared float part[WG / 32u];
 shared float part[4];
 #define DIM gl_LocalInvocationIndex
 #endif
+// qwen35moe (TODO QM3): 1 = the output gate is silu(z) = z · sigmoid(z) instead of sigmoid(z).
+layout(constant_id = 1) const uint SILU = 0;
 void main() {
     uint k = gl_GlobalInvocationID.x, col = gl_WorkGroupID.y;
     float v = p.o.v[4096u * col + k];
@@ -44,7 +46,8 @@ void main() {
 #endif
     float sc = 1.0 / sqrt(tot / 128.0 + p.eps);
     float zz = p.z.v[p.zs * col + k];
-    p.y.v[4096u * col + k] = v * sc * p.gamma.v[DIM] * (1.0 / (1.0 + exp(-zz)));
+    float gate = SILU != 0u ? zz / (1.0 + exp(-zz)) : 1.0 / (1.0 + exp(-zz));
+    p.y.v[4096u * col + k] = v * sc * p.gamma.v[DIM] * gate;
     if (uint64_t(p.st_qkv) != 0ul) {
         p.st_qkv.v[8192u * col + k] = p.qkv.v[8192u * col + k];
         p.st_qkv.v[8192u * col + 4096u + k] = p.qkv.v[8192u * col + 4096u + k];

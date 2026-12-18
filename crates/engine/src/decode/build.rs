@@ -25,6 +25,10 @@ impl<'g> Decoder<'g> {
             hot == ctx || (hot < ctx && hot >= crate::attn::HOT_MIN && hot.is_multiple_of(1024)),
             "ring of {hot} cells"
         );
+        assert!(
+            !w.q35 || hot == ctx,
+            "qwen35moe: the dense path reads untiered caches only"
+        );
         let mut attn = AttnKernels::new(gpu)?;
         (attn.win_score, attn.win_deep) = crate::attn::score_win(ctx);
         let mpos = if vision {
@@ -61,10 +65,16 @@ impl<'g> Decoder<'g> {
             mtp_in: gpu.kernel("mtp_in", kernels::MTP_IN, 32, &[])?,
             gather: gpu.kernel("gather_rows", kernels::GATHER_ROWS, 32, &[])?,
             nan: gpu.kernel("nan_check", kernels::NAN_CHECK, 32, &[])?,
+            plain: crate::plain::Plain::new(gpu)?,
+            dense: crate::dense::Dense::new(gpu)?,
         };
         let step = gpu.buffer(Heap::Bar, STEP_BYTES)?;
 
-        let ab = AttnScratch::bytes(ctx);
+        let mut ab = AttnScratch::bytes(ctx);
+        if w.q35 {
+            // dense attention: the partials cover the whole context in ≤ 256 chunks
+            ab[9] = crate::dense::part_bytes(ctx);
+        }
         let mut sizes: Vec<u64> = Vec::new();
         sizes.extend(HcFusedScratch::BYTES);
         sizes.extend(GdnScratch::BYTES);
@@ -204,11 +214,21 @@ impl<'g> Decoder<'g> {
                     states.alloc(GdnState::BYTES)?.addr,
                 )
             };
+            let (norm, post) = if w.q35 {
+                (
+                    Self::q35_vec(w, &format!("blk.{il}.attn_norm.weight"), 2048),
+                    Self::q35_vec(w, &format!("blk.{il}.post_attention_norm.weight"), 2048),
+                )
+            } else {
+                (0, 0)
+            };
             layers.push(Layer {
                 hc_attn: MixerW::from_weights(w, &format!("blk.{il}.hc_attn")),
                 hc_ffn: MixerW::from_weights(w, &format!("blk.{il}.hc_ffn")),
                 mixer,
                 moe: MoeW::from_weights(w, &format!("blk.{il}")),
+                norm,
+                post,
             });
         }
         let ple = PleW::from_weights(w);
@@ -216,27 +236,32 @@ impl<'g> Decoder<'g> {
         s.m_res = m_res;
         s.m_cat = m_cat;
         s.hc = hc;
-        let t = |n: &str| w.get(n).unwrap_or_else(|| panic!("{n}"));
-        let eh = t("blk.40.nextn.eh_proj.weight");
-        assert_eq!(eh.dims, vec![4096, 2048]);
-        let f32v = |n: &str, len: u64| {
-            let x = t(n);
-            assert_eq!((x.ty, x.dims.clone()), (GgmlType::F32, vec![len]), "{n}");
-            x.addr
-        };
-        let mcache = cache(&mut caches)?;
-        let mtp = Mtp {
-            eh_ty: eh.ty,
-            eh: eh.addr,
-            eh_rb: eh.bytes / eh.dims[1],
-            enorm: f32v("blk.40.nextn.enorm.weight", 2048),
-            hnorm: f32v("blk.40.nextn.hnorm.weight", 8192),
-            hc_attn: MixerW::from_weights(w, "blk.40.hc_attn"),
-            hc_ffn: MixerW::from_weights(w, "blk.40.hc_ffn"),
-            attn: AttnW::from_weights(w, 40),
-            moe: MoeW::from_weights(w, "blk.40"),
-            head: MixerW::from_weights(w, "blk.40.nextn.hc_head"),
-            cache: mcache,
+        let mtp = if w.q35 {
+            Self::mtp_absent(ctx)
+        } else {
+            let t = |n: &str| w.get(n).unwrap_or_else(|| panic!("{n}"));
+            let eh = t("blk.40.nextn.eh_proj.weight");
+            assert_eq!(eh.dims, vec![4096, 2048]);
+            let f32v = |n: &str, len: u64| {
+                let x = t(n);
+                assert_eq!((x.ty, x.dims.clone()), (GgmlType::F32, vec![len]), "{n}");
+                x.addr
+            };
+            let mcache = cache(&mut caches)?;
+            Mtp {
+                present: true,
+                eh_ty: eh.ty,
+                eh: eh.addr,
+                eh_rb: eh.bytes / eh.dims[1],
+                enorm: f32v("blk.40.nextn.enorm.weight", 2048),
+                hnorm: f32v("blk.40.nextn.hnorm.weight", 8192),
+                hc_attn: MixerW::from_weights(w, "blk.40.hc_attn"),
+                hc_ffn: MixerW::from_weights(w, "blk.40.hc_ffn"),
+                attn: AttnW::from_weights(w, 40),
+                moe: MoeW::from_weights(w, "blk.40"),
+                head: MixerW::from_weights(w, "blk.40.nextn.hc_head"),
+                cache: mcache,
+            }
         };
         // verify-window memory: every per-token buffer × MAX_COLS, plus the per-layer commit stores
         let mut total = 0u64;
@@ -339,6 +364,12 @@ impl<'g> Decoder<'g> {
             pair: None,
             pair_idle: Vec::new(),
             step_first: None,
+            q35: w.q35,
+            out_norm: if w.q35 {
+                Self::q35_vec(w, "output_norm.weight", 2048)
+            } else {
+                0
+            },
         };
         {
             // greedy parameters for the drafts (llama.cpp drafts with the top-1 candidate)

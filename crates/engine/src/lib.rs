@@ -9,13 +9,16 @@
 
 pub mod attn;
 pub mod decode;
+pub mod dense;
 pub mod gdn;
 pub mod gemm;
 pub mod hc;
 pub mod lora;
 pub mod matvec;
 pub mod moe;
+pub mod plain;
 pub mod ple;
+pub mod q35;
 pub mod sample;
 pub mod spec;
 pub mod vit;

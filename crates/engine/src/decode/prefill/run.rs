@@ -160,6 +160,10 @@ impl<'g> Decoder<'g> {
         images: &[(usize, &[f32])],
     ) -> Result<Option<gpu::Timings>> {
         assert!(
+            !self.q35,
+            "qwen35moe: no prefill yet (TODO QM3); run prompts as quiet steps"
+        );
+        assert!(
             images.is_empty() || self.vision(),
             "decoder built without vision"
         );
