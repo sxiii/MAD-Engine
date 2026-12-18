@@ -4,7 +4,7 @@
 #   tools/q35-test.sh host   — build + host-only tests (weight views, config, CPU reference); no card
 #   tools/q35-test.sh card   — card smoke: q35 GPU decode step vs the QM2 CPU reference (needs a free card)
 #   tools/q35-test.sh bisect — card: per-layer residual vs the QM2 trace; prints the first diverging layer
-#   tools/q35-test.sh prefill — card: q35 prefill chunks vs token-by-token steps (KL gate)
+#   tools/q35-test.sh prefill — card: q35 prefill chunks vs steps (KL informational) + layers diagnostic
 #   tools/q35-test.sh gdn    — card: the prefill GDN mixer (layer 0, 64 tokens) vs a CPU reference
 #   tools/q35-test.sh regress — qwen4exp card regression: the engine test suite must stay green
 #   tools/q35-test.sh all    — host, then card + regress when the card is free
@@ -59,7 +59,7 @@ bisect() {
 prefill() {
     need_file
     card_free
-    echo "== q35 prefill chunks vs token-by-token steps (the gate)"
+    echo "== q35 prefill chunks vs token-by-token steps (KL informational)"
     # one process per test: each loads the 19.5GB model, and radv does not hand the VRAM
     # back to the pool within a process even after the buffers are freed
     cargo test -p engine --release --test q35_prefill prefill_vs_steps -- --ignored --exact --nocapture
