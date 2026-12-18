@@ -197,7 +197,12 @@ symlink).
   (NO_IDX) and `attn_dense` column-major with `dense_chunks_pf` (≤ 33 partials, inside the existing
   `part` allocation), MTP / images / PF_EXACT refuse. Card gate `tools/q35-test.sh prefill`
   (`q35_prefill.rs`: chunks vs steps, KL ≤ 0.25 worst / 2e-2 mean) — **pending card run**.
-  Remaining QM3: prefill card gate, grid retune, 262144 budget. Original notes —
+  Prefill GDN divergence found 2026-12-18 via per-stage bisection (`PF_GDN_STAGE`, tests/q35_gdn.rs):
+  `gemm_f16` writes `pad(rows)` = 64 rows per token, so q35's 32-row alpha product at `ba+32`
+  with stride 64 spilled its zero padding into the next token's beta, and the two products raced
+  (no barrier) — token 0 clean, 1+ wrong. Fixed in `2c54b17`: 128-float ba slot, stride-128
+  products, beta->alpha barrier, delta `ba_stride` 128 for q35 (q4's fused product unchanged).
+  Remaining QM3: prefill card gate re-run, grid retune, 262144 budget. Original notes —
   `DeviceWeights::q35` (from `general.architecture`) discriminates every `from_weights`; the
   `qwen35moe` views live in `engine/src/q35.rs` (separate GDN qkv/gate/alpha/beta, no indexer, no
   HC/PLE/MTP), the step records through `decode/record35.rs` (plain 2048 residual with
