@@ -81,7 +81,20 @@ fn needle_logprob() {
     let (zero, chunk_zero) = (vec![0f32; 2048], vec![0f32; chunk * 2048]);
     let greedy = SampleParams::greedy();
     let mut failed = Vec::new();
+    // NEEDLE_ONLY = comma-separated case sizes (e.g. 128000): run a subset of the cases
+    let only: Option<Vec<usize>> = std::env::var("NEEDLE_ONLY").ok().map(|v| {
+        v.split(',')
+            .map(|s| {
+                s.trim()
+                    .parse()
+                    .unwrap_or_else(|_| panic!("NEEDLE_ONLY = {v}"))
+            })
+            .collect()
+    });
     for (size, at, name, value) in CASES {
+        if only.as_ref().is_some_and(|o| !o.contains(&size)) {
+            continue;
+        }
         let msg =
             serde_json::json!([{"role": "user", "content": message(body, size, at, name, value)}]);
         let prompt = tpl
