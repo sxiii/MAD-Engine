@@ -139,10 +139,14 @@ impl<'g> Decoder<'g> {
         add("decode scratch", &self.scratch.buffer);
         add("GDN states", &self.states.buffer);
         let n = self.caches.len();
-        for b in &self.caches[..n - 1] {
+        // q35 has no MTP: every cache is a dense layer's, none is labelled MTP
+        let split = if self.mtp.present { n - 1 } else { n };
+        for b in &self.caches[..split] {
             add("K/V caches", b);
         }
-        add("MTP K/V cache", &self.caches[n - 1]);
+        if self.mtp.present {
+            add("MTP K/V cache", &self.caches[n - 1]);
+        }
         for b in &self.hosts {
             add("K/V history (host)", b);
         }
