@@ -145,7 +145,8 @@ fn attn3_vs_reference() {
         let mut gate = vec![0f32; nh * hd];
         let cache_p = mrope_cache([t as u32; 3], c.rope_dims, c.rope_freq_base as f32);
         for h in 0..nh {
-            let qr = rms_norm(&qg[h * 2 * hd..(h + 1) * 2 * hd], Some(&qn), c.rms_eps);
+            // the hd-dim Q view only (llama.cpp normalizes per head; the gate stays raw)
+            let qr = rms_norm(&qg[h * 2 * hd..h * 2 * hd + hd], Some(&qn), c.rms_eps);
             let mut qq = qr;
             rope_apply(&mut qq, &cache_p);
             q[h * hd..(h + 1) * hd].copy_from_slice(&qq);
