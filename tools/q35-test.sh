@@ -3,6 +3,7 @@
 #
 #   tools/q35-test.sh host   — build + host-only tests (weight views, config, CPU reference); no card
 #   tools/q35-test.sh card   — card smoke: q35 GPU decode step vs the QM2 CPU reference (needs a free card)
+#   tools/q35-test.sh bisect — card: per-layer residual vs the QM2 trace; prints the first diverging layer
 #   tools/q35-test.sh regress — qwen4exp card regression: the engine test suite must stay green
 #   tools/q35-test.sh all    — host, then card + regress when the card is free
 #
@@ -45,6 +46,13 @@ card() {
     cargo test -p engine --release --test q35_e2e -- --ignored --nocapture
 }
 
+bisect() {
+    need_file
+    card_free
+    echo "== q35 per-layer residual bisection vs QM2 trace"
+    cargo test -p engine --release --test q35_bisect -- --ignored --nocapture
+}
+
 regress() {
     card_free
     echo "== qwen4exp engine suite (card)"
@@ -54,7 +62,8 @@ regress() {
 case "${1:-all}" in
 host) host ;;
 card) card ;;
+bisect) bisect ;;
 regress) regress ;;
 all) host; card; regress ;;
-*) echo "usage: $0 {host|card|regress|all}" >&2; exit 2 ;;
+*) echo "usage: $0 {host|card|bisect|regress|all}" >&2; exit 2 ;;
 esac
