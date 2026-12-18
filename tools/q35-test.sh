@@ -60,7 +60,8 @@ prefill() {
     need_file
     card_free
     echo "== q35 prefill chunks vs token-by-token steps"
-    cargo test -p engine --release --test q35_prefill -- --ignored --nocapture
+    # the 19.5GB model fits the card once; cargo would load it twice in parallel threads
+    cargo test -p engine --release --test q35_prefill -- --ignored --nocapture --test-threads=1
 }
 
 gdn() {
