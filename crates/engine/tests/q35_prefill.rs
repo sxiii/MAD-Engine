@@ -182,8 +182,17 @@ fn prefill_layers35() {
             "The capital of France is Paris, a city on the Seine. Столица России — Москва. {p0}.\n"
         ));
     }
-    let ids: Vec<u32> = tok.encode(&text, true).into_iter().take(p0 + n).collect();
+    let mut ids: Vec<u32> = tok.encode(&text, true).into_iter().take(p0 + n).collect();
     assert_eq!(ids.len(), p0 + n, "prompt too short");
+    // PF_UNI=1: every chunk token is the same id — a divergence that survives uniform input is
+    // structural (layout, strides, the sequential parts), one that vanishes is value-dependent.
+    let uni = std::env::var("PF_UNI").is_ok_and(|v| v == "1");
+    if uni {
+        let t = ids[p0];
+        for v in ids[p0..].iter_mut() {
+            *v = t;
+        }
+    }
     let g = Gpu::new().unwrap();
     let (dw, _) = load(&g, &w.model, 1 << 30).unwrap();
     let mut dec = Decoder::new(
@@ -208,7 +217,7 @@ fn prefill_layers35() {
     }
     println!(
         "chunk of {n} tokens at position {p0}: residual rel-L2 after L layers \
-         (PF_F16={:?}, PF_MOE_MV={:?})",
+         (PF_F16={:?}, PF_MOE_MV={:?}, PF_UNI={uni})",
         std::env::var("PF_F16"),
         std::env::var("PF_MOE_MV"),
     );
@@ -226,6 +235,7 @@ fn prefill_layers35() {
         })
         .collect();
     let mut worst_all = 0f64;
+    let mut curves: Vec<(usize, Vec<(f64, usize)>)> = Vec::new();
     for layers in [
         0usize, 1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 28, 32, 36, 40,
     ] {
@@ -261,6 +271,20 @@ fn prefill_layers35() {
             e[n - 1].1
         );
         worst_all = worst_all.max(e[n - 1].0);
+        curves.push((layers, e));
+    }
+    // the per-token error curve of the worst layer: O(1) on every token is a structural bug, a rise
+    // with the token index points at the sequential parts (conv window, delta rule), the first few
+    // tokens alone at the window refill.
+    if let Some((wl, wc)) = curves
+        .iter()
+        .max_by(|a, b| a.1[n - 1].0.total_cmp(&b.1[n - 1].0))
+    {
+        println!("per-token rel-L2 after L {wl} (token: error):");
+        for row in wc.chunks(8) {
+            let s: Vec<String> = row.iter().map(|(v, t)| format!("{t}:{v:.1e}")).collect();
+            println!("  {}", s.join("  "));
+        }
     }
     unsafe { std::env::remove_var("PF_LAYERS") };
     println!(
