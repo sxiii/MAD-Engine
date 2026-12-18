@@ -232,8 +232,11 @@ symlink).
   arch (server: `Depth::Off`, prompts as quiet steps, untiered cache). Host test
   `engine/tests/q35_views.rs` (`AMD_ENGINE_QWEN36=1`). Remaining: verify on the card (parity vs
   QM2 KL gate), prefill graph, grid retune, 262144 budget. Gate: KL gate + B7.
-- [ ] QM4 `host` serving: MTP speculation off unless the file carries `nextn` (the MTP-GGUF does);
-  vision tower against `mmproj-BF16.gguf`.
+- [~] QM4 serving: the minimal qwen35moe worker is in (`8216c47`, `server::q35::dispatch` +
+  `engine_worker::run35` — prefill35 chunks + plain sampled steps, depth off, no suffix/PLE/FWSP/
+  vision/shortlist; 262144 needs `--kv q8` per the budget). Card gate `tools/q35-test.sh serve`
+  (health, non-streaming, streaming, second request). Remaining: MTP speculation if a file carries
+  `nextn`, the vision tower against `mmproj-BF16.gguf`.
 - [ ] QM5 card gates: KL vs QM2, B7 bench, needle at 262144; then the README's "one model" line.
 
 ## LW — Long windows 307,200 / 524,288 / 1,048,576 (user request 2026-12-11)
