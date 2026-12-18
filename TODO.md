@@ -217,8 +217,13 @@ symlink).
   262144 budget measured 2026-12-18 (`tests/q35_budget.rs`, `tools/q35-test.sh budget`): F16
   untiered does NOT fit (out on the 10th dense K/V buffer, ~283 MiB short); Q8_0 fits with
   864 MiB free (device 21.3 of 22.45 GiB, prefill plan 280 MiB included) → serving q35 at
-  262144 means Q8_0 KV. Remaining QM3: grid retune (profile example `q35_profile` built,
-  `tools/q35-test.sh tune`), optional exact-attention project. Original notes —
+  262144 means Q8_0 KV. Grid retune measured 2026-12-18 (`q35_profile`, `tools/q35-test.sh
+  tune`): ablation over a 4848 µs step — GDN 36%, routed 21%, attn 16%, head 13%; routed
+  (1.01x) and head (1.19x) sit at the bandwidth bound, nothing to win; GDN has 1.68x headroom
+  but no MV knob takes it (sweep: base 4881, 8x256 4844, 16x128 4872, MV_WAVE=64 5151 — noise
+  or worse); `gdn_delta`'s (4,32) grid is baked into the kernel structure → q35 GDN kernel
+  forms are a project, not a retune. Remaining QM3: optional projects only (exact attention,
+  q35 GDN kernel forms). Original notes —
   `DeviceWeights::q35` (from `general.architecture`) discriminates every `from_weights`; the
   `qwen35moe` views live in `engine/src/q35.rs` (separate GDN qkv/gate/alpha/beta, no indexer, no
   HC/PLE/MTP), the step records through `decode/record35.rs` (plain 2048 residual with
