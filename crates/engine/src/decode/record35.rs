@@ -36,6 +36,7 @@ impl<'g> Decoder<'g> {
     pub(super) fn record35(&self, quiet: bool) -> Result<Recorded<'g>> {
         let (k, s) = (&self.k, &self.s);
         let step = self.step.addr;
+        let base = self.scratch.buffer.addr;
         let mut sec: Vec<(&'static str, usize)> = Vec::new();
         let mut r: Recorder<'g> = if self.span && !self.timed {
             self.gpu.record_span()?
@@ -97,6 +98,18 @@ impl<'g> Decoder<'g> {
                 .record_add(&mut r, s.res[cur], s.out, s.res[1 - cur]);
             r.barrier();
             cur = 1 - cur;
+            // Debug: the residual after layer `il` into snapshot slot `il` (the other 6144 columns
+            // of the 8192-wide buffer stay stale; qwen35moe is plain, only the first 2048 mean).
+            if let Some(sn) = &self.snap {
+                r.copy(
+                    &self.scratch.buffer,
+                    s.res[cur] - base,
+                    sn,
+                    il as u64 * 32768,
+                    32768,
+                );
+                r.barrier();
+            }
         }
         mark!("head (norm + LM head)");
         k.plain
