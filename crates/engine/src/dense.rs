@@ -21,24 +21,40 @@ pub fn part_bytes(ctx: u32) -> u64 {
     16 * dense_chunks(ctx).0 as u64 * 258 * 4
 }
 
+/// The [`dense_chunks`] split of a prefill round (TODO QM3): at most `N_CHUNKS_PF` partials per
+/// (column, head), so the round's partials fit the prefill scratch's `part` region (sized for
+/// [`crate::attn::N_CHUNKS`] chunks) at any context; the span stretches past 2048 cells above it.
+pub fn dense_chunks_pf(ctx: u32) -> (u32, u32) {
+    let nch = (ctx as u64).div_ceil(2048).min(N_CHUNKS_PF as u64) as u32;
+    let span = (ctx as u64).div_ceil(nch as u64).div_ceil(64) * 64;
+    let n = (ctx as u64).div_ceil(span) as u32;
+    debug_assert!(n <= N_CHUNKS_PF && span * u64::from(n) >= u64::from(ctx));
+    (n, span as u32)
+}
+
+/// Chunk count bound of [`dense_chunks_pf`]: the prefill `part` region holds `N_CHUNKS` columns'
+/// worth of partials, so a round of `att_round` ≤ 64 columns never outgrows it.
+pub const N_CHUNKS_PF: u32 = crate::attn::N_CHUNKS;
+
 #[repr(C)]
 #[derive(Clone, Copy)]
-struct DenseArgs {
-    step: u64,
-    q: u64,
-    kc: u64,
-    vc: u64,
-    part: u64,
-    scale: f32,
-    span: u32,
-    pad: u32,
+pub(crate) struct DenseArgs {
+    pub(crate) step: u64,
+    pub(crate) q: u64,
+    pub(crate) kc: u64,
+    pub(crate) vc: u64,
+    pub(crate) part: u64,
+    pub(crate) scale: f32,
+    pub(crate) span: u32,
+    pub(crate) pad: u32,
 }
 unsafe impl Args for DenseArgs {}
 
 /// The kernels of the dense path, built once per decoder.
 pub struct Dense {
     /// `attn_prep` without the indexer key path (constant `NO_IDX`), `[F16 cache, Q8_0 cache]`.
-    prep: [Kernel; 2],
+    /// The prefill records it for a whole chunk's columns (grid y = column, TODO QM3).
+    pub(crate) prep: [Kernel; 2],
     /// `attn_dense`, `[F16 cache, Q8_0 cache]`.
     attn: [Kernel; 2],
 }
@@ -170,6 +186,44 @@ impl Dense {
         if let Some(l) = &w.out_lora {
             ak.lora.dense_mat(r, l, s.o, out, 4096, 2048, 1, 4096, 2048);
         }
+    }
+
+    /// One prefill round of a chunk (TODO QM3): `cols` columns whose queries `q` [cols][4096] and
+    /// cache cells up to their positions stand ready attend the whole untiered cache, and the gated
+    /// merge writes `o` [cols][4096] (`qf` [cols][8192] feeds the gate). `step` word 0 is the
+    /// position of column 0; `part` holds [`dense_chunks_pf`] partials per column. Ends with the
+    /// `o` write after a barrier.
+    #[allow(clippy::too_many_arguments)] // every arg is one buffer of the round
+    pub fn record_round(
+        &self,
+        r: &mut Recorder<'_>,
+        ak: &AttnKernels,
+        cache: &AttnCache,
+        q: u64,
+        qf: u64,
+        part: u64,
+        o: u64,
+        cols: u32,
+        step: u64,
+    ) {
+        assert_eq!(cache.spec_hot(), 0, "dense path: untiered cache");
+        let (nch, span) = dense_chunks_pf(cache.ctx);
+        r.dispatch(
+            &self.attn[cache.q8 as usize],
+            [nch, 2 * cols, 1],
+            &DenseArgs {
+                step,
+                q,
+                kc: cache.k(),
+                vc: cache.v(),
+                part,
+                scale: 1.0 / 16.0,
+                span,
+                pad: 0,
+            },
+        );
+        r.barrier();
+        ak.record_combine_n(r, part, qf, o, cols, nch);
     }
 }
 

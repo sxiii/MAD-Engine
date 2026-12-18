@@ -159,10 +159,10 @@ impl<'g> Decoder<'g> {
         mtp: bool,
         images: &[(usize, &[f32])],
     ) -> Result<Option<gpu::Timings>> {
-        assert!(
-            !self.q35,
-            "qwen35moe: no prefill yet (TODO QM3); run prompts as quiet steps"
-        );
+        if self.q35 {
+            // the plain-residual arch records its own graph (TODO QM3): no HC / PLE / MTP / images
+            return self.prefill35(toks, pos, ples, mtp, images);
+        }
         assert!(
             images.is_empty() || self.vision(),
             "decoder built without vision"

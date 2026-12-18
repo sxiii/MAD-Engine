@@ -1,20 +1,27 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
 // Plain residual add of the qwen35moe path (TODO QM3): y[i] = a[i] + b[i] over the first 2048 values
-// (the residual buffers stay 8192 wide; only the first stream is live). One workgroup, 256 threads.
+// of every column (the residual buffers stay 8192 wide; only the first stream is live). One workgroup
+// of 256 threads; grid y = column (prefill chunks, TODO QM3), the strides between columns are push
+// constants (the residual is 8192 wide, the sublayer output 2048).
 #include "common.glsl"
 layout(local_size_x = 256) in;
 layout(push_constant, scalar) uniform P {
-    F32Buf a;      // f32[2048] the running residual
-    F32Buf b;      // f32[2048] the sublayer output
-    F32Buf y;      // out f32[2048]
+    F32Buf a;      // f32[cols][sa], 2048 live per column: the running residual
+    F32Buf b;      // f32[cols][sb], 2048 live per column: the sublayer output
+    F32Buf y;      // out f32[cols][sy], 2048 live per column
+    uint sa;       // floats between columns of a
+    uint sb;       // floats between columns of b
+    uint sy;       // floats between columns of y
     uint pad;
-    uint pad2;
 } p;
 void main() {
     uint i = gl_LocalInvocationIndex;
+    uint ao = p.sa * gl_WorkGroupID.y;
+    uint bo = p.sb * gl_WorkGroupID.y;
+    uint yo = p.sy * gl_WorkGroupID.y;
     [[unroll]] for (uint t = 0u; t < 8u; t++) {
         uint o = 256u * t + i;
-        p.y.v[o] = p.a.v[o] + p.b.v[o];
+        p.y.v[yo + o] = p.a.v[ao + o] + p.b.v[bo + o];
     }
 }

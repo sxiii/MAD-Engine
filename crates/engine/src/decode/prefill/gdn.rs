@@ -47,17 +47,67 @@ impl<'g> Decoder<'g> {
             c,
             cs,
         };
-        let qkvz = mixed(
-            "gemm_f16:qkvz",
-            w.qkvz_ty,
-            w.qkvz,
-            w.qkvz_rb,
-            12288,
-            a.wbig,
-            s.qkvz,
-            12288,
-        );
-        let ba = mixed("gemm_f16:ba", w.ba_ty, w.ba, w.ba_rb, 64, w_ba, s.ba, 64);
+        // The input projections: qwen4exp fuses qkv and the z gate into one 12288-row product; the
+        // qwen35moe file keeps qkv, z, beta and alpha apart, but the kernels read the same fused
+        // scratch layout either way (TODO QM3).
+        let in_prods: Vec<Prod> = if w.q35 {
+            let mut wb = Bump(a.wbig);
+            let (wq, wz) = (
+                wb.take(g.w_scratch(8192, 2048)),
+                wb.take(g.w_scratch(4096, 2048)),
+            );
+            let (wba, wal) = (
+                wb.take(g.w_scratch(32, 2048)),
+                wb.take(g.w_scratch(32, 2048)),
+            );
+            vec![
+                mixed(
+                    "gemm_f16:q35_qkv",
+                    w.qkvz_ty,
+                    w.qkvz,
+                    w.qkvz_rb,
+                    8192,
+                    wq,
+                    s.qkvz,
+                    12288,
+                ),
+                mixed(
+                    "gemm_f16:q35_z",
+                    w.qkvz_ty,
+                    w.z,
+                    w.z_rb,
+                    4096,
+                    wz,
+                    s.qkvz + 8192 * 4,
+                    12288,
+                ),
+                mixed("gemm_f16:q35_ba", w.ba_ty, w.ba, w.ba_rb, 32, wba, s.ba, 64),
+                mixed(
+                    "gemm_f16:q35_alpha",
+                    w.ba_ty,
+                    w.alpha,
+                    w.alpha_rb,
+                    32,
+                    wal,
+                    s.ba + 32 * 4,
+                    64,
+                ),
+            ]
+        } else {
+            vec![
+                mixed(
+                    "gemm_f16:qkvz",
+                    w.qkvz_ty,
+                    w.qkvz,
+                    w.qkvz_rb,
+                    12288,
+                    a.wbig,
+                    s.qkvz,
+                    12288,
+                ),
+                mixed("gemm_f16:ba", w.ba_ty, w.ba, w.ba_rb, 64, w_ba, s.ba, 64),
+            ]
+        };
         let out = Prod {
             role: "gemm_f16:ssm_out",
             ty: w.out_ty,
@@ -73,11 +123,15 @@ impl<'g> Decoder<'g> {
             c: a.out,
             cs: 2048,
         };
-        self.pf_dec2(r, pf, &qkvz, n);
-        self.pf_dec(r, pf, &ba);
+        self.pf_dec2(r, pf, &in_prods[0], n);
+        for p in &in_prods[1..] {
+            self.pf_dec(r, pf, p);
+        }
         r.barrier();
-        self.pf_mul2(r, pf, &qkvz, n);
-        self.pf_mul(r, pf, &ba, n);
+        self.pf_mul2(r, pf, &in_prods[0], n);
+        for p in &in_prods[1..] {
+            self.pf_mul(r, pf, p, n);
+        }
         r.barrier();
         let win = GdnState::win(state);
         r.dispatch(
@@ -161,7 +215,11 @@ impl<'g> Decoder<'g> {
         // bypass packing and read all four columns of their final batch.
         let rows = if pf.exact { n } else { nr };
         r.dispatch(
-            &self.k.gdn.norm,
+            if w.q35 {
+                &self.k.gdn.norm_silu
+            } else {
+                &self.k.gdn.norm
+            },
             [32, rows, 1],
             &GnormArgs {
                 o: s.o,

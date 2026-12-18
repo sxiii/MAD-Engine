@@ -4,10 +4,12 @@
 #   tools/q35-test.sh host   — build + host-only tests (weight views, config, CPU reference); no card
 #   tools/q35-test.sh card   — card smoke: q35 GPU decode step vs the QM2 CPU reference (needs a free card)
 #   tools/q35-test.sh bisect — card: per-layer residual vs the QM2 trace; prints the first diverging layer
+#   tools/q35-test.sh prefill — card: q35 prefill chunks vs token-by-token steps (KL gate)
 #   tools/q35-test.sh regress — qwen4exp card regression: the engine test suite must stay green
 #   tools/q35-test.sh all    — host, then card + regress when the card is free
 #
-# Env: QWEN36_GGUF (default the IQ4_XS file), E2E_Q35_N (generated tokens, default 32).
+# Env: QWEN36_GGUF (default the IQ4_XS file), E2E_Q35_N (generated tokens, default 32),
+# PF_PROMPT / PF_SCORE / PF_CHUNK (the prefill stage's prompt length, scored positions, chunk sizes).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -53,6 +55,13 @@ bisect() {
     cargo test -p engine --release --test q35_bisect -- --ignored --nocapture
 }
 
+prefill() {
+    need_file
+    card_free
+    echo "== q35 prefill chunks vs token-by-token steps"
+    cargo test -p engine --release --test q35_prefill -- --ignored --nocapture
+}
+
 regress() {
     card_free
     echo "== qwen4exp engine suite (card)"
@@ -63,7 +72,8 @@ case "${1:-all}" in
 host) host ;;
 card) card ;;
 bisect) bisect ;;
+prefill) prefill ;;
 regress) regress ;;
 all) host; card; regress ;;
-*) echo "usage: $0 {host|card|bisect|regress|all}" >&2; exit 2 ;;
+*) echo "usage: $0 {host|card|bisect|prefill|regress|all}" >&2; exit 2 ;;
 esac

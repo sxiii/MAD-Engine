@@ -22,13 +22,14 @@ use crate::ple::EmbedArgs;
 mod chunk;
 mod format;
 pub use format::*;
+mod layout;
 mod run;
+mod run35; // the qwen35moe plain-residual graph (TODO QM3)
 #[cfg(test)]
 mod tune;
-
-mod layout;
 use layout::*;
 mod attn;
+mod attn35;
 mod build;
 pub use layout::PrefillPlan;
 mod gdn;
@@ -39,8 +40,7 @@ mod mtp;
 mod pair;
 mod ple;
 
-// Attention columns per round: `ATT_ROUND` env, research/09 L3's cheap partial version (format.rs).
-use format::att_round;
+use format::att_round; // attention columns per round (`ATT_ROUND`, format.rs)
 /// Bytes of one half of the decoded-weight scratch (largest set: GDN qkvz + beta/alpha).
 const W_BYTES: u64 = 49 << 20;
 /// `pstep` layout: word 0 = position of token 0, words 1.. = token ids; from byte `PS_ROUND` one position

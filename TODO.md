@@ -190,7 +190,14 @@ symlink).
   The layer-3 attention drift was the QM2 **reference**'s bug, not the engine's: it normalized Q over
   512 dims (q|gate together) while llama.cpp's `ggml_rms_norm` reduces the 256-dim Q view per head
   (fixed `5899bbf`). After it: `q35_bisect` green on all 40 layers (rel-L2 ≤ 7e-6, f32 noise) and
-  card parity KL ≤ 1.8e-8. Remaining QM3: prefill graph, grid retune, 262144 budget. Original notes —
+  card parity KL ≤ 1.8e-8. Prefill graph built 2026-12-18 (`decode/prefill/run35.rs` +
+  `attn35.rs`, `pf_gdn` branches on `w.q35`, `res_norm`/`res_add` take a column grid): the chunked
+  scheme of the Qwen4 trunk minus HC / PLE / images / MTP — plain norm/add around the GDN and the
+  dense attention mixers, both feeding the shared MoE machinery; dense attention reuses `attn_prep`
+  (NO_IDX) and `attn_dense` column-major with `dense_chunks_pf` (≤ 33 partials, inside the existing
+  `part` allocation), MTP / images / PF_EXACT refuse. Card gate `tools/q35-test.sh prefill`
+  (`q35_prefill.rs`: chunks vs steps, KL ≤ 0.25 worst / 2e-2 mean) — **pending card run**.
+  Remaining QM3: prefill card gate, grid retune, 262144 budget. Original notes —
   `DeviceWeights::q35` (from `general.architecture`) discriminates every `from_weights`; the
   `qwen35moe` views live in `engine/src/q35.rs` (separate GDN qkv/gate/alpha/beta, no indexer, no
   HC/PLE/MTP), the step records through `decode/record35.rs` (plain 2048 residual with

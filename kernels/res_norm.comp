@@ -1,23 +1,28 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
 // Plain RMS norm of the qwen35moe residual (TODO QM3): y[i] = x[i] · rsqrt(mean(x²) + eps) · gamma[i]
-// over 2048 values, one workgroup of 256 threads (8 values each).
+// over 2048 values, one workgroup of 256 threads (8 values each). Grid y = column (prefill chunks,
+// TODO QM3): x / y are [col][sx / sy] with the 2048 live values at the front of every column.
 #include "common.glsl"
 layout(local_size_x = 256) in;
 layout(push_constant, scalar) uniform P {
-    F32Buf x;      // f32[2048]
+    F32Buf x;      // f32[cols][sx], 2048 live per column
     F32Buf gamma;  // f32[2048]
-    F32Buf y;      // out f32[2048]
+    F32Buf y;      // out f32[cols][sy], 2048 live per column
     float eps;
+    uint sx;       // floats between columns of x
+    uint sy;       // floats between columns of y
     uint pad;
 } p;
 shared float red[8];
 void main() {
     uint i = gl_LocalInvocationIndex;
+    uint xo = p.sx * gl_WorkGroupID.y;
+    uint yo = p.sy * gl_WorkGroupID.y;
     float v[8];
     float ss = 0.0;
     [[unroll]] for (uint t = 0u; t < 8u; t++) {
-        v[t] = p.x.v[256u * t + i];
+        v[t] = p.x.v[xo + 256u * t + i];
         ss += v[t] * v[t];
     }
     float s = subgroupAdd(ss);
@@ -26,5 +31,5 @@ void main() {
     float tot = 0.0;
     [[unroll]] for (uint w = 0u; w < 8u; w++) tot += red[w];
     float sc = 1.0 / sqrt(tot / 2048.0 + p.eps);
-    [[unroll]] for (uint t = 0u; t < 8u; t++) p.y.v[256u * t + i] = v[t] * sc * p.gamma.v[256u * t + i];
+    [[unroll]] for (uint t = 0u; t < 8u; t++) p.y.v[yo + 256u * t + i] = v[t] * sc * p.gamma.v[256u * t + i];
 }

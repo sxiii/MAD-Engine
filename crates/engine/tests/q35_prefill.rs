@@ -1,0 +1,176 @@
+//! QM3 card gate: the `qwen35moe` prefill chunk (TODO QM3) against token-by-token steps.
+//!
+//! The reference pass feeds the prompt with quiet steps and generates greedily; the prefill pass
+//! resets, runs the same prompt through prefill chunks (`PF_CHUNK`, several sizes in one load),
+//! then decodes the reference's generated tokens teacher-forced, so every scored position saw the
+//! same tokens and only the state's path differs. The prefill GEMMs round their operands to f16, so
+//! nothing is bit-identical: the gate is the same class as `prefill_vs_steps` — worst KL ≤ 0.25,
+//! mean ≤ 2e-2, and every argmax mismatch past a 0.5-logit margin counts as wrong.
+//!
+//! `AMD_ENGINE_QWEN36=/path/to/Qwen3.6-35B-A3B-IQ4_XS-Q8_0.gguf cargo test -p engine --release
+//!  --test q35_prefill -- --ignored --nocapture`  (PF_PROMPT / PF_SCORE / PF_CHUNK as above)
+
+use engine::decode::Decoder;
+use engine::sample::SampleParams;
+use engine::weights::load;
+use gpu::Gpu;
+use std::time::Instant;
+
+/// Largest oracle margin (logit units) at which a different greedy pick counts as a near-tie
+/// (same calibration as `q35_e2e.rs`).
+const TIE: f32 = 0.5;
+const CTX: u32 = 8192;
+
+fn softmax(l: &[f32]) -> Vec<f64> {
+    let m = l.iter().cloned().fold(f32::NEG_INFINITY, f32::max) as f64;
+    let e: Vec<f64> = l.iter().map(|v| (*v as f64 - m).exp()).collect();
+    let s: f64 = e.iter().sum();
+    e.into_iter().map(|v| v / s).collect()
+}
+fn kl(p: &[f64], q: &[f64]) -> f64 {
+    p.iter()
+        .zip(q)
+        .filter(|(a, _)| **a > 0.0)
+        .map(|(a, b)| a * (a / b.max(1e-300)).ln())
+        .sum()
+}
+fn rel_l2(a: &[f32], b: &[f32]) -> f64 {
+    let (mut d, mut n) = (0f64, 0f64);
+    for (x, y) in a.iter().zip(b) {
+        d += (*x as f64 - *y as f64).powi(2);
+        n += (*y as f64).powi(2);
+    }
+    (d / n).sqrt()
+}
+fn argmax(v: &[f32]) -> usize {
+    let mut m = 0;
+    for i in 1..v.len() {
+        if v[i] > v[m] {
+            m = i;
+        }
+    }
+    m
+}
+
+#[test]
+#[ignore = "needs the GPU and AMD_ENGINE_QWEN36"]
+fn prefill_vs_steps() {
+    let Ok(mp) = std::env::var("AMD_ENGINE_QWEN36") else {
+        return eprintln!("AMD_ENGINE_QWEN36 absent, skipped");
+    };
+    let env = |k: &str, d: usize| std::env::var(k).ok().map_or(d, |v| v.parse().unwrap());
+    let (np, ns) = (env("PF_PROMPT", 512), env("PF_SCORE", 32));
+    assert!(np.is_multiple_of(64) && np < CTX as usize);
+    let w = model::qwen35::open(&mp).unwrap();
+    let tok = tokenizer::Tokenizer::from_gguf(&w.model).unwrap();
+    // a prompt of at least `np` tokens: a paragraph repeated with a growing list of cities
+    let mut text = String::new();
+    while tok.encode(&text, true).len() < np + ns + 2 {
+        text.push_str(&format!(
+            "The capital of France is Paris, a city renowned for the Eiffel Tower and the Louvre. \
+             Столица России — Москва, город на реке Москве. Cities: {text_len}.\n",
+            text_len = text.len()
+        ));
+    }
+    let ids: Vec<u32> = tok.encode(&text, true).into_iter().take(np + ns).collect();
+    assert_eq!(ids.len(), np + ns, "prompt too short");
+    let g = Gpu::new().unwrap();
+    let (dw, _) = load(&g, &w.model, 1 << 30).unwrap();
+    let mut dec = Decoder::new(
+        &g,
+        &dw,
+        CTX,
+        w.cfg.rms_eps,
+        w.cfg.rope_freq_base as f32,
+        false,
+    )
+    .unwrap();
+    let zero = vec![0f32; 2048]; // q35 has no PLE
+    let greedy = SampleParams::greedy();
+
+    // the reference: quiet steps over the prompt, then a greedy free run
+    dec.reset().unwrap();
+    for pos in 0..np {
+        dec.step_quiet(ids[pos], pos as u32, &zero).unwrap();
+    }
+    let t0 = Instant::now();
+    let mut gens: Vec<u32> = Vec::new();
+    let mut la: Vec<Vec<f32>> = Vec::new();
+    let mut pos = np;
+    while gens.len() < ns {
+        let (o, _) = dec.step(ids[pos], pos as u32, &zero, &greedy).unwrap();
+        la.push(dec.logits().unwrap());
+        gens.push(o.token);
+        pos += 1;
+    }
+    let step_s = t0.elapsed().as_secs_f64();
+
+    // the prefill passes: chunks of each size, then the reference's tokens teacher-forced
+    let mut chunks: Vec<usize> = env_list("PF_CHUNK", &[64, 256, 512])
+        .into_iter()
+        .filter(|c| *c <= engine::decode::pf_max() as usize)
+        .collect();
+    chunks.sort();
+    let mut bad = 0usize;
+    for chunk in chunks.drain(..) {
+        dec.reset().unwrap();
+        let t0 = Instant::now();
+        let mut p = 0usize;
+        let mut nch = 0usize;
+        while p < np {
+            let hi = (p + chunk).min(np);
+            let ples = vec![0f32; (hi - p) * 2048];
+            dec.prefill(&ids[p..hi], p as u32, &ples, false).unwrap();
+            p = hi;
+            nch += 1;
+        }
+        let pf_s = t0.elapsed().as_secs_f64();
+        let (mut same, mut ties, mut sum, mut worst, mut wl2) = (0usize, 0usize, 0f64, 0f64, 0f64);
+        for (i, &t) in gens.iter().enumerate() {
+            let (o, _) = dec.step(t, (np + i) as u32, &zero, &greedy).unwrap();
+            let lb = dec.logits().unwrap();
+            assert!(
+                lb.iter().all(|x| x.is_finite()),
+                "chunk {chunk} step {i}: non-finite logits"
+            );
+            let k = kl(&softmax(&la[i]), &softmax(&lb));
+            sum += k;
+            worst = worst.max(k);
+            wl2 = wl2.max(rel_l2(&lb, &la[i]));
+            let (ct, gt) = (argmax(&lb), argmax(&la[i]));
+            if ct == gt {
+                same += 1;
+            } else {
+                let m = (la[i][ct] - la[i][gt]) as f64;
+                println!("  chunk {chunk} step {i}: steps {gt}, prefill {ct}, margin {m:.4}");
+                if m > TIE as f64 {
+                    bad += 1;
+                } else {
+                    ties += 1;
+                }
+            }
+        }
+        let mean = sum / ns as f64;
+        println!(
+            "chunk {chunk:>4} ({nch} chunks, prompt in {pf_s:.2} s vs {step_s:.2} s for steps): \
+             argmax equal {same}/{ns}, near-ties {ties}, wrong {bad}; mean KL {mean:.1e}, worst KL \
+             {worst:.1e}, rel-L2 {wl2:.1e}"
+        );
+        assert!(worst <= 0.25, "chunk {chunk}: worst KL {worst:e}");
+        assert!(mean <= 2e-2, "chunk {chunk}: mean KL {mean:e}");
+    }
+    assert_eq!(bad, 0, "prefill decode diverged from the step path");
+    dec.destroy();
+    dw.free(&g);
+}
+
+/// A comma-separated list, or the defaults.
+fn env_list(key: &str, defaults: &[usize]) -> Vec<usize> {
+    match std::env::var(key) {
+        Ok(v) => v
+            .split(',')
+            .map(|s| s.trim().parse().expect("number"))
+            .collect(),
+        Err(_) => defaults.to_vec(),
+    }
+}
