@@ -96,8 +96,11 @@ fn main() {
     }
 
     if abl {
+        // span timings (start + end only): per-dispatch timestamps serialize the pipeline and
+        // inflate the wall (920 dispatches × the barrier after each), the family table above is
+        // relative attribution, this gives honest totals
         dec.set_timed(false).unwrap();
-        // full-step GPU time without per-dispatch timestamps (span), as the ablation baseline
+        dec.set_span(true).unwrap();
         dec.set_skip("").unwrap();
         let base: Vec<f64> = (0..reps)
             .map(|_| {
