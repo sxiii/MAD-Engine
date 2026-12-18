@@ -7,6 +7,7 @@
 #   tools/q35-test.sh prefill — card: q35 prefill chunks vs steps (KL informational) + layers diagnostic
 #   tools/q35-test.sh gdn    — card: the prefill GDN mixer (layer 0, 64 tokens) vs a CPU reference
 #   tools/q35-test.sh tune   — card: q35 step profile per kernel family (+ ablation), grid retune step 1
+#   tools/q35-test.sh budget — card: the decoder at 262144 ctx must fit (memory report + prefill plan)
 #   tools/q35-test.sh regress — qwen4exp card regression: the engine test suite must stay green
 #   tools/q35-test.sh all    — host, then card + regress when the card is free
 #
@@ -71,6 +72,13 @@ prefill() {
         echo "(layers diagnostic failed — see the per-layer table above)"
 }
 
+budget() {
+    need_file
+    card_free
+    echo "== q35 decoder budget at 262144 (untiered KV on the card)"
+    cargo test -p engine --release --test q35_budget budget_262144 -- --ignored --exact --nocapture
+}
+
 tune() {
     need_file
     card_free
@@ -97,6 +105,7 @@ card) card ;;
 bisect) bisect ;;
 prefill) prefill ;;
 tune) tune ;;
+budget) budget ;;
 gdn) gdn ;;
 regress) regress ;;
 all) host; card; regress ;;
