@@ -85,6 +85,7 @@ fn attn3_vs_reference() {
     };
     let mut gpu_out: Vec<Vec<f32>> = Vec::new();
     let mut gpu_q: Vec<Vec<f32>> = Vec::new();
+    let mut gpu_qf: Vec<Vec<f32>> = Vec::new();
     for t in 0..N_TOK {
         unsafe {
             std::ptr::copy_nonoverlapping(
@@ -112,6 +113,7 @@ fn attn3_vs_reference() {
         g.run(&r.finish().unwrap()).unwrap();
         gpu_out.push(f(&out, 2048));
         gpu_q.push(f(&sb[5], 4096)); // normed, roped queries of this step
+        gpu_qf.push(f(&sb[0], 8192)); // raw q | gate projection of this step
     }
 
     // hand-rolled reference in the qwen35.rs order (f16-rounded K/V, f64 softmax)
@@ -132,9 +134,11 @@ fn attn3_vs_reference() {
     let mut vc: Vec<Vec<f32>> = Vec::new();
     let mut ref_out: Vec<Vec<f32>> = Vec::new();
     let mut ref_q: Vec<Vec<f32>> = Vec::new();
+    let mut ref_qg: Vec<Vec<f32>> = Vec::new();
     for t in 0..N_TOK {
         let x = &xs[t];
         let qg = proj(&lay.q_gate, x);
+        ref_qg.push(qg.clone());
         let k0 = proj(&lay.k, x);
         let v0 = proj(&lay.v, x);
         let mut q = vec![0f32; nh * hd];
@@ -187,10 +191,21 @@ fn attn3_vs_reference() {
         ref_out.push(out_w);
     }
 
-    // prep stage: the normed+roped queries and the f16 K/V cells the cache ended with
+    // prep stage: the raw projection, the normed+roped queries and the f16 K/V cells
     for t in 0..N_TOK {
+        let (rel, mx) = stat(&gpu_qf[t], &ref_qg[t]);
+        println!("step {t}: qf   rel-L2 {rel:.3e} max|Δ| {mx:.3e}");
         let (rel, mx) = stat(&gpu_q[t], &ref_q[t]);
         println!("step {t}: q    rel-L2 {rel:.3e} max|Δ| {mx:.3e}");
+        for h in 0..nh {
+            let (rel, mx) = stat(
+                &gpu_q[t][h * hd..(h + 1) * hd],
+                &ref_q[t][h * hd..(h + 1) * hd],
+            );
+            if rel > 1e-3 {
+                println!("    q head {h:2}: rel-L2 {rel:.3e} max|Δ| {mx:.3e}");
+            }
+        }
     }
     let f16 = unsafe {
         std::slice::from_raw_parts(
