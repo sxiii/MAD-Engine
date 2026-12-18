@@ -23,12 +23,15 @@ impl<'g> Decoder<'g> {
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(N_LAYER);
+        // Debug: PF_UNTIL_GDN = stop after layer 0's mixer residual add (the QM3 bisection of
+        // `gdn_chunk35`: the GDN mixer alone against a CPU reference).
+        let until_gdn = std::env::var("PF_UNTIL_GDN").is_ok_and(|v| v == "1");
         let res = a.res;
         self.k
             .ple
             .record_embed_cols(&mut r, &self.ple, pf.pstep.addr, res, n);
         r.barrier();
-        for l in self.layers.iter().take(n_layers) {
+        for (li, l) in self.layers.iter().take(n_layers).enumerate() {
             // norm → f16 tiles → mixer → residual add, then the post norm → MoE → add
             self.k
                 .plain
@@ -46,6 +49,9 @@ impl<'g> Decoder<'g> {
                 .plain
                 .record_add_cols(&mut r, res, a.out, res, 8192, 2048, 8192, n);
             r.barrier();
+            if until_gdn && li == 0 {
+                break;
+            }
             self.k
                 .plain
                 .record_norm_cols(&mut r, res, l.post, a.mixed, 8192, 2048, self.eps, n);

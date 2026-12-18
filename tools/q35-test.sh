@@ -5,6 +5,7 @@
 #   tools/q35-test.sh card   — card smoke: q35 GPU decode step vs the QM2 CPU reference (needs a free card)
 #   tools/q35-test.sh bisect — card: per-layer residual vs the QM2 trace; prints the first diverging layer
 #   tools/q35-test.sh prefill — card: q35 prefill chunks vs token-by-token steps (KL gate)
+#   tools/q35-test.sh gdn    — card: the prefill GDN mixer (layer 0, 64 tokens) vs a CPU reference
 #   tools/q35-test.sh regress — qwen4exp card regression: the engine test suite must stay green
 #   tools/q35-test.sh all    — host, then card + regress when the card is free
 #
@@ -62,6 +63,13 @@ prefill() {
     cargo test -p engine --release --test q35_prefill -- --ignored --nocapture
 }
 
+gdn() {
+    need_file
+    card_free
+    echo "== q35 prefill GDN mixer vs the CPU reference"
+    cargo test -p engine --release --test q35_gdn -- --ignored --nocapture
+}
+
 regress() {
     card_free
     echo "== qwen4exp engine suite (card)"
@@ -73,7 +81,8 @@ host) host ;;
 card) card ;;
 bisect) bisect ;;
 prefill) prefill ;;
+gdn) gdn ;;
 regress) regress ;;
 all) host; card; regress ;;
-*) echo "usage: $0 {host|card|bisect|prefill|regress|all}" >&2; exit 2 ;;
+*) echo "usage: $0 {host|card|bisect|prefill|gdn|regress|all}" >&2; exit 2 ;;
 esac
