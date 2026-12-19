@@ -162,3 +162,36 @@ The order in `IDEAS.md`: per-window expert log (few lines beside
   shared first move (O1 positional log analysis, no card needed).
 - **Build verified**: `cargo build --workspace` on this tree (see commit); no
   Rust source was changed this session.
+
+## Addendum, 2026-12-19 (sixth pass — batch invariance on gfx1100, AMD Vulkan spec decode, two MoE papers)
+
+- **Sixth web sweep** (DuckDuckGo flaked mid-session; finished via direct
+  GitHub/arXiv API pulls): Kintsugi-27B issue #43 (a six-patch RDNA3 series on
+  a llama.cpp-based 35B-A3B engine, and the batch-invariance bug it exposed on
+  the RX 7900 XTX — released-build verify batches switched kernel path past 16
+  rows, 35/49 identity cells failed), llama.cpp PR #25666 (MMVQ on AMD
+  spec-decode steps: +12.9 % TG and acceptance 72–75 % → 83–85 % from treating
+  the spec step as decode), the upstream batch-invariance track record (#32081,
+  #28109, #25618), ExpertFetch (arXiv:2612.27039) and NuXS (arXiv:2612.27681).
+  All recorded in `IDEAS.md` §"Sixth pass" (items 31–34).
+- **Findings**: no new decode-side lever. The batch-invariance record is
+  external validation of MAD's gate class (`window_vs_steps`,
+  `spec_equals_plain`, `mv_cols`/`moe_cols`, `tier_equals_plain`); NuXS
+  rejected on exactness/model-change grounds (a null router row moves the
+  distribution, same class as MoE-Spec); ExpertFetch joins the O2 per-window
+  log's consumer list; PR #25666 is external evidence for item 18's card knobs
+  (f16-dot shape beats quantised batch at small n on AMD Vulkan).
+- **Safe thing done (host-only, no engine code)**: `tools/tree-position.py` —
+  R3's step 1 / Graft's shared first move: the positional split of MTP
+  rejections (position 1 vs position 2), the O1 conversion where the log
+  carries `alt1`/`rej1`, and the draft-2 margin proxy where it cannot yet.
+  Verified on the local pre-O1 log (1,236 MTP rounds: 22.3 % / 7.8 % /
+  51.7 % both-accepted) and on a synthetic O1-format log (conversion arithmetic
+  reproduces the +3.5 % scale). Touches no engine code; the card was not
+  touched, no model was run.
+- **Patch doc updated (design only)**: `patches/draft-tree-r3.md` gains the
+  batch-invariance gate note — R3's tree must keep the verify dispatch
+  bit-identical across column counts (the >16-row path switch is the
+  counterexample) — and points at the new tool for step 1.
+- **Build verified**: `cargo build --workspace` green; no Rust source changed
+  this pass, so the engine binary is untouched.

@@ -202,3 +202,43 @@ plus accepted tokens/round (R3's +3.5 %, ReAnchor, Graft).
   is the shared first move.
 - FlashQLA's decay-truncation split (item 29a) and sglang's fused QKV+ZBA
   prefill (item 30) file under lever 3 (prefill), after the decode work.
+
+## Sixth pass, 2026-12-19 (batch invariance on gfx1100, AMD Vulkan spec decode, two MoE papers)
+
+A sixth sweep went after what the previous five had not reached: the batch-invariance track record
+on llama.cpp's own AMD/Vulkan stack (this engine's backend class and this card family), a freshly
+closed six-patch gfx1100 series on a llama.cpp-based 35B-A3B engine, and the newest MoE inference
+papers (arXiv API, Dec 2026; DuckDuckGo flaked mid-session, finished via direct GitHub/arXiv API
+pulls). One item is external validation of the engine's gate class plus one gate note for R3; one
+is external evidence for a card-list knob; two papers land in existing boxes. The 600 plan is
+unchanged.
+
+| # | Idea (source) | Records / code say | Verdict |
+| --- | --- | --- | --- |
+| 31 | **Kintsugi-27B amd-v1.1 — the six RDNA3 patches and the batch-invariance bug they exposed** (professorpalmer/Kintsugi-27B issue #43, Dec 4–10 2026; llama.cpp-based MIT engine, shipped in v1.2.6; tested on RX 7900 XTX *and* RX 9070 XT): long-context attention (MMA path from KV 512), GDN decode + chunked MMA prefill, control-vector projection fusion; +83 % decode at 127K (24.6 → 45.0 tok/s) in the contributor's env, −1…+8 % at 4K, −736 MiB VRAM | The instructive half for MAD is not the patches but the bug story: the engine's *released* build verified drafts in batches whose kernel path switched past 16 rows — a row inside a big batch computed differently from the same row alone; 35 of 49 identity cells failed on both cards, tokens moved with drafting on/off. The fix: one kernel for 2–48 rows, and the non-batch-invariant MMA decode path off by default on RDNA3 (`GGML_CUDA_FA_MMA_DECODE_MIN_KV=256`). MAD's gate class already covers exactly this: `window_vs_steps` (window vs steps, F16 + Q8_0), `spec_equals_plain`, `mv_cols`/`moe_cols` at 1…=8 columns, `tier_equals_plain` across the tier boundary, and the 2026-12-12 record that the `RSTEP`/`TUNE_DELTA` row specialisations are bit-identical at every value. No new MAD bug found. The transfers: (a) R3 widens the window with the tree — the MoE/GDN verify dispatch must stay shape-invariant across *column counts*; the >16-row path switch is the counterexample → gate note appended to `patches/draft-tree-r3.md`; (b) the +83 % is attention-at-depth at 127K, confirming the NR3/NR4 indexer line for the long bar workloads (MAD's window `attn_topk` already measured 379–393 → 138–139 µs at 20K); (c) the GDN chunked-MMA prefill rides lever 3 | **recorded; R3 gate note written into `patches/draft-tree-r3.md`** — no engine code. The engine source is MIT (a llama.cpp fork), so code would be reusable with attribution, but MAD's kernels are custom Vulkan — only the ideas transfer |
+| 32 | **llama.cpp PR #25666 — "vulkan: do not enable MMVQ for speculative-decode steps on AMD"** (open, Jul 2026; Strix Halo gfx1151, 35B-A3B MoE, MTP `--spec-draft-n-max 2`, ~33K ctx): at spec-step size (n = 2–3) the Q8_1-activation batch matvec is both slower than the f16 dot path and perturbs the logits, so draft and target disagree on tokens they should agree on — acceptance 72–75 % → 83–85 % and TG 75.2 → 84.9 tok/s (+12.9 %) from treating a spec step as decode, not as a batch | MAD already treats every spec step as decode: the window verify runs f16 activations, and the int8-activation GEMV class was rejected twice (K9, N3) and by the exactness rule, so neither half of the PR can fire here — `spec_equals_plain` is the standing proof that no verify-path logit perturbation exists. What the PR adds is external AMD-Vulkan evidence for item 18's card-list knobs: at small n the f16-dot shape beats the quantised batch shape, the premise of the "one k-unit per wave" / zero-in-grouping retunes | **recorded, no code**; joins item 18's card-session evidence. Related upstream track record: PR #32081 (batch-invariance support), PR #28109 (GDN batch-invariance test — `window_vs_steps` is the same gate), issue #25618 (MTP greedy divergence, still open) |
+| 33 | **ExpertFetch** (arXiv:2612.27039, Dec 16 2026): a neural expert predictor plus prefetch controller beside the GPU L2, near-memory online adaptation, deterministic residency; targets exactly the on-chip expert-load bottleneck O2 measures | Same class as MoE-SpAc (item 15) and predictive prefetch (item 20): its premise — "predictable routing" — is what O2's per-window log exists to test, and project-maya's negative result (item 20) is the methodology warning. The bench endpoint's `per_window` dump (fourth pass) is the input its predictor would consume | **recorded**; another candidate consumer of O2's per-window log, after the measurement bar; no code |
+| 34 | **NuXS — null-cycling adaptive-compute MoE** (arXiv:2612.27681, Dec 17 2026): one extra router row per layer can select a null expert; null-aware kernels process only real routes while keeping static shapes for graph replay; wall-time savings still lag FLOP savings | The model-change half disqualifies it here: MAD's model is a fixed IQ4_XS GGUF with 256 real experts, and a null row changes which experts run → the distribution moves (exactness rule, the same class as items 14 and 21) unless the null expert is a trained exact no-op, which a post-hoc GGUF cannot be. The "static shapes for graph replay" half is already MAD's shape: fixed window columns, `TUNE_DELTA` specialisations, no data-dependent dispatch | **rejected on exactness/model-change grounds**; the static-shape half confirmed, nothing to build |
+
+### What the sixth pass did not find
+
+No new decode-side speed lever. The batch-invariance record (items 31–32) is the strongest external
+confirmation yet that MAD's gate set is the right shape — and it is also the reason none of the
+three MoE papers (items 14, 33, 34) can ship without the O2 measurement first. The 600 plan stands:
+**O2 per-window run (bench-ready) → GDN fusion set → R3 tree → I2/S5(c)**, with
+`tools/tree-position.py` (below) as the first move of the R3 leg.
+
+### Done this pass (safe, host-only — no engine code)
+
+- **`tools/tree-position.py`** — R3's step 1 / Graft's shared first move, implemented. Splits MTP
+  draft rejections by the window column that lost them: position 1 (draft 1 rejected,
+  `accepted == 0`) and position 2 (draft 1 accepted, draft 2 rejected, `verified >= 2`). Reports
+  the O1 conversion (`rej1 == alt1`) at position 1 with the projected tokens/round, and — the piece
+  the log cannot yet carry — the draft-2 margin distribution and its draft-1-beating rate as the
+  weak-position proxy for a position-2 alternative. Handles pre-O1 logs (no `alt1`/`rej1`: split
+  reported, conversion marked n/a), margin-gate-cut rounds, suffix/plain rounds, and per-region
+  splits. Verified on the local pre-O1 log (`bench-local-rounds.jsonl`: 1,236 MTP rounds — 22.3 %
+  position-1 rejections, 7.8 % position-2, 51.7 % both accepted; the `call` region is nearly
+  rejection-free, 1 of 225) and on a synthetic O1-format log (the conversion arithmetic reproduces
+  `tree-headroom.py`'s scale: +3.48 % on the test set). Host-only Python; touches no engine code;
+  runs on any `--round-log` file the next card session writes.

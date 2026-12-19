@@ -61,3 +61,25 @@ predictable retrieved token, which the logs can bound without a card run.
 Open question, not built: what retrieval source fires on the four bar workloads
 (code prose, long-context needle) — if none does, Graft reduces to ReAnchor's
 class and this note closes with it.
+
+## Gate note, 2026-12-19 (sixth web pass — batch invariance on gfx1100)
+
+Kintsugi-27B's released RDNA3 build shipped with a spec-decode bug that is this
+box's future counterexample (professorpalmer/Kintsugi-27B issue #43): verify
+batches above 16 rows switched kernel path, so a row inside a batch computed
+differently from the same row alone — 35 of 49 identity cells failed on the RX
+7900 XTX, and the shipped fix was one kernel for 2–48 rows plus turning the
+non-batch-invariant MMA decode path off by default on RDNA3. R3 widens the
+window with the tree, so its gate list must say explicitly: the MoE verify
+dispatch (`MVR_DEDUP` grouping) and the GDN window kernel must stay
+bit-identical across *column counts* — `spec_equals_plain` and
+`window_vs_steps` at every tree width the box ships, not only the current
+2–8. The cost model (step 2 above) should also count unique experts per column
+count, the MoE-Spec diagnostic (IDEAS.md item 14), now that the shape question
+has an external precedent.
+
+Also from the same pass: `tools/tree-position.py` implements step 1 — it splits
+the O1 conversion by the position that lost the round and reports the
+position-2 draft-margin proxy for the alternative-candidate question. Run it on
+the four-workload round logs as soon as the next card session writes them
+(`tools/bench-b7.sh` already passes `--round-log`).
