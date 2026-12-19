@@ -513,3 +513,69 @@ rule from a sibling-architecture paper (item 69). The 600 plan is unchanged:
   over the whole kernel set before benchmarks (items 56, 57, 66).
 - The output head is **off the suspicion list** (item 65): at ≈ 81.5 % of spec bandwidth it is
   not where a 600-tok/s plan finds its milliseconds.
+
+## Twelfth pass, 2026-12-19 (the GDN-MoE verify-length literature, and the first pass that ships a tool)
+
+DDG flaked on both queries this pass (yahoo/startpage timeouts, as in passes eight through
+eleven); the sweep ran via direct pulls — the arXiv API over MoE-speculative queries sorted by
+submission date, a GitHub repo search over `qwen4exp` by push date, and the two READMEs/commit
+logs those searches turned up. For the first time since the sixth pass, a lever-shaped idea
+survived triage and went into the tree — as a **host-only tool** (`tools/draft-table.py`), the
+same shape as `tree-position.py` (sixth pass) and `expert-bytes.py` (seventh pass). The
+headline is HybridSpec: the first paper on MAD's exact architecture class (hybrid GDN + MoE,
+35B-A3B, sibling Qwen3.6-35B-A3B) to make the verification *length* the central knob and to
+measure how badly verify time grows with it on this class of model — and the first to say the
+operator's job is a *measured* draft-length table, which MAD now has a tool for.
+
+| # | Finding (source) | Records / code say | Verdict |
+| --- | --- | --- | --- |
+| 71 | **HybridSpec: Throughput-Aware Speculative Decoding for Hybrid GDN-MoE Models** (arXiv:2611.04055, 2026-11-02): on the GDN+MoE sibling (Qwen3.6-35B-A3B + DFlash), verify time grows **+71 % from length 4 to 16 — almost entirely in the GDN and MoE layers** — vs 4–6 % for a dense Qwen3-4B target; every GDN layer must update its recurrent state at every token and recover it at the accepted-prefix end, and MoE cost depends on experts known only once verification runs. Their fixes: (a) select the verification length **on the GPU from draft-side acceptance estimates and measured target latency**; (b) run length+1 up to the first MoE router and use a **routing correction** on observed assignments to decide whether to keep that token, running the rest of verify only on selected tokens; (c) block-parallel GDN kernels that avoid storing state after every token | Half (a) is the **knob class** — depth selection changes no committed token under the standard acceptance rule, the same class as MAD's fixed `--spec 2` — and it validates the plan's premise that the verify window is the live cost axis (MAD's own B8/round-profile data prices width 2→3 exactly this way). Half (b) is an **exactness reject (ninth)**: deciding mid-window which tokens the target verifies on observed expert assignments moves the committed distribution (beside items 14, 21, 34, 37, 49, 64, 68) — and it presumes per-router staging MAD's window does not have. Half (c) re-appears as MAD's own `gdn_delta_win`/`xp_gdn_chunk` window kernels — a fourth external statement that the chunked GDN window is the right shape. The +71 %-for-4→16 measurement is the **first same-class curve behind the plan's fixed shallow depth**: MAD measured depth 3 below depth 2 free-running, and this paper explains why the GDN+MoE verify penalty compounds with width | **recorded**; (a) feeds the tool below, (b) rejected on exactness, (c) confirmation |
+| 72 | **TableTune: Measured, Self-Correcting Draft-Length Tables** (arXiv:2610.38968, 2026-10-28): time the decode step at every batch size × draft length on the serving path, compute the table that maximises throughput in minutes, and **rebuild it live from accepted-guess telemetry**; ≥ 94 % of the best fixed length at every load where hand tables lose up to 18 % on MoE models | The serving-load half is n/a (MAD is batch-1 desktop), but the discipline — **measure the table, don't guess the depth** — is exactly what item 71's knob needs, and MAD already keeps both measured halves on disk: free-run round logs (`spec::RoundLog` with per-round `accepted`, `draft_ms`, `verify_ms`) and the per-depth endpoint sweeps (`bench/results/*/spec{0..3}.jsonl`). **Shipped host-only as `tools/draft-table.py`** (see below): `PREDICT` reconstructs the acceptance staircase from a round log (min(accepted, D)+1 per round, chain model past the observed width, margin-gate censoring reported) over a fitted round-time model (draft step × D + v0 + vc × width + host); `MEASURED` aggregates the endpoint sweeps per prompt × depth and marks the best. Run on the repo's own `bench-local-rounds.jsonl`: depth 1 → 266 tok/s predicted, depth 2 → 291 against 300 measured over the same rounds; on the B7 sweep the `reason` prompt's best depth is **3 (360.8 vs 346.2 at depth 2)** where `copy` peaks at 2 — per-prompt-class depth is a real axis MAD's fixed serving depth flattens | **implemented, host-only**; the table is screening, the free-running bench stays the referee (item 69) |
+| 73 | **How Predictable Is Expert Routing in MoE Models?** (arXiv:2612.13265, 2026-12-08): across 18 MoE models, ≈ 90 % of expert activation is predictable for the next token, decaying to ≈ 17 % at 64 steps; a trained predictor recovers about half of one-step-ahead predictability; planning over windows of tokens with cached experts saves 12–14 % decode time "for a single user over a slow link" | The payoff half is **offload class, n/a** (MAD is VRAM-resident, no slow link). The predictability curve is a **diagnostic ceiling for R3's drafter legs**: router-lookahead value decays with horizon, which independently supports the plan's short chain over deep trees — a tree leg past depth ~3 is asking for routing information the model does not carry. The trained-predictor result is a training result, n/a to this project | **recorded as a diagnostic**; no code |
+| 74 | **Why Speculative Decoding Works Better Than Predicted on Sparse MoE Models** (arXiv:2610.38981, 2026-10-28): across 10 sparse MoE models, verify cost is governed not only by activated-expert bytes but by **temporal overlap across draft tokens** and GPU execution dynamics — routing overlap makes unique expert counts fall below the independence prediction (modelled with max-entropy IPF to < 4 % error), and on H100 **L2 absorbs repeated reads of co-routed experts**, so MoE layers take a smaller share of runtime than of weights at low batch | A **counterweight to the byte model**, and the first pass to name the mechanism that shrinks MVR_DEDUP's upside: `tools/expert-bytes.py` (item 36) fits round time to Σ distinct experts × bytes, and if L2 already absorbs a share of the co-routed re-reads, the dedup saving is smaller than the distinct-count delta implies. This does not retire O2/dedup — MAD's window reads are inside one submission and the card's 96 MB Infinity cache behaviour is unmapped on gfx1100 — but it sets the reading rule for the O2 run: **fitted bandwidth above ~100 % of the distinct-byte model means L2 is absorbing, and the dedup ceiling is lower than the byte count says**. The IPF unique-count model is a third external instance of the union-overlap family behind R3's gate (items 3, 36, 51, 64, 68) | **recorded as a reading rule for O2**; no code |
+| 75 | **RIVET: Router-Informed, Verifier-Guided Expert Tailoring for MoE Self-Speculative Decoding** (arXiv:2612.01990, 2026-12-01): training-free self-speculation with a three-level hierarchy — historical verifier feedback skips low-impact FFN layers in later rounds, router statistics assign **per-layer expert budgets**, router scores pick active experts; the full target verifies under the standard acceptance rule, "preserving its output distribution" (1.55× on their models) | The draft-side half is in principle the exactness-safe class (drafts change, commits don't) — but it needs a *self-spec* path built by surgery on the target, and MAD's drafter is the in-file MTP block whose expert share is already tiny (0.058 GB per draft step, `research/00`): halving MTP expert reads saves ~29 MB of a ~2.7 GB round. The verifier-feedback-skip half changes what the target computes in later rounds — exactness reject class. The per-layer-budget idea's only MAD-resident echo is that the router is already cheap relative to the expert load (item 61's warning stands) | **recorded; rejected as a lever (value + exactness)** |
+| 76 | **`sasasin/sinference`** (pushed 2026-12-19, same day): zero-dependency Go + Vulkan 1.4 engine, pure-Go SPIR-V 1.6 generation, specialising for Qwen3.8-Flash-Next UD-IQ2_XS on one RX 9700-class R9700 (RDNA4): 48-layer single submit, GPU doorbell, fixed-segment GTT, three-tier VRAM/SysRAM/NVMe expert caching with a learned hotness profile, two-stage coarse-to-fine QSA, **6,258 tok/s prefill at 16K / ~6,000 at 960K, decode 125–173 short / >100 at 960K with speculation**, 0-ULP/KL oracle gates | Different model (Flash-Next, not Qwen4-35B-A3B) and different silicon (RDNA4 CoopMatrix, not MAD's gfx1100 Vulkan path) — the sibling-architecture transfer rule (item 69) applies to its numbers. Two confirmations for MAD's own choices: their **`-draft-vocab` shortlist** (~59K tokens cut the MTP draft head from the full 248,320) is the same class MAD already runs at 40,960 + 8,192 ring (TODO 6.2/B6) — third engine to converge on the shortlist, and MAD's is wider; their expert hotness profile is **offload class, n/a** (MAD is VRAM-resident — the item-62 triage rule's family). Their prefill rate on R9700 joins the R9700 rows in `research/2026-12-12-hs2-r9700.md`/`ma4-r9700.md` as context for lever 3, and the pure-Go SPIR-V route is a curiosity MAD's ACO/Vulkan pipeline does not need | **recorded as confirmation**; no lever transfers |
+| 77 | **The abddba ledger's 2026-12-19 commits** (since the tenth pass read): an occupancy-scan VGPR/spill snapshot + `occ_ab` logs (already item 56's subject) and a new README "memory-quality" section (longctx-proxy echo baseline, how to measure) | One line: the memory-quality section is a measurement-hygiene addition to a Strata-lineage ledger, no new lever; the occupancy-scan commits close item 56's loop publicly (harness + dumps shipped) | **swept; nothing new** |
+
+Also swept in one line each: **LoopSeer** (2612.10513 — budgeted forest verification for *looped*
+MoE; already folded into the patch docs at the seventh pass, no new delta); **MiniMesh**
+(2612.03838 — Apple Silicon cluster interconnect class, n/a); **FastAFD** (2611.07149 —
+attention-FFN disaggregation on rack-scale NVLink, n/a); **2612.24012** re-swept (no new
+version); `urakozz/intel-arc-inference-server` (Intel Arc B70 — different silicon, n/a);
+`drwolfen/radiance-vllm-qwen4exp` (R9700 vLLM with tiered PCIe offload — offload class, n/a).
+
+### Done this pass (safe, host-only — no engine code)
+
+- **`tools/draft-table.py`** (new, 244 lines): the measured/predicted draft-length table
+  described in item 72 — `PREDICT` from free-run round logs, `MEASURED` from per-depth
+  endpoint sweeps. Pure Python over existing JSONL files; reads nothing the engine writes
+  differently, touches no kernel, and is referenced by no crate. Verified against the repo's
+  own data: `PREDICT bench-local-rounds.jsonl` reproduces the measured 300 tok/s within the
+  fitted model (291 predicted at depth 2), and `MEASURED` on the B7 sweep recovers the known
+  depth-2 peak on `copy`/`long` and surfaces `reason`'s depth-3 preference. No engine code
+  changed; `cargo check --workspace` green.
+- Everything else this pass is record-keeping: the ninth exactness reject (item 71's routing
+  correction), the O2 reading rule for L2 absorption (item 74), and the horizon-decay
+  diagnostic behind R3's short chain (item 73).
+
+### What the twelfth pass did not find
+
+No new *engine* lever — the sixth consecutive pass without one. What it added: the first
+same-class verify-length curve for GDN+MoE (item 71), a shipped host tool that turns MAD's
+existing round logs and depth sweeps into a draft-length table (item 72 — the first code of
+this IDEAS series to pass triage and land), a reading rule that bounds MVR_DEDUP's upside from
+the L2 side (item 74), and a horizon-decay diagnostic that supports the plan's shallow chain
+(item 73). The 600 plan is unchanged: **O2 per-window run → GDN fusion set → R3 tree →
+I2/S5(c)** — with the O2 run now carrying two reading rules (item 74's L2 counterweight over
+the byte model) and the card session's first move still MVR_DEDUP.
+
+### Card-session list, amended (ninth time)
+
+- The O2 per-window run reads `tools/expert-bytes.py`'s fitted bandwidth **against the
+  distinct-byte model with item 74's rule**: an implied bandwidth comfortably over the
+  distinct-byte prediction is L2 absorption, not free speed — the dedup ceiling shrinks with it.
+- R3's tree legs keep the short-chain reading: item 73's predictability decay (90 % at one
+  token, 17 % at 64 steps) is an external bound on how much routing information a deep tree
+  can exploit.
+- Any future dynamic-depth question starts with `tools/draft-table.py` on fresh round logs —
+  the table is the hypothesis, the free-running bench (item 69's rule) is the referee.

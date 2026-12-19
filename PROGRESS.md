@@ -400,3 +400,51 @@ The order in `IDEAS.md`: per-window expert log (few lines beside
 - The pre-existing working-tree changes (`heat.json` modified, the untracked `tools/run-qwen4-*`
   scripts and `tools/tensor-dump/tensor-dump-rdna3`) were again left as they were and are not
   part of this pass's commit.
+
+## Addendum, 2026-12-19 (twelfth pass — the GDN-MoE verify-length literature, and the first tool of the series)
+
+- **What was done**: a web pass (DDG flaked on both queries — yahoo/startpage timeouts, as in
+  passes eight through eleven — so the sweep ran via direct pulls: the arXiv API over
+  MoE-speculative queries by submission date, a GitHub search over `qwen4exp` repos by push
+  date, and the sinference README plus the abddba ledger's commit log). The pass found the
+  first paper on MAD's exact architecture class to make the verification *length* the central
+  knob (**HybridSpec**, arXiv:2611.04055 — hybrid GDN+MoE 35B-A3B sibling: verify time +71 %
+  from length 4→16, almost all of it in the GDN and MoE layers) and the measured-table
+  discipline that goes with it (**TableTune**, arXiv:2610.38968).
+- **Recorded in `IDEAS.md` §"Twelfth pass"** (items 71–77): HybridSpec's three halves split —
+  the GPU-side length selection is the knob class and feeds the new tool, the mid-window routing
+  correction is the **ninth exactness reject**, and its block-parallel GDN kernels are a fourth
+  external confirmation of MAD's `gdn_delta_win` shape; **`tools/draft-table.py`** (item 72 —
+  see below); the routing-predictability decay curve (90 % one token ahead, 17 % at 64 steps —
+  arXiv:2612.13265) as a horizon bound that supports R3's short chain; the L2-absorption
+  counterweight to the expert-byte model (arXiv:2610.38981 — co-routed re-reads absorbed by
+  cache mean MVR_DEDUP's saving can be smaller than the distinct-count delta implies); RIVET
+  (draft-side expert tailoring — rejected on value: MTP's expert share is 0.058 GB of a ~2.7 GB
+  round, and its verifier-skip half is an exactness reject); `sasasin/sinference` on R9700
+  (confirmation: third engine to converge on the draft-vocab shortlist — MAD's 40,960 + 8,192
+  ring is wider than theirs; expert hotness profile is offload class, n/a); and the abddba
+  ledger's memory-quality commits (swept, nothing new).
+- **Safe code, as the task allows — shipped this pass**: **`tools/draft-table.py`** (new,
+  244 lines, host-only). Two modes over existing JSONL files: `PREDICT` rebuilds the
+  draft-length table from a free-run round log (`spec::RoundLog` fields — per-round `accepted`,
+  `draft_ms`, `verify_ms`), reconstructing acceptance as min(accepted, D)+1 per round with a
+  chain model past the observed width and the margin-gate censoring reported, over a fitted
+  round-time model (draft step, verify = v0 + vc × width, host residual); `MEASURED` aggregates
+  the per-depth endpoint sweeps (`bench/results/*/spec{0..3}.jsonl`) per prompt × depth and
+  marks the best. Verified on the repo's own data: depth-2 prediction 291 tok/s against 300
+  measured over the same `bench-local-rounds.jsonl` rounds, and the B7 sweep's `reason` prompt
+  shows a depth-3 preference (360.8 vs 346.2) the fixed serving depth flattens. The tool reads
+  files only, is referenced by no crate, and touches no kernel — the sixth consecutive pass
+  without an engine-code change, but the first of the IDEAS series to land code at all (the
+  shape set by `tree-position.py` and `expert-bytes.py`).
+- **Risky ideas**: none new this pass — item 71's routing correction was rejected on the
+  standing exactness rule and recorded only; nothing needed a `patches/` entry, and
+  `patches/gdn-fusion-strata-0007.md` is unchanged (its eleventh-pass addendum stands).
+- The card was not touched, no model was run. The 600 plan is unchanged:
+  **O2 per-window run → GDN fusion set → R3 tree → I2/S5(c)** — O2 now carries the L2
+  reading rule (item 74) and the card session's first move stays MVR_DEDUP.
+- **Build verified**: `cargo check --workspace` green this pass; `tools/lint-lines.sh` green;
+  no Rust source was changed, so the engine binary is untouched.
+- The pre-existing working-tree changes (`heat.json` modified, the untracked `tools/run-qwen4-*`
+  scripts and `tools/tensor-dump/tensor-dump-rdna3`) were again left as they were and are not
+  part of this pass's commit.
