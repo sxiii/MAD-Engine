@@ -125,3 +125,45 @@ slotting in wherever R3's tree turns out not to pay.
   both bit-exact-or-better, both gated by `window_vs_steps` like the rest.
 - The verify-MoE session should measure `MVR_DEDUP`'s kernel with one k-unit
   per wave and the zero-in-grouping fuse before any new GEMV work.
+
+## Fourth pass, 2026-12-19 (model-specific literature + the contest GDN report)
+
+A fourth sweep went after this exact model's deployment literature and the
+newest GDN kernel work. One genuinely new arithmetic candidate, one record
+correction, three confirmations.
+
+| # | Idea (source) | Records / code say | Verdict |
+| --- | --- | --- | --- |
+| 22 | **MSInfer — GDN decode/prefill at the MLSys 2026 FlashInfer Contest** (arXiv:2607.16831): the shared algebraic simplification `out = qᵀ(gS) + δ(qᵀk)` replaces the second full dot against the *updated* state; V-splitting, warp-local reductions, cp.async staging; the lesson "decode was shape-dispatch, prefill was structural" | The engine's window kernel takes the output from the updated state (`o_r = (Σ s·q)/√128` after `s += k·d`, `kernels/inc/gdn_delta_win.glsl`), so the pre-scale form is new here. But it re-associates float additions → the bits move → `window_vs_steps` cannot referee it and the KL gate must. The V-split/warp-local half is already in the engine (`subgroupAdd`). The shape-dispatch lesson is the fusion set's own thesis | **`patches/gdn-prescale-form.md`** — design only; expected win modest at ≤4 columns (one reduction per column, not a bandwidth class); built after the fusion set or inside R3 |
+| 23 | **Qwen4-35B-A3B on One H100** (arXiv:2612.17856): deployment study of this exact model on H100 NVL — vLLM+MTP 355 tok/s single user; MTP depth 2 beat 3 in every cell; KV precision changes decode by a few percent; prefix caching is a concurrency lever | Every finding confirms a config the engine already made: depth-2 MTP (M1), q8_0 KV shipped, single-user decode focus (the 600 goal is single-stream, so prefix caching and the NVFP4 pool are out of scope). The engine's ~456 peak / 285–370 stable is already above the H100 single-user number | confirmed — no new lever |
+| 24 | **GSQ-RCO mixed-precision GGUF family** (HF `ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF`, arXiv:2604.18556 / 2605.00649): per-tensor precision allocated by gradient search under a size budget; Q3_K (3.5 bpw) recommended, "no meaningful difference vs Q4_K_S" on their benchmarks | The routed experts are 17.45 GB of the 2.66 GB/token read; a Q3_K-family build would cut expert bytes per round and raise the physical ceiling — but it is a model change: new tensor types the `mvr_*` kernels do not all know, a quality decision the KL gate (and the user) must own, exactly the class QM/kt-xtx card gates judge | recorded; a card-session candidate *after* the kernel work, needs user decision — not an engine-code idea |
+| 25 | **TokenSpeed** (lightseekorg, the H100 paper's third engine): speculative-decoding roadmap with EAGLE-Harness sampled-tree recursive rejection and a dense draft-prob chain rule for MTP/EAGLE3 step drafters | The dense chain rule is the engine's MTP path (built); the sampled tree is R3's class of problem, and TokenSpeed's own H100 cells show MTP not helping it — no reusable mechanism for gfx1100/Vulkan | recorded — R3-adjacent prior art, nothing to build |
+| 26 | **L2 residency / persistence control** for expert warming (CUDA `l2PersistingCache`-style APIs surfaced while checking O2's cache ideas) | NVIDIA-only API class; gfx1100 under Vulkan exposes no user-set L2 residency. O2's warming question stays a real-cache measurement, not a cache-partitioning one | rejected — not available on this stack |
+
+**Record correction (the per-window expert log).** The third pass wrote the
+O2 gate as "a few lines beside `decode/experts.rs`'s heat booking" — the
+machinery is already there: `ExpertLog` samples every Nth window, `round_end`
+books it, and `ExpertRound` already carries `distinct[40]` per window
+(`crates/engine/src/spec/stats.rs`, consumed by `bench --expert-every`). What
+was missing is that bench only *aggregates* the series. **Done this session
+(safe, bench example only):** `expert_json` now emits a `per_window` array —
+taken, trunk/round µs, and the 40-layer distinct vector per sampled window,
+in round order. Additive JSON key, no engine-library or kernel change, off
+unless `--expert-every` is set. The server-side `--expert-heat` path still
+writes only the aggregate; if O2's card run wants per-window data from the
+server rather than the bench endpoint, that remains a small server-side task.
+
+### Card-session list, amended (third time)
+
+- Step 1 (O2) can now be run from the **bench endpoint** with `--expert-every`
+  and read straight out of `per_window`; no code needed first. The server-side
+  per-window dump is optional now.
+- The GDN fusion session gains one more candidate *after* piece 6: the
+  pre-scale output form (`patches/gdn-prescale-form.md`), with the f64-oracle
+  + KL referee instead of bit-identity.
+- New at the end of the list, not the start: the GSQ-RCO Q3_K build question
+  (item 24) — user decision + KL gate, and it re-bases every bandwidth number
+  in `research/00`, so it rides after the kernel work, not before.
+
+The 600 plan is unchanged: **O2 per-window run (bench-ready now) → GDN fusion
+set → R3 tree → I2/S5(c)**.

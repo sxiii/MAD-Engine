@@ -102,3 +102,34 @@ The order in `IDEAS.md`: per-window expert log (few lines beside
   open lever needs a card measurement (repo stop rule; the card was not
   touched, no model was run).
 - **Build re-verified**: `cargo check --workspace` on this tree (see commit).
+
+## Addendum, 2026-12-19 (fourth pass — model literature, contest GDN, one safe code change)
+
+- **Fourth web sweep**: the deployment study of this exact model (arXiv:2612.17856,
+  H100 NVL), the MLSys 2026 FlashInfer Contest GDN report (arXiv:2607.16831, MSInfer),
+  the GSQ-RCO mixed-precision GGUF family for Qwen4-35B-A3B (HF, arXiv:2604.18556 /
+  2605.00649), TokenSpeed's spec-decoding roadmap, and L2-residency APIs. All recorded
+  in `IDEAS.md` §"Fourth pass" (items 22–26). The H100 paper confirms the engine's
+  existing config choices (MTP depth 2, KV quant minor, single-user focus); no new
+  engine lever from it.
+- **Safe code change (bench example only, no engine-library or kernel change)**:
+  `expert_json` in `crates/engine/examples/bench.rs` now emits a `per_window`
+  array — per sampled window: `taken`, `trunk_us`, `round_us`, and the 40-layer
+  distinct-expert vector, in round order. This is the O2 / R3 gate data
+  (unique experts per window per layer) that the previous passes' plan needed;
+  the machinery (`ExpertRound.distinct`, `--expert-every`) already existed, only
+  the dump was missing. Additive JSON key; nothing changes unless `--expert-every`
+  is set. Record correction: the third pass had written O2's per-window log as
+  new code to write — it was a dump to add, and it is added.
+- **Risky idea kept out of the tree**: `patches/gdn-prescale-form.md` — the
+  MSInfer pre-scale output form `out = qᵀ(gS) + δ(qᵀk)`. The engine's window
+  kernel computes the output from the updated state, so the form is new here,
+  but it re-associates float additions → it breaks the `window_vs_steps`
+  bit-identity referee and needs the f64 oracle + KL gate instead. Design only,
+  with the build order and gates; `patches/README.md` table updated.
+- **Not done, on purpose**: no kernel or engine-library change (the repo's
+  measure-first rule; the card was not touched, no model was run). The server
+  still writes only the aggregate heat profile; a server-side per-window dump
+  is now optional (the bench endpoint covers the O2 run). TODO.md untouched.
+- **Build verified**: `cargo build --workspace` green (BUILD_EXIT=0), including
+  the modified `bench` example.

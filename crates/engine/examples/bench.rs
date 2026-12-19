@@ -28,7 +28,9 @@
 //! `--no-prefill` = windows only, `--prompt-steps` = single quiet steps.
 //! `--expert-every N` (TODO B5, with `--spec`): every Nth verify window also copies each layer's routed
 //! expert ids to host memory; per prompt and window width the distinct experts per layer, the slot reads
-//! the shared unpack saves, expert bytes per round and how the window time follows the distinct count.
+//! the shared unpack saves, expert bytes per round, how the window time follows the distinct count, and
+//! the raw per-window series (`per_window`: taken, trunk/round µs, distinct[40] per window in round
+//! order — the O2 / R3 gate data).
 //! `--round-log` (TODO B6, with `--spec`): one JSON line per round of every measured request in
 //! `<out>.rounds.jsonl` (prompt, seed, position, draft source, drafts made / verified / accepted, the
 //! drafts' margins, certain rejection by the shortlist, draft / verify / round ms), checked against the
@@ -140,7 +142,8 @@ fn host_json(v: &[(&'static str, f64)]) -> serde_json::Value {
 /// and the layer means' min / max), the share of the 8 · cols slot reads the shared unpack folds away,
 /// routed expert bytes per round with and without it (the second read of an expert used to come from
 /// cache when it hit there, so "without" is a bound on bytes, not on time), and how the window's wall
-/// time follows the distinct count: Pearson r and the least-squares slope in µs per distinct expert.
+/// time follows the distinct count: Pearson r and the least-squares slope in µs per distinct expert,
+/// plus the raw per-window series (`per_window`) the round-to-round analyses (O2, R3) read.
 fn expert_json(rounds: &[engine::spec::ExpertRound], bytes: &[u64; 40]) -> serde_json::Value {
     let mut out = serde_json::Map::new();
     for cols in 1..=4u8 {
@@ -179,6 +182,21 @@ fn expert_json(rounds: &[engine::spec::ExpertRound], bytes: &[u64; 40]) -> serde
         let lmin = per_layer.iter().cloned().fold(f64::INFINITY, f64::min);
         let lmax = per_layer.iter().cloned().fold(0.0, f64::max);
         let tot: Vec<f64> = xs.clone();
+        // The raw per-window series (TODO O2 / R3 gate data): one entry per sampled window in round
+        // order — the distinct count each layer saw, with the window's own times. The aggregates above
+        // cannot answer round-to-round questions; this series can, and it is what the O2 warming
+        // decision and the R3 tree gate (unique experts per window per layer) measure against.
+        let per_window: Vec<serde_json::Value> = r
+            .iter()
+            .map(|x| {
+                json!({
+                    "taken": x.taken,
+                    "trunk_us": rd(1e6 * x.trunk_s as f64, 10.0),
+                    "round_us": rd(1e6 * x.round_s as f64, 10.0),
+                    "distinct": x.distinct.to_vec(),
+                })
+            })
+            .collect();
         out.insert(
             format!("cols{cols}"),
             json!({
@@ -194,6 +212,7 @@ fn expert_json(rounds: &[engine::spec::ExpertRound], bytes: &[u64; 40]) -> serde
                 "trunk_us_vs_distinct_r": rd(r_xy, 1e3),
                 "trunk_us_per_distinct": rd(slope, 1e2),
                 "per_layer": per_layer.iter().map(|&v| rd(v, 1e2)).collect::<Vec<_>>(),
+                "per_window": per_window,
             }),
         );
     }
