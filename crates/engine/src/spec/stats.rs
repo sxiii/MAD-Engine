@@ -161,6 +161,12 @@ pub struct RoundLog {
     /// (`rej1 == alt1`: the tree would have committed two tokens where the chain committed one),
     /// 0 on every other round.
     pub rej1: u32,
+    /// MTP rounds only (TODO R3 step 1): the head's second candidate at position 2 — what a
+    /// `[id, d1, d1', d2, d2']` tree would verify behind draft 2 — 0 when the head had none.
+    pub alt2: u32,
+    /// MTP rounds only: the trunk's token when draft 2 was the first rejection (`rej2 == alt2`:
+    /// the wide tree converts where the chain stopped), 0 on every other round.
+    pub rej2: u32,
     /// Wall milliseconds of the draft call, of the window (or step) call and of the whole round.
     pub draft_ms: f32,
     pub verify_ms: f32,
@@ -213,8 +219,10 @@ pub fn check_log(g: &Generated, np: usize) -> std::result::Result<(), String> {
             || (r.source == DraftSource::Mtp && r.margins.len() != r.drafted as usize)
             || (r.source == DraftSource::Suffix && !r.margins.is_empty())
             || (r.short_miss && r.accepted == r.verified)
-            || (r.source != DraftSource::Mtp && (r.alt1 != 0 || r.rej1 != 0))
+            || (r.source != DraftSource::Mtp
+                && (r.alt1 != 0 || r.rej1 != 0 || r.alt2 != 0 || r.rej2 != 0))
             || (r.rej1 != 0 && r.accepted != 0)
+            || (r.rej2 != 0 && r.accepted != 1)
         {
             return Err(format!(
                 "round log: entry {i} {r:?} (expected position {pos})"

@@ -10,14 +10,16 @@ rejected was draft p:
   question — did the trunk's token land on draft 1's own second candidate (`rej1 == alt1`)? — is
   the position-1 conversion a `[id, d1, d1', d2]` window would make; each conversion commits one
   more token. `tools/tree-headroom.py` reports the same conversion without the split.
-- position 2 (verified >= 2, accepted == 1): the chain committed d1 and stopped at d2. A tree
-  conversion here needs the head's second candidate at position 2, which the round log does not
-  carry yet (alt1 is draft 1's only), so the tool reports the position-2 draft margin
-  (`margins[1]`) as the weak-position proxy instead: a small or draft-1-beating margin marks a
-  position where an alternative candidate would plausibly pay.
+- position 2 (verified >= 2, accepted == 1): the chain committed d1 and stopped at d2. The
+  `alt2`/`rej2` fields (R3 step 1, builds from 2026-12-19 on) carry the head's second candidate
+  at position 2 and the trunk's token when d2 was the first rejection: `rej2 == alt2` is the
+  conversion a `[id, d1, d1', d2, d2']` tree would make on top of the position-1 one. On logs
+  without the fields the tool reports the position-2 draft margin (`margins[1]`) as the
+  weak-position proxy instead.
 
 Rounds the margin gate cut before draft 2 (`verified < drafted`) count as position-1 rounds — the
 chain never saw d2 — and rounds with no drafts (`drafted == 0`) are reported, not split.
+`alt2`/`rej2` exist only in logs of builds from R3 step 1 (2026-12-19) on.
 
 `alt1`/`rej1` exist only in logs of builds from O1 (2026-12-16) on; on older logs the split is
 still reported and the conversion marked unavailable. Suffix and plain rounds are counted beside
@@ -40,8 +42,8 @@ def quant(xs, p):
 
 def scan(path):
     mtp = plain = suffix = p1 = p1_nodraft = p2 = both = cut = 0
-    conv = tokens = 0
-    has_o1 = False
+    conv = conv2 = tokens = 0
+    has_o1 = has_o1b = False
     m2, m1_of_p1, m1_of_p2 = [], [], []
     weaker = 0
     regions = {}
@@ -57,6 +59,7 @@ def scan(path):
             continue
         mtp += 1
         has_o1 = has_o1 or "rej1" in r
+        has_o1b = has_o1b or "rej2" in r
         reg = r.get("region") or "-"
         d = regions.setdefault(reg, [0, 0, 0])
         d[0] += 1
@@ -74,6 +77,8 @@ def scan(path):
         elif verified >= 2 and accepted == 1:
             p2 += 1
             d[2] += 1
+            if has_o1b and r.get("rej2", 0) != 0 and r.get("rej2") == r.get("alt2", 0):
+                conv2 += 1
             if len(margins) >= 2:
                 m2.append(margins[1])
                 if margins[1] < margins[0]:
@@ -84,8 +89,9 @@ def scan(path):
         else:
             both += 1
     return dict(mtp=mtp, plain=plain, suffix=suffix, p1=p1, p1_nodraft=p1_nodraft, p2=p2,
-                both=both, cut=cut, conv=conv, tokens=tokens, has_o1=has_o1, m2=m2,
-                m1_of_p1=m1_of_p1, m1_of_p2=m1_of_p2, weaker=weaker, regions=regions)
+                both=both, cut=cut, conv=conv, conv2=conv2, tokens=tokens, has_o1=has_o1,
+                has_o1b=has_o1b, m2=m2, m1_of_p1=m1_of_p1, m1_of_p2=m1_of_p2, weaker=weaker,
+                regions=regions)
 
 
 def report(tag, s):
@@ -107,6 +113,11 @@ def report(tag, s):
               f"/ p90 {q(0.9):.3f}")
     print(f"  position 2 (draft 1 accepted, draft 2 rejected): {s['p2']} "
           f"({pct(s['p2'], s['mtp'])} of MTP rounds)")
+    if s["has_o1b"]:
+        gain2 = 100.0 * s["conv2"] / s["tokens"] if s["tokens"] else 0.0
+        print(f"    of those, landed on draft 2's second candidate (rej2 == alt2): {s['conv2']} "
+              f"({pct(s['conv2'], s['p2'])}) → {gain2:+.2f} % more committed tokens/round for a "
+              f"[id, d1, d1', d2, d2'] tree on top of the position-1 conversion")
     if s["m2"]:
         q = lambda p: quant(s["m2"], p)
         print(f"    draft-2 margin there: p10 {q(0.1):.3f} / median {q(0.5):.3f} / p90 {q(0.9):.3f}; "

@@ -24,6 +24,8 @@ pub struct Round {
     /// MTP rounds: the head that proposed draft 1's second candidate (TODO O1), 0 when it had none
     /// or the round is not an MTP one.
     alt1: u32,
+    /// MTP rounds: the head's second candidate at position 2 (TODO R3 step 1), 0 when it had none.
+    alt2: u32,
     pub(super) draft_s: f64,
     pub(super) gpu_us: f64,
 }
@@ -88,6 +90,7 @@ impl<'a> Gen<'a> {
             depth: 0,
             margins: Vec::new(),
             alt1: 0,
+            alt2: 0,
             draft_s: 0.0,
             gpu_us: 0.0,
         };
@@ -157,6 +160,10 @@ impl<'a> Gen<'a> {
                 // TODO O1: draft 1's head second candidate (0 = none): the tree question is whether a
                 // rejected draft 1 landed on it
                 r.alt1 = match d.first() {
+                    Some(o) if o.alt != u32::MAX => o.alt,
+                    _ => 0,
+                };
+                r.alt2 = match d.get(1) {
                     Some(o) if o.alt != u32::MAX => o.alt,
                     _ => 0,
                 };
@@ -296,6 +303,13 @@ impl<'a> Gen<'a> {
         } else {
             0
         };
+        // R3 step 1: the trunk's token when draft 2 was the first rejection (accepted == 1);
+        // `rej2 == alt2` prices the wide tree's second conversion.
+        let rej2 = if source == DraftSource::Mtp && n_cols == 2 {
+            v.rejected.unwrap_or(0)
+        } else {
+            0
+        };
         if cfg.round_log {
             self.st.log.push(RoundLog {
                 pos: (self.pos0 - n_cols) as u32,
@@ -311,6 +325,8 @@ impl<'a> Gen<'a> {
                 short_miss,
                 alt1: r.alt1,
                 rej1,
+                alt2: r.alt2,
+                rej2,
                 draft_ms: (1e3 * r.draft_s) as f32,
                 verify_ms: (1e3 * trunk_s) as f32,
                 round_ms: 1e3 * round_s,

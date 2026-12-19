@@ -102,6 +102,8 @@ impl<'a> Gen<'a> {
                 short_miss: false,
                 alt1: 0,
                 rej1: 0,
+                alt2: 0,
+                rej2: 0,
                 draft_ms: (1e3 * r.draft_s) as f32,
                 verify_ms: (1e3 * trunk_s) as f32,
                 round_ms: 1e3 * round_s,
