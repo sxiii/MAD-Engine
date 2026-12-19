@@ -1,0 +1,45 @@
+# Notes: R3 draft-tree verification — NOT BUILT
+
+Status: notes only, 2026-12-19. R3 is an open box in `TODO.md` (section R)
+reopened 2026-12-16 by O1's measurement; this file only records what a web pass
+(EAGLE-3-style trees) adds to it. The box itself owns the work.
+
+## The number already in hand (O1, 2026-12-16)
+
+- 3,508 MTP rounds over copy / long / reason / qwen-patch, 5 seeds × 512:
+  699 draft-1 rejections (19.9 %), 43.3 % of them landing on the head's own
+  second candidate → a `[id, d1, d1', d2]` window commits **+3.54 %** tokens
+  per round (copy +5.04, reason +3.83, qwen-patch +2.59, long +1.84 %).
+- The headroom follows draft-1 rejections: it pays where the chain is weakest —
+  the short prompts. `tools/tree-headroom.py` recomputes it from any round log.
+
+## What the external literature adds
+
+- EAGLE-3's tree attention verifies a whole draft tree in one pass with a
+  tree mask; the accept step walks the tree, not a chain. The acceptance
+  distributions there (2–3× over chain at equal draft cost) match O1's shape:
+  the value is in the *second candidate at a rejected position*, which is
+  exactly what O1 measured.
+- Nothing external changes the two obstacles the records already name:
+  1. tree verification needs the TreeWY form of the window;
+  2. the GDN state commits the accepted prefix lazily without snapshots — a
+     tree commits per branch.
+
+## First steps if the box is picked up (measurement, not mechanism)
+
+1. The round log already carries `alt1` and `rej1` (since O1). Before any
+   mechanism: count from the existing four-workload logs how the conversions
+   split by *column position* inside the window — a tree pays most where the
+   rejection is early (deep columns are cheap to cut).
+2. Cost model before build: the tree window is 2–3 columns wide in the worst
+   case; Z1's 4th column is ≈ 1.33 ms today. A `[id, d1, d1', d2]` window that
+   converts +3.5 % of rounds must not pay more than ≈ +2 % of the round; the
+   `bench/s5_replay.py` pattern replays gates from logs offline.
+3. Only then: TreeWY + per-branch GDN commit, behind `--spec-tree`, default
+   off, `spec_equals_plain` as the gate (the tokens cannot move — the Rules).
+
+## Verdict
+
+The web adds no mechanism MAD has not weighed; it confirms the tree is the
+right shape and that the first step is positional analysis of logs already on
+disk. Do not build before 1–2 above.
