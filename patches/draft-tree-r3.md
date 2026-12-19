@@ -9,13 +9,17 @@ draws in `spec/tree.rs`, parity test green); P1 landed (host wiring behind
 `--spec-tree`, flag-off byte-identity gated by check.sh — `TreeVerdict` commit
 path + rej bookings, `HSrc::Win` last column, `accept_path` + the step-buffer
 commit mode/path/position words, `window_tree`, per-column PLE contexts and
-penalty histories, draws-by-depth params, round-log tree fields). P2 code landed
-(the GDN/PLE parent map: `gdn_delta_win` per-column state snapshots with parents
-`[—, 0, 0, 1]` + the commit-path walk, `gdn_conv_win` / `ple_mix_win` / the fused
-`gdn_conv_ba` per-branch conv taps; the isolated bit-gate `tests/tree_win.rs` —
-tree vs the chain along each branch; the card gates `window_vs_steps` / `mv_cols`
-/ `tree_win` still to run, the tree path is dead code until P3 so flag-off is
-bit-identical by construction). Two findings recorded below at P2/P3.
+penalty histories, draws-by-depth params, round-log tree fields). P2 landed and
+**card-green** (the GDN/PLE parent map: `gdn_delta_win` per-column state
+snapshots with parents `[—, 0, 0, 1]` + the commit-path walk, `gdn_conv_win` /
+`ple_mix_win` / the fused `gdn_conv_ba` per-branch conv taps; the isolated
+bit-gate `tests/tree_win.rs`). The card gates (step15) passed 6/6: `tree_gdn_vs_chain`
+and `tree_ple_vs_chain` bit-identical along each branch, the `[0, 2]` conversion
+commit path walk green, `window_vs_steps` 0 differing positions on F16 and Q8_0,
+`mv_cols` bit-identical. The first run tripped on a test-side indexing bug (the
+comparison read the chain buffer at the tree's column index), fixed in 751f5d9.
+The tree path is dead code until P3, so flag-off stays bit-identical by
+construction. Two findings recorded below at P2/P3.
 
 ## The number already in hand (O1, 2026-12-16)
 
