@@ -786,3 +786,22 @@ project on the two mat-vec dispatch bodies, and its premise is already priced (s
   and the K6 historical joint decision on MVD8. `step9-gdn-mv-sweep.sh` re-runs the shapes sweep
   to answer "is the knob space exhausted?" before any new kernel body is written; a qualifying
   shape is applied through env knobs only, a new kernel is a separate gated piece.
+
+### The shapes sweep answered the same evening (2026-12-19, `bench/results/MVD-20261219`)
+
+`step9-gdn-mv-sweep.sh` ran the shapes family on the card; the pair rule (3-col ≤ 97 % and 1-col
+≤ 102 % in both processes) gave the GDN pair its answers:
+
+- **qkvz: knob space exhausted.** No shape qualified (verdict `keep`); the best available,
+  wave64:rpg64 at +3.3 %, fails the pair rule. Consistent with the roofline — a read-bound
+  kernel has no geometry left to give.
+- **ssm_out+attn_out: a `test-window` winner.** `mvd_q8_0` at wave64:wg128:rpg8
+  (`MVD8_WAVE=64 MVD8_WG=128 MVD8_RPG=8`) is +11.02 % on the 30×ssm_out + 10×attn_out pair at
+  3 columns in both processes. `step10-mvd8-gates.sh` gates it (mv_cols + window_vs_steps at F16
+  and Q8_0) and measures the endpoint, where step 8's warm-vs-cold gap is settled. The knob is a
+  shared switch: it moves the attention-output mat-vec too, which the pair number already prices.
+- **attn_q: excluded by policy.** +9.87 % at wave32:wg64:lpr8, but the lane count changes the
+  reduction tree (`reduction-changed`) — numbers move, that is a q91b-gate project, not a knob.
+- **exp_down: a `test-window` winner outside the theme.** dedup wave64:wg256:rpg128
+  (`mvr_q4_k`) +3.85 % — the routed-expert down path, the round's largest mass (≈ 23 % at 20K).
+  Its own project, same gate-and-endpoint discipline; noted here so the sweep's output is not lost.
