@@ -448,3 +448,43 @@ The order in `IDEAS.md`: per-window expert log (few lines beside
 - The pre-existing working-tree changes (`heat.json` modified, the untracked `tools/run-qwen4-*`
   scripts and `tools/tensor-dump/tensor-dump-rdna3`) were again left as they were and are not
   part of this pass's commit.
+
+## Addendum, 2026-12-19 (thirteenth pass — the FLA fused-GDN trick, the GDN-2 family, and two more route-prior negatives)
+
+- **What was done**: a web pass (DDG worked on the GDN query and flaked on the rest, as
+  in passes eight through twelve — the rest ran via direct pulls: the arXiv API over
+  MoE-speculative queries by submission date, a GitHub repo search over `qwen4exp` by
+  push date, the Speedy changelog, and the sinference commit log for PRs #54–56 merged
+  12-19 13:36 UTC after the twelfth pass read).
+- **Recorded in `IDEAS.md` §"Thirteenth pass"** (items 78–82): the GDN-2/Flash-GDN2
+  family (model change — n/a as a lever; two shape confirmations: 0-spill T=1 GDN on
+  Blackwell and Light-First DFS tree verification for R3); **the FLA "fusemaxxed" +
+  similarity-transform trick** (item 79 — `N = G M G⁻¹` collapses the chunked coupling
+  solve's `BT²` per-element exps to `2·BT`, and the single-kernel form keeps the solved
+  matrix in registers; checked against MAD's code: not a decode lever — `gdn_delta_win`
+  never solves a coupling matrix — but a direct hit on the F21 experiment
+  `xp_gdn_chunk`, whose lines 149/163/183 compute the same `exp(al[t]−al[i])` pattern;
+  filed there as a design note with the arithmetic gate, NOT BUILT); Speedy 0.7.4 (the
+  second engine to reverse an accuracy-for-speed route-prior trade — the no-exactness-
+  trade rule now has three engine citations; the bit-identical Strata-port expert
+  kernels confirm MAD's merge discipline); the post-twelfth-pass sinference delta
+  (swept; "0-spill GDN T=1" is the spill-budget discipline at the draft step from a
+  third silicon); Nemotron 3.5 (sibling-class model report, swept).
+- **Patch doc**: `patches/gdn-fusion-strata-0007.md` gains the thirteenth-pass evidence
+  addendum — the register-resident fusion thesis stated outside the Strata lineage
+  ("fusemaxxed": zero HBM traffic for the intermediate, 1.26–1.40× at short T on H100),
+  and the T=1 spill-budget premise of piece 3 now carrying three same-week citations.
+  The exp-saving trick is explicitly *not* part of the fusion patch (it belongs to F21,
+  where it would stack a second arithmetic change on the experiment's number-format
+  change — one referee at a time). Design, piece list and gates unchanged; nothing in
+  `patches/` is referenced by the engine.
+- **No engine code change this pass** — the seventh consecutive pass without one: every
+  candidate was confirmation, offload/prefill class, or arithmetic-changing, and the
+  two that touched design landed as patch-doc evidence. The card was not touched, no
+  model was run. The 600 plan is unchanged: O2 per-window run → GDN fusion set → R3
+  tree → I2/S5(c).
+- **Build verified**: `cargo check --workspace` green this pass; no Rust source was
+  changed, so the engine binary is untouched.
+- The pre-existing working-tree changes (`heat.json` modified, the untracked
+  `tools/run-qwen4-*` scripts and `tools/tensor-dump/tensor-dump-rdna3`) were again
+  left as they were and are not part of this pass's commit.

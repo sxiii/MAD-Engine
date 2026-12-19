@@ -579,3 +579,56 @@ the byte model) and the card session's first move still MVR_DEDUP.
   can exploit.
 - Any future dynamic-depth question starts with `tools/draft-table.py` on fresh round logs —
   the table is the hypothesis, the free-running bench (item 69's rule) is the referee.
+
+## Thirteenth pass, 2026-12-19 (the FLA fused-GDN trick, the GDN-2 family, and two more route-prior negatives)
+
+DDG worked on one query this pass (the GDN sweep) and flaked on the rest, as in passes
+eight through twelve; the rest of the sweep ran via direct pulls — the arXiv API over
+MoE-speculative queries by submission date, a GitHub repo search over `qwen4exp` by push
+date, the Speedy changelog, and the sinference commit log (PRs #54–56 merged 12-19 13:36
+UTC, after the twelfth pass read). One lever-shaped item survived triage and landed as a
+**design note in the fusion patch's evidence series** plus an F21 filing — still no engine
+code, the seventh consecutive pass without one; every candidate this pass was either
+confirmation, offload/prefill class, or arithmetic-changing.
+
+| # | Finding (source) | Records / code say | Verdict |
+| --- | --- | --- | --- |
+| 78 | **The GDN-2 family** (NVIDIA research page 2026-12-09, "Gated DeltaNet-2: Decoupling Erase and Write in Linear Attention"; the Flash-GDN2 companion paper; "The Query Knows What to Forget"): channel-wise erase gate `b_t` and write gate `w_t` replace the scalar tie, generalizing GDN and KDA; Flash-GDN2's Blackwell suite spans dense 512–128K prefill, **streaming/tiled-16 decode**, **Light-First DFS tree verification**, and FP8 state pooling at 0 spills, with 4.2–6.1× over cuDNN FROST at T=1 decode (6,484 GB/s on B200) | The architecture change is a **model change** — MAD's checkpoint carries the scalar-gated delta rule, and swapping the gate structure means a new model and retraining, the same class as every training-time reject (items 14, 21, 48, 64, 75). The kernel suite is Blackwell CuTe DSL, not portable to gfx1100 Vulkan. Two shape confirmations for the record: their T=1 decode at 0 spills is the **occupancy/spill discipline at the draft step** (items 56, 57, 66) appearing on a third silicon, and "Light-First DFS tree verification" is yet another engine converging on light-first tree ordering for R3 | **recorded as confirmation + a watch-list line**; no lever (model change + wrong silicon) |
+| 79 | **FLA's fused GDN path: "fusemaxxed" + the similarity-transform trick** (Eric Alcaide's write-up "Accelerating GatedDeltaNet Inference by 1.15x" + Simon Veitner's algorithm post, landed as an FLA PR): in the chunked WY algorithm the gated coupling matrix `N = I + tril(β·Γ⊙KKᵀ)` is a similarity transform of the ungated `M = I + tril(β·KKᵀ)` — `N = G M G⁻¹` with `G = diag(exp(gᶜᵘᵐ))` — so `N⁻¹ = G M⁻¹ G⁻¹` and the `BT²` per-element exps collapse to `2·BT` diagonal scalings (3,968 fewer exp ops per BT=64 chunk); layered on a single kernel that keeps the solved `A` in registers end-to-end ("fusemaxxed", inference path only), giving 1.11–1.12× geo-mean on H100 and 1.26–1.40× at short T where launch overhead and HBM traffic dominate | Checked against MAD's own code. **Not a decode lever**: `gdn_delta_win` runs windows of ≤ 4 columns and never solves a gated coupling matrix (its 4 `exp(` calls are per-column gates), so there is no `BT²` to save — the trick's home is a chunked path. MAD has exactly one: the F21 experiment `xp_gdn_chunk` (prefill GDN in 64-token chunks on the cooperative-matrix path), which computes `c_ti = b_t (A_t/A_i) k_i·k_t` with per-element `exp(al[t] − al[i])` at lines 149/163/183 — the identical pattern. But `xp_gdn_chunk` is already a number-format experiment (f16 operands, the file's own header says so) gated by the f64 oracle + KL route, and the similarity transform is a **second arithmetic change stacked on the first** — it would move bits twice over with two referees confused. Prefill is lever 3's ≈ 4.5K → 6K tok/s story, not the 600-decode goal. The "fusemaxxed" half — one kernel, intermediate kept in registers, zero HBM traffic for the coupling matrix — is an external statement of the fusion patch's thesis (fewer kernels, intermediates never leave the register file), on Hopper instead of gfx1100 | **recorded**; the fusion thesis half lands as the thirteenth-pass evidence addendum in `patches/gdn-fusion-strata-0007.md`; the trick half is filed under F21/lever 3 as a design note with the arithmetic gate, NOT BUILT |
+| 80 | **Speedy 0.7.4** (`DevDock-AI/Speedy`, 0.7.4 released this week): the Qwen4 family gets new GPU kernels for Q4_K/Q5_K/Q6_K/Q8_0 experts **ported from Strata (MIT), bit-identical, on by default** — +2–3 % on RTX 3080 (220.8 → 227.4 two-card, 161.5 → 164.6 one-card, 40 replayed agent requests); and 0.7.3's ledger shows the **route prior turned off by default for Qwen4 on small cards** — it had traded accuracy for speed (#64), and without it those cards write slower (≈ 183 → 144 tok/s on the 10 GB card) but "answers follow the model more closely" | Different silicon (RTX 30, no WMMA-of-this-class parity with gfx1100's measured shape) and their two-card number is offload class (10 GB of experts over PCIe), n/a per the standing rule. The load-bearing line is the route-prior reversal: a **second engine to ship the accuracy trade back off** after MAD's own MOE_KQ_F16 revert on Qwen4 and the "a path over the limits is not a default" audit rule (ninth pass) — the pattern is now three engines (MAD, Speedy, and the Strata-lineage Q4_OPT router-negative warning of the tenth pass) each re-discovering that router-side shortcuts cost distribution quality first. The bit-identical-Strata-kernels half confirms MAD's own merge-from-Strata discipline is the industry shape | **recorded; one more citation for the no-exactness-trade rule**; no lever transfers |
+| 81 | **The sinference delta after the twelfth pass read** (`sasasin/sinference`, PRs #54–56 merged 2026-12-19 13:36 UTC, after `0118f6c`): zero-copy checkpoint `idxPooled` + integer BPE + segment token cache (server class); small-T HC Down+Inject prefill kernel with `MinPrefillTokens=64` and medium-T MoE pre-stream (prefill class); double-buffered parallel H2D/D2H reclaim, resident small ws/ring, and **0-spill GDN T=1** (their R9700 offload stack) | The reclaim and prefill halves are offload/prefill class, n/a by the standing rules. The one line that matters: **0-spill GDN at T=1** — the draft step — is item 78's confirmation from a second direction and the third engine this week whose GDN kernel work is gated on the register/spill budget (items 56, 57, 66); MAD's `gdn_delta_win` occupancy was last scanned under item 56's harness, and the fusion patch's piece 3 (split rec) is exactly the shape that buys VGPR headroom. The tokenizer/server-cache work is out of the decode scope | **swept; the T=1 spill discipline joins the fusion patch's evidence series** |
+| 82 | **Nemotron 3.5 Super and Lightning** (arXiv:2610.38095): open hybrid Mamba-Transformer MoE models, 120B/12B-active multimodal and 30B/3B-active text, both with native speculative decoding and a distillation-first pipeline | A model report for the sibling class — Lightning's 30B/3B-active shape is the nearest published neighbor to MAD's 35B/3B class, and "native speculative decoding designed in" is the same premise MAD's in-file MTP block implements. Nothing transfers as a lever: no training happens in this project, and the deployment details are serving-stack class | **swept as class confirmation** |
+
+Also swept in one line each: **"The Query Knows What to Forget"** (a second erase direction
+for linear attention — model change, n/a); **SpecZip / CCAMoE / SpecFit / Prefetch-Steered
+Routing** re-swept on the arXiv date sort (all already item 64's offload/training rejects,
+no new versions); `xxDoman/strata-gfx906` (gfx906 launcher patch — wrong generation, n/a);
+`Anothers/llama.cpp-strixhalo` (gfx1151 Strix Halo — different silicon, n/a);
+`Zar-Manah/Local-Quen4-35B-Apple-M4-Engine` (Apple M4 — different silicon, n/a);
+`Encapsulate/qwen4-35b-a3b-maya-v100` (V100 Q8_0 — different silicon, n/a).
+
+### What the thirteenth pass did not find
+
+No new engine lever — the seventh consecutive pass without one. What it added: the first
+external statement of the fusion patch's register-resident thesis from outside the
+Strata lineage (item 79's "fusemaxxed" half), a concrete prefill design note for F21 with
+its arithmetic gate (item 79's trick half — `BT² → 2BT` exps in the chunked coupling
+solve, filed not built), the GDN-2 family as a watch-list line with two shape
+confirmations (item 78), a second engine reversing an accuracy-for-speed router trade
+(item 80 — the no-exactness-trade rule now has three engine citations), and the T=1 GDN
+spill discipline arriving from two directions in one day (items 78, 81). The 600 plan is
+unchanged: **O2 per-window run → GDN fusion set → R3 tree → I2/S5(c)**.
+
+### Card-session list, amended (tenth time)
+
+- The fusion set's piece 3 (split rec) now carries a third citation for its VGPR-headroom
+  premise: items 56/57's occupancy prior, item 78's 0-spill T=1 GDN on Blackwell, and
+  item 81's 0-spill T=1 GDN on R9700 — every engine touching GDN decode or draft kernels
+  this week gates on the spill budget.
+- Any future F21/lever-3 GDN prefill work reads item 79 first: the ungated-solve +
+  diagonal-rescale form is available, but it is an arithmetic change stacked on the
+  experiment's existing number-format change — one referee at a time (f64 oracle, then
+  KL), never both at once.
+- The no-exactness-trade rule (items 80's second engine citation beside MAD's own
+  MOE_KQ_F16 revert and the Q4_OPT warning) stays absolute: no router-side or
+  eligibility-side shortcut ships without the KL gate, at any speed.

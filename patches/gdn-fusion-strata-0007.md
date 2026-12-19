@@ -267,3 +267,34 @@ Two eleventh-pass findings touch this patch's measurement protocol, not its desi
    patch already claims.
 
 Design, piece list and gates unchanged; nothing built.
+
+## Evidence addendum, 2026-12-19 (thirteenth web pass — the register-resident thesis, externally stated)
+
+Two thirteenth-pass findings (IDEAS.md items 79 and 81) touch this patch's evidence
+series; neither changes the design, the piece list or the gates.
+
+1. **The "fusemaxxed" shape is this patch's thesis, stated outside the Strata
+   lineage.** The FLA fused-GDN work (Alcaide/Veitner write-up + PR, H100) merges
+   kkt + solve + WY into a single kernel for the inference path so the solved
+   coupling matrix `A` "is computed, solved, AND consumed for the WY computation
+   entirely in registers. Zero HBM traffic for `A`" — 1.26–1.40× at short sequences
+   where launch overhead and HBM traffic dominate, 1.11–1.12× geo-mean. MAD's
+   decode window never builds an `A` (windows of ≤ 4 columns, no coupling solve),
+   so nothing ports literally; what ports is the principle this patch already runs
+   on — fewer launches, intermediates that never leave the register file — now with
+   a second independent engine family measuring the same payoff direction on the
+   same bottleneck class (HBM round trips + launch overhead at short T).
+2. **The spill budget at T=1 now has three same-week citations.** The GDN-2/
+   Flash-GDN2 Blackwell suite (item 78) and the sinference R9700 delta (item 81,
+   "0-spill GDN T=1") both gate their GDN decode/draft kernels on the register and
+   spill budget, beside this repo's own occupancy/spill discipline (items 56, 57,
+   66). Piece 3 of this patch (split rec, −2 barriers per token) is the shape that
+   buys VGPR headroom; the census-before-and-after rule (`tools/shaderstats.sh`,
+   item 66's toolchain-bump gate) applies to it unchanged.
+
+The similarity-transform exp-saving half of item 79 is **not** part of this patch:
+it belongs to the F21 chunked prefill experiment (`xp_gdn_chunk`), which is a
+number-format experiment already; the trick stacks a second arithmetic change on
+it and is filed there with the f64-oracle-then-KL gate, one referee at a time.
+
+Design and gates unchanged; nothing built.
