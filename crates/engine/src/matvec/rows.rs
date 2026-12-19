@@ -39,19 +39,14 @@ pub struct Shapes {
     pub mvd_rpg: u32,
     /// Rows per workgroup and threads per workgroup of `mvd_q8_0` (`MVD8_RPG`: 8, 16, 32 or 64, the
     /// kernel keeps the wave sums of at most 64 rows; `MVD8_WG`: 128 or 256 = one or two row streams).
-    /// 2026-12-19 retune: the shapes sweep's winner on the `ssm_out` + `attn_output` pair
-    /// (wave64:wg128:rpg8, +11.0 % warm at 3 columns, both processes) — at the endpoint the pair
-    /// (`gdn_out` + `mvd_q8_0`) ran −5…−52 µs per round in all eight cells of two independent
-    /// round_profile pairs, `gdn_out` alone −0.7…−3.4 %, the round wall never worse than +0.03 %;
-    /// the bit gates (mv_cols, window_vs_steps at F16 and Q8_0) were green with the knobs set.
-    /// The old default was 16 / 256.
+    /// 2026-12-19 retune: the shapes sweep's `ssm_out`+`attn_output` winner (wave64:wg128:rpg8,
+    /// +11.0 % warm) held at the endpoint in two pairs — PROGRESS.md; the old default was 16 / 256.
     pub mvd8: (u32, u32),
     /// Wave size of every mat-vec pipeline (`MV_WAVE`: 32 or 64). The kernels reduce inside 32-lane
     /// halves either way.
     pub wave: u32,
     /// Wave size of `mvd_q5_k` (`MVD_WAVE`) and `mvd_q8_0` (`MVD8_WAVE`) where it is not
-    /// [`Shapes::wave`]. The defaults ship `mvd_q8_0` at wave64 (the 2026-12-19 retune); the env
-    /// overrides each kernel's default, and a `None` default falls back to [`Shapes::wave`].
+    /// [`Shapes::wave`]; the defaults ship `mvd_q8_0` at wave64 (2026-12-19 retune).
     pub mvd_wave: [Option<u32>; 2],
     /// `MV_WAVE4` (TODO Z4): wave size in a 4-column window (routed: 32 slots), except for the
     /// unrolled skeleton, which uses the single-column pipeline. Overrides
