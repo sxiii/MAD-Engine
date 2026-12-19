@@ -72,6 +72,13 @@ impl Flags<'_> {
             }
             opt.hot = args::kv_hot(ctx_class, &value).unwrap_or_else(|e| die(e));
         } else {
+            if opt.seqs > 1 && opt.ctx > 262144 {
+                die(
+                    "--seqs 2 serves up to --ctx 262144: the tiered ring cannot share the \
+                     card between two seats above it (larger contexts are single-seat)"
+                        .into(),
+                );
+            }
             (opt.ctx, opt.hot) = engine::decode::seq_room(ctx_class, opt.kv_q8, opt.seqs);
         }
         eprintln!(

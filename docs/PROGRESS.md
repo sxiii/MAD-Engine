@@ -649,3 +649,28 @@ The order in `IDEAS.md`: per-window expert log (few lines beside
   pass's commit was separated from it (HEAD + only this pass's changes); the rename WIP was
   preserved uncommitted in the tree, and the pre-existing `heat.json` / `tools/run-qwen4-*` /
   `tools/tensor-dump` changes were again left as they were.
+## Addendum, 2026-12-19 (post-merge session — the large-context regression the merge introduced, and the fix)
+
+- **Reported by the owner**: after the upstream merge the server 503s ("invalid context, KV ring,
+  seats, prefill or shortlist geometry") even at `--ctx 307200`, where the fork served up to
+  1048576 before the merge.
+- **Cause**: the merge brought in upstream's new VRAM admission (`crates/engine/src/budget.rs`,
+  `Runtime::cost()`), which validated `ctx` against `4096..=262144` — upstream never had the
+  fork's larger contexts (307200/524288/1048576), so the cap silently regressed the fork's own
+  feature (merge rule 4: our improvements stay). The engine internals were never the problem:
+  `attn/room.rs` is byte-identical to the pre-merge fork (`git diff 4e76986 HEAD` empty), the
+  tiered-ring/host-KV arithmetic and the `memory.rs`/`layout.rs` tests all still cover the large
+  sizes, and the startup parser (`startup/options.rs`) still accepts the full fork ctx set. Only
+  the admission validation gate rejected them.
+- **Fix (safe, no arithmetic touched)**:
+  - `crates/engine/src/budget.rs`: the ctx validation cap 262144 → 1048576 (the fork's served
+    maximum).
+  - `crates/engine/tests/budget.rs`: `decoder_geometry` now also exercises 307200/524288/
+    1048576; above 262144 the loop is single-seat, matching the fork's long-standing shape (the
+    pre-merge `memory.rs` ring values 106496/90112/59392 were all seqs=1, and the tiered-ring
+    seat split in `attn/room.rs` cannot fit two seats above 262144 — that was true before the
+    merge too).
+  - `crates/server/src/startup/options.rs`: `--seqs 2` above `--ctx 262144` now dies with a clear
+    message at startup instead of tripping the `attn/room.rs` ring assertion inside the worker.
+- **Verified**: `cargo test -p engine --test budget` (10 passed, including the large-ctx sizes),
+  `cargo fmt`, `./check.sh --quick` ALL OK. No GPU workload, no model run.

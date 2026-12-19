@@ -214,9 +214,12 @@ fn host_ram_and_heap_are_independent() {
 }
 #[test]
 fn decoder_geometry() {
-    for ctx in [65536, 98304, 131072, 262144] {
+    for ctx in [65536, 98304, 131072, 262144, 307200, 524288, 1048576] {
         for q8 in [true, false] {
-            for seqs in [1, 2] {
+            // the tiered ring shares the card bytes between seats: above 262144 the fork's
+            // large contexts are single-seat (as before the upstream merge)
+            let seats: &[usize] = if ctx > 262144 { &[1] } else { &[1, 2] };
+            for &seqs in seats {
                 for chunk in [1024, 2048] {
                     for vision in [None, Some((1234567, 850 << 20, 60 << 20))] {
                         let (cells, hot) = engine::decode::seq_room(ctx, q8, seqs);
