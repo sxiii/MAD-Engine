@@ -1001,3 +1001,24 @@ Against the shipped `slots, wg256, rpg64, wave32`. Fourth measured negative of t
 GDN_CONV_BA, 256x2, exp_down) and one shipped win (the mvd8 retune) — the endpoint referee earned
 its keep. Step 12 also confirmed the retune's default wiring end-to-end without any env: GDN-out
 rows 11.24/11.56/11.95 µs (1–3 col), `window_vs_steps` 0 differing at F16 and Q8_0.
+
+### R3 step 1 + 2 ran the same evening (host-only): the tree's headroom re-measured, its cost priced, and the `alt2` log shipped
+
+The day's spec-2 round logs re-measured O1's conversion on the current build (`tree-position.py`,
+four workload classes): 46.6 % / 56.1 % of position-1 rejections land on the head's own second
+candidate → **+2.15 % / +3.09 % committed tokens/round** for a `[id, d1, d1', d2]` window — the
+O1 shape, and Sequoia's 0/10 rescue failure mode is absent on this drafter. Position 2 is a second
+pool (5–6 % of rounds, draft-2 margin weaker than draft 1's in ~75 % of them) but was unpriceable:
+the log carried no `alt2`. **The host half shipped**: `alt2`/`rej2` round-log fields (the head
+kernel already computed the second candidate at every position — only position 1 was booked),
+`check_log` rules, and the tool reports the pos-2 conversion on new logs. Full numbers and the
+cost model in `patches/draft-tree-r3.md`.
+
+Step 2 priced the width from the O2 per-window log and I2's endpoint table: unique experts grow
+≈ +33 % per column (510 → 677 → 934, expert bytes 0.9 → 1.2 → 1.65 ms at the ceiling — LoopSeer's
+budget lock satisfied at 4 columns), but the wall marginal per column (+680 / +1600 µs) is
+compute, not bytes; and I2 already measured the 4-column chain's endpoint price (+5.6 / +4.0 %
+long-form, **−4.1 % on patch replies** via acceptance collapse). The tree's `d1'` column is the
+shape that avoids the collapse — it converts without d2/d3 acceptance, at the same width.
+Decision shape: GO for a 4-column tree gated per class, long-form code first; TreeWY + per-branch
+GDN commit is the build, gated by `spec_equals_plain` + `window_vs_steps` at every shipped width.

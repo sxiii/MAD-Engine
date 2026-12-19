@@ -133,3 +133,51 @@ the eighth sweep (IDEAS.md items 45, 47):
   (`tools/tree-position.py`) is the measurement that tells which side of it MAD
   is on. Read the positional split before choosing any width, and let the
   unique-experts-per-width column (the R3 gate, above) price the linear part.
+
+## Step 1 ran (2026-12-19 evening, host-only, on the day's round logs)
+
+`tools/tree-position.py` on today's card-session spec-2 serving logs (the original O1 copy/reason
+logs are gone from /tmp; this set covers long / long80k / long128k / qwen-patch on the current
+build — four classes, two prompt-length regimes):
+
+| log | MTP rounds | pos-1 rejects | `rej1 == alt1` | tokens/round |
+| --- | --- | --- | --- | --- |
+| long + long80k + qwen-patch | 2224 | 277 (12.5 %) | 129 (46.6 %) | **+2.15 %** |
+| long128k + long (filler) | 2036 | 285 (14.0 %) | 160 (56.1 %) | **+3.09 %** |
+
+The shape matches O1's +3.54 %: conversion ≈ half of the position-1 rejections, the longer-prompt
+set converting at the higher rate. **Sequoia's failure mode (hedge-rescue 0/10) is absent on this
+drafter** — the second candidate lands at 46.6 / 56.1 %, not 0/10.
+
+Position 2 is a second, unpriced pool: 5.1–5.9 % of rounds stop at draft 2, and draft 2's margin
+is weaker than draft 1's in 84/113 and 89/120 of them. The log did not carry the head's second
+candidate at position 2, so the wide tree `[id, d1, d1', d2, d2']` could not be priced. **The host
+half shipped the same evening**: `alt2`/`rej2` round-log fields (`Pick.alt` was already computed
+for every draft position by the head kernel — only position 1 was booked), `check_log` rules
+(`rej2` only on MTP rounds with `accepted == 1`), and `tree-position.py` reports the pos-2
+conversion. The next card session's round logs price it; old logs degrade gracefully.
+
+## Step 2: the cost model (host, from the O2 per-window log and I2's endpoint table)
+
+- **Unique experts per width** (O2 `windows.jsonl`, Σ distinct over the 40 layers): 2col ≈ 510–543,
+  3col ≈ 677–701, 4col ≈ 934 — ≈ +33 % per column, linear. Expert bytes 865–925 / 1153–1195 /
+  ≈ 1591 MB/round → 0.9 / 1.2 / 1.65 ms at the 960 GB/s ceiling. **LoopSeer's budget lock is
+  satisfied at 4 columns**: the byte term is 6.8–15.1 % of the round (the `expert-bytes.py` fit),
+  and width does not blow the round budget.
+- **The measured wall marginal per column is above the byte marginal**: trunk +680 µs (2→3col)
+  and +1600 µs (3→4col, qwen-patch, n = 10) — the extra wall is compute / barriers / scheduling,
+  not expert bytes. The staircase's bandwidth term is the cheap part here.
+- **The endpoint price of widening is already measured — by I2**: the 4-column chain (depth 3)
+  versus the 3-column chain nets +5.6 % (long80k) and +4.0 % (long128k) but **−4.1 % on
+  qwen-patch** (acceptance collapse 79.7→66.1 %). The tree's `d1'` column is exactly the shape
+  that avoids that collapse: it converts at 46–56 % of position-1 rejections without requiring
+  d2/d3 acceptance, at the same 4-column width.
+
+**Decision shape (the Sequoia decision procedure, applied)**: GO for a 4-column tree
+`[id, d1, d1', d2]` gated per workload class — long-form code first (where I2's widening is net
+positive and the conversion adds on top), short agent replies stay at depth 2 until an A/B says
+otherwise. Gates: `spec_equals_plain` + `window_vs_steps` at every width shipped (the sixth
+pass's batch-invariance rule), the expert-budget bound above, default off behind `--spec-tree`.
+What remains before the mechanism: the pos-2 price (the `alt2` log, one card run) decides whether
+the shipped shape is the 4-column tree or the wide one; TreeWY + per-branch GDN commit is the
+build itself.
