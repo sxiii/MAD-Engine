@@ -49,7 +49,9 @@ pub struct Shapes {
     /// Wave size of every mat-vec pipeline (`MV_WAVE`: 32 or 64). The kernels reduce inside 32-lane
     /// halves either way.
     pub wave: u32,
-    /// Wave size of `mvd_q5_k` (`MVD_WAVE`) and `mvd_q8_0` (`MVD8_WAVE`) where it is not [`Shapes::wave`].
+    /// Wave size of `mvd_q5_k` (`MVD_WAVE`) and `mvd_q8_0` (`MVD8_WAVE`) where it is not
+    /// [`Shapes::wave`]. The defaults ship `mvd_q8_0` at wave64 (the 2026-12-19 retune); the env
+    /// overrides each kernel's default, and a `None` default falls back to [`Shapes::wave`].
     pub mvd_wave: [Option<u32>; 2],
     /// `MV_WAVE4` (TODO Z4): wave size in a 4-column window (routed: 32 slots), except for the
     /// unrolled skeleton, which uses the single-column pipeline. Overrides
@@ -189,7 +191,10 @@ impl Shapes {
                     env_u32("MVD8_WG").unwrap_or(d.mvd8.1),
                 ),
                 wave: env_u32("MV_WAVE").unwrap_or(d.wave),
-                mvd_wave: [env_u32("MVD_WAVE"), env_u32("MVD8_WAVE")],
+                mvd_wave: [
+                    env_u32("MVD_WAVE").or(d.mvd_wave[0]),
+                    env_u32("MVD8_WAVE").or(d.mvd_wave[1]),
+                ],
                 wave4: env_u32("MV_WAVE4").or(d.wave4),
                 wg: env_u32("MV_WG"),
                 rules: parse_rules(&std::env::var("MV_RULES").unwrap_or_default()),
@@ -382,4 +387,16 @@ fn unrolled_windows_use_the_step_pipeline() {
     let c = skeleton_columns(GgmlType::Q6_K, 16, 4, 32, 64);
     assert!(!c.unroll);
     assert_eq!((c.ncol, c.wave, c.groups_z), (4, 64, 1));
+}
+
+#[test]
+fn the_default_mvd8_shape_ships_wave64() {
+    // from_env must honour the defaults, not only the env overrides — the 2026-12-19
+    // retune (mvd8 (8, 128), mvd_q8_0 at wave64) shipped through Shapes::DEFAULT, and the
+    // first cut of from_env dropped the wave default on the floor.
+    let s = Shapes::from_env();
+    assert_eq!(s.mvd8, (8, 128));
+    assert_eq!(s.mvd_wave, [None, Some(64)]);
+    let d = s.dense_rows_kernel(GgmlType::Q8_0, 4096, 2048).unwrap();
+    assert_eq!((d.name, d.rpg, d.wg, d.wave), ("mvd_q8_0", 8, 128, 64));
 }
