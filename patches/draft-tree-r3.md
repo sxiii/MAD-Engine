@@ -43,3 +43,21 @@ reopened 2026-12-16 by O1's measurement; this file only records what a web pass
 The web adds no mechanism MAD has not weighed; it confirms the tree is the
 right shape and that the first step is positional analysis of logs already on
 disk. Do not build before 1–2 above.
+## Prior-art addendum, 2026-12-19 (fifth web pass — Graft, arXiv:2605.20104)
+
+Graft (May 2026) breaks the prune-vs-dense-tree tradeoff the other way: prune
+marginal branches, then *graft retrieved tokens* into the positions pruning
+opens, so coverage is recovered at near-zero cost. Training-free and lossless
+by construction (the verifier is untouched — same exactness argument as
+ReAnchor, IDEAS.md item 19). Up to +21.8 % over EAGLE-3 average on Qwen3-235B;
+a preliminary section extends grafting to DFlash-style block drafting.
+
+Why it matters here: R3 buys tokens/round by *widening* the window (more
+columns → more unique experts, the MoE-Spec concern), while Graft buys them by
+*refilling* a pruned/wide window from a retrieval source. They compose. Before
+building either, the shared first move is step 1 above (positional analysis of
+the O1 `alt1`/`rej1` logs): Graft only pays where the rejected position has a
+predictable retrieved token, which the logs can bound without a card run.
+Open question, not built: what retrieval source fires on the four bar workloads
+(code prose, long-context needle) — if none does, Graft reduces to ReAnchor's
+class and this note closes with it.

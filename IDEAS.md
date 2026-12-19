@@ -167,3 +167,38 @@ server rather than the bench endpoint, that remains a small server-side task.
 
 The 600 plan is unchanged: **O2 per-window run (bench-ready now) → GDN fusion
 set → R3 tree → I2/S5(c)**.
+
+## Fifth pass, 2026-12-19 (RDNA geometry, Graft, FlashQLA, sglang prefill)
+
+A fifth sweep aimed at what the previous four had not: RDNA-specific GDN
+kernel geometry (vLLM's own gfx1100/gfx1201 work), the newest tree-construction
+literature, the Qwen team's FlashQLA kernel write-ups, and sglang's Qwen3-Next
+AMD tracking issue. One geometry lesson for the card list, one new R3-adjacent
+prior art, two prefill-side notes that ride lever 3. Nothing shippable without
+the card; the 600 plan is unchanged.
+
+| # | Idea (source) | Records / code say | Verdict |
+| --- | --- | --- | --- |
+| 27 | **RDNA GDN VGPR geometry lesson** (vLLM PR #60400, nemanjaudovic, Oct 2026, tested on R9700/gfx1201): the GDN state tile needs 8 warps on RDNA — with 2–4 warps it needs more than 256 VGPRs and spills; and autotuners must be warmed up at the real prefill shape, not a 64-token stub, or the winning config is never picked | The engine's window kernel is 128 threads = 4 waves × 8 rows with the state rows in registers (`kernels/inc/gdn_delta_win.glsl`), and there is already a `TUNE_DELTA` local-size specialization plus a `window_ab` suite in `tools/tune/manifest.tsv` with the `window` identity rule. The transferable lesson is exactly vLLM's: on RDNA the register-resident state geometry is the occupancy cliff, so any TUNE_DELTA sweep on this card must record VGPR/spill counts per config, not just times — a fast-but-spilling config is a false win. Same class as item 18's occupancy knob but GDN-specific | **recorded; appended to `patches/gdn-fusion-strata-0007.md`** as a geometry check to run *before* the fusion pieces (it retunes the existing kernel, changes no arithmetic, and the `window_ab` rule already referees it); card-gated, no code now |
+| 28 | **Graft — prune-then-graft hybrid trees** (arXiv:2605.20104, May 2026): dynamic-depth pruning frees compute budget; retrieved tokens are grafted into the positions pruning opens, filling topological gaps at near-zero cost; training-free, lossless (verifier untouched → the output distribution is the target's); +21.8 % over EAGLE-3 average on Qwen3-235B, with a preliminary extension to DFlash-style block drafting | The engine's draft side is the dense MTP block over a window; O1's `[id, d1, d1', d2]` result is already "a second candidate at a rejected position". Graft's mechanism is a *source* of graft candidates (retrieval) rather than another drafter head, and its losslessness is by construction — the same exactness argument ReAnchor (item 19) has. Whether a retrieval source exists that fires on this workload (code prose, long-context needle) is the open question; it is a different bet than ReAnchor (re-anchor from the rejected row) and could compose with it | **new open box, R3-adjacent** (sits beside ReAnchor as the second "buy tokens/round without a full tree" candidate); noted in `patches/draft-tree-r3.md`; not built |
+| 29 | **FlashQLA techniques for GDN** (Qwen team, MIT-licensed; write-up via netra.sh, Jul 2026): (a) gate-decay history truncation — split a sequence once accumulated log-gate passes −10 (surviving state ≈ 4.5e-5, below bf16 resolution) so one prefill runs as parallel segments; (b) "same numerics, fewer SFU ops" — gate cumulative sums computed once per chunk and folded into operands, triangular inverse solved once and reused; (c) warp-specialised producer/consumer fused kernels (512 threads, 1 producer + 3 consumer warpgroups) | (a) is a *prefill* lever and is lossy by design (truncation error, however small) — it violates the bit-identity referee and would need the KL gate like item 22; the engine's prefill is lever 3's ≈ 4.5K → 6K tok/s story, not the 600-decode goal, and the idle-GPU framing is a TP/multi-GPU problem this single-stream engine does not have. (b) is partly absorbed already: the "compute gate scalars once" half is the fusion patch's piece 5 (gate hoist), with the same redundancy-check-first rule. (c) is a Hopper/TileLang scheduling shape; gfx1100 has no warp-specialisation primitive of that class, and the fusion set's own thesis is fewer, not bigger, kernels | **recorded, not built**; (a) filed under lever 3 as a long-context prefill candidate with a KL gate; (b)/(c) confirm the existing design |
+| 30 | **Fused QKV+ZBA split/reshape for GDN prefill** (sglang issue #19196 / PR #18917, MI300X): ~120 µs saved per GDN layer on prefill, ~5–6 ms total TTFT across 44 layers; the decode path already has its fused kernel | Prefill-side only; decode is what 600 is made of. The engine's decode prologue is already fused into the window shape (the conv output feeds `st_qkv` directly). Rides lever 3's prefill work; relevant only if TTFT becomes the goal | **recorded; lever 3 note, no code** |
+
+**What the fifth pass did not find.** No new decode-side kernel lever beyond
+what items 17–18 and the fusion set already hold, and no new speculation
+mechanism beyond R3/ReAnchor/Graft. The distance to 600 still lives where the
+first pass put it: round shape (GDN fusion, 38–42 % of `trunk_wait` at ≤ 20K)
+plus accepted tokens/round (R3's +3.5 %, ReAnchor, Graft).
+
+### Card-session list, amended (fourth time)
+
+- **Before** the fusion pieces: run the `window_ab` / `TUNE_DELTA` sweep with
+  VGPR and spill counts recorded per config (item 27) — if the shipped config
+  spills on gfx1100, that is a free retune the fusion set would otherwise
+  confound.
+- Graft (item 28) joins ReAnchor as an R3-adjacent candidate: evaluate which
+  retrieval/re-anchor source fires on the four bar workloads before building
+  either; the O1 positional log analysis in `patches/draft-tree-r3.md` step 1
+  is the shared first move.
+- FlashQLA's decay-truncation split (item 29a) and sglang's fused QKV+ZBA
+  prefill (item 30) file under lever 3 (prefill), after the decode work.

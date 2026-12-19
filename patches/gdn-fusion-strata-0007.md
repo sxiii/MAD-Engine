@@ -99,3 +99,25 @@ Deliberately excluded from this addendum, for the record: F16 state storage
 (corpus `gdn-state-half-precision-storage-fp32-math`, error ≤ 1.1e-3 vs
 reference) — lossy, violates the exactness rule, same class as the WMMA
 attention variant above.
+
+## Geometry addendum, 2026-12-19 (fifth web pass — check BEFORE the pieces)
+
+From vLLM PR #60400 (tested on RDNA/gfx1201): the GDN register-resident state
+tile on RDNA needs enough warps that the per-thread state slice stays under
+the VGPR ceiling — vLLM's 2–4-warp candidates exceeded 256 VGPRs and spilled,
+and the autotuner only picked 8 warps once warmup ran at the real shape.
+
+MAD's analogue: `kernels/inc/gdn_delta_win.glsl` is 128 threads = 4 waves × 8
+rows with state rows in registers, and `TUNE_DELTA` already specializes
+`local_size_x` (with `ROWS` as a `constant_id`). The `window_ab` suite in
+`tools/tune/manifest.tsv` (rule: `window`, i.e. window-vs-steps identity) is
+the referee.
+
+**Check (card session, before piece 1):** run the `TUNE_DELTA` sweep over the
+local-size/ROWS grid on gfx1100 and record **VGPR and spill counts per
+config**, not just timings — a faster-but-spilling config is a false win on
+RDNA. If the currently shipped geometry spills, retuning it is a free change
+with no arithmetic movement (same threads, same order per row), and it must
+land *first* so the fusion pieces are measured against a non-spilling base.
+This is the GDN-specific instance of item 18's occupancy knob (verify-pass
+GEMV), sourced from IDEAS.md item 27.

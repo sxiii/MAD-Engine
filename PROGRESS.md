@@ -133,3 +133,32 @@ The order in `IDEAS.md`: per-window expert log (few lines beside
   is now optional (the bench endpoint covers the O2 run). TODO.md untouched.
 - **Build verified**: `cargo build --workspace` green (BUILD_EXIT=0), including
   the modified `bench` example.
+
+## Addendum, 2026-12-19 (fifth pass — RDNA geometry, Graft, FlashQLA, sglang prefill)
+
+- **Fifth web sweep**: vLLM PR #60400 (GDN autotune/warps on RDNA, gfx1201),
+  Graft hybrid-tree speculation (arXiv:2605.20104), the FlashQLA GDN kernel
+  write-up (gate-decay truncation, SFU-lean algebra, warp specialization, via
+  netra.sh), and sglang issue #19196 (fused QKV+ZBA split/reshape for GDN
+  prefill on MI300X). All recorded in `IDEAS.md` §"Fifth pass" (items 27–30).
+- **Findings**: one RDNA-specific geometry lesson (the register-resident GDN
+  state tile is the VGPR occupancy cliff on RDNA — vLLM's 2–4-warp candidates
+  spilled past 256 VGPRs), one new R3-adjacent speculation candidate (Graft:
+  prune-then-graft retrieval, lossless by construction, composes with R3 and
+  ReAnchor), and two prefill-side notes that ride lever 3 (FlashQLA's
+  decay-truncation segment split — lossy, KL-gated; sglang's fused QKV+ZBA —
+  TTFT-only). FlashQLA's "gate scalars once" half confirms the fusion patch's
+  piece 5; its warp-specialization shape has no gfx1100 counterpart.
+- **No engine code change this pass** — consistent with passes 1–3 and the
+  repo's measure-first rule: every candidate is card-gated (geometry sweep,
+  tree/graft mechanism) or prefill-side (lever 3), and the card was not
+  touched, no model was run. The safe artifacts of this pass are the two
+  patch-doc addenda below.
+- **Patch docs updated (design only, nothing built)**:
+  `patches/gdn-fusion-strata-0007.md` gains a geometry addendum — run the
+  `TUNE_DELTA`/`window_ab` sweep with VGPR/spill counts recorded per config
+  *before* fusion piece 1, so the pieces are measured against a non-spilling
+  base; `patches/draft-tree-r3.md` gains the Graft prior-art note and its
+  shared first move (O1 positional log analysis, no card needed).
+- **Build verified**: `cargo build --workspace` on this tree (see commit); no
+  Rust source was changed this session.
