@@ -1,6 +1,11 @@
-# Design: the GDN window-kernel fusion set (Strata-0007 shape) — NOT BUILT
+# Design: the GDN window-kernel fusion set (Strata-0007 shape) — CLOSED, measured
 
-Status: design only, 2026-12-19, from `research/2026-12-11-kernel-tuning.md`
+Status: closed 2026-12-19 (card session). Pieces 1–2 were built and measured flat (verdict
+addendum below; `docs/PROGRESS.md` Step 5b and piece-2 sections); pieces 3–4 closed by premise
+check against MAD's own kernels. The design below is kept as written — the record of what was
+planned, built, and measured.
+
+Original status: design only, 2026-12-19, from `research/2026-12-11-kernel-tuning.md`
 §3c and `research/2026-12-12-*` (open lever 1 of the 2026-12-14 session note).
 No code here. This becomes tree code only kernel-by-kernel, each behind its
 own switch, each bit-identical to the incumbent before it is measured.
@@ -317,3 +322,35 @@ the design, the piece list and the gates are unchanged.
    only, and MAD's own indexer geometry is already audited — IDEAS item 85).
 
 Design and gates unchanged; nothing built.
+
+## Verdict addendum, 2026-12-19 (card session — pieces 1–2 measured, the set closes)
+
+- **Piece 1 (`MV_COLZ`, the 2D-grid beta/alpha product): measured flat.** 20K +0.8 % / 0.0 %
+  (2 / 3 col), the gdn family flat, 240K back at base after the ≤256-row gate. The 64-row product's
+  grid was never the bottleneck — MAD's ba product is ≈ 12 µs of a ≈ 7 ms round. Stays off by
+  default. (PROGRESS.md, Step 5b verdict.)
+- **Piece 2 (`GDN_CONV_BA`, conv+a/b in one launch, commit `55a7c8d`): bit-exact, census-exact,
+  measured flat.** The fused kernel reproduces the skeleton's lane arithmetic per (row, column)
+  (same unit decoder, same accumulator start, same xor tree, NCOL spec constant);
+  `window_vs_steps` green at F16 and Q8_0 K/V with 0 differing positions; `gdn_ba` ×60 gone,
+  `gdn_conv_ba` ×60, −30 dispatches per window, barriers unchanged; `shaderstats` 96 VGPRs /
+  0 spills. The endpoint did not move: round wall +1.14 / +0.29 / +0.70 / −1.39 % (20K 2/3 col,
+  240K 2/3 col), the fused launch against the pair it replaces mixed within noise, the gdn-family
+  ablation flat. The design's own stop rule fires. Stays off by default; the conv body is a
+  verbatim copy of `gdn_conv_win`'s and must mirror any future edit to it.
+- **Pieces 3–4 close by premise check, no card time.** `gdn_delta_win` has no block barriers (its
+  reductions are `subgroupAdd` only — no `barrier()`, no shared memory): split-rec's "−2 barriers
+  per token" has no counterpart. `gdn_gnorm` already runs 128 threads per row (32 × 128, one head
+  each) with no idle threads: Strata's "−384 idle threads, 4× occupancy" is Strata's, not MAD's —
+  and MAD already carries gnorm-shape trials (`norm256/512/1024`) behind `GDN_WIN`.
+- **What died is the transfer, not the gates.** The set's premise — graph-node overhead, barrier
+  count, idle threads — does not transfer to MAD's pre-recorded window replay: two measured
+  negatives and two premise failures. The external evidence series (ninth–fourteenth passes) stands
+  as designed; the eighth pass's judging rule ("piece-level µs are for ordering, never for
+  shipping; the endpoint is the referee") rejected a bit-exact, census-clean fold exactly as
+  intended.
+- **Where the GDN mass actually is** (labels per round at 18K/2col): qkvz 1384, out 1152,
+  delta 1063, gnorm 571, conv 239, ba 11.5 µs; the family ablation's share ≈ 20 % of the round
+  wall at ≤20K and ≈ 5 % at 240K. The remaining levers are kernel-body geometry —
+  `tools/tune/`, `TUNE_DELTA` / `TUNE_GNORM`, the `window_ab` referee, the VGPR/spill census the
+  geometry addendum asked for — which is a tuning project, not a fusion project.

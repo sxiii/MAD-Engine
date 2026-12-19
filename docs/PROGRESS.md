@@ -835,3 +835,50 @@ one launch — one barrier and one device-memory round trip fewer per GDN layer)
 in `gdn_delta_win`, −2 barriers per token), piece 4 (128-thread out-norm). The gdn family is
 1352–1393 µs of a 6768 µs round at 18000 — the fusion set's whole ceiling is ≈ 20 % of the round,
 and pieces 2–3 attack its barrier and round-trip structure rather than its grids.
+
+### Piece 2 verdict: the conv+a/b fold is bit-exact but measures flat — the fusion set's launch premise does not transfer
+
+`GDN_CONV_BA` (commit `55a7c8d`): `gdn_conv_ba.comp` runs the `gdn_conv_win` body verbatim in
+workgroups 0..63 of a `(80, 1, 1)` grid and, in 64..79, the 64-row Q8_0 beta/alpha product with the
+skeleton's lane arithmetic — the same unit decoder (included, not rewritten), the same `0.0`
+accumulator start, the same xor-shuffle tree, `NCOL` as the skeleton's spec constant — so the
+`gdn_ba` mat-vec dispatch goes away and only the writer of `s.ba` / `s.qkv` changes. Off by
+default; `shaderstats`: 96 VGPRs, 0 spills at 1–4 columns, the same budget as `gdn_conv_win`.
+
+The bit gates held: `window_vs_steps` with the switch on, F16 and Q8_0 K/V — 1423 windows, 3633
+columns, 1406 rejected, **0 positions differing from plain decoding** in both configurations. The
+census was exact: `gdn_ba` ×60 gone, `gdn_conv_ba` ×60 (30 layers × 2 widths), dispatches −30 per
+window (945→915, 949→919 at 20K; 965→935, 969→939 at 240K), barriers unchanged (629 / 649) — the
+fold did exactly what it was designed to do at dispatch granularity.
+
+The round did not move. Wall per round, base → fused: 6766→6843 (+1.14 %) and 7979→8002 (+0.29 %)
+at 20K (2 / 3 col), 7931→7987 (+0.70 %) and 9215→9087 (−1.39 %) at 240K — mixed signs, every cell
+inside the run-to-run band; the window GPU span moved the same way (+1.29 / +0.49 / −0.97 / −1.48 %).
+The gdn-family ablation stayed flat (1358→1358, 1420→1359, 429→488, −132→−144 µs). The fused launch
+against the pair it replaces: 251.4 vs 250.3, 279.5 vs 247.5, 250.0 vs 258.5, 262.8 vs 280.4 µs per
+round — the noise decides nothing and nothing is won.
+
+**Verdict: measured-no-lever; the design's own stop rule fires** (the ≤20K round did not move). Two
+reasons, both recorded before the build: the a/b product is 11.5 µs of a ≈ 6.8–9.2 ms round (0.17 %
+— piece 1's lesson again, from the other side), and the −30 dispatches bought nothing because MAD's
+window is a pre-recorded command buffer whose replay already pays little per dispatch — Strata's
+−30 graph nodes at ≈ 2.4 µs each have no counterpart here. The ninth-pass rule that judged this
+piece ("launch-boundary moves; piece-level µs are for ordering, never for shipping; the endpoint is
+the referee") worked exactly as intended: a bit-exact, census-clean fold, correctly rejected at the
+endpoint. `GDN_CONV_BA` stays in the tree off by default, bit-tested and census-checked, the same
+standing as `MV_COLZ`. Maintenance note: the fused kernel's conv body is a verbatim copy of
+`gdn_conv_win`'s — a future `conv_win` edit (the store-copy pieces 7/8) must mirror it or share an
+include.
+
+The set closes here. Pieces 3–4 fail their premise checks against MAD's own kernels, no card time
+needed: `gdn_delta_win` has no block barriers to split (its reductions are `subgroupAdd` only — no
+`barrier()`, no shared memory), so split-rec's "−2 barriers per token" has no counterpart;
+`gdn_gnorm` already runs 128 threads per row (32 workgroups × 128, one head each) with no idle
+threads, so Strata's "−384 idle threads, 4× occupancy" is Strata's, not MAD's — and MAD already
+carries gnorm-shape trials (`norm256/512/1024`) behind `GDN_WIN`. The fusion set's premise — graph-
+node overhead, barrier count, idle threads — does not transfer to MAD's pre-recorded window replay;
+two measured negatives and two premise failures close it. What remains of the GDN mass is in the
+kernel bodies themselves (labels per round at 18K/2col: qkvz 1384, out 1152, delta 1063, gnorm 571,
+conv 239, ba 11.5 µs; the family ablation's share is ≈ 20 % of the round wall), which is
+`tools/tune/` geometry territory — `TUNE_DELTA` / `TUNE_GNORM` with the `window_ab` referee and the
+VGPR/spill census the geometry addendum asked for — not launch fusion.
