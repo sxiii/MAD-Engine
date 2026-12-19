@@ -11,7 +11,7 @@
 # a machine without Mesa RADV cannot run the engine however the binaries arrived.
 #
 # Two binaries, one AppRun: the AppImage runtime exports $ARGV0 (the file name it was invoked as), so
-# a copy named amd-engine-server.AppImage runs the server and anything else runs the CLI.
+# a copy named mad-engine-server.AppImage runs the server and anything else runs the CLI.
 set -e
 cd "$(dirname "$0")"
 VERSION="${1:-$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//')}"
@@ -31,7 +31,7 @@ mkdir -p "$OUT"
 "$RUNNER" run --rm -v "$PWD":/src:ro -v "$OUT":/out -e VERSION="$VERSION" ubuntu:24.04 bash -euc '
     apt-get update -qq && apt-get install -y -qq --no-install-recommends \
         curl ca-certificates xz-utils file >/dev/null
-    url="https://github.com/sxiii/MAD-Engine/releases/download/v${VERSION}/amd-engine-v${VERSION}-x86_64-linux.tar.xz"
+    url="https://github.com/sxiii/MAD-Engine/releases/download/v${VERSION}/mad-engine-v${VERSION}-x86_64-linux.tar.xz"
     curl -fsSLo /tmp/rel.tar.xz "$url" || { echo "no release v$VERSION" >&2; exit 1; }
     mkdir -p /tmp/x && tar -xJf /tmp/rel.tar.xz -C /tmp/x
 
@@ -42,10 +42,10 @@ mkdir -p "$OUT"
     chmod +x /tmp/linuxdeploy.AppImage /tmp/appimagetool.AppImage
 
     appdir=/tmp/AppDir
-    mkdir -p "$appdir"/usr/bin "$appdir"/usr/share/doc/amd-engine
-    install -m755 /tmp/x/amd-engine "$appdir"/usr/bin/
-    install -m755 /tmp/x/amd-engine-server "$appdir"/usr/bin/
-    install -m644 /tmp/x/LICENSE /tmp/x/THIRD-PARTY-NOTICES.md "$appdir"/usr/share/doc/amd-engine/
+    mkdir -p "$appdir"/usr/bin "$appdir"/usr/share/doc/mad-engine
+    install -m755 /tmp/x/mad-engine "$appdir"/usr/bin/
+    install -m755 /tmp/x/mad-engine-server "$appdir"/usr/bin/
+    install -m644 /tmp/x/LICENSE /tmp/x/THIRD-PARTY-NOTICES.md "$appdir"/usr/share/doc/mad-engine/
 
     # the escaped delimiter (not quoted, the container body is single-quoted on the host): nothing
     # here expands at generation time, AppRun resolves its own paths
@@ -53,29 +53,29 @@ mkdir -p "$OUT"
 #!/bin/sh
 here=$(dirname "$(readlink -f "$0")")
 # the runtime exports ARGV0, the name the AppImage was invoked as: a copy named
-# amd-engine-server.AppImage runs the server, anything else the CLI
+# mad-engine-server.AppImage runs the server, anything else the CLI
 name=${ARGV0:-}
 name=${name%.AppImage}
 if [ -n "$name" ] && [ -x "$here/usr/bin/$name" ]; then
     exec "$here/usr/bin/$name" "$@"
 fi
-exec "$here/usr/bin/amd-engine" "$@"
+exec "$here/usr/bin/mad-engine" "$@"
 RUNNER
     chmod +x "$appdir"/AppRun
 
-    cat > "$appdir"/amd-engine.desktop <<DESKTOP
+    cat > "$appdir"/mad-engine.desktop <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=AMD Engine
 Comment=Qwen4-35B-A3B inference on Radeon RDNA3
-Exec=amd-engine
-Icon=amd-engine
+Exec=mad-engine
+Icon=mad-engine
 Categories=Science;
 DESKTOP
 
     # the repository ships no icon; a dark chip with the arch name is enough to satisfy the spec and
     # to be recognisable in a menu
-    cat > "$appdir"/amd-engine.svg <<SVG
+    cat > "$appdir"/mad-engine.svg <<SVG
 <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
   <rect width="64" height="64" rx="12" fill="#1a1a2e"/>
   <rect x="14" y="14" width="36" height="36" rx="4" fill="none" stroke="#e94560" stroke-width="3"/>
@@ -89,19 +89,19 @@ SVG
 
     export ARCH=x86_64
     /tmp/linuxdeploy.AppImage --appimage-extract-and-run --appdir "$appdir" \
-        --desktop-file "$appdir"/amd-engine.desktop --icon-file "$appdir"/amd-engine.svg
+        --desktop-file "$appdir"/mad-engine.desktop --icon-file "$appdir"/mad-engine.svg
     /tmp/appimagetool.AppImage --appimage-extract-and-run "$appdir" \
-        "/out/amd-engine-$VERSION-x86_64.AppImage"
+        "/out/mad-engine-$VERSION-x86_64.AppImage"
 
     # verify: run it. Containers have no FUSE, hence --appimage-extract-and-run (the same flag a
     # user on a fuse2-less system needs)
-    chmod +x "/out/amd-engine-$VERSION-x86_64.AppImage"
-    "/out/amd-engine-$VERSION-x86_64.AppImage" --appimage-extract-and-run --version
-    cp "/out/amd-engine-$VERSION-x86_64.AppImage" /tmp/amd-engine-server.AppImage
-    /tmp/amd-engine-server.AppImage --appimage-extract-and-run --help >/dev/null \
+    chmod +x "/out/mad-engine-$VERSION-x86_64.AppImage"
+    "/out/mad-engine-$VERSION-x86_64.AppImage" --appimage-extract-and-run --version
+    cp "/out/mad-engine-$VERSION-x86_64.AppImage" /tmp/mad-engine-server.AppImage
+    /tmp/mad-engine-server.AppImage --appimage-extract-and-run --help >/dev/null \
         && echo "the server entry point: ok"
 '
-ls -1 "$OUT"/amd-engine-"$VERSION"-x86_64.AppImage >/dev/null || {
+ls -1 "$OUT"/mad-engine-"$VERSION"-x86_64.AppImage >/dev/null || {
     echo "the AppImage is not in $OUT" >&2
     exit 1
 }

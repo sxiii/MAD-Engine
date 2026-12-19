@@ -16,13 +16,13 @@ from h00_lab import Lab
 from h00_live_safety import Client, plan
 from h00_server import QUEUE_FULL, Fail, Handler, Hold, server
 
-CLI = Path(os.getenv("HARNESS_CLI", "target/release/crimson")).resolve()
+CLI = Path(os.getenv("HARNESS_CLI", "target/release/mad-engine")).resolve()
 
 
 class Serial(Handler):
     def do_GET(self):
         meta = {
-            "chat_protocol": "amd-engine-chat-v1",
+            "chat_protocol": "mad-engine-chat-v1",
             "engine": {"seqs": 1, "seq_ctx": 4096},
             "capabilities": {
                 "schema": 1,
@@ -36,7 +36,7 @@ class Serial(Handler):
 class Fork(Handler):
     def do_GET(self):
         engine = {"seqs": 1, "seq_ctx": 32768, "h20_side": True}
-        meta = {"chat_protocol": "amd-engine-chat-v1", "engine": engine}
+        meta = {"chat_protocol": "mad-engine-chat-v1", "engine": engine}
         self.send(json.dumps({"data": [{"id": "fork", "meta": meta}]}).encode())
 
     def fail(self, fault):

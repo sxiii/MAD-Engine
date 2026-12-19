@@ -3,7 +3,7 @@
 
   python3 -B tools/harness/h00_store.py CLI [--old DIR] [--only upgrade,damage,cleanup,growth] [--out FILE]
 
---old   directory with `crimson` of older commits, named v2, v3, v4, v4-pins, v5 and v6. They open what the
+--old   directory with `mad-engine` of older commits, named v2, v3, v4, v4-pins, v5 and v6. They open what the
         upgrade kept, and have to refuse what it wrote. Without them those checks are OPEN
 
 Sessions come from h00_store_fixtures.py or are made here. Every comparison uses its own look at the database

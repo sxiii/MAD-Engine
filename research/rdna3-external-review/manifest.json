@@ -62,8 +62,8 @@
     "hardware": [
       "subgroup default=64 range=32..64 ops=BASIC | VOTE | ARITHMETIC | BALLOT | SHUFFLE | SHUFFLE_RELATIVE | CLUSTERED | QUAD | ROTATE_KHR | ROTATE_CLUSTERED_KHR required=FRAGMENT | COMPUTE | TASK_EXT | MESH_EXT full=1",
       "subgroup default=64 range=32..64 ops=BASIC | VOTE | ARITHMETIC | BALLOT | SHUFFLE | SHUFFLE_RELATIVE | CLUSTERED | QUAD | ROTATE_KHR | ROTATE_CLUSTERED_KHR required=FRAGMENT | COMPUTE | TASK_EXT | MESH_EXT full=1",
-      "amd-engine: AMD Radeon RX 7900 XTX (RADV NAVI31), radv Mesa 26.3.1-arch1.3 (driver 0x6803001), glslang Glslang Version: 11:16.6.0",
-      "amd-engine: OS=linux Vulkan driver=MESA_RADV prefill=cooperative",
+      "mad-engine: AMD Radeon RX 7900 XTX (RADV NAVI31), radv Mesa 26.3.1-arch1.3 (driver 0x6803001), glslang Glslang Version: 11:16.6.0",
+      "mad-engine: OS=linux Vulkan driver=MESA_RADV prefill=cooperative",
       "matrix 16x16x16 UINT8 UINT8 UINT32 -> UINT32 SUBGROUP",
       "matrix 16x16x16 UINT8 UINT8 SINT32 -> SINT32 SUBGROUP",
       "matrix 16x16x16 UINT8 UINT8 SINT32 -> SINT32 SUBGROUP",

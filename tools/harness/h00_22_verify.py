@@ -63,7 +63,7 @@ class Serial(Handler):
         if self.path != "/v1/models":
             return super().do_GET()
         meta = {
-            "chat_protocol": "amd-engine-chat-v1",
+            "chat_protocol": "mad-engine-chat-v1",
             "capabilities": {"schema": 1, "tools": True, "parallel_calls": False},
             "engine": {"seq_ctx": 32768, "seqs": 1},
         }

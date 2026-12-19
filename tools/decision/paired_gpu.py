@@ -12,7 +12,7 @@ from probe import digest, post
 
 def chat(key, n, gate=None):
     req = {
-        "model": "amd-engine",
+        "model": "mad-engine",
         "temperature": 0,
         "seed": 11,
         "max_tokens": n,

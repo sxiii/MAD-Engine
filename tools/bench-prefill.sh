@@ -2,8 +2,8 @@
 # Run the cold-prefix matrix and matched GPU profiles from bench/PROTOCOL.md.
 set -euo pipefail
 # The idle daemon may suspend the machine after 30 idle minutes: hold an idle and sleep inhibitor for the run.
-if [[ -z ${AMD_ENGINE_INHIBIT:-} ]] && command -v systemd-inhibit >/dev/null; then
-    AMD_ENGINE_INHIBIT=1 exec systemd-inhibit --what=idle:sleep --who="${0##*/}" --why="GPU benchmark" "$0" "$@"
+if [[ -z ${MAD_ENGINE_INHIBIT:-} ]] && command -v systemd-inhibit >/dev/null; then
+    MAD_ENGINE_INHIBIT=1 exec systemd-inhibit --what=idle:sleep --who="${0##*/}" --why="GPU benchmark" "$0" "$@"
 fi
 cd "$(dirname "$0")/.."
 
@@ -13,24 +13,24 @@ if [[ $(<"$gpu/power_dpm_force_performance_level") != high ]]; then
     exit 1
 fi
 
-export AMD_ENGINE_MODEL=${AMD_ENGINE_MODEL:-$HOME/ai-models/qwen4/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf}
+export MAD_ENGINE_MODEL=${MAD_ENGINE_MODEL:-$HOME/ai-models/qwen4/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf}
 unset PF_F16 PF_EXACT PF_ATTN_WMMA PF_MOE_MV
 unset PF_DENSE_CORRECTION PF_EXPERT_CORRECTION PF_MTP_BATCH PF_INT2 PF_INT2_OFF
 out=bench/results/prefill-$(date +%Y%m%d-%H%M%S)
 mkdir "$out"
 echo "Writing results to $out"
 
-cargo build --offline --release -p server -p benchrun --bin crimson-server --bin bench-endpoint
+cargo build --offline --release -p server -p benchrun --bin mad-engine-server --bin bench-endpoint
 cargo test --offline --release -p engine --test prefill --no-run
 target=${CARGO_TARGET_DIR:-target}
-server=$target/release/crimson-server
+server=$target/release/mad-engine-server
 runner=$target/release/bench-endpoint
 sha256sum "$server" "$runner" > "$out/binaries.sha256"
 
 # The server may lack the memlock allowance for the PLE mmap. Warm its shard once
 # so the first measured cold prefix uses the same file-cache conditions as later seeds.
 echo "Warming the PLE shard in the host file cache"
-cat "${AMD_ENGINE_MODEL%-00001-of-00002.gguf}-00002-of-00002.gguf" >/dev/null
+cat "${MAD_ENGINE_MODEL%-00001-of-00002.gguf}-00002-of-00002.gguf" >/dev/null
 
 port=${PREFILL_BENCH_PORT:-18090}
 url=http://127.0.0.1:$port

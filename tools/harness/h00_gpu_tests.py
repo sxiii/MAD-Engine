@@ -159,8 +159,8 @@ def main():
     parser.add_argument("--only", default="")
     args = parser.parse_args()
     root = args.checkout.resolve()
-    if not os.environ.get("AMD_ENGINE_INHIBIT"):
-        os.environ["AMD_ENGINE_INHIBIT"] = "1"
+    if not os.environ.get("MAD_ENGINE_INHIBIT"):
+        os.environ["MAD_ENGINE_INHIBIT"] = "1"
         command = [
             "systemd-inhibit",
             "--what=idle:sleep",

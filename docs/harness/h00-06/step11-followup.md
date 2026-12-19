@@ -111,10 +111,10 @@ also include the oversized pin fixture and the blocked APPEND regression.
 set -eu
 umask 077
 cargo build --offline --locked --release -p cli -p server -p engine \
-  --bin crimson --bin crimson-server --example h20_logits
+  --bin mad-engine --bin mad-engine-server --example h20_logits
 export KV_HOT=65536 PF_MAX_TOK=1024 AMD_H20_SIDE=1
 base=$(mktemp -d "$PWD/target/step11.XXXXXXXX")
-server=target/release/crimson-server
+server=target/release/mad-engine-server
 rev=$(git rev-parse HEAD)
 HARNESS_CLI=target/release/examples/h20_logits bash tools/decision/xtx.sh \
   native "$base/native" target/release/examples/h20_logits --pressure --reject
@@ -146,11 +146,11 @@ mkdir "$base/instrument"
 git archive HEAD crates kernels data/draft_vocab.u32 Cargo.toml Cargo.lock rust-toolchain.toml \
   | tar -x -C "$base/instrument"
 (cd "$base/instrument" && patch -p1 < "$OLDPWD/tools/harness/h20_fence.patch" &&
-  cargo build --offline --locked --release -p server --bin crimson-server)
-server="$base/instrument/target/release/crimson-server"
+  cargo build --offline --locked --release -p server --bin mad-engine-server)
+server="$base/instrument/target/release/mad-engine-server"
 run_h20_case fence 131072 python3 -B tools/harness/h20_fence.py --port 18971 \
   occupied disconnect compact editor hangup
-server=target/release/crimson-server
+server=target/release/mad-engine-server
 ```
 
 The following commands are **independent failing probes**. Run each with the

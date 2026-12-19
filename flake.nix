@@ -7,7 +7,7 @@
 # flake.lock is committed: nixpkgs is pinned to the revision this was verified against, in a
 # nixos/nix container (the repo machine has no nix), with `nix build` and the binaries run.
 #
-# The model files (32 GB) are not part of the package and never will be: "amd-engine info" names
+# The model files (32 GB) are not part of the package and never will be: "mad-engine info" names
 # the file it is missing. What the built binaries need at run time is a Vulkan loader and an ICD
 # (Mesa RADV for RDNA3), which a package manager cannot see because ash dlopens libvulkan.so.1.
 {
@@ -25,7 +25,7 @@
     in
     {
       packages.${system}.default = pkgs.rustPlatform.buildRustPackage {
-        pname = "amd-engine";
+        pname = "mad-engine";
         inherit version;
 
         # a flake src is already the git-tracked tree; kernels/ is part of it, which build.rs needs
@@ -44,8 +44,8 @@
         doCheck = false;
 
         postInstall = ''
-          install -Dm644 LICENSE $out/share/doc/amd-engine/LICENSE
-          install -Dm644 THIRD-PARTY-NOTICES.md $out/share/doc/amd-engine/THIRD-PARTY-NOTICES.md
+          install -Dm644 LICENSE $out/share/doc/mad-engine/LICENSE
+          install -Dm644 THIRD-PARTY-NOTICES.md $out/share/doc/mad-engine/THIRD-PARTY-NOTICES.md
         '';
 
         meta = with pkgs.lib;
@@ -54,18 +54,18 @@
             homepage = "https://github.com/sxiii/MAD-Engine";
             license = licenses.mit;
             platforms = [ "x86_64-linux" ];
-            mainProgram = "amd-engine";
+            mainProgram = "mad-engine";
           };
       };
 
       apps.${system} = {
         default = {
           type = "app";
-          program = "${self.packages.${system}.default}/bin/amd-engine-server";
+          program = "${self.packages.${system}.default}/bin/mad-engine-server";
         };
         cli = {
           type = "app";
-          program = "${self.packages.${system}.default}/bin/amd-engine";
+          program = "${self.packages.${system}.default}/bin/mad-engine";
         };
       };
 

@@ -42,7 +42,7 @@ def check(out, previous, baseline):
         )
     for name in ["cli", "blink", "architecture"]:
         assert re.search(r"^OK( |$)", (out / f"{name}.log").read_text(), re.MULTILINE)
-    assert sha(out / "verified") == sha(out.parent / "release/crimson")
+    assert sha(out / "verified") == sha(out.parent / "release/mad-engine")
     assert sha(out / "native") in (out / "binaries.sha256").read_text()
     changed = re.findall(
         r"^\+\w+  (.+)$", (out / "fixture.diff").read_text(), re.MULTILINE

@@ -130,7 +130,7 @@ benchmarks or memory spill.
   download. Derived lossless layouts and small local indexes are allowed inside the memory budget.
   One exception by the user's decision (2026-12-07, M1): the MTP block of shard 1 is Qwen's update of that
   day (shard 1 SHA-256 `9ac1d6d2…bd1832`; the original `513d029c…` is kept in
-  `~/Downloads/Qwen4-35B-A3B-mtp-20261204/`, loadable through `AMD_ENGINE_MODEL`).
+  `~/Downloads/Qwen4-35B-A3B-mtp-20261204/`, loadable through `MAD_ENGINE_MODEL`).
   Second exception (2026-12-10, section DF): Unsloth's DFlash2 drafter GGUFs as an optional second draft
   source beside MTP, in `~/Downloads/Qwen4-35B-A3B-dflash2-unsloth/`.
 - Every risky change gets a switch and keeps the plain path. No grid-wide spin barrier between workgroups
@@ -149,7 +149,7 @@ shows the same skeleton minus hyper-connections, PLE, the indexer and (in the UD
 block, so it stays in-repo behind the arch, not a fork. Spec and tensor map: `research/13`. Built
 2026-12-18: `Config::from_gguf` parses `qwen35moe` (recurrent pattern from
 `full_attention_interval`, absent subsystems read as off); `Weights::from_gguf` refuses it with a
-loud TODO QM error; `amd-engine info/tokenize/render` inspect any parsed arch without the GPU
+loud TODO QM error; `mad-engine info/tokenize/render` inspect any parsed arch without the GPU
 (tokenizer accepts `pre = qwen35`, the same llama.cpp regex as qwen4); the chat template needed no
 change (the crate renders the GGUF-embedded Jinja). Verified on the first 40 MB of
 `unsloth/Qwen3.6-35B-A3B-UD-IQ4_XS.gguf` (sparse-padded to full size): `info` prints the shape,
@@ -165,7 +165,7 @@ symlink).
   assert (all 733 tensors referenced, nothing extra) at load. The 90 `hc_attn`/`mtp`/`ple_table`
   call sites in engine/reference/server would all have to grow an `Option`, buying nothing while
   the engine graph is Qwen4-only. The `load.rs` guard **stays** until QM3 (the engine still cannot
-  run this arch); `cargo test -p model` green with `AMD_ENGINE_QWEN36` on the real UD-IQ4_XS header.
+  run this arch); `cargo test -p model` green with `MAD_ENGINE_QWEN36` on the real UD-IQ4_XS header.
 - [x] QM2 `host` `reference`: CPU forward for `qwen35moe` **done 2026-12-18, parity at the
   distribution level** (model downloaded: `~/ai-models/qwen36/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf`,
   `~/models/qwen3.6.gguf` relinked). Vs `~/llama.cpp-rdna3` CPU via `tensor-dump-rdna3` (the tool
@@ -180,7 +180,7 @@ symlink).
   plain residual, dense GQA attention with sigmoid output gate, GDN as research/01 §5 with the
   **`silu(z)`** output gate (qwen35moe.cpp:272-275 — qwen4exp uses `sigmoid(z)`), same MoE. Shape
   smoke over all 40 layers passes on the UD-Q4_K_XS header
-  (`crates/reference/tests/qwen35_smoke.rs`, `AMD_ENGINE_QWEN36`). Parity vs llama.cpp
+  (`crates/reference/tests/qwen35_smoke.rs`, `MAD_ENGINE_QWEN36`). Parity vs llama.cpp
   (`~/llama.cpp-rdna3` has `qwen35moe.cpp` + a build) needs the full model: **the quant crate has no
   IQ3_S**, so UD-IQ4_XS experts (IQ3_S) cannot dequantise — use UD-Q4_K_XL (Q4_K/Q5_K/Q8_0 only) or
   add IQ3_S. Tensor-dump integration and the parity test are the remaining half of QM2/QM5.
@@ -242,7 +242,7 @@ symlink).
   `res_norm`/`res_add`, dense attention `attn_dense.comp` + `attn_prep` `NO_IDX`, `silu` GDN gate
   `gdn_gnorm` `SILU=1`); MTP absent (`Mtp::present`), window/prefill/split/draft refuse on this
   arch (server: `Depth::Off`, prompts as quiet steps, untiered cache). Host test
-  `engine/tests/q35_views.rs` (`AMD_ENGINE_QWEN36=1`). Remaining: verify on the card (parity vs
+  `engine/tests/q35_views.rs` (`MAD_ENGINE_QWEN36=1`). Remaining: verify on the card (parity vs
   QM2 KL gate), prefill graph, grid retune, 262144 budget. Gate: KL gate + B7.
 - [x] QM4 serving: the minimal qwen35moe worker is in (`8216c47`, `server::q35::dispatch` +
   `engine_worker::run35` — prefill35 chunks + plain sampled steps, depth off, no suffix/PLE/FWSP/
@@ -430,7 +430,7 @@ Copy decode was down 0.015% on the first pair and up on the repeat. No speed cla
   `pacman -Q` (null elsewhere). `tools/compare-xtx.py:77-99` rejects baselines from before `50f309a`
   (`host_cache_budget_bytes`, `resident_host_kv_bytes` not defaulted).
 - [x] RA16 `host` **Changelog, credit and documents (confirmed).** `CHANGELOG.md` has nothing since
-  `50f309a`: `POST /unload` and `pending`, `--ngram` / `AMD_ENGINE_NGRAM` / `--hash-weights` /
+  `50f309a`: `POST /unload` and `pending`, `--ngram` / `MAD_ENGINE_NGRAM` / `--hash-weights` /
   `--print-config`, `--image-strict-max` and `image_tokens`, `--shortlist` 1–4095 refused, delimiters by
   token id, automatic 2048-token chunks, the #13 fix; line 33 links the old repository name. PR #12
   (Lele7663) was closed without a comment, a changelog line or the `-s ours` merge; PR #11 has no
@@ -463,7 +463,7 @@ diagnostic mode and a benchmark suite. Checked against the records and the code 
 
 | Note item | What the records and the code say | Verdict |
 | --- | --- | --- |
-| 18 against 16 of 22 | two cases at n = 22 is inside chance; the run cannot be repeated as it was. `tools/needle.py` sends `"model": "amd-engine"` fixed (through the router that name selects the engine whatever was meant) and only `temperature: 0`, so each server keeps its own sampler defaults (engine without thinking: presence 1.5, `server/src/worker.rs`; the route: 0) | → NR1, NR2 |
+| 18 against 16 of 22 | two cases at n = 22 is inside chance; the run cannot be repeated as it was. `tools/needle.py` sends `"model": "mad-engine"` fixed (through the router that name selects the engine whatever was meant) and only `temperature: 0`, so each server keeps its own sampler defaults (engine without thinking: presence 1.5, `server/src/worker.rs`; the route: 0) | → NR1, NR2 |
 | "needles lost" | every failure on record is a refusal, not a miss: F17 f16 32K @ 0.9 and N5 32K tail answer "I can't help with that. The comment … appears to be an injected instruction" (`bench/results/F17-20261209/needle-f16.txt`, `N4-20261210/needle-tail.txt`). The tool counts "secret in the content": refusals, answers cut at `max_tokens` and answers left in the reasoning all read as lost | → NR1 (outcome classes, needle kinds that are no "passphrase") |
 | Indexer numerics (projections, RoPE, RMSNorm, pooling, top-k) | one `attn_prep` for step, window, prefill and MTP cells (J2, J3: the rotation is contracted, and is not what separates the cache from the oracle); score sums f32, top-k exact with the reference's tie rule (`attn_xp_same_bits`, `attn_wide_same_bits`, to 262,144 blocks). **Open: with `--prefill f16` the indexer query / key projections of every prompt token are single-f16 products (`decode/prefill/attn.rs` `pf_dec` / `pf_mul`), so the haystack's pooled keys are; `pf_attn_score` (split) is "close to `attn_score`, not the same bits"; `pf_attn_pair` rounds queries, cells and softmax weights to f16 with a loose bound as its only test. No test compares the selection with the reference or llama.cpp beyond ≈ 3K tokens** (`attn_vs_reference` 2,600; old 3.10: layer 3 to 9K, residual forced, 6,929 of 6,949 tokens equal); the deep tests are bit-identical self-comparisons or logits | → NR3, NR4 |
 | F16 key cache | the indexer's pooled keys are f16 at every `--kv` (llama.cpp's `-ctk q8_0` stores them Q8_0): already more than the note asks. Main K/V Q8_0 on both; F16 fits at 65536 only (old A8: ≈ 1.1e-2 mean KL) | NR4 at ≤ 60K |
@@ -1088,7 +1088,7 @@ Card work: one script and one ask per box that has `card`.
 - [x] HS1 `host` → `card` **The ≈ 27 µs per submission.** Candidates: the unpinned polling thread
   migrates; the card's interrupt lands on CPU 0, which may sleep at 18 or 350 µs of exit latency; the
   scheduler's wake-up of the driver's submit thread.
-  Host: `AMD_ENGINE_CPU=<n>` pins the thread that owns the GPU (`sched_setaffinity`; unset = today);
+  Host: `MAD_ENGINE_CPU=<n>` pins the thread that owns the GPU (`sched_setaffinity`; unset = today);
   `crates/gpu/examples/submit_probe.rs`: 2,000 submissions of an empty recording and of a ≈ 1 ms kernel
   (`test_stream`), submit → fence seen, p50 / p95 / p99, with the thread's migrations and context switches
   from `/proc`. Card (≈ 2 min): the probe unpinned and pinned to CPU 0, 16 (its sibling), 1 (same L3) and
@@ -1096,7 +1096,7 @@ Card work: one script and one ask per box that has `card`.
   on one build (`host_us`, round ms, `tok_hash`). `sudo`, the user's to run, measured the same way: the
   interrupt's affinity moved to the pinned core's sibling; `/dev/cpu_dma_latency` held at 0 during a
   request. Bar: a round ≥ 0.5 % shorter with the same tokens → the pin becomes the default
-  (`AMD_ENGINE_CPU=off` = before). Else closed with the table. Ceiling: 55 µs of ≈ 8,000.
+  (`MAD_ENGINE_CPU=off` = before). Else closed with the table. Ceiling: 55 µs of ≈ 8,000.
   **CPU placement closed 2026-12-12.** [Measurements](research/2026-12-12-tier-and-submit.md).
   The unpinned probe measured 21.99 µs empty and 1,063.65 µs for a stream submission.
   CPU 0 led the stream probe by 0.58 µs. With generation the pooled median round fell
@@ -1984,12 +1984,12 @@ and LM head are the target's.
   unload; then the cold-cache load time (`! sudo sh -c 'sync; echo 3 > /proc/sys/vm/drop_caches'`).
   **Done 2026-12-07 11:56–11:59 (after the reboot, from the desktop on the user's decision, 0 kernel GPU
   events; `bench/results/L7-20261207/`).** The login shell on tty1 still shows `ulimit -Hl` 8192 (PAM, not
-  systemd); the user manager, `llama-swap` and its children have `LimitMEMLOCK` unlimited. Route `amd-engine`
+  systemd); the user manager, `llama-swap` and its children have `LimitMEMLOCK` unlimited. Route `mad-engine`
   through `llm up`: "n-gram table locked in RAM after 0.2 s", `VmLck` 11,250,256 kB. **Cold-cache load: 37.89 s**
   (first request after the reboot, page cache 2 GiB of 61, so no `drop_caches` was needed; warm 1.45–1.56 s).
   `--idle-unload 15` on :8095 (`systemd-run --user`, inherits the limit): `VmLck` 0 kB and VRAM back at
   1.86 GB after the idle unload, the next request reloads (1.45 s) and locks again (11,250,256 kB).
-  Seen on the way: llama-swap's preload logged `failed to preload model amd-engine: status 404` at `llm up`.
+  Seen on the way: llama-swap's preload logged `failed to preload model mad-engine: status 404` at `llm up`.
   The preload sends `GET /` after `/health` (captured with a dummy upstream); the server now answers `/` like
   `/health` (`api.rs`, checked in `tests/http.rs`; a test router with the real binary preloads without the
   error). As designed, the preload only starts the process; the first chat request loads the model.
@@ -2066,7 +2066,7 @@ Nothing below this section counts as a gain unless it is measured against B7.
   **Done 2026-12-07 (no GPU):** new crate `crates/benchrun`. `Jsonl::create` writes the block as line 1
   (`"type": "env"`), rows follow as they are measured (flushed per line), `end()` closes with VRAM / GTT,
   wall time and the summary. Block: argv, commit + dirty flag + dirty files, both shards' size + SHA-256
-  (cache `~/.cache/amd-engine/sha256.json` by path, size, mtime; 513d029c… / 419b9385…, as in the route's
+  (cache `~/.cache/mad-engine/sha256.json` by path, size, mtime; 513d029c… / 419b9385…, as in the route's
   notes), chat-template SHA-256 (50383841…), kernel, `pacman -Q` of linux / mesa / vulkan-radeon /
   linux-firmware(-amdgpu), VBIOS, PCI address, CPU driver / governor / EPP (one value or the distinct
   ones), VRAM / visible / GTT and power level (card found by vendor + VRAM size, not `card1`), and `run`.
@@ -2233,7 +2233,7 @@ Nothing below this section counts as a gain unless it is measured against B7.
   Built for it (no GPU): `bench-endpoint` is now a module directory (`acc.rs` = one group's rows and
   summary, `two_turn.rs`); `--two-turn [--n1] [--tool-result FILE] [--followup TEXT]`, a cold-clearing
   request before every turn 1, turn 1 checked like a cold request; `bench/workloads/qwen-toolcall.result.txt`;
-  checked on a mock endpoint (request sequence and cache flags) and against `amd-engine render` (turn 2's
+  checked on a mock endpoint (request sequence and cache flags) and against `mad-engine render` (turn 2's
   rendering keeps all 10,542 tokens of turn 1 as its prefix). Found on the way: `tools/lint-lines.sh` fails
   at HEAD — `crates/engine/src/spec.rs` has 481 lines (grown by B4–B6, not in the baseline) → split it
   before the next change there.
@@ -2454,7 +2454,7 @@ a single round; old 6.6). Do not rebuild it; the per-round signal is the top-2 m
    0.467 s after the twoturn process launched (10 s grace on the `--split` cut), and the ~30 s
    background probes (prompt_n=25) are excluded. Sweep mode smoke-tested on a synthetic depth-3 log.
    Card (the 18090 server must be stopped first — it holds ~23.2 GB):
-   `target/release/amd-engine-server --port 18090 --ctx 131072 --kv q8 --spec 3 --round-log
+   `target/release/mad-engine-server --port 18090 --ctx 131072 --kv q8 --spec 3 --round-log
    bench/results/S5-<ts>/rounds-d3.jsonl` (`--spec 3` without margins = Fixed(3): every round
    verifies all three drafts, so each draft's true acceptance and margin get logged), then the spec
    runs' exact protocol — `target/release/bench-endpoint --url http://127.0.0.1:18090 --prompts
@@ -2734,7 +2734,7 @@ for free and the trunk verifies it as it verifies MTP drafts.
   not run (console-only). **Exactness:** `tok_hash` equal on all 180 in-process requests, old and new block,
   every depth — the update changes speed only.
   **Endpoint, `tools/bench-b7.sh` twice on build c119e61** (new: `B7-20261207-181856`, old block through
-  `AMD_ENGINE_MODEL`: `B7-20261207-184119`), median tok/s of 5 seeds, old → new:
+  `MAD_ENGINE_MODEL`: `B7-20261207-184119`), median tok/s of 5 seeds, old → new:
 
   | config | copy | long | reason |
   | --- | --- | --- | --- |
@@ -4006,7 +4006,7 @@ Q8 also closes lossless compression (zstd −19 saves 3.3–5.9 % of a Q8_0 plan
   131072 server on both seeds: cold cells and the sliced top-k are exact at depth); `long250k`
   (249,978 prompt tokens, `tools/build-long128k.py 250000`) 249.6 and 271.2. Prefill 2,483 tok/s over
   128K (131072: 2,469) and 1,926 tok/s over 250K (130 s).
-  **Serving since 2026-12-08 (user):** the `amd-engine` route of llama-swap starts the server with
+  **Serving since 2026-12-08 (user):** the `mad-engine` route of llama-swap starts the server with
   `--ctx 262144` and Qwen Code's `contextWindowSize` is 262144; the server's default, the tests, gates
   and benchmarks stay at 131072.
   **Open:** `spec_equals_plain` with `KV_HOT` (console); a Qwen Code session past 131072 tokens (the
@@ -4648,7 +4648,7 @@ then p += max(nx, ny)). Defaults as the llama.cpp route: 1024 tokens per image. 
     MiB); text 379 / 386 tok/s on both. The counter grows with what the server has done, not with where
     the tiles are. (Why it reached 1,560 after images + long prompts and 1,073 in B7 was not looked into.)
   Closed: on by default with a reserve of 256 MiB; `--vision-reserve 1048576` is the form before.
-- [x] V9 `host` `amd-engine` route with `--mmproj`; README; decisions log.
+- [x] V9 `host` `mad-engine` route with `--mmproj`; README; decisions log.
   **Done 2026-12-09 (user).** `~/.config/llm/llama-swap.yaml`: the route starts with
   `--mmproj ~/Downloads/Qwen4-35B-A3B-mmproj-BF16.gguf` (262144, 1024 tokens per image); the binary was
   rebuilt after V10's change. README: the flag. Not run through llama-swap yet.
@@ -4868,7 +4868,7 @@ Card work of N2, N3 (step 1), N4 and N5: one script and one ask.
   per size with every `--at` position's needle at once; a row passes only when all are found; the row
   records `"triple": true` and, on a fail, the per-needle `"passes"`), and `--dry` over both modes —
   verified at 32K and 250K, tail included, and same-line positions are refused with a clear error.
-  The workload `bench/workloads/multilingual.txt` is in (269 rendered tokens, `amd-engine render`;
+  The workload `bench/workloads/multilingual.txt` is in (269 rendered tokens, `mad-engine render`;
   eight rare identifiers in eight languages — 模型, 양자화, квантование, Genauigkeit, نموذج,
   βελτιστοποίηση, 🦈, θ₁ — that the answer quotes exactly; the workloads README's table has its row).
   Card half stays open: the needle runs on the served format (server at 262144, single f16, 2,048
@@ -4932,7 +4932,7 @@ Card work of N2, N3 (step 1), N4 and N5: one script and one ask.
 
 ## U — Console control center (user request 2026-12-10)
 
-A redrawn control-center screen for `amd-engine-server` in its own terminal: live decode speed and the
+A redrawn control-center screen for `mad-engine-server` in its own terminal: live decode speed and the
 session's cumulative tokens, the card's telemetry, and the boring load-time report kept behind a hotkey.
 One stable screen (alternate buffer, no spam), sci-fi styling, zero new crates beyond `libc` (already
 in the lock). GPU numbers come from amdgpu sysfs (`gpu_busy_percent`, `mem_info_vram_*`, the card's
@@ -5217,7 +5217,7 @@ costs ≈ 1.1e-2 mean KL against the float oracle; F16 does not fit at 131072).
   with the spread; into `research/00`. (old 9.3)
   **Void 2026-12-09 (user), not run:** no further comparison with llama.cpp — the engine is ahead on every
   measured point; the work is its own speed. Later numbers compare against the engine's own previous run.
-- [ ] G5 `host` `amd-engine` as the default route once G1–G3 pass (G4 is void). (old 9.6)
+- [ ] G5 `host` `mad-engine` as the default route once G1–G3 pass (G4 is void). (old 9.6)
 
 ## IN — From experiment to installable engine (user request 2026-12-10, public issue #1; the boxes were U1–U10 until 2026-12-16, renamed to free the letter U the console control center uses — `bench/results/U10-*` keeps its name)
 
@@ -5231,25 +5231,25 @@ more are accepted unverified.
 
 - [x] IN1 `host` Prompts in the repository — the six prompt files of the protocol (`copy`, `reason`, `long`,
   `long80k`, `novel`, `doc`) in `bench/workloads/`, byte-identical to the ones every earlier number was
-  measured with; one lookup (`gguf::locate`: `AMD_ENGINE_WORKLOADS`, `./bench/workloads`, the checkout's
+  measured with; one lookup (`gguf::locate`: `MAD_ENGINE_WORKLOADS`, `./bench/workloads`, the checkout's
   `bench/workloads`) for the runner, `examples/bench.rs`, `round_profile` and the tests.
   **Done 2026-12-10.** `bench-endpoint` reads `novel.txt` only if a warm-up is sent, defaults to the
   server's port 8090 and has `--help`. Against a closed port: with and without `--no-warmup`, with
   `novel.txt` moved away and `HOME` unset, the run gets to its first request and fails on the connection.
-- [x] IN2 `host` One model lookup — `gguf::locate::model()` (`AMD_ENGINE_MODEL`, else `./models`, the XDG data
+- [x] IN2 `host` One model lookup — `gguf::locate::model()` (`MAD_ENGINE_MODEL`, else `./models`, the XDG data
   directory, `~/Downloads`) in the server, the tools and all tests; tests that are not `#[ignore]`d skip
   without the model, the others fail with the paths tried. No `env!("HOME")` left.
   **Done 2026-12-10.** 56 files; the projector likewise (`AMD_MMPROJ`, else beside the model), the llama.cpp
-  reference build of three parity tests through `AMD_ENGINE_LLAMA_REF`. `cargo test --workspace --release`:
-  98 passed with the model and 98 passed with `AMD_ENGINE_MODEL` on a path that does not exist (before:
+  reference build of three parity tests through `MAD_ENGINE_LLAMA_REF`. `cargo test --workspace --release`:
+  98 passed with the model and 98 passed with `MAD_ENGINE_MODEL` on a path that does not exist (before:
   `placement_plan`, `mvd_q8_0_host` and `mvd_q5_k_host` failed there). Server and CLI name every path they
-  tried. Not changed: the card scripts under `tools/` keep `${AMD_ENGINE_MODEL:-$HOME/Downloads/…}`.
+  tried. Not changed: the card scripts under `tools/` keep `${MAD_ENGINE_MODEL:-$HOME/Downloads/…}`.
 - [x] IN3 `host` Arguments — `--model`, `--help`, `--version`; unknown flags refused (server, CLI); a bad
   `PF_MAX_TOK` is an error message, not a panic.
   **Done 2026-12-10.** `crates/server/src/args.rs`: the usage text, and a check of every argument before
   anything is read (`--context 65536` used to start a server at 131072; now exit 2 with the argument
   named). The CLI reads its command before it opens the model, so `--help` works without one.
-- [x] IN4 `host` Card selection — `--device` / `AMD_ENGINE_DEVICE`, required extensions named in the error,
+- [x] IN4 `host` Card selection — `--device` / `MAD_ENGINE_DEVICE`, required extensions named in the error,
   `--ctx 16384 | 32768` (unverified until IN10).
   **Done 2026-12-10 (host side).** `gpu::pick`: without a selector the RDNA3 card with the most VRAM as
   before; with one (index or part of the name) any device, announced as unverified if it is not RDNA3 on
@@ -5263,7 +5263,7 @@ more are accepted unverified.
   or whose tensors are not 335 F32, 302 Q8_0, 81 Q6_K, 80 IQ4_XS, 48 Q5_K, 40 Q4_K, 24 BF16, 1 F16,
   1 IQ4_NL (the same in both revisions of shard 1; shard count and order were already checked by `gguf`).
   The MTP block is told from FNV-1a over `blk.40.nextn.enorm.weight` (8 KiB): `9181cb8636906810` = the
-  update of 2026-12-07, `f102b983229b5157` = the original; `amd-engine info` prints it, the server reports
+  update of 2026-12-07, `f102b983229b5157` = the original; `mad-engine info` prints it, the server reports
   it in `/v1/models` and says at start when it is not the update. No other quant of the model is on this
   machine, so the refusal has only been read, not triggered.
 - [x] IN6 `host` `LICENSE` and `THIRD-PARTY-NOTICES.md` (llama.cpp / ggml: ported code and the prompt texts).
@@ -5306,7 +5306,7 @@ more are accepted unverified.
 - [x] IN10 `card` Server start and one `bench-endpoint` run from a clean clone; one start with `--ctx 32768`.
   **Done 2026-12-10** (`bench/results/U10-20261210/`, beside the desktop at 1,907 MiB, clocks pinned): a
   clone of the tag v0.1.0 from GitHub, `cargo build --release --locked -p server -p cli -p benchrun`,
-  `amd-engine info` finds the model. `--ctx 131072` and the README's benchmark line, rc 0, median decode
+  `mad-engine info` finds the model. `--ctx 131072` and the README's benchmark line, rc 0, median decode
   / prefill tok/s over 5 seeds: copy 298.1 / 4,303, long 314.8 / 4,477, reason 283.1 / 3,529; round
   median 7.6–8.0 ms. `--ctx 32768` with the README's chat request: loads in 1.42 s, 200 tokens at 297
   tok/s, no kernel message. Seen on the way: (1) 32768 holds 20,673 MiB against ≈ 21,560 at 131072
@@ -5709,8 +5709,8 @@ marked built or closed without a new measurement.
 | 2026-12-09 | Prefill: the quality gate (`q91b`, F16-cache logits) no longer blocks a change or a default, its numbers are recorded; target Carnelian's ≈ 6,000 tok/s by its means (single f16, 4K–32K chunks, fused expert and mixer kernels). Decode keeps its gates | user; `todo/2026-12-09-prefill.md` |
 | 2026-12-09 | Prefill: 2,048-token chunks are not pursued (F3, F4 void, F8's estimate void) | F2: 375–377 ms per 1,024 tokens against 371–372 at 1,024-token chunks on the same build; the expert kernels cost 121 → 126 ms per 1,024 tokens, `research/09`'s 81 ms per chunk of fixed cost does not exist |
 | 2026-12-09 | Prefill on single f16 operands is the server's default (`--prefill f16`; `split` and `dense` remain); batched MTP input is the default | user's decision of the same day (no quality gate on prefill); F5, F7: 2,736 → 3,830 prompt tok/s on `long`, 2,503 → 3,379 at 128K, mean KL against llama.cpp 1.41e-2 → 1.45e-2, the F16-cache logits gate misses (KL mean 1.35e-2, a flip at 1.35 logits), decode at 128K depth 305 → 286 tok/s in the one run |
-| 2026-12-09 | The `amd-engine` route serves 2,048-token prefill chunks (`PF_MAX_TOK=2048` in its environment) | user; F3 with single f16: 3,829 → 4,086 prompt tok/s on `long`, 3,374 → 3,562 at 128K, logits bit-identical to 1,024-token chunks, decode unchanged, fits at 262144 with the image tower. This replaces the row above that dropped 2,048 (true for split operands only) |
-| 2026-12-09 | Vision: the tower on the GPU with f16 operands, its weights in host memory and its scratch inside the prefill scratch; images through prefill chunks only; with `--mmproj` text runs the M-RoPE form of `attn_prep` too; the `amd-engine` route serves images | user (Reddit feedback); V5–V8: 133 ms per 1008-token image on the card, first image request 0.85–1.07 s against 3.8–4.2 s on the llama.cpp route, text logits bit-identical and text speed inside the run-to-run spread |
+| 2026-12-09 | The `mad-engine` route serves 2,048-token prefill chunks (`PF_MAX_TOK=2048` in its environment) | user; F3 with single f16: 3,829 → 4,086 prompt tok/s on `long`, 3,374 → 3,562 at 128K, logits bit-identical to 1,024-token chunks, decode unchanged, fits at 262144 with the image tower. This replaces the row above that dropped 2,048 (true for split operands only) |
+| 2026-12-09 | Vision: the tower on the GPU with f16 operands, its weights in host memory and its scratch inside the prefill scratch; images through prefill chunks only; with `--mmproj` text runs the M-RoPE form of `attn_prep` too; the `mad-engine` route serves images | user (Reddit feedback); V5–V8: 133 ms per 1008-token image on the card, first image request 0.85–1.07 s against 3.8–4.2 s on the llama.cpp route, text logits bit-identical and text speed inside the run-to-run spread |
 | 2026-12-09 | Vision: the tower's weight tiles go on the card as far as more than 256 MiB of device heap stay free after the model is loaded (`--vision-reserve`), the rest is streamed | user, knowing it is taken from the margin the desktop grows into; V11: 495–592 of 847 MiB on the card, encode 187 / 198 / 187 → 160 / 174 / 158 ms through the endpoint, the same bits, text speed and GTT use unchanged |
 | 2026-12-09 | Device selection by RADV's family tag: Navi31 / Navi32 / Navi33 (vendor 0x1002), the largest device-local heap if there are several; `benchrun::card` = the AMD device with the most VRAM. Only the RX 7900 XTX has run the engine, budgets and numbers stay its 24 GB | found uncommitted in the tree, committed on the user's word; host check: builds, clippy clean, the loader lists `AMD Radeon RX 7900 XTX (RADV NAVI31)` beside the iGPU (`RADV RAPHAEL_MENDOCINO`, not matched), `benchrun::card` returns the 7900 XTX's sysfs device. `Gpu::new` on the card: with the next card script (`-p gpu --test device device_and_budgets`) |
 | 2026-12-09 | New section AV: video input as its own task after vision, audio only if the upstream release has an audio tower (AV1). X1 closed (target passed, F continues toward ≈ 6,000); R1 closed on B8's ≈ 4 %, R2 void, R3 no box | user; the model's template and Conv3D patch embedding carry video and the reference build has the path, the mmproj here has no audio encoder |
@@ -5752,7 +5752,7 @@ marked built or closed without a new measurement.
 | 2026-12-11 | MA2: `--seqs 2`, two sequences resident on the card memory of one; a turn of 70 tokens in a second conversation starts after 79–87 ms at 20–118K instead of 118–195 ms, two agents 46.1 → 44.8 s without a park; one agent alone 1.4 % slower on the smaller ring; default stays 1 | `bench/results/MA2-20261211/`: `two_resident` bit-equal to each conversation alone in four configurations, the same text on 15 / 15 at `--seqs 1` and 2, block G, `switch.py` |
 | 2026-12-11 | MA3 built on the user's word: two jobs at once at `--seqs 2`, windows shared by two sequences (2 + 2), every job's tokens its own alone. Bar not met: two agents 44.29 s against 44.83 in turn (−1.2 %, bar −15 %); two clients with 512-token answers −6.0 %. Sharing the card from the first token was worse (46.5 s, 61.9 with pauses), so a short answer goes first and only a long one shares | `bench/results/MA3-20261211/`: `duo two_agents_equal_solo` in three configurations, the same text on 15 / 15 and 30 / 30, block G under three schedules; `spec_equals_plain` not run on the rewritten loop |
 | 2026-12-12 | Merged upstream/master (28f0712): SessionTimes, keep/headers checkpoints, the engine_worker modules, agent-replay blocks A–F; kept the HUD, `--model-id`, the long-window tiers; dropped `--mtp-tail` / `PF_MTP_TAIL` and the engine's `tail.rs` | F27 measured a net loss at every K and upstream dropped the flag too; the local `SysCkpt` is superseded by DC9's keep/headers |
-| 2026-12-12 | `/v1/models` and the answers carry the GGUF's `general.name`, else `amd-engine`; `--model-id` and upstream's `--alias` both set it (`--alias` last) | whatmodel.sh matches by name; the server used to answer `amd-engine` whatever the file was |
+| 2026-12-12 | `/v1/models` and the answers carry the GGUF's `general.name`, else `mad-engine`; `--model-id` and upstream's `--alias` both set it (`--alias` last) | whatmodel.sh matches by name; the server used to answer `mad-engine` whatever the file was |
 | 2026-12-12 | The HUD carries a CONTEXT row: the window's fill (the request's prompt plus what it has written) of `--ctx`, live; idle, the last request's total | the server tokenizes every prompt itself, so the fill is known here, not only to the client |
 | 2026-12-12 | A stream carries its `timings` blob only with `stream_options.include_timings` (off by default); the non-streaming answer keeps it | the ≈ 1.2 KB final chunk was dropped by genai-perf's SSE handler (0.03–0.1 % of chunks in the 2026-12-12 concurrency sweep); bench-endpoint never streams |
 | 2026-12-12 | Report §4's slow BPE is not in the tree: `bpe.rs` is the ranked queue; tests pin its order (leftmost pair on equal ranks) and guard the long-word shape | 13,200 symbols merge in 1.9 ms; the 3.6 s of a 16 KiB unbroken word belongs to the old release binary on the route |

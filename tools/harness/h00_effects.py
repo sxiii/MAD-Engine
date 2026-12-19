@@ -3,7 +3,7 @@
 
   python3 -B tools/harness/h00_effects.py CLI SERVER [--blink CLI SERVER] [--checkout DIR] [--card] [--only T01,T03] [--out FILE]
 
-CLI, SERVER  `crimson` and `crimson-server` of a build state
+CLI, SERVER  `mad-engine` and `mad-engine-server` of a build state
 --blink      the same two built with cli/native,cli/blink,server/blink
 --checkout   a clean checkout of that state: T05 and T06 build it once under observation
 --card       repeat T02, T04 and T08 with the real model. The card has to be free
@@ -41,7 +41,7 @@ def main():
     args = parser.parse_args()
     cli, srv = args.cli.resolve(), args.server.resolve()
     blink = args.blink and [p.resolve() for p in args.blink]
-    model = pathlib.Path(os.environ.get("AMD_ENGINE_MODEL") or MODEL).resolve()
+    model = pathlib.Path(os.environ.get("MAD_ENGINE_MODEL") or MODEL).resolve()
     parts = {
         "T01": lambda: (
             model_tests.no_model(cli, srv, model),

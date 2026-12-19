@@ -45,7 +45,7 @@ private=$(mktemp -d "$PWD/ri-test.XXXXXXXX")
 export HOME="$private/home" TMPDIR="$private/tmp" XDG_CONFIG_HOME="$private/config"
 export XDG_CACHE_HOME="$private/cache" XDG_DATA_HOME="$private/data"
 mkdir -p "$HOME" "$TMPDIR" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_DATA_HOME"
-unset AMD_ENGINE_MODEL AMD_ENGINE_NGRAM AMD_MMPROJ AMD_AGENT_HOME
+unset MAD_ENGINE_MODEL MAD_ENGINE_NGRAM AMD_MMPROJ AMD_AGENT_HOME
 ./check.sh --locked
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo check --workspace --all-targets --locked --features engine/xtx-sparse,gpu/blocking-wait,engine/causal-prefill,engine/independent-prefill,engine/kernel-tuning
@@ -56,9 +56,9 @@ cargo build --release --locked -p cli -p server
 python3 -B tools/integrity/fast.py
 python3 -B -m unittest discover -s tools/harness -v
 cargo build --release --locked -p cli --features native,blink
-export HARNESS_CLI="$PWD/target/release/crimson"
-export AMD_ENGINE_MODEL="$FIRST_SHARD"
-export AMD_ENGINE_LLAMA_REF="$CPU_REFERENCE_BUILD"
+export HARNESS_CLI="$PWD/target/release/mad-engine"
+export MAD_ENGINE_MODEL="$FIRST_SHARD"
+export MAD_ENGINE_LLAMA_REF="$CPU_REFERENCE_BUILD"
 cargo test --release --locked -p gguf -p model -p tokenizer -- --test-threads=1 --nocapture
 cargo test --release --locked -p server --test ngram
 cargo test --release --locked -p server --test profile --test http
@@ -80,7 +80,7 @@ worktree. Run `bash tools/pack-xtx.sh` on each revision, unpack the printed
 archives separately and verify `sha256sum --check SHA256SUMS`. Use the
 candidate's test scripts for both. Supply `BASE` and `CANDIDATE` as absolute
 bundle directories, `CARD` as the matching DRM device directory and
-`AMD_ENGINE_DEVICE` as the specific idle card selector. Inspect VRAM and
+`MAD_ENGINE_DEVICE` as the specific idle card selector. Inspect VRAM and
 [the benchmark rules](../bench/PROTOCOL.md) first. Do not disturb another
 GPU session. Stop on a reset. Commands below write only private test data.
 
@@ -107,7 +107,7 @@ python3 -B "$tests/analyze.py" compare "$private/base.jsonl" "$private/bench.jso
 
 The template comparison used the existing CPU reference in a separate
 private process after reserving free loopback port 8799. Start
-`"$AMD_ENGINE_LLAMA_REF/bin/llama-server" -m "$AMD_ENGINE_MODEL" -ngl 0 --host 127.0.0.1 --port 8799 --jinja --no-warmup -t 4 -c 2048`
+`"$MAD_ENGINE_LLAMA_REF/bin/llama-server" -m "$MAD_ENGINE_MODEL" -ngl 0 --host 127.0.0.1 --port 8799 --jinja --no-warmup -t 4 -c 2048`
 only if that port is free. After readiness run
 `cargo test --release --locked -p template --test vs_server -- --nocapture`.
 Require the actual comparison count and terminate only the test process.

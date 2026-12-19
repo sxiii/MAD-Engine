@@ -18,8 +18,8 @@
 # Stops at the first kernel amdgpu message. Results: bench/results/F24-<stamp>/.
 set -uo pipefail
 compositors='Hyprland|sway|kwin_wayland|gnome-shell|niri|river|labwc|weston'
-if [[ -z ${AMD_ENGINE_INHIBIT:-} ]] && command -v systemd-inhibit >/dev/null; then
-    AMD_ENGINE_INHIBIT=1 exec systemd-inhibit --what=idle:sleep --who="${0##*/}" --why="GPU capture" "$0" "$@"
+if [[ -z ${MAD_ENGINE_INHIBIT:-} ]] && command -v systemd-inhibit >/dev/null; then
+    MAD_ENGINE_INHIBIT=1 exec systemd-inhibit --what=idle:sleep --who="${0##*/}" --why="GPU capture" "$0" "$@"
 fi
 cd "$(dirname "$0")/.."
 desktop=0 trace=1

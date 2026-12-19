@@ -13,7 +13,7 @@ from h00_lab import Lab
 from h00_live_safety import Client, plan
 from h20_order import FinalToken
 
-CLI = Path(os.getenv("HARNESS_CLI", "target/release/crimson")).resolve()
+CLI = Path(os.getenv("HARNESS_CLI", "target/release/mad-engine")).resolve()
 
 
 class LateAnswer(FinalToken):

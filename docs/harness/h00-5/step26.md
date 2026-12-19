@@ -64,14 +64,14 @@ cp "$data/fixture.diff" "$out/"
 cargo clippy --offline --locked --release -p agent -p cli --all-targets -- -D warnings
 cargo clippy --offline --locked --release -p agent -p cli --features agent/native,agent/blink,agent/h20-demo --all-targets -- -D warnings
 cargo build --offline --locked --release -p cli --features native
-cp target/release/crimson "$out/native"
+cp target/release/mad-engine "$out/native"
 cargo build --offline --locked --release -p cli -p server
-cp target/release/crimson "$out/verified"
+cp target/release/mad-engine "$out/verified"
 cargo build --offline --locked --release -p cli --features blink
-cp target/release/crimson "$out/blink"
+cp target/release/mad-engine "$out/blink"
 cargo build --offline --locked --release -p cli -p server
-cmp target/release/crimson "$out/verified"
-sha256sum "$out"/{native,verified,blink} target/release/crimson-server target/step17/b >"$out/binaries.sha256"
+cmp target/release/mad-engine "$out/verified"
+sha256sum "$out"/{native,verified,blink} target/release/mad-engine-server target/step17/b >"$out/binaries.sha256"
 cargo test --release --offline --locked -p agent -p cli >"$out/unit.log" 2>&1
 cargo test --release --offline --locked -p agent --features native,blink,h20-demo >"$out/native.log" 2>&1
 export HARNESS_CLI="$PWD/$out/verified"
@@ -83,7 +83,7 @@ HARNESS_CLI="$PWD/$out/blink" HARNESS_DIAGNOSTIC="$PWD/runs/decision/diagnostic"
 python3 -B tools/harness/h00_25_verify.py "$HARNESS_CLI" >"$out/switch.jsonl"
 python3 -B tools/harness/test_h00_architecture.py -v >"$out/architecture.log" 2>&1
 cargo build --offline --locked --release -p cli -p server
-cmp target/release/crimson "$out/verified"
+cmp target/release/mad-engine "$out/verified"
 ```
 
 The hardware checks need the installed local weights. Follow the local

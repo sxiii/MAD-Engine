@@ -296,7 +296,7 @@ def main():
     ap.add_argument("--max-size", type=int, help="leave out the suite's sizes above this")
     ap.add_argument("--only", help="substring of the case id, or 'border' for all chunk boundaries")
     ap.add_argument("--seeds", type=int, default=0, help="sampled runs per case beside the greedy one")
-    ap.add_argument("--model", default="amd-engine", help="the request's model field")
+    ap.add_argument("--model", default="mad-engine", help="the request's model field")
     ap.add_argument("--think", choices=["on", "off"], help="chat_template_kwargs.enable_thinking")
     cache = ap.add_mutually_exclusive_group()
     cache.add_argument("--no-cache", action="store_true", help="cache_prompt false on every request")

@@ -11,8 +11,8 @@ import tomllib
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-CLI = Path(os.getenv("HARNESS_CLI", ROOT / "target/release/crimson")).resolve()
-SERVER = Path(os.getenv("HARNESS_SERVER", ROOT / "target/release/crimson-server")).resolve()
+CLI = Path(os.getenv("HARNESS_CLI", ROOT / "target/release/mad-engine")).resolve()
+SERVER = Path(os.getenv("HARNESS_SERVER", ROOT / "target/release/mad-engine-server")).resolve()
 
 
 def runtime_deps(manifest):
@@ -97,7 +97,7 @@ class Startup(unittest.TestCase):
                 ("agent run --ctx 16384", "pass engine options to the HTTP server"),
                 ("agent chat --per-call 262145", "invalid budget"),
             ]:
-                self.assertEqual(run(CLI, command, 2).stderr.strip(), "crimson: " + error)
+                self.assertEqual(run(CLI, command, 2).stderr.strip(), "mad-engine: " + error)
             for command, error in [
                 ("--port 1 --port 2", "duplicate --port"),
                 ("--offline --host 0.0.0.0", "requires a numeric loopback listener"),
@@ -105,7 +105,7 @@ class Startup(unittest.TestCase):
                 ("--no-such", "unknown argument"),
             ]:
                 self.assertIn(error, run(SERVER, command, 2).stderr)
-            self.assertIn("crimson-server", run(SERVER, "--version").stdout)
+            self.assertIn("mad-engine-server", run(SERVER, "--version").stdout)
             self.assertFalse((home / "state").exists())
             run(CLI, "agent pin note --json")
             data = json.loads(run(CLI, "agent status --json --offline --port 1").stdout)

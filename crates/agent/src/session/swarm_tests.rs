@@ -26,7 +26,7 @@ impl Worker {
         let n = self.seats.load(Ordering::Acquire);
         if uri.path() == "/v1/models" {
             return json!({"data":[{"id":"private","meta":{
-            "chat_protocol":"amd-engine-chat-v1","engine":{
+            "chat_protocol":"mad-engine-chat-v1","engine":{
                 "seqs":n,"seq_ctx":32768,"kv_hot":32768,"isolated_swarm":true,
                 "park":3,"park_budget_bytes":1048576,"checkpoint_capacity_bytes":1048576,
                 "resident_host_kv_bytes":0,"host_cache_budget_bytes":null,

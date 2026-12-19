@@ -20,7 +20,7 @@ def fixture(p):
         "plan": digest(p),
         "builds": {
             build: {
-                k: digest([build, k]) for k in ("probe4", "crimson", "crimson-server")
+                k: digest([build, k]) for k in ("probe4", "mad-engine", "mad-engine-server")
             }
             for build in ("base", "candidate")
         },

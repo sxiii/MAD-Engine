@@ -6,8 +6,8 @@ run in it. It takes the binaries of any build state as arguments, so A, B and C 
 ```sh
 cd ~/AMD-Engine-h00
 A=~/AMD-Engine-h00-a/target/release
-tools/harness/h00_control.py $A/crimson                                # 30 checks, 30 s, no GPU, no model
-tools/harness/h00_control.py $A/crimson --card $A/crimson-server    # one more with the real model
+tools/harness/h00_control.py $A/mad-engine                                # 30 checks, 30 s, no GPU, no model
+tools/harness/h00_control.py $A/mad-engine --card $A/mad-engine-server    # one more with the real model
 ```
 
 Run the control first on every new machine, kernel and build state. `h00_suite.py` includes it as `lab-control`.

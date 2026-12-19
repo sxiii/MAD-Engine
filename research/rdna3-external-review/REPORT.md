@@ -159,7 +159,7 @@ implementations are independent. There was no fork build, script execution or de
   default subgroup 64, required sizes 32–64. On Windows the unverified proprietary AMD driver
   stops before cooperative pipeline creation with the opt-in setting. Vendor marketing names
   do not select a tuning profile.
-* With `AMD_ENGINE_NO_WMMA=1`, extension enablement and eager matrix creation are skipped.
+* With `MAD_ENGINE_NO_WMMA=1`, extension enablement and eager matrix creation are skipped.
   A capability check rejects a cooperative module before Vulkan sees it. Text ingestion uses
   the existing step/window path, including native MTP. Direct bulk prefill and vision are
   refused. The [scalar kernel](../../kernels/gemm_scalar.comp) is a separate dense test
@@ -373,8 +373,8 @@ of the pinned XT revision for XT. No external build scripts are needed.
 
 ```sh
 export CARGO_TARGET_DIR="$PWD/target/review"
-export AMD_ENGINE_DEVICE='7900 XTX'
-export AMD_ENGINE_MODEL="$HOME/Downloads/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf"
+export MAD_ENGINE_DEVICE='7900 XTX'
+export MAD_ENGINE_MODEL="$HOME/Downloads/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf"
 ./check.sh
 bash tools/check-spec.sh
 
@@ -394,8 +394,8 @@ python3 tools/rdna3/stats.py "$CARGO_TARGET_DIR/release/examples/shaderstats"
 PF_F16=1 PF_MAX_TOK=1024 cargo test --release --locked -p engine --features kernel-tuning --test spec_parity -- paired_decode --exact --ignored --nocapture
 
 # P1.1. Repeat the forced dense reference with PF_SPLIT=1 and repeat the Q8 tests above in this mode.
-AMD_ENGINE_NO_WMMA=1 cargo test --release --locked -p engine --test gemm -- tile_edges --exact --ignored --nocapture
-AMD_ENGINE_NO_WMMA=1 cargo test --release --locked -p engine --test gemm -- gemm_vs_reference --exact --ignored --nocapture
+MAD_ENGINE_NO_WMMA=1 cargo test --release --locked -p engine --test gemm -- tile_edges --exact --ignored --nocapture
+MAD_ENGINE_NO_WMMA=1 cargo test --release --locked -p engine --test gemm -- gemm_vs_reference --exact --ignored --nocapture
 cargo test --release --locked -p model --test ple_cache -- --include-ignored --nocapture
 cargo +stable check --locked --offline --target x86_64-pc-windows-gnu -p server --features transfer-profile
 # SYSROOT contains the MinGW target include directory, including assert.h.

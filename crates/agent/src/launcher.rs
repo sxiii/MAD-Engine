@@ -46,7 +46,7 @@ async fn validate(port: u16) -> Result<()> {
     timeout(Duration::from_secs(5), engine.config())
         .await
         .with_context(|| format!("127.0.0.1:{port} did not answer the engine check"))?
-        .with_context(|| format!("127.0.0.1:{port} is not a compatible Crimson server"))?;
+        .with_context(|| format!("127.0.0.1:{port} is not a compatible MAD-Engine server"))?;
     Ok(())
 }
 
@@ -54,7 +54,7 @@ pub(super) async fn connect(port: u16) -> Result<Option<Server>> {
     tokio::select! {
         _=signals::stop()=>bail!("engine startup cancelled"),
         result=timeout(Duration::from_secs(60),start(port))=>{
-            result.context("engine startup timed out. Run crimson server to see diagnostics")?
+            result.context("engine startup timed out. Run mad-engine server to see diagnostics")?
         }
     }
 }
@@ -64,8 +64,8 @@ async fn start(port: u16) -> Result<Option<Server>> {
         validate(port).await?;
         return Ok(None);
     }
-    let path = std::env::current_exe()?.with_file_name("crimson-server");
-    eprintln!("Crimson · Starting local engine on 127.0.0.1:{port} …");
+    let path = std::env::current_exe()?.with_file_name("mad-engine-server");
+    eprintln!("MAD-Engine · Starting local engine on 127.0.0.1:{port} …");
     let mut command = Command::new(&path);
     command
         .args([
@@ -98,7 +98,7 @@ async fn start(port: u16) -> Result<Option<Server>> {
     }
     let mut server = Server(command.spawn().with_context(|| {
         format!(
-            "cannot start {}. Install crimson-server beside crimson",
+            "cannot start {}. Install mad-engine-server beside mad-engine",
             path.display()
         )
     })?);
@@ -131,7 +131,7 @@ async fn start(port: u16) -> Result<Option<Server>> {
             let tail = diagnostics.join().unwrap_or_default();
             let detail = ui::clean(&String::from_utf8_lossy(&tail));
             bail!(
-                "local engine exited ({status}). Check crimson server --print-config.\n{}",
+                "local engine exited ({status}). Check mad-engine server --print-config.\n{}",
                 detail.trim()
             );
         }

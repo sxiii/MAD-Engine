@@ -50,7 +50,7 @@ pub(crate) async fn stop() {
 pub(crate) fn pass_on() {
     let number = LAST.load(Ordering::Relaxed);
     if number != 0 {
-        eprintln!("crimson: stopped by a signal, the session is saved");
+        eprintln!("mad-engine: stopped by a signal, the session is saved");
         // SAFETY: both calls take plain numbers.
         unsafe {
             libc::signal(number, libc::SIG_DFL);

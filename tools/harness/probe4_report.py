@@ -61,7 +61,7 @@ def evaluate(p, events):
                         "missing hardware manifest",
                     )
                 for build in ("base", "candidate"):
-                    for binary in ("probe4", "crimson", "crimson-server"):
+                    for binary in ("probe4", "mad-engine", "mad-engine-server"):
                         require(
                             re.fullmatch("[a-f0-9]{64}", meta["builds"][build][binary]),
                             "binary hash",

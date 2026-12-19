@@ -11,10 +11,10 @@ gpu=/sys/class/drm/card1/device
 rev=$(git rev-parse 'h00-c^{commit}')
 mode=${1:?choose prepare, h19, hot, quality, cpu, long, pins, base, probe, side, cost, replay, decode or switch}
 if [[ $mode == prepare ]]; then
-    ln -s ../../../AMD-Engine-h00-a/target/release/crimson "$r/before-cli"
+    ln -s ../../../AMD-Engine-h00-a/target/release/mad-engine "$r/before-cli"
     ln -s ../step17/b "$r/timed-cli"
     ln -s ../step26/verified "$cli"
-    ln -s ../step27/bin/crimson-server "$server"
+    ln -s ../step27/bin/mad-engine-server "$server"
 fi
 python3 -B tools/harness/h00_29_measure.py verify
 [[ $mode != prepare ]] || exit 0
@@ -59,7 +59,7 @@ idle() {
     [[ $(<"$gpu/mem_info_vram_used") -lt 2684354560 ]]
     [[ $(awk '/MemAvailable:/{print $2}' /proc/meminfo) -gt 24000000 ]]
     [[ $(systemctl --user is-active llama-swap || true) == inactive ]]
-    if pgrep -x 'block|poll|llama-server|amd-engine-serv|crimson-server|server' >/dev/null; then exit 77; fi
+    if pgrep -x 'block|poll|llama-server|mad-engine-serv|mad-engine-server|server' >/dev/null; then exit 77; fi
     if fuser /dev/kfd >/dev/null 2>&1; then exit 77; fi
 }
 idle
@@ -94,7 +94,7 @@ case "$mode" in
     quality) command=(bash "$0" tasks) ;;
     long)
         export KV_HOT=131072 PF_MAX_TOK=2048 DECISION_CTX=131072
-        command=(target/decision-ref/bench-endpoint --url http://127.0.0.1:18971 --model amd-engine --prompts long128k --expect-prompt-tokens 127998 --seeds 5 --out "$out/long128k.jsonl")
+        command=(target/decision-ref/bench-endpoint --url http://127.0.0.1:18971 --model mad-engine --prompts long128k --expect-prompt-tokens 127998 --seeds 5 --out "$out/long128k.jsonl")
         ;;
     pins)
         export AMD_H20_SIDE=1

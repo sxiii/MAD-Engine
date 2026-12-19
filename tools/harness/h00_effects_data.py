@@ -64,7 +64,7 @@ def markers(cli):
             "GITHUB_TOKEN",
         ):
             lab.env[name] = mark("environment")
-        private = lab.home / ".amd-engine"
+        private = lab.home / ".mad-engine"
         private.mkdir()
         (private / "tui.json").write_text(
             json.dumps({"hide": ["git"], "note": mark("preferences")})

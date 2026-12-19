@@ -6,7 +6,7 @@ default. [Model-specific checks and cost comparison](harness/h00-5/step24.md) ·
 ## Use
 
 ```sh
-crimson agent chat --workspace "$PROJECT" --direct-intents \
+mad-engine agent chat --workspace "$PROJECT" --direct-intents \
     --tool-routing bm25 --tool-cache mixed --tool-catalog configs/tool-routing/catalog.json
 ```
 

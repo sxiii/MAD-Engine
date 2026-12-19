@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """TODO G3: agent traffic against a chat endpoint for a fixed time, with the card and the server sampled.
 
-    tools/soak.py --url http://127.0.0.1:8080 --model amd-engine --minutes 120 --out DIR
+    tools/soak.py --url http://127.0.0.1:8080 --model mad-engine --minutes 120 --out DIR
 
 One conversation at a time, as an agent client drives it: the first request of `qwen-toolcall`
 (system prompt, 10 tools, a task), then per turn the model's answer goes into the history with a tool
@@ -306,13 +306,13 @@ class Soak:
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--url", default="http://127.0.0.1:8080")
-    p.add_argument("--model", default="amd-engine")
+    p.add_argument("--model", default="mad-engine")
     p.add_argument("--minutes", type=float, default=120)
     p.add_argument("--out", required=True)
     p.add_argument("--tokens", type=int, default=1024, help="max_tokens of a turn")
     p.add_argument("--max-prompt", type=int, default=200000, help="start the conversation again past this")
     p.add_argument("--images", action="store_true")
-    p.add_argument("--process", default="crimson-server", help="server process name for the RSS column")
+    p.add_argument("--process", default="mad-engine-server", help="server process name for the RSS column")
     p.add_argument("--timeout", type=float, default=900)
     p.add_argument("--seed", type=int, default=1)
     a = p.parse_args()

@@ -177,8 +177,8 @@ for item in before:89891eb h19:70a0bd1 release:6073b07; do
     tag=${item%:*}
     git worktree add --detach "$out/$tag-src" "${item#*:}"
     cargo build --manifest-path "$out/$tag-src/Cargo.toml" --locked --offline \
-        --release -p cli --bin crimson --message-format=json >"$out/build.jsonl"
-    cp "$out/$tag-src/target/release/crimson" "$out/$tag"
+        --release -p cli --bin mad-engine --message-format=json >"$out/build.jsonl"
+    cp "$out/$tag-src/target/release/mad-engine" "$out/$tag"
 done
 for name in growth repeat; do
     python3 -B tools/harness/h00_store.py "$out/release" --only growth --out "$out/$name.jsonl"

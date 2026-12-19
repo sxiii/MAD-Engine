@@ -114,7 +114,7 @@ fn generic_opens_are_isolated_from_the_table_environment() {
             "generic_opens_are_isolated_from_the_table_environment",
         ])
         .env("NGRAM_TEST_PROJECTOR", projector)
-        .env("AMD_ENGINE_NGRAM", table)
+        .env("MAD_ENGINE_NGRAM", table)
         .status()
         .unwrap();
     assert!(status.success());

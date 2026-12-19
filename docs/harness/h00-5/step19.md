@@ -75,29 +75,29 @@ cargo test --release --offline --locked -p agent
 cargo test --release --offline --locked -p server -p cli
 cargo test --release --offline --locked -p agent --features native backend:: >"$out/contracts.log" 2>&1
 cargo build --offline --locked --release -p cli -p server
-cp target/release/crimson "$out/candidate"
+cp target/release/mad-engine "$out/candidate"
 cargo build --offline --locked --release -p cli --features native
-cp target/release/crimson "$out/native"
+cp target/release/mad-engine "$out/native"
 export HARNESS_CLI="$PWD/$out/candidate"
 python3 -B tools/harness/h00_19_verify.py "$out" >"$out/host.jsonl"
 python3 -B tools/harness/test_h00_boundaries.py -v
 python3 -B tools/harness/test_h00_architecture.py -v
 python3 -B tools/harness/test_cli.py
-python3 -B tools/harness/h00_status.py "$HARNESS_CLI" target/release/crimson-server --portable
+python3 -B tools/harness/h00_status.py "$HARNESS_CLI" target/release/mad-engine-server --portable
 python3 -B tools/harness/h00_live_safety.py "$HARNESS_CLI" --out "$out/live.jsonl"
 python3 -B tools/harness/h00_golden.py "$HARNESS_CLI" --compare bench/results/H00-20261216/golden-a.json --write "$out/candidate.json"
 cmp target/step18/candidate.json "$out/candidate.json"
 cargo build --offline --locked --release -p cli --features blink
-cp target/release/crimson "$out/blink"
+cp target/release/mad-engine "$out/blink"
 HARNESS_CLI="$PWD/$out/blink" HARNESS_DIAGNOSTIC=runs/decision/diagnostic python3 -B tools/harness/test_cli.py -v -k shadow
 cargo build --offline --locked --release -p cli -p server
-cmp target/release/crimson "$out/candidate"
+cmp target/release/mad-engine "$out/candidate"
 ```
 
 The following checks require the installed checkpoints and a free local XTX. The reload runner owns its private server on port 18094 and checks memory and driver messages. The 27B runner starts a separate local CPU server. The case table requires all three named Rust cases, the observed CLI and the real reload. Child peak memory is the cumulative high-water mark. Wall times include process startup.
 
 ```sh
-python3 -B tools/harness/h00_19_verify.py "$out" --reload target/release/crimson-server >"$out/reload.jsonl"
+python3 -B tools/harness/h00_19_verify.py "$out" --reload target/release/mad-engine-server >"$out/reload.jsonl"
 cat "$out/host.jsonl" "$out/reload.jsonl" >"$out/cases.jsonl"
 python3 -B tools/harness/h00_19_verify.py "$out" --table >"$out/results.md"
 python3 -B tools/harness/h00_17_native.py "$out/native" >"$out/native.jsonl"

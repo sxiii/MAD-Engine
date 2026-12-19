@@ -1,15 +1,15 @@
 //! Where the files around the engine are found: the model's first shard, the vision projector and
 //! the benchmark prompts. The model crate also checks for renamed pairs in the model directories.
 //!
-//! Model: `AMD_ENGINE_MODEL` if set (and nothing else then), otherwise the first that exists of
-//! `./models/`, the build checkout's `models/` (source builds only), `$XDG_DATA_HOME/amd-engine/`
-//! (`~/.local/share/amd-engine/`) and `~/Downloads/`.
+//! Model: `MAD_ENGINE_MODEL` if set (and nothing else then), otherwise the first that exists of
+//! `./models/`, the build checkout's `models/` (source builds only), `$XDG_DATA_HOME/mad-engine/`
+//! (`~/.local/share/mad-engine/`) and `~/Downloads/`.
 //! Projector: `AMD_MMPROJ` if set, otherwise beside the model, then the same directories.
 //! DFlash2 drafter (optional): `AMD_DFLASH` if set, otherwise beside the model or in the same directories,
 //! directly or under `Qwen4-35B-A3B-dflash2-unsloth/`.
-//! Reference build of llama.cpp (parity tests only): `AMD_ENGINE_LLAMA_REF`, otherwise
+//! Reference build of llama.cpp (parity tests only): `MAD_ENGINE_LLAMA_REF`, otherwise
 //! `~/llama.cpp-qwen4/build-ref`.
-//! Prompts: `AMD_ENGINE_WORKLOADS` if set, then `./bench/workloads/`, then `bench/workloads/` of the
+//! Prompts: `MAD_ENGINE_WORKLOADS` if set, then `./bench/workloads/`, then `bench/workloads/` of the
 //! checkout this crate was built from (source builds only).
 
 use std::path::{Path, PathBuf};
@@ -28,7 +28,7 @@ fn env_path(key: &str) -> Option<PathBuf> {
 /// Portable XTX bundles must never search or disclose the builder's checkout.
 /// Cargo tracks changes to option_env! when switching between build modes.
 pub fn build_checkout() -> Option<&'static Path> {
-    if option_env!("AMD_ENGINE_PORTABLE").is_some() {
+    if option_env!("MAD_ENGINE_PORTABLE").is_some() {
         return None;
     }
     Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2)
@@ -48,7 +48,7 @@ pub fn model_dirs() -> Vec<PathBuf> {
     if let Some(share) =
         env_path("XDG_DATA_HOME").or_else(|| home.as_ref().map(|h| h.join(".local/share")))
     {
-        dirs.push(share.join("amd-engine"));
+        dirs.push(share.join("mad-engine"));
     }
     dirs
 }
@@ -60,7 +60,7 @@ fn data_dirs() -> Vec<PathBuf> {
 }
 
 pub fn model_override() -> Option<PathBuf> {
-    env_path("AMD_ENGINE_MODEL")
+    env_path("MAD_ENGINE_MODEL")
 }
 
 /// Every path the model's first shard is looked for at, in order.
@@ -88,7 +88,7 @@ fn tried(paths: &[PathBuf]) -> String {
 pub fn find_model() -> Result<PathBuf, String> {
     model().ok_or_else(|| {
         format!(
-            "model not found (tried {}); set AMD_ENGINE_MODEL to the path of {MODEL_FILE}",
+            "model not found (tried {}); set MAD_ENGINE_MODEL to the path of {MODEL_FILE}",
             tried(&model_candidates())
         )
     })
@@ -161,10 +161,10 @@ pub fn dflash(name: &str) -> Option<PathBuf> {
 }
 
 /// The CPU-only llama.cpp build some parity tests compare against (its `bin/` holds `llama-tokenize`,
-/// `llama-debug` and `libggml-base.so`): `AMD_ENGINE_LLAMA_REF`, otherwise
+/// `llama-debug` and `libggml-base.so`): `MAD_ENGINE_LLAMA_REF`, otherwise
 /// `~/llama.cpp-qwen4/build-ref`. Those tests skip when it is absent.
 pub fn reference_build() -> PathBuf {
-    env_path("AMD_ENGINE_LLAMA_REF").unwrap_or_else(|| {
+    env_path("MAD_ENGINE_LLAMA_REF").unwrap_or_else(|| {
         env_path("HOME")
             .unwrap_or_default()
             .join("llama.cpp-qwen4/build-ref")
@@ -173,7 +173,7 @@ pub fn reference_build() -> PathBuf {
 
 /// The directories benchmark prompts and captured requests are looked for in, in order.
 pub fn workload_dirs() -> Vec<PathBuf> {
-    let mut dirs: Vec<PathBuf> = env_path("AMD_ENGINE_WORKLOADS").into_iter().collect();
+    let mut dirs: Vec<PathBuf> = env_path("MAD_ENGINE_WORKLOADS").into_iter().collect();
     dirs.push(PathBuf::from("bench/workloads"));
     if let Some(checkout) = build_checkout() {
         dirs.push(checkout.join("bench/workloads"));
@@ -205,7 +205,7 @@ pub fn prompt_path(name: &str) -> PathBuf {
     let name = name.strip_suffix(".txt").unwrap_or(name);
     find_workload(name, &["txt"]).unwrap_or_else(|| {
         panic!(
-            "prompt {name}.txt not found (tried {}); set AMD_ENGINE_WORKLOADS to its directory",
+            "prompt {name}.txt not found (tried {}); set MAD_ENGINE_WORKLOADS to its directory",
             tried(&workload_dirs())
         )
     })
@@ -229,7 +229,7 @@ mod tests {
             .unwrap();
         let dirs = model_dirs();
         assert_eq!(dirs[0], Path::new("models"));
-        let source = option_env!("AMD_ENGINE_PORTABLE").is_none();
+        let source = option_env!("MAD_ENGINE_PORTABLE").is_none();
         assert_eq!(dirs.contains(&checkout.join("models")), source);
         assert_eq!(
             workload_dirs().contains(&checkout.join("bench/workloads")),
@@ -239,7 +239,7 @@ mod tests {
 
     #[test]
     fn tracked_prompts_are_found() {
-        if option_env!("AMD_ENGINE_PORTABLE").is_some() {
+        if option_env!("MAD_ENGINE_PORTABLE").is_some() {
             assert_eq!(
                 workload_dirs().last().unwrap(),
                 Path::new("bench/workloads")

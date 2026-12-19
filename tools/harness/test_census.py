@@ -260,7 +260,7 @@ class Census(unittest.TestCase):
         )
         result = subprocess.check_output(
             [
-                os.getenv("HARNESS_CLI", "target/release/crimson"),
+                os.getenv("HARNESS_CLI", "target/release/mad-engine"),
                 "agent",
                 "run",
                 "--json",

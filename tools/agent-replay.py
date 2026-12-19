@@ -357,7 +357,7 @@ class Session:
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--url", default="http://127.0.0.1:18090")
-    p.add_argument("--model", default="amd-engine")
+    p.add_argument("--model", default="mad-engine")
     p.add_argument("--block", choices="ABCDEFGH", required=True)
     p.add_argument("--out", required=True)
     p.add_argument("--seed", type=int, default=1)

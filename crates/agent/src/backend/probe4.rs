@@ -200,7 +200,7 @@ pub(crate) fn dispatched(check: &str, prepared: bool) -> Option<Window> {
         start: Instant::now(),
         _cancel: Cancel(stop.clone()),
     };
-    let p95 = std::env::var("CRIMSON_PROBE4_P95_NS")
+    let p95 = std::env::var("MAD_ENGINE_PROBE4_P95_NS")
         .ok()
         .and_then(|v| v.parse::<u64>().ok())
         .filter(|n| *n > 0);

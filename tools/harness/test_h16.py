@@ -48,7 +48,7 @@ class Edits(unittest.TestCase):
         self.file = self.project / "a.py"
         self.file.write_text("a = 1\nb = 2\n")
         self.env = dict(os.environ, AMD_AGENT_HOME=str(self.root / "state"))
-        self.cli = os.getenv("HARNESS_CLI", "target/release/crimson")
+        self.cli = os.getenv("HARNESS_CLI", "target/release/mad-engine")
 
     def command(self, *args, ok=True):
         p = subprocess.run(

@@ -53,7 +53,7 @@ impl Backend {
         worker: &mut Option<std::thread::JoinHandle<()>>,
     ) -> Result<Self> {
         #[cfg(feature = "probe4")]
-        if checkpoint.is_none() && std::env::var("CRIMSON_PROBE4").as_deref() == Ok("shadow") {
+        if checkpoint.is_none() && std::env::var("MAD_ENGINE_PROBE4").as_deref() == Ok("shadow") {
             let (app, thread) = server::startup::start_probe_lab(args).context("engine startup")?;
             *worker = Some(thread);
             let mut backend = Self::native(server::api::router(app.clone()));
@@ -83,7 +83,7 @@ impl Backend {
                 Ok(None) => json!({"source":source,"candidate":null}),
                 Err(_) => json!({
                     "source":source,
-                    "choice":"ambiguous or incompatible candidates, set AMD_ENGINE_MODEL explicitly"
+                    "choice":"ambiguous or incompatible candidates, set MAD_ENGINE_MODEL explicitly"
                 }),
             }
         })

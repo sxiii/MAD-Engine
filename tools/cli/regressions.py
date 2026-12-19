@@ -152,7 +152,7 @@ class Regressions(unittest.TestCase):
         self.script.write_text("[]")
         home = self.root / "link"
         home.symlink_to(self.root)
-        config = self.root / ".amd-engine"
+        config = self.root / ".mad-engine"
         config.mkdir()
         (config / "tui.json").symlink_to(self.root / "prefs")
         (self.root / "prefs").write_text('{"ascii":true}')
@@ -173,7 +173,7 @@ class Regressions(unittest.TestCase):
             term.close()
 
     def test_bad_config_and_absolute_path(self):
-        config = self.root / ".amd-engine/mcp.json"
+        config = self.root / ".mad-engine/mcp.json"
         config.parent.mkdir()
         config.write_text("[]")
         self.script.write_text(json.dumps([response()]))

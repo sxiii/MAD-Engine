@@ -258,9 +258,9 @@ so a failed pin probe cannot mask the APPEND result.
 
 ```sh
 export AMD_H20_SIDE=1 DECISION_CTX=262144 KV_HOT=65536 PF_MAX_TOK=1024
-bash tools/decision/xtx.sh target/release/crimson-server target/pins11-new \
+bash tools/decision/xtx.sh target/release/mad-engine-server target/pins11-new \
     python3 -B tools/harness/h20_revisions.py --port 18971
-bash tools/decision/xtx.sh target/release/crimson-server target/append11-new \
+bash tools/decision/xtx.sh target/release/mad-engine-server target/append11-new \
     python3 -B tools/harness/h20_append.py --port 18971 --sizes 4096 --loads decode --revision "$(git rev-parse HEAD)"
 ```
 

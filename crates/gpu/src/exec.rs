@@ -17,7 +17,7 @@ impl Gpu {
                 .map_err(|e| Error::Shader(e.to_string()))?;
             if window_prefill() && matrix::cooperative(&code) {
                 return Err(Error::Missing(format!(
-                    "{name} needs cooperative matrices, disabled by AMD_ENGINE_NO_WMMA"
+                    "{name} needs cooperative matrices, disabled by MAD_ENGINE_NO_WMMA"
                 )));
             }
             let module = self

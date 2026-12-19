@@ -41,7 +41,7 @@ pub(super) fn offline(root: &Path, direct: bool, opts: &Options) -> Result<()> {
     };
     bail!(
         "agent --offline allows models list or saved status only, and {reason}. No model lookup or download. Leave it out for local \
-         inference: the agent connects to 127.0.0.1 only. crimson server --offline is the option \
+         inference: the agent connects to 127.0.0.1 only. mad-engine server --offline is the option \
          that keeps the server on this machine"
     )
 }

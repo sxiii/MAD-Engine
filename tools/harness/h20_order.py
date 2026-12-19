@@ -62,7 +62,7 @@ class FinalToken(Fixture):
 
 
 def admission(srv, proxy, mode):
-    opts = SimpleNamespace(cli=os.getenv("HARNESS_CLI", "target/release/crimson"), timeout=25)
+    opts = SimpleNamespace(cli=os.getenv("HARNESS_CLI", "target/release/mad-engine"), timeout=25)
     srv.delay = mode
     for event in (srv.admit, srv.waiting, srv.arrived):
         event.clear()
@@ -103,7 +103,7 @@ def admission(srv, proxy, mode):
 
 
 def exercise(srv, proxy):
-    opts = SimpleNamespace(cli=os.getenv("HARNESS_CLI", "target/release/crimson"), timeout=25)
+    opts = SimpleNamespace(cli=os.getenv("HARNESS_CLI", "target/release/mad-engine"), timeout=25)
     with chat(opts, proxy) as (_, send, read, wait):
         send("Answer once.")
         assert wait("text") == "LAST"

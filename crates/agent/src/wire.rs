@@ -1,4 +1,4 @@
-//! Crimson emits one JSON data line per SSE event. Keep bytes until LF.
+//! MAD-Engine emits one JSON data line per SSE event. Keep bytes until LF.
 use super::*;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};

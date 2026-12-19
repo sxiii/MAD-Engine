@@ -60,7 +60,7 @@ async fn capture() {
     let native = std::env::var("LQ2_NATIVE").as_deref() == Ok("1");
     let input = BufReader::new(File::open(path.join("requests.jsonl")).unwrap());
     let mut output = BufWriter::new(File::create_new(path.join("worker.jsonl")).unwrap());
-    let r = rig(262144, "{}").expect("set AMD_ENGINE_MODEL to the first Qwen4 shard");
+    let r = rig(262144, "{}").expect("set MAD_ENGINE_MODEL to the first Qwen4 shard");
     let compat = template::ChatTemplate::new(
         &std::fs::read_to_string(path.join("chat_template.jinja")).unwrap(),
     )

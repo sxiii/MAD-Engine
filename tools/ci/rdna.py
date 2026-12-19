@@ -64,7 +64,7 @@ def shim_environment(tools, chip):
         "AMDGPU_GPU_ID": chip,
         "NODEVICE_SELECT": "1",
         "MESA_SHADER_CACHE_DISABLE": "true",
-        "AMD_ENGINE_NO_WMMA": "0",
+        "MAD_ENGINE_NO_WMMA": "0",
     }
 
 

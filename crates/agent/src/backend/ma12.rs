@@ -116,7 +116,7 @@ async fn ma12_profile_transitions() -> Result<()> {
     let port = socket.local_addr()?.port();
     let router = axum::Router::new().fallback(|uri: axum::http::Uri, body: axum::body::Bytes| async move {
         if uri.path() == "/v1/models" {
-            return json!({"data":[{"id":"local","meta":{"chat_protocol":"amd-engine-chat-v1","engine":{"seq_ctx":4096,"seqs":1}}}]}).to_string();
+            return json!({"data":[{"id":"local","meta":{"chat_protocol":"mad-engine-chat-v1","engine":{"seq_ctx":4096,"seqs":1}}}]}).to_string();
         }
         assert_eq!(uri.path(), "/v1/chat/completions");
         let req: Value = serde_json::from_slice(&body).unwrap();

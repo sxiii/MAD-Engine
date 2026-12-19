@@ -177,7 +177,7 @@ fn main() -> Result<()> {
         _ => panic!("depth"),
     };
     let enabled =
-        cfg!(feature = "probe4") && std::env::var("CRIMSON_PROBE4").as_deref() == Ok("shadow");
+        cfg!(feature = "probe4") && std::env::var("MAD_ENGINE_PROBE4").as_deref() == Ok("shadow");
     let gpu = Gpu::new()?;
     assert!(gpu.name.contains("7900 XTX"));
     let (dw, _) = engine::weights::load(&gpu, &w.model, 1 << 30)?;

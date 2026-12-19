@@ -104,9 +104,9 @@ pre-existing output differences from changes introduced by this work.
 
   ```sh
   cargo build --release --locked -p cli -p server
-  target/release/amd-engine info
-  target/release/amd-engine-server --print-config
-  target/release/amd-engine --model "$FIRST_SHARD" quant-check
+  target/release/mad-engine info
+  target/release/mad-engine-server --print-config
+  target/release/mad-engine --model "$FIRST_SHARD" quant-check
   ```
 
 - [ ] **QM06 · Host · Rank and select one candidate.** For each changed role fill
@@ -149,7 +149,7 @@ A supported number format in one operation does not imply support in every row.
   observed values. Make missing kernels visible through the CLI. Keep startup
   disabled for the new layout in standard builds until QM28.
 - [ ] **QM11 · Host · Unify model selection.** Use the same resolver for server,
-  CLI and benchmark hashes. Preserve `--model` over `AMD_ENGINE_MODEL`, then
+  CLI and benchmark hashes. Preserve `--model` over `MAD_ENGINE_MODEL`, then
   `./models/`, the XDG data directory and the original Downloads fallback.
   Group shards once, check completeness and inspect actual metadata. Add single-file
   or other split counts only for a target that needs them. Exclude projectors,

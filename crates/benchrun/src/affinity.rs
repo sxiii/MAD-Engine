@@ -8,7 +8,7 @@ fn parse(value: Option<&str>) -> io::Result<Option<usize>> {
         Some(s) => s.parse().map(Some).map_err(|_| {
             io::Error::new(
                 ErrorKind::InvalidInput,
-                "AMD_ENGINE_CPU expects a CPU number or off",
+                "MAD_ENGINE_CPU expects a CPU number or off",
             )
         }),
     }
@@ -17,11 +17,11 @@ fn parse(value: Option<&str>) -> io::Result<Option<usize>> {
 /// Call after creating the GPU and initializing worker pools. Only this benchmark thread is
 /// pinned, until process exit. Never expand the inherited affinity mask.
 pub fn pin_from_env() -> io::Result<Option<usize>> {
-    let value = std::env::var("AMD_ENGINE_CPU");
+    let value = std::env::var("MAD_ENGINE_CPU");
     if matches!(value, Err(std::env::VarError::NotUnicode(_))) {
         return Err(io::Error::new(
             ErrorKind::InvalidInput,
-            "invalid AMD_ENGINE_CPU",
+            "invalid MAD_ENGINE_CPU",
         ));
     }
     let cpu = parse(value.ok().as_deref())?;
@@ -61,7 +61,7 @@ fn pin(n: usize) -> io::Result<()> {
 fn pin(_: usize) -> io::Result<()> {
     Err(io::Error::new(
         ErrorKind::Unsupported,
-        "AMD_ENGINE_CPU requires Linux",
+        "MAD_ENGINE_CPU requires Linux",
     ))
 }
 

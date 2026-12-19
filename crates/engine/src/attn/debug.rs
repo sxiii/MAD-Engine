@@ -4,7 +4,7 @@
 //! step's `out` is compared. The first diverging step localises the bug: step 0 = prep or the
 //! single-cell attention, a later step = the cache append or the position.
 //!
-//! `AMD_ENGINE_QWEN36=... cargo test -p engine --release --lib attn3_vs_reference -- --ignored --nocapture`
+//! `MAD_ENGINE_QWEN36=... cargo test -p engine --release --lib attn3_vs_reference -- --ignored --nocapture`
 
 use super::{AttnCache, AttnKernels, AttnScratch, AttnW};
 use crate::dense::{Dense, dense_chunks, part_bytes};
@@ -27,10 +27,10 @@ fn stat(a: &[f32], b: &[f32]) -> (f64, f64) {
 }
 
 #[test]
-#[ignore = "needs the GPU and AMD_ENGINE_QWEN36"]
+#[ignore = "needs the GPU and MAD_ENGINE_QWEN36"]
 fn attn3_vs_reference() {
-    let Ok(path) = std::env::var("AMD_ENGINE_QWEN36") else {
-        return eprintln!("AMD_ENGINE_QWEN36 absent, skipped");
+    let Ok(path) = std::env::var("MAD_ENGINE_QWEN36") else {
+        return eprintln!("MAD_ENGINE_QWEN36 absent, skipped");
     };
     let w = model::qwen35::open(&path).unwrap();
     let tok = tokenizer::Tokenizer::from_gguf(&w.model).unwrap();

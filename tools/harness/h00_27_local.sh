@@ -3,13 +3,13 @@
 set -eu
 out="$PWD/target/step27"
 mkdir -p "$out/bin"
-cli="$out/bin/crimson"
+cli="$out/bin/mad-engine"
 cmp -s "$cli" target/step26/verified || cp target/step26/verified "$cli"
-srv="$out/bin/crimson-server"
+srv="$out/bin/mad-engine-server"
 if [[ ! -x "$srv" ]]; then
-    cp target/release/crimson-server "$srv"
+    cp target/release/mad-engine-server "$srv"
 fi
-sed 's@target/release/crimson-server@target/step27/bin/crimson-server@' target/step26/binaries.sha256 | sha256sum --quiet -c -
+sed 's@target/release/mad-engine-server@target/step27/bin/mad-engine-server@' target/step26/binaries.sha256 | sha256sum --quiet -c -
 export TMPDIR="$out/home" HARNESS_CLI="$cli" CARGO_NET_OFFLINE=true
 mkdir -p "$TMPDIR" "$out/old"
 failed=0
@@ -44,7 +44,7 @@ model)
     trial crash python3 -B tools/harness/h00_25_faults.py "$cli"
     ;;
 effects)
-    trial effects python3 -B tools/harness/h00_effects.py "$cli" "$srv" --checkout "$out/src" --blink "$out/blink/release/crimson" "$out/blink/release/crimson-server" --out "$out/effects.jsonl"
+    trial effects python3 -B tools/harness/h00_effects.py "$cli" "$srv" --checkout "$out/src" --blink "$out/blink/release/mad-engine" "$out/blink/release/mad-engine-server" --out "$out/effects.jsonl"
     ;;
 *) exit 2 ;;
 esac

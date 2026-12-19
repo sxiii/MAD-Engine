@@ -22,7 +22,7 @@ def probe(out):
     rows = []
     for mode in ("default", "off", "low", "high", "xhigh", "zero"):
         req = {
-            "model": "amd-engine",
+            "model": "mad-engine",
             "messages": [{"role": "user", "content": "Compute 307 + 405."}],
             "seed": 11,
             "max_tokens": 128,

@@ -4,9 +4,9 @@
 # nothing but glibc, libgcc_s and libm: the Vulkan loader is opened at run time, so what this needs is
 # a loader and an ICD, not a bundled stack.
 #
-# The model files are 32 GB and are not part of the package; `amd-engine info` names the file it is
+# The model files are 32 GB and are not part of the package; `mad-engine info` names the file it is
 # missing. See the README's "Get the model".
-pkgname=amd-engine-bin
+pkgname=mad-engine-bin
 pkgver=0.2.0
 pkgrel=1
 pkgdesc="Qwen4-35B-A3B inference engine for Radeon RDNA3: Vulkan compute, OpenAI- and Anthropic-compatible server"
@@ -21,12 +21,12 @@ optdepends=(
 # The binaries keep their symbols on purpose: a GPU hang is debugged from a coredump
 # (tools/devcoredump-saver.sh in the repository).
 options=('!strip' '!buildflags' 'staticlibs')
-source=("https://github.com/sxiii/MAD-Engine/releases/download/v${pkgver}/amd-engine-v${pkgver}-x86_64-linux.tar.xz")
+source=("https://github.com/sxiii/MAD-Engine/releases/download/v${pkgver}/mad-engine-v${pkgver}-x86_64-linux.tar.xz")
 sha256sums=('dfc9ae527298e4ce65fa3c04f453bdc98b6310f199bf2a44af2de7397a6ecde4')
 
 package() {
-  install -Dm755 amd-engine "$pkgdir"/usr/bin/amd-engine
-  install -Dm755 amd-engine-server "$pkgdir"/usr/bin/amd-engine-server
+  install -Dm755 mad-engine "$pkgdir"/usr/bin/mad-engine
+  install -Dm755 mad-engine-server "$pkgdir"/usr/bin/mad-engine-server
   install -Dm755 bench-endpoint "$pkgdir"/usr/bin/bench-endpoint
   install -Dm644 "$srcdir"/LICENSE "$pkgdir"/usr/share/licenses/$pkgname/LICENSE
   install -Dm644 "$srcdir"/THIRD-PARTY-NOTICES.md "$pkgdir"/usr/share/doc/$pkgname/THIRD-PARTY-NOTICES.md

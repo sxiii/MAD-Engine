@@ -11,7 +11,7 @@ import tempfile
 import termios
 import time
 
-BIN = os.getenv("HARNESS_CLI", "target/release/crimson")
+BIN = os.getenv("HARNESS_CLI", "target/release/mad-engine")
 F5 = b"\x1b[15~"
 DOWN = b"\x1b[B"
 ESC = b"\x1b"
@@ -86,7 +86,7 @@ def basic():
             term.send(F5)
             term.until("Effort low")
             term.send(ESC)
-            term.until("Crimson")
+            term.until("MAD-Engine")
             term.until("Grüße 水á")
             term.send(F5)
             term.until("Effort low")
@@ -102,7 +102,7 @@ def basic():
             term.send(ESC)
             # The numeric dialog itself also contains the draft. Wait for
             # the underlying transcript before sending a new Enter event.
-            term.until("Crimson")
+            term.until("MAD-Engine")
             term.until("Grüße 水á")
             term.send(b"\r")
             term.until("OK ]evil")

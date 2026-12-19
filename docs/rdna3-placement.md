@@ -58,7 +58,7 @@ plan. Pass the cap separately on replay. The planner ignores previously
 computed free bytes and cap fields.
 
 ```sh
-PF_MAX_TOK=1024 target/release/crimson-server --ctx 65536 --kv q8 --spec 0 \
+PF_MAX_TOK=1024 target/release/mad-engine-server --ctx 65536 --kv q8 --spec 0 \
   --auto-host-experts --vram-cap-mib 16384 --print-plan --heap-snapshot heap.json
 ```
 
@@ -120,7 +120,7 @@ PCI address, free VRAM and host RAM before each run. Keep one model process.
 Stop on a device loss, hang, ring timeout or reset and preserve the kernel log.
 The runner requires `--run`, Linux sysfs, `vulkaninfo`, verified stock shards,
 a matching DRM card and an unused output directory. It only uses loopback.
-It passes the verified PCI address to the client as `AMD_ENGINE_BENCH_PCI`
+It passes the verified PCI address to the client as `MAD_ENGINE_BENCH_PCI`
 and rejects traces whose `system.pci` differs. Set this variable for standalone
 measurements on a selected card. Without it the client uses the largest AMD
 card. An unreadable kernel journal produces `kernel_log="unknown"` and
@@ -140,7 +140,7 @@ Use an explicit case and profile for each variant. For example, on an authorized
 
 ```sh
 python3 tools/rdna3/hardware.py --run --case XT-04 --profile auto --phase plan \
-  --device "$AMD_ENGINE_DEVICE" --card "$CARD" --model "$AMD_ENGINE_MODEL" \
+  --device "$MAD_ENGINE_DEVICE" --card "$CARD" --model "$MAD_ENGINE_MODEL" \
   --ctx 65536 --chunk 1024 --out results/xt04-plan
 ```
 
@@ -167,7 +167,7 @@ summaries. Repeat A→B and B→A with fresh servers. Verify the prompt lengths,
 draft counters, hashes and first differing token before comparing rates.
 Keep greedy logs private. Both arms need the diagnostic token logger, which
 only runs with both `--round-log` and `--test-token-log`. Builds from before
-2026-12-16 take the variable `AMD_ENGINE_TEST_TOKEN_LOG` instead.
+2026-12-16 take the variable `MAD_ENGINE_TEST_TOKEN_LOG` instead.
 For an unmodified baseline without token logging, pass `--text-only` to
 both greedy runs. This records the endpoint client's text hashes for two
 complete, uncached outputs. Report this comparison separately from exact

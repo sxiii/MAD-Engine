@@ -6,8 +6,8 @@ use std::process::Command;
 
 #[test]
 fn greedy_tokens_match_llama_cpp() {
-    let Ok(mp) = std::env::var("AMD_ENGINE_QWEN36") else {
-        return eprintln!("AMD_ENGINE_QWEN36 absent, skipped");
+    let Ok(mp) = std::env::var("MAD_ENGINE_QWEN36") else {
+        return eprintln!("MAD_ENGINE_QWEN36 absent, skipped");
     };
     let mp = PathBuf::from(mp);
     let tool =

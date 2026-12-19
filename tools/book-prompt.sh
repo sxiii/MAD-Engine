@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Send the first slice of a big book (PDF or text) to the engine in ONE request — no client
-# chunking (the server takes AMD_ENGINE_BODY_LIMIT_MB, default 128 MiB). A 1M-token context
+# chunking (the server takes MAD_ENGINE_BODY_LIMIT_MB, default 128 MiB). A 1M-token context
 # holds ≈ 3.5 MB of text and the template + system message eat into it: the default slice is
 # 3.0 MB, measured to stay under 1,048,576 tokens with room for those (3.2 MB did not).
 # PDFs are extracted with pdftotext.

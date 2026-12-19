@@ -137,7 +137,7 @@ async fn cli(
     let _server = if start_engine {
         ensure!(
             action.screen.enabled(action.json_mode),
-            "crimson needs an interactive terminal"
+            "mad-engine needs an interactive terminal"
         );
         launcher::connect(target.port).await?
     } else {
@@ -257,7 +257,7 @@ async fn dispatch(
                         json!({"schema":1,"session":chat.db.session_name(),"branch":chat.db.branch,"commit":chat.db.head,"error":format!("{e:#}")}),
                     )?;
                 } else {
-                    eprintln!("crimson: {e:#}");
+                    eprintln!("mad-engine: {e:#}");
                 }
                 continue;
             }

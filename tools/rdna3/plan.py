@@ -23,7 +23,7 @@ def fixture(shared):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--server", type=Path, default=Path("target/release/crimson-server"))
+    parser.add_argument("--server", type=Path, default=Path("target/release/mad-engine-server"))
     parser.add_argument("--model", type=Path)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--mmproj", type=Path, help="exercise the installed vision projector")
@@ -35,8 +35,8 @@ def main():
     if args.model:
         base += ["--model", str(args.model)]
     env = {k: v for k, v in os.environ.items()
-           if not k.startswith(("KV_", "PF_", "AMD_ENGINE_NGRAM", "AMD_ENGINE_NO_WMMA",
-                                "AMD_ENGINE_VRAM_CAP_MIB", "AMD_ENGINE_DEVICE_KEEP_MIB"))}
+           if not k.startswith(("KV_", "PF_", "MAD_ENGINE_NGRAM", "MAD_ENGINE_NO_WMMA",
+                                "MAD_ENGINE_VRAM_CAP_MIB", "MAD_ENGINE_DEVICE_KEEP_MIB"))}
     env.update(PF_MAX_TOK="1024", PF_F16="f16")
     meta = dict(source="simulation", git=command("git", "rev-parse", "HEAD"),
                 binary_sha256=digest(args.server),

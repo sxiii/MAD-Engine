@@ -2,8 +2,8 @@
 # Built by distribution/docker/build.sh from a published release tarball — never from a branch.
 #
 # Run it with the card visible:
-#   docker run --rm --device /dev/dri --group-add render amd-engine:0.2.0            # the server
-#   docker run --rm --device /dev/dri --group-add render amd-engine:0.2.0 amd-engine info
+#   docker run --rm --device /dev/dri --group-add render mad-engine:0.2.0            # the server
+#   docker run --rm --device /dev/dri --group-add render mad-engine:0.2.0 mad-engine info
 #
 # The model files (32 GB) are not in the image and never will be; mount them:
 #   -v /path/to/models:/models and point the server at them (see the README, Get the model).
@@ -17,9 +17,9 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends libvulkan1 mesa-vulkan-drivers \
     && rm -rf /var/lib/apt/lists/*
 
-COPY amd-engine amd-engine-server /usr/local/bin/
-COPY LICENSE THIRD-PARTY-NOTICES.md /usr/share/doc/amd-engine/
+COPY mad-engine mad-engine-server /usr/local/bin/
+COPY LICENSE THIRD-PARTY-NOTICES.md /usr/share/doc/mad-engine/
 
 # no ENTRYPOINT: the image holds two programs, so the command is the program. The default is the
 # server — that is what someone runs a container of this for
-CMD ["amd-engine-server"]
+CMD ["mad-engine-server"]

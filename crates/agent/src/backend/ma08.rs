@@ -2,7 +2,7 @@
 use super::*;
 
 fn entry(seats: u64) -> Value {
-    json!({"id":"fixture","meta":{"chat_protocol":"amd-engine-chat-v1",
+    json!({"id":"fixture","meta":{"chat_protocol":"mad-engine-chat-v1",
         "engine":{"seqs":seats,"seq_ctx":32768,"native_checkpoint":true,
         "h20_side":true,"isolated_swarm":true,"mmproj":true,
         "identity":{"projector":{"sha256":"a"}}}}})

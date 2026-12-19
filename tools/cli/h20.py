@@ -27,7 +27,7 @@ def run(stop=False, check=False, truncated=False):
             self.wfile.write(json.dumps(data).encode())
 
         def do_GET(self):
-            self.send_json({"data": [{"meta": {"chat_protocol": "amd-engine-chat-v1", "engine": {"seq_ctx": 32768, "seqs": 1,
+            self.send_json({"data": [{"meta": {"chat_protocol": "mad-engine-chat-v1", "engine": {"seq_ctx": 32768, "seqs": 1,
                                                           "h20_side": True}}}]})
 
         def do_POST(self):

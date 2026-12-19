@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1360" height="852" viewBox="0 0 1360 852" font-family="DejaVu Sans Mono,monospace" font-size="18" fill="#ededf1" xml:space="preserve">
-  <title>Crimson terminal — streaming code with a queued question</title>
+  <title>MAD-Engine terminal — streaming code with a queued question</title>
   <desc>The active request stays above a JavaScript code block. A queued question and an unsent draft appear in separate rows below.</desc>
   <rect width="1360" height="852" fill="#111114"/>
-  <text x="30" y="40" fill="#ff627a" font-weight="bold">◆ CRIMSON</text>
+  <text x="30" y="40" fill="#ff627a" font-weight="bold">◆ MAD-ENGINE</text>
   <text x="171" y="40" fill="#adb0bb">~/Testing/GameTest   ·  main</text>
   <text x="810" y="40" fill="#ff627a" font-weight="bold">Generating</text>
   <text x="951" y="40" fill="#adb0bb">·   Qwen4-35B-A3B   ·   6.6k / 131k</text>

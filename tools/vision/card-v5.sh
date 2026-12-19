@@ -5,8 +5,8 @@
 # Step 1 runs the 12-token image alone (48 patches, a few milliseconds of GPU work): new kernels meet the
 # card on the smallest input first. Step 2 runs all five images only if step 1 passed.
 set -euo pipefail
-if [[ -z ${AMD_ENGINE_INHIBIT:-} ]] && command -v systemd-inhibit >/dev/null; then
-    AMD_ENGINE_INHIBIT=1 exec systemd-inhibit --what=idle:sleep --who="${0##*/}" --why="GPU test" "$0" "$@"
+if [[ -z ${MAD_ENGINE_INHIBIT:-} ]] && command -v systemd-inhibit >/dev/null; then
+    MAD_ENGINE_INHIBIT=1 exec systemd-inhibit --what=idle:sleep --who="${0##*/}" --why="GPU test" "$0" "$@"
 fi
 cd "$(dirname "$0")/../.."
 gpu=/sys/class/drm/card1/device

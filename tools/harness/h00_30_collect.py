@@ -77,7 +77,7 @@ def collect(out, dest):
         },
         "workflow": sha(src / ".github/workflows/ci.yml"),
         "cli": sha(out / "cli"),
-        "fallback": sha(out / "b/target/release/crimson"),
+        "fallback": sha(out / "b/target/release/mad-engine"),
         "rust": subprocess.check_output(["rustc", "--version"], text=True).strip(),
         "shader": (out / "ci-2.log").read_text().strip(),
         "golden": golden(out),

@@ -8,7 +8,7 @@ use std::sync::{
 
 pub(super) const PRIMARY: &str = "9ac1d6d207656af457571f7acd06896f0af1a71c40cd14ea1c99d2c1d2bd1832";
 const LAYOUT: &str = "Qwen4-35B-A3B UD-IQ4_XS";
-const ENGINE: &str = "amd-engine-chat-v1";
+const ENGINE: &str = "mad-engine-chat-v1";
 const MESSAGES: &str = "messages-v1";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -147,7 +147,7 @@ fn select(model: &Value, explicit: Option<Format>) -> Result<Format> {
         .map(|p| p.format);
     let layout = config["profile"] == LAYOUT;
     let protocol = &meta["chat_protocol"];
-    let engine = layout && model["owned_by"] == "amd-engine" || *protocol == ENGINE;
+    let engine = layout && model["owned_by"] == "mad-engine" || *protocol == ENGINE;
     if (exact.is_some() || engine)
         && (!protocol.is_null() && *protocol != ENGINE || !config["profile"].is_null() && !layout)
     {
@@ -201,7 +201,7 @@ impl Registry {
     pub(super) fn recording(format: Format, config: &Value) -> Self {
         let binding = Profile {
             format,
-            model: "amd-engine".into(),
+            model: "mad-engine".into(),
             fingerprint: hash(serde_json::to_vec(&(format.id(), config)).unwrap()),
             identity: format.id().into(),
             stale: AtomicBool::new(false),
@@ -271,7 +271,7 @@ impl Registry {
             id.ok_or_else(|| invalid("messages adapter requires a model id"))?
         } else {
             // An engine may publish a display ID and a distinct chat alias.
-            engine["chat_model"].as_str().or(id).unwrap_or("amd-engine")
+            engine["chat_model"].as_str().or(id).unwrap_or("mad-engine")
         };
         let backend = if matches!(transport, Transport::Http(_)) {
             "loopback"

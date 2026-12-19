@@ -2,7 +2,7 @@
 
 How someone else installs the engine, and what builds the packages.
 
-The engine is two programs — `amd-engine-server` and `amd-engine` (plus `bench-endpoint`, the
+The engine is two programs — `mad-engine-server` and `mad-engine` (plus `bench-endpoint`, the
 benchmark runner) — and they need nothing but glibc, `libgcc_s` and `libm`: the Vulkan loader is
 `dlopen`ed at run time (`ash`), so no library is bundled and every package below is a few binaries
 and a manifest. What a package must have is a **Vulkan ICD and loader** (Mesa's RADV for the card this
@@ -14,7 +14,7 @@ runs on) and the **model files**, which are 32 GB and never part of a package.
 
 | program | newest glibc symbol it references | from |
 | --- | --- | --- |
-| `amd-engine`, `amd-engine-server` | **2.34** | Debian 12, Ubuntu 22.04 |
+| `mad-engine`, `mad-engine-server` | **2.34** | Debian 12, Ubuntu 22.04 |
 | `bench-endpoint` | **2.39** | `pidfd_spawnp` / `pidfd_getpid`, which glibc 2.39 added |
 
 **A package manager cannot see a `dlopen`ed dependency.** rpm derived the glibc requirements from the
@@ -42,7 +42,7 @@ question, and it is the distribution the repository's own benchmarks run on.
 | Alpine `.apk` | CI, on a tag and on demand (`distribution/alpine/build.sh`) | uploaded to the release |
 | AppImage | CI, on a tag and on demand (`distribution/appimage/build.sh`) | uploaded to the release |
 | Docker image | CI, on a tag and on demand (`distribution/docker/build.sh`) | `ghcr.io/sxiii/mad-engine`, and optionally a saved tarball |
-| AUR package (`amd-engine-bin`) | **you**: `pacman -U` the tarball above, or push `distribution/arch/PKGBUILD` to the AUR | AUR |
+| AUR package (`mad-engine-bin`) | **you**: `pacman -U` the tarball above, or push `distribution/arch/PKGBUILD` to the AUR | AUR |
 | Nix flake | **whoever runs it**: `nix run`/`nix profile install github:sxiii/MAD-Engine` builds from source | `../flake.nix` |
 
 Every `build.sh` takes a version and an output directory, runs in the container of that distribution
@@ -53,7 +53,7 @@ checked before it is published.
 ### The AppImage's two entry points
 
 One AppImage, two programs: the runtime exports `ARGV0` (the name the file was invoked as), so a copy
-named `amd-engine-server.AppImage` runs the server and the canonical `amd-engine-x86_64.AppImage`
+named `mad-engine-server.AppImage` runs the server and the canonical `mad-engine-x86_64.AppImage`
 runs the CLI. It bundles no libraries — glibc, `libgcc_s` and `libm` come from the host, and the
 Vulkan loader is `dlopen`ed at run time regardless. At run time it needs FUSE 2 or the
 `--appimage-extract-and-run` flag, which is also how the build script verifies it (containers have
@@ -63,7 +63,7 @@ no FUSE).
 
 The workspace has no C dependencies — the only native-ish one is the `libc` crate, which is bindings,
 not code — so the `x86_64-unknown-linux-musl` target cross-compiles on the Ubuntu runner, and CI
-publishes a second archive (`amd-engine-vX.Y.Z-x86_64-musl.tar.xz`) whose binaries are static-pie:
+publishes a second archive (`mad-engine-vX.Y.Z-x86_64-musl.tar.xz`) whose binaries are static-pie:
 they link no libc at all, so on Alpine there is no runtime to match and no glibc floor to state. The
 Alpine container's job is only `abuild`: turning those binaries into a signed `.apk` with the right
 metadata. Compiling inside `alpine:latest` would mean a Rust toolchain in the image and a full
@@ -117,7 +117,7 @@ it. It is a later step, not a missing one — see `distribution/flatpak/` when i
 ## Versions
 
 The package version is the release version, `workspace.package.version` in `Cargo.toml`, and the
-tarball's name carries it (`amd-engine-vX.Y.Z-x86_64-linux.tar.xz`). A package is cut from a **tag**,
+tarball's name carries it (`mad-engine-vX.Y.Z-x86_64-linux.tar.xz`). A package is cut from a **tag**,
 never from a branch: `distribution/build-all.sh` refuses a version whose release does not exist, so a
 package cannot be built from code nobody can download.
 

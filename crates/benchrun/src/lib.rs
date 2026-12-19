@@ -4,7 +4,7 @@
 //! what it measured.
 //!
 //! The block records what makes two numbers comparable: commit + dirty flag, size and SHA-256 of both
-//! GGUF shards (cached by path, size and mtime in `~/.cache/amd-engine/sha256.json`), the chat
+//! GGUF shards (cached by path, size and mtime in `~/.cache/mad-engine/sha256.json`), the chat
 //! template's SHA-256, kernel / Mesa / firmware versions, the GPU power level, CPU governor and EPP,
 //! VRAM / GTT, and the run's own settings (`run`: context, KV format, sampling, seeds, speculation).
 
@@ -177,7 +177,7 @@ pub fn sha256_file(p: &Path) -> Option<String> {
         .duration_since(std::time::UNIX_EPOCH)
         .ok()?
         .as_nanos() as u64;
-    let cache = Path::new(&std::env::var("HOME").ok()?).join(".cache/amd-engine/sha256.json");
+    let cache = Path::new(&std::env::var("HOME").ok()?).join(".cache/mad-engine/sha256.json");
     let mut c: Map<String, Value> = std::fs::read(&cache)
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
@@ -270,7 +270,7 @@ impl Jsonl {
         table: Option<&Path>,
         run: Value,
     ) -> std::io::Result<Jsonl> {
-        if std::env::var_os("AMD_ENGINE_BENCH_PCI").is_some() && card().is_none() {
+        if std::env::var_os("MAD_ENGINE_BENCH_PCI").is_some() && card().is_none() {
             return Err(std::io::Error::other(
                 "selected AMD benchmark PCI device not found",
             ));

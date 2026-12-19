@@ -13,7 +13,7 @@ if [[ ! -f "$MODEL_PATH" ]]; then
     exit 1
 fi
 
-export AMD_ENGINE_MODEL="$MODEL_PATH"
+export MAD_ENGINE_MODEL="$MODEL_PATH"
 
 cd "$REPO_ROOT"
 
@@ -22,7 +22,7 @@ CTX="${CTX:-1048576}"
 KV="${KV:-q8}"
 SPEC="${SPEC:-2}"
 MARGINS="${MARGINS:-0.5,1}"
-ENGINE="${REPO_ROOT}/target/release/crimson-server"
+ENGINE="${REPO_ROOT}/target/release/mad-engine-server"
 
 echo "================================================"
 echo " MAD Engine / Swift Qwen4"

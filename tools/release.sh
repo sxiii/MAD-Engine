@@ -2,7 +2,7 @@
 # Cut a release: the version in Cargo.toml becomes a tagged, published release.
 #
 # The version lives in one place, `workspace.package.version` in Cargo.toml, and is what `--version`,
-# `/v1/models` and `amd-engine info` report. A release is a tag `vX.Y.Z` on the commit whose Cargo.toml
+# `/v1/models` and `mad-engine info` report. A release is a tag `vX.Y.Z` on the commit whose Cargo.toml
 # says X.Y.Z; pushing the tag is what publishes (`.github/workflows/ci.yml`, job `release`: it checks
 # the tag against Cargo.toml, builds the binaries and creates the GitHub release from the changelog
 # section). This script does the part a human does: it moves the changelog's "Unreleased" section under
@@ -90,5 +90,5 @@ fi
 
 # the release tarball's checksum is what the AUR package pins, and cutting a release changes it
 printf '\nafter the release is up, put the checksum of its archive into the AUR package:\n'
-printf '  sha256sum <(curl -sL https://github.com/sxiii/MAD-Engine/releases/download/v%s/amd-engine-v%s-x86_64-linux.tar.xz)\n' "$VERSION" "$VERSION"
+printf '  sha256sum <(curl -sL https://github.com/sxiii/MAD-Engine/releases/download/v%s/mad-engine-v%s-x86_64-linux.tar.xz)\n' "$VERSION" "$VERSION"
 printf 'and put it in distribution/arch/PKGBUILD (sha256sums), then commit it.\n'

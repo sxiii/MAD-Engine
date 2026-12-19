@@ -15,7 +15,7 @@ import evaluate
 HOME = common.RUNS / "external/bfcl"
 WHEEL = "3bb6dfa5f0c68ad403c9ec50b00db2bb3b4cc9b38ab1ff33f48fe30d853d3a0a"
 SAMPLE = {"multiple": 40, "live_multiple": 40, "parallel_multiple": 30, "irrelevance": 40}
-NAME = "amd-engine"
+NAME = "mad-engine"
 
 
 def package():

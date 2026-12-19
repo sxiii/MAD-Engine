@@ -43,7 +43,7 @@ fn catalog(root: &Path, trust: bool) -> Result<(Vec<Skill>, Vec<String>)> {
         home.parent().context("missing home")?,
     )];
     if trust {
-        for name in [".amd-engine", ".agents", ".claude"] {
+        for name in [".mad-engine", ".agents", ".claude"] {
             dirs.push((name, root.join(name).join("skills"), root));
         }
     }

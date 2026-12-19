@@ -98,7 +98,7 @@ def private(cli, srv, native):
             (lab.root / "native.log").open("wb") as log,
             subprocess.Popen(
                 cmd,
-                env=lab.env | {"AMD_ENGINE_MODEL": str(MODEL)},
+                env=lab.env | {"MAD_ENGINE_MODEL": str(MODEL)},
                 cwd=lab.project,
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
@@ -111,7 +111,7 @@ def private(cli, srv, native):
                 assert turn(proc, task)["answer"]
                 row["card MiB"] = [before, vram()]
                 with Server(lab, srv, MODEL, PORT + 1) as second:
-                    refusal(row, lab, cli, second, proc.pid, "crimson", "/sleep")
+                    refusal(row, lab, cli, second, proc.pid, "mad-engine", "/sleep")
                     assert (
                         turn(proc, "/engine refresh")["availability"]["state"]
                         == "loaded"

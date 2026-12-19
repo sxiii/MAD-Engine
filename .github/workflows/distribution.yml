@@ -44,7 +44,7 @@ jobs:
       - name: wait for the release to exist
         # on a tag, ci.yml is still building it; on a dispatch it either exists or this fails fast
         run: |
-          url="https://github.com/sxiii/MAD-Engine/releases/download/v${{ steps.ver.outputs.version }}/amd-engine-v${{ steps.ver.outputs.version }}-x86_64-linux.tar.xz"
+          url="https://github.com/sxiii/MAD-Engine/releases/download/v${{ steps.ver.outputs.version }}/mad-engine-v${{ steps.ver.outputs.version }}-x86_64-linux.tar.xz"
           for i in $(seq 1 60); do
             if curl -fsIL -o /dev/null "$url"; then echo "the release is up"; exit 0; fi
             echo "waiting for the release ($i/60)"; sleep 20
@@ -58,8 +58,8 @@ jobs:
           VERSION: ${{ steps.ver.outputs.version }}
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          docker tag "amd-engine:$VERSION" "ghcr.io/${{ github.repository_owner }}/mad-engine:$VERSION"
-          docker tag "amd-engine:$VERSION" "ghcr.io/${{ github.repository_owner }}/mad-engine:latest"
+          docker tag "mad-engine:$VERSION" "ghcr.io/${{ github.repository_owner }}/mad-engine:$VERSION"
+          docker tag "mad-engine:$VERSION" "ghcr.io/${{ github.repository_owner }}/mad-engine:latest"
           docker push "ghcr.io/${{ github.repository_owner }}/mad-engine:$VERSION"
           docker push "ghcr.io/${{ github.repository_owner }}/mad-engine:latest"
       - name: attach the packages to the release

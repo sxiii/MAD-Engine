@@ -34,7 +34,7 @@ pub(super) fn manifest(
         || server["mapped_bytes"] != t.mapped_bytes
     {
         return Err(
-            "server and client n-gram selections differ. Check --ngram and AMD_ENGINE_NGRAM".into(),
+            "server and client n-gram selections differ. Check --ngram and MAD_ENGINE_NGRAM".into(),
         );
     }
     let mut info = super::model(path, Some(&w.model));
@@ -73,7 +73,7 @@ fn check_server(server: &Value) -> Result<bool, String> {
             .as_str()
             .is_some_and(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
     }) {
-        return Err("need server n-gram metadata and SHA-256 for alternate weights. Start crimson server with --hash-weights".into());
+        return Err("need server n-gram metadata and SHA-256 for alternate weights. Start mad-engine server with --hash-weights".into());
     }
     Ok(true)
 }

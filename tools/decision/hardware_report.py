@@ -110,7 +110,7 @@ def probes():
             if records != reference or len(records) != 13:
                 raise ValueError(f"{name} API difference")
             if (
-                "amd_engine_requests_disconnected_total 1\n"
+                "mad_engine_requests_disconnected_total 1\n"
                 not in (ROOT / name / "end.metrics").read_text()
             ):
                 raise ValueError("no disconnect")

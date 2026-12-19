@@ -9,7 +9,7 @@ use gpu::{Gpu, Heap};
 #[test]
 #[ignore = "needs the GPU"]
 fn embed_q4k_rows() {
-    let path = std::env::var("AMD_ENGINE_QWEN36").unwrap();
+    let path = std::env::var("MAD_ENGINE_QWEN36").unwrap();
     let m = Model::open(&path).unwrap();
     let t = m.tensor("token_embd.weight").unwrap();
     assert_eq!(t.ty, GgmlType::Q4_K);

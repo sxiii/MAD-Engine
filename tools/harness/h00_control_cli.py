@@ -1,4 +1,4 @@
-"""Part of h00_control.py: the observers follow the real `crimson` of a build state."""
+"""Part of h00_control.py: the observers follow the real `mad-engine` of a build state."""
 
 import contextlib
 import json
@@ -159,7 +159,7 @@ def client(cli):
 
 def card(cli, binary):
     """The real server with its model. Step 05 depends on seeing all of it."""
-    model = pathlib.Path(os.environ.get("AMD_ENGINE_MODEL") or MODEL)
+    model = pathlib.Path(os.environ.get("MAD_ENGINE_MODEL") or MODEL)
     with check("server: model load and one answer on the card") as row, Lab() as lab:
         if not model.exists():
             raise Open(f"no model at {model}")
@@ -167,7 +167,7 @@ def card(cli, binary):
             raise Open("the card is in use")
         began = time.time()
         before = manifest(model.parent, 0)
-        lab.env["AMD_ENGINE_MODEL"] = str(model)
+        lab.env["MAD_ENGINE_MODEL"] = str(model)
         with socket.socket() as free:
             free.bind(("127.0.0.1", 0))
             port = free.getsockname()[1]

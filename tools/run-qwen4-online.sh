@@ -10,7 +10,7 @@ MODEL_NAME="Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf"
 
 cd "$(dirname "$0")/.." || exit 1
 
-export AMD_ENGINE_MODEL=$HOME/ai-models/qwen4/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf
+export MAD_ENGINE_MODEL=$HOME/ai-models/qwen4/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf
 
 # ── Configuration ────────────────────────────────────────
 PORT="${PORT:-18090}"
@@ -18,7 +18,7 @@ CTX="${CTX:-65536}"
 KV="${KV:-q8}"
 SPEC="${SPEC:-2}"
 MARGINS="${MARGINS:-0.5,1}"
-ENGINE="${REPO_ROOT}/target/release/crimson-server"
+ENGINE="${REPO_ROOT}/target/release/mad-engine-server"
 
 echo "================================================"
 echo " MAD Engine / Heretic v2"

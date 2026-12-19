@@ -21,14 +21,14 @@ impl Folder {
     }
 
     fn server(&self) -> Command {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_crimson-server"));
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_mad-engine-server"));
         cmd.current_dir(&self.0)
             .arg("--print-config")
             .env("HOME", &self.0)
             .env("XDG_DATA_HOME", self.0.join("share"));
         for k in [
-            "AMD_ENGINE_MODEL",
-            "AMD_ENGINE_NGRAM",
+            "MAD_ENGINE_MODEL",
+            "MAD_ENGINE_NGRAM",
             "PF_F16",
             "PF_MAX_TOK",
             "KV_HOT",
@@ -74,7 +74,7 @@ fn error(cmd: &mut Command) -> String {
 fn invalid_ngram_selection_fails_before_gpu_startup() {
     let dir = Folder::new("bad-table");
     for bad in ["missing.gguf", "", "models"] {
-        assert!(error(dir.server().env("AMD_ENGINE_NGRAM", bad)).contains("n-gram"));
+        assert!(error(dir.server().env("MAD_ENGINE_NGRAM", bad)).contains("n-gram"));
     }
     assert!(error(dir.server().arg("--ngram")).contains("needs a value"));
     assert!(error(dir.server().args(["--ngram", "one", "--ngram", "two"])).contains("duplicate"));
@@ -101,13 +101,13 @@ fn selected_table_is_reported_without_disclosing_paths_or_changing_profile() {
     let large = config(dir.server().args(["--ctx", "262144", "--device", "absent"]));
     assert_eq!(large["kv"], "q8_0");
     assert_eq!(large["prefill_format"], "f16");
-    let mut selected = config(dir.server().env("AMD_ENGINE_NGRAM", &table));
+    let mut selected = config(dir.server().env("MAD_ENGINE_NGRAM", &table));
     assert_eq!(selected["ngram"]["source"], "replacement");
     assert!(!selected["ngram"].to_string().contains("secret-table"));
     assert!(selected["ngram"]["file_sha256"].is_null());
     let explicit = config(
         dir.server()
-            .env("AMD_ENGINE_NGRAM", "missing")
+            .env("MAD_ENGINE_NGRAM", "missing")
             .arg("--ngram")
             .arg(&table),
     );
@@ -117,7 +117,7 @@ fn selected_table_is_reported_without_disclosing_paths_or_changing_profile() {
     assert!(
         error(
             dir.server()
-                .env("AMD_ENGINE_NGRAM", &table)
+                .env("MAD_ENGINE_NGRAM", &table)
                 .args(["--ngram", "bad"])
         )
         .contains("bad")

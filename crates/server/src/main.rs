@@ -57,9 +57,9 @@ fn main() {
             .await
             .unwrap_or_else(|e| die(format!("cannot listen on {addr}: {e}")));
         if !listener.local_addr().is_ok_and(|a| a.ip().is_loopback()) {
-            eprintln!("crimson-server: warning: non-loopback listener without authentication. Restrict access to trusted clients.");
+            eprintln!("mad-engine-server: warning: non-loopback listener without authentication. Restrict access to trusted clients.");
         }
-        eprintln!("crimson-server: listening on http://{addr}");
+        eprintln!("mad-engine-server: listening on http://{addr}");
         let serve = axum::serve(listener, router);
         #[cfg(unix)]
         let mut term =

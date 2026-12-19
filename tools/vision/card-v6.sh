@@ -5,8 +5,8 @@
 # the text exactness tests that cover the changed `attn_prep` (`window_vs_steps`, `prefill_vs_steps`).
 # Needs a card without a model in VRAM (`llm down`) and the oracle dumps (`tools/vision/refs.sh`).
 set -euo pipefail
-if [[ -z ${AMD_ENGINE_INHIBIT:-} ]] && command -v systemd-inhibit >/dev/null; then
-    AMD_ENGINE_INHIBIT=1 exec systemd-inhibit --what=idle:sleep --who="${0##*/}" --why="GPU test" "$0" "$@"
+if [[ -z ${MAD_ENGINE_INHIBIT:-} ]] && command -v systemd-inhibit >/dev/null; then
+    MAD_ENGINE_INHIBIT=1 exec systemd-inhibit --what=idle:sleep --who="${0##*/}" --why="GPU test" "$0" "$@"
 fi
 cd "$(dirname "$0")/../.."
 gpu=/sys/class/drm/card1/device

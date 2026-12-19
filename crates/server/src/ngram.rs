@@ -15,11 +15,11 @@ pub fn load(
         Weights::open_with_ngram(&path, replacement.as_deref(), mtp_q4k)
             .map_err(|e| e.to_string())?,
     );
-    eprintln!("amd-engine-server: n-gram {}", w.ngram);
+    eprintln!("mad-engine-server: n-gram {}", w.ngram);
     let mtp = model::verify::mtp_revision(&w.model, w.cfg.n_layer);
     if mtp != model::verify::MtpRevision::Update20261207 {
         eprintln!(
-            "amd-engine-server: the MTP block of {} is the {}; the measured speeds need the update of 2026-12-07 (fewer drafts are accepted otherwise)",
+            "mad-engine-server: the MTP block of {} is the {}; the measured speeds need the update of 2026-12-07 (fewer drafts are accepted otherwise)",
             path.display(),
             mtp.name()
         );
@@ -36,7 +36,7 @@ pub fn metadata(w: &Weights, hash: bool) -> Value {
         "bytes": t.bytes, "offset": t.offset, "mapped_bytes": t.mapped_bytes,
     });
     if hash {
-        eprintln!("amd-engine-server: hashing primary weights and selected host table");
+        eprintln!("mad-engine-server: hashing primary weights and selected host table");
         let table = &w.model.files[w.ple_table.t.shard].mmap;
         value["primary_sha256"] = json!(sha256(&w.model.files[0].mmap));
         let (file, payload) = table_hashes(table, t.offset as usize, t.bytes as usize);

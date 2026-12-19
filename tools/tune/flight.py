@@ -191,7 +191,7 @@ def screen(bindir, output, family="navi31", *, shim=None):
     env = dict(
         os.environ,
         RADV_FORCE_FAMILY=family,
-        AMD_ENGINE_DEVICE="0",
+        MAD_ENGINE_DEVICE="0",
         RADV_DEBUG="shaderstats,nocache",
     )
     if shim is not None:

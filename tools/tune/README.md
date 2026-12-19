@@ -6,8 +6,8 @@ It never edits clocks, writes runtime settings or changes a server. Nothing in t
 ## Run
 
 Use Python 3.11+, Vulkan tools, RADV and the normal release build dependencies with GNU strip.
-Use the normal model and workload locations or set `AMD_ENGINE_MODEL` to shard one and
-`AMD_ENGINE_WORKLOADS` to the directory containing `long.txt`. Run only on an idle card.
+Use the normal model and workload locations or set `MAD_ENGINE_MODEL` to shard one and
+`MAD_ENGINE_WORKLOADS` to the directory containing `long.txt`. Run only on an idle card.
 The local mode checks for power level `high`. Use `--card cardN` if your XTX is not card1.
 
 ```sh

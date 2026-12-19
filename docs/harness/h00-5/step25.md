@@ -33,15 +33,15 @@ set -e
 out=target/step25
 mkdir -p "$out"
 cargo build --offline --locked --release -p cli -p server >"$out/build.log" 2>&1
-cp target/release/crimson "$out/verified"
+cp target/release/mad-engine "$out/verified"
 cargo build --offline --locked --release -p cli --features native >"$out/native-build.log" 2>&1
-cp target/release/crimson "$out/native"
+cp target/release/mad-engine "$out/native"
 cargo build --offline --locked --release -p cli --features blink >"$out/blink-build.log" 2>&1
-cp target/release/crimson "$out/blink"
+cp target/release/mad-engine "$out/blink"
 cargo build --offline --locked --release -p cli -p server >"$out/repeat.log" 2>&1
-cmp target/release/crimson "$out/verified"
+cmp target/release/mad-engine "$out/verified"
 echo 'Identical CLI after rebuild with same package set' >>"$out/repeat.log"
-sha256sum "$out"/{native,verified,blink} target/release/crimson-server >"$out/binaries.sha256"
+sha256sum "$out"/{native,verified,blink} target/release/mad-engine-server >"$out/binaries.sha256"
 cat "$out/binaries.sha256"
 cargo test --release --offline --locked -p agent -p cli >"$out/unit.log" 2>&1
 cargo test --release --offline --locked -p agent --features native,blink,h20-demo >"$out/native.log" 2>&1
@@ -72,6 +72,6 @@ HARNESS_CLI="$PWD/$out/blink" HARNESS_DIAGNOSTIC="$PWD/runs/decision/diagnostic"
 Run the following separately on an idle local XTX with the installed checkpoints and the step 17 safety checks. The CPU-only invocation can also run independently.
 
 ```sh
-timeout 300 python3 -B tools/harness/h00_25_models.py target/step25/native --roundtrip "$HOME/llama.cpp-qwen4/build/bin/llama-server" "$HOME/Downloads/Qwen3.8-27B-UD-Q4_K_M.gguf" target/release/crimson-server >target/step25/final.jsonl
+timeout 300 python3 -B tools/harness/h00_25_models.py target/step25/native --roundtrip "$HOME/llama.cpp-qwen4/build/bin/llama-server" "$HOME/Downloads/Qwen3.8-27B-UD-Q4_K_M.gguf" target/release/mad-engine-server >target/step25/final.jsonl
 python3 -B tools/harness/h00_25_models.py target/step25/verified --cpu "$HOME/llama.cpp-qwen4/build/bin/llama-server" "$HOME/Downloads/Qwen3.8-27B-UD-Q4_K_M.gguf" >target/step25/text.jsonl
 ```

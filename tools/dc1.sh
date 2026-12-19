@@ -20,8 +20,8 @@
 # counters are recorded beside the trace; `journalctl -k -o short-monotonic` closes the run.
 set -euo pipefail
 # The idle daemon may suspend the machine after 30 idle minutes: hold an idle and sleep inhibitor for the run.
-if [[ -z ${AMD_ENGINE_INHIBIT:-} ]] && command -v systemd-inhibit >/dev/null; then
-    AMD_ENGINE_INHIBIT=1 exec systemd-inhibit --what=idle:sleep --who="${0##*/}" --why="GPU benchmark" "$0" "$@"
+if [[ -z ${MAD_ENGINE_INHIBIT:-} ]] && command -v systemd-inhibit >/dev/null; then
+    MAD_ENGINE_INHIBIT=1 exec systemd-inhibit --what=idle:sleep --who="${0##*/}" --why="GPU benchmark" "$0" "$@"
 fi
 cd "$(dirname "$0")/.."
 
@@ -45,7 +45,7 @@ restore_level() {
     fi
 }
 
-export AMD_ENGINE_MODEL=${AMD_ENGINE_MODEL:-$HOME/ai-models/qwen4/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf}
+export MAD_ENGINE_MODEL=${MAD_ENGINE_MODEL:-$HOME/ai-models/qwen4/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf}
 # Every experimental prefill switch off by default; the served format and the Q8_0 cache on.
 unset PF_EXACT PF_ATTN_WMMA PF_MOE_MV PF_DENSE_CORRECTION PF_EXPERT_CORRECTION PF_MTP_BATCH PF_INT2 PF_INT2_OFF
 export PF_F16=f16 PF_TRACE=1 KV_Q8=1 PF_MAX_TOK=${DC1_PF_MAX:-2048}
@@ -54,15 +54,15 @@ out=bench/results/DC-$(date +%Y%m%d-%H%M%S)
 mkdir "$out"
 echo "Writing results to $out (desktop VRAM $vram_mib MiB, level $level_before before)"
 
-cargo build --offline --release -p server -p benchrun --bin crimson-server --bin bench-endpoint
+cargo build --offline --release -p server -p benchrun --bin mad-engine-server --bin bench-endpoint
 cargo build --offline --release -p engine --example round_profile
 target=${CARGO_TARGET_DIR:-target}
-server=$target/release/crimson-server
+server=$target/release/mad-engine-server
 runner=$target/release/bench-endpoint
 rp=$target/release/examples/round_profile
 sha256sum "$server" "$runner" "$rp" > "$out/binaries.sha256"
 echo "Warming the PLE shard in the host file cache"
-cat "${AMD_ENGINE_MODEL%-00001-of-00002.gguf}-00002-of-00002.gguf" >/dev/null
+cat "${MAD_ENGINE_MODEL%-00001-of-00002.gguf}-00002-of-00002.gguf" >/dev/null
 
 declare -A tokens=([reason]=407 [copy]=1307 [long]=19505 [long80k]=65291 [long128k]=127998 [long250k]=249978
     [copy-manifesto]=1328 [reason-tanks]=410 [long-rfc9110]=20043 [long80k-kv]=65288

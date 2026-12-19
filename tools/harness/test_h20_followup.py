@@ -13,7 +13,7 @@ from h00_live_safety import Client, plan, scene
 from h00_server import Hold, server
 from h00_sessions import call
 
-CLI = Path(os.environ.get("HARNESS_CLI", "target/release/crimson")).resolve()
+CLI = Path(os.environ.get("HARNESS_CLI", "target/release/mad-engine")).resolve()
 
 
 class FollowUp(unittest.TestCase):

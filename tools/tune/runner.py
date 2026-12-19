@@ -33,16 +33,16 @@ def check(ok, msg):
 def model_info():
     dirs = [
         Path("models"),
-        Path(os.getenv("XDG_DATA_HOME", Path.home() / ".local/share")) / "amd-engine",
+        Path(os.getenv("XDG_DATA_HOME", Path.home() / ".local/share")) / "mad-engine",
         Path.home() / "Downloads",
     ]
-    model = os.getenv("AMD_ENGINE_MODEL") or next(
+    model = os.getenv("MAD_ENGINE_MODEL") or next(
         (p / NAME for p in dirs if (p / NAME).is_file()), None
     )
-    check(model, "set AMD_ENGINE_MODEL to the first shard")
+    check(model, "set MAD_ENGINE_MODEL to the first shard")
     model = Path(model).resolve()
     check(model.name.endswith("00001-of-00002.gguf"), "need two shards")
-    cache = Path.home() / ".cache/amd-engine/sha256.json"
+    cache = Path.home() / ".cache/mad-engine/sha256.json"
     hashes = json.loads(cache.read_text()) if cache.exists() else {}
     for i, expected in enumerate(SHARDS, 1):
         p = model.with_name(model.name.replace("00001-of-00002", f"0000{i}-of-00002"))
@@ -165,7 +165,7 @@ def run(args, jobs):
         check(digest(b / name) == h, f"modified binary or shader {name}")
     card = Path("/sys/class/drm") / args.card / "device"
     check(re.fullmatch("card[0-9]+", args.card), "expected cardN")
-    lock = Path.home() / ".cache/amd-engine" / ("tune-" + args.card + ".lock")
+    lock = Path.home() / ".cache/mad-engine" / ("tune-" + args.card + ".lock")
     lock.parent.mkdir(exist_ok=True, parents=True)
     guard = lock.open("a")
     fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -173,7 +173,7 @@ def run(args, jobs):
     check_card(card, power)
     gpu = identify(card, args.gpu)
     model = model_info()
-    prompt = Path(os.getenv("AMD_ENGINE_WORKLOADS", "bench/workloads")).resolve()
+    prompt = Path(os.getenv("MAD_ENGINE_WORKLOADS", "bench/workloads")).resolve()
     key = dict(
         gpu,
         power=power,
@@ -231,9 +231,9 @@ def run(args, jobs):
         )
     }
     env.update(
-        AMD_ENGINE_MODEL=model,
-        AMD_ENGINE_WORKLOADS=str(prompt),
-        AMD_ENGINE_DEVICE=gpu["index"],
+        MAD_ENGINE_MODEL=model,
+        MAD_ENGINE_WORKLOADS=str(prompt),
+        MAD_ENGINE_DEVICE=gpu["index"],
     )
     failures = []
     for tag, suite, test, extra, rule in with_checks(jobs, out):

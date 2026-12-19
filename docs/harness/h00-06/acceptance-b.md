@@ -212,8 +212,8 @@ python3 -B tools/harness/h00_quality.py . >"$out/quality.json"
 python3 -B tools/harness/h00_duplicates.py . >"$out/duplicates.json"
 python3 -B tools/harness/h00_model.py . >"$out/model.json"
 python3 -B tools/harness/h00_scope.py HEAD >"$out/scope.json"
-cli=target/release/crimson
-server=target/release/crimson-server
+cli=target/release/mad-engine
+server=target/release/mad-engine-server
 python3 -B tools/harness/h00_queue.py "$cli"
 python3 -B tools/harness/h00_status.py "$cli" "$server"
 python3 -B tools/harness/h00_work.py "$cli"

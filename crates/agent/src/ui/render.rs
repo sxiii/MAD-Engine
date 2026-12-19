@@ -263,7 +263,7 @@ impl Ui {
                 title
             };
             let title = if w >= 80 && self.prefs.show("hint") && title.width() + 11 <= w {
-                format!("Crimson    {title}")
+                format!("MAD-Engine    {title}")
             } else {
                 title
             };

@@ -91,7 +91,7 @@ def sample(pid, state):
 
 
 def serve(root, out, seeds, rows):
-    server = root / "target/release/crimson-server"
+    server = root / "target/release/mad-engine-server"
     command = [
         server,
         "--port",
@@ -221,8 +221,8 @@ def main():
     parser.add_argument("--skip-parity", action="store_true")
     args = parser.parse_args()
     root, out = args.checkout.resolve(), args.out.resolve()
-    if not os.environ.get("AMD_ENGINE_INHIBIT"):
-        os.environ["AMD_ENGINE_INHIBIT"] = "1"
+    if not os.environ.get("MAD_ENGINE_INHIBIT"):
+        os.environ["MAD_ENGINE_INHIBIT"] = "1"
         os.execvp(
             "systemd-inhibit",
             [
@@ -245,7 +245,7 @@ def main():
     unset = [
         k
         for k in os.environ
-        if k.startswith(("PF_", "KV_", "AMD_H20_", "AMD_DECISION", "AMD_ENGINE_NGRAM"))
+        if k.startswith(("PF_", "KV_", "AMD_H20_", "AMD_DECISION", "MAD_ENGINE_NGRAM"))
     ]
     for key in unset:
         del os.environ[key]

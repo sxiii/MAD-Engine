@@ -177,7 +177,7 @@ def block(args):
             for row in p["rows"]:
                 if row["block"] != args.block or row["mode"] != mode:
                     continue
-                r = measure(w, path / "crimson", row, base, refs)
+                r = measure(w, path / "mad-engine", row, base, refs)
                 emit("group", r)
                 require(r["delta"] in (NA, 0), "score mismatch")
                 require(r["clock"] == "high", "clock changed")
@@ -198,7 +198,7 @@ def run(args):
     other = args.model.with_name(args.model.name.replace("00001-of", "00002-of"))
     require([filehash(f) for f in (args.model, other)] == SHARDS, "shard mismatch")
     builds = {
-        k: {b: filehash(path / b) for b in ("crimson", "crimson-server", "probe4")}
+        k: {b: filehash(path / b) for b in ("mad-engine", "mad-engine-server", "probe4")}
         for k, path in [("base", args.baseline), ("candidate", args.candidate)]
     }
     require(builds["base"]["probe4"] != builds["candidate"]["probe4"], "same worker")
@@ -317,7 +317,7 @@ def main():
     else:
         require(
             os.environ.get("DECISION_START")
-            and os.environ.get("PROBE4_MODEL") == os.environ.get("AMD_ENGINE_MODEL"),
+            and os.environ.get("PROBE4_MODEL") == os.environ.get("MAD_ENGINE_MODEL"),
             "requires local guard",
         )
         block(args)

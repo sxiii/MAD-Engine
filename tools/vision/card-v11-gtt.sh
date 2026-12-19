@@ -17,12 +17,12 @@ if ((used > 3072)); then
     exit 1
 fi
 D=$HOME/ai-models/qwen4/UD-IQ4_XS
-export AMD_ENGINE_MODEL=${AMD_ENGINE_MODEL:-$D/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf}
+export MAD_ENGINE_MODEL=${MAD_ENGINE_MODEL:-$D/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf}
 MMPROJ=$HOME/ai-models/UD-IQ4_XS/mmproj-BF16.gguf
 out=$PWD/bench/results/V11-gtt-$(date +%Y%m%d-%H%M%S)
 mkdir "$out"
 start=$(date +%s)
-server=target/release/crimson-server
+server=target/release/mad-engine-server
 sha256sum "$server" > "$out/binaries.sha256"
 port=${V11_PORT:-18090}
 url=http://127.0.0.1:$port
@@ -42,7 +42,7 @@ memory() {
 }
 text() {
     curl --fail --silent --max-time 120 "$url/v1/chat/completions" -H 'content-type: application/json' \
-        -d '{"model":"amd-engine","messages":[{"role":"user","content":"Count from 1 to 60, numbers only."}],"max_tokens":200,"temperature":0,"seed":1,"chat_template_kwargs":{"enable_thinking":false}}' \
+        -d '{"model":"mad-engine","messages":[{"role":"user","content":"Count from 1 to 60, numbers only."}],"max_tokens":200,"temperature":0,"seed":1,"chat_template_kwargs":{"enable_thinking":false}}' \
         | python3 -I -c 'import json,sys; t=json.load(sys.stdin)["timings"]; print("  text: %d tokens at %.1f tok/s" % (t["predicted_n"], t["predicted_per_second"]))' | tee -a "$out/memory.txt"
 }
 for reserve in 1048576 256; do

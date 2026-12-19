@@ -51,7 +51,7 @@ class Closing(unittest.TestCase):
         self.addCleanup(self.fixture.doCleanups)
         self.root = self.fixture.root
         self.project = self.fixture.project
-        self.cli = Path(os.environ.get("HARNESS_CLI", "target/release/crimson"))
+        self.cli = Path(os.environ.get("HARNESS_CLI", "target/release/mad-engine"))
 
     def run_turn(self, replies, *flags, pipe=None, ok=True):
         replay = self.root / "replay"

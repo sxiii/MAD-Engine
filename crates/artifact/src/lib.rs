@@ -10,7 +10,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 #[cfg(target_os = "linux")]
-const KEY: &std::ffi::CStr = c"user.amd_engine.v1";
+const KEY: &std::ffi::CStr = c"user.mad_engine.v1";
 
 #[cfg(target_os = "linux")]
 fn identity(f: &File) -> io::Result<(u64, u64)> {

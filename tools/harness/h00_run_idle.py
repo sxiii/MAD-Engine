@@ -109,8 +109,8 @@ def cell(cli, name, seconds, watched, out):
     with Lab() as lab:
         project(lab, files)
         if hide:
-            (lab.home / ".amd-engine").mkdir()
-            (lab.home / ".amd-engine/tui.json").write_text('{"hide": ["git"]}')
+            (lab.home / ".mad-engine").mkdir()
+            (lab.home / ".mad-engine/tui.json").write_text('{"hide": ["git"]}')
         http = server([], [], listen=there not in ("absent", "late"))
         if there == "hangs":
             http.always = Hold()

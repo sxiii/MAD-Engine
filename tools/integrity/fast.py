@@ -11,8 +11,8 @@ import unittest
 from pathlib import Path
 
 BIN = Path(os.environ.get("BIN", "target/release")).resolve()
-CLI = BIN / "crimson"
-SERVER = BIN / "crimson-server"
+CLI = BIN / "mad-engine"
+SERVER = BIN / "mad-engine-server"
 
 
 class Offline(unittest.TestCase):
@@ -43,7 +43,7 @@ class Offline(unittest.TestCase):
     def test_missing_shard(self):
         first = self.root / "gültig 你好-00001-of-00002.gguf"
         first.touch()
-        self.env["AMD_ENGINE_MODEL"] = str(self.root / "elsewhere.gguf")
+        self.env["MAD_ENGINE_MODEL"] = str(self.root / "elsewhere.gguf")
         for cmd in [
             (CLI, "--model", first, "info"),
             (SERVER, "--model", first, "--print-config"),
@@ -188,7 +188,7 @@ class Offline(unittest.TestCase):
         part = cache / ".amd-part-123-456-7"
         part.touch(mode=0o600)
         part.write_bytes(b"unfinished")
-        key = "user.amd_engine.v1"
+        key = "user.mad_engine.v1"
         value = (
             f"{part.stat().st_dev}:{part.stat().st_ino}:partial:{part.name}".encode()
         )

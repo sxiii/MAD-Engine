@@ -48,7 +48,7 @@ CONTROL = {
 
 def render(body):
     """Prompt text and token IDs from the engine's own template and tokenizer, without a GPU."""
-    env = dict(os.environ, AMD_ENGINE_MODEL=os.getenv("AMD_ENGINE_MODEL", MODEL))
+    env = dict(os.environ, MAD_ENGINE_MODEL=os.getenv("MAD_ENGINE_MODEL", MODEL))
     out = subprocess.run([common.CLI, "render"], input=json.dumps(body), env=env, text=True,
                          capture_output=True, check=True).stdout
     text, tail = out.rsplit("\n---\n", 1)

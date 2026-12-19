@@ -353,7 +353,7 @@ fn gemm_vs_reference() {
 }
 
 #[test]
-#[ignore = "needs the GPU, also run with AMD_ENGINE_NO_WMMA=1"]
+#[ignore = "needs the GPU, also run with MAD_ENGINE_NO_WMMA=1"]
 fn tile_edges() {
     let g = Gpu::new().unwrap();
     if gpu::window_prefill() {

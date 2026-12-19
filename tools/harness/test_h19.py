@@ -20,7 +20,7 @@ class RoundBudget(unittest.TestCase):
     def test_replay(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "case"
-            cli = os.getenv("HARNESS_CLI", "target/release/crimson")
+            cli = os.getenv("HARNESS_CLI", "target/release/mad-engine")
             history = h19.cell(cli, root, 100, 4000, host=True, repeats=2)
             records = [
                 json.loads(s) for s in (root / "turns.jsonl").read_text().splitlines()
@@ -73,7 +73,7 @@ class RoundBudget(unittest.TestCase):
     def test_parts_and_collection(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "case"
-            cli = os.getenv("HARNESS_CLI", "target/release/crimson")
+            cli = os.getenv("HARNESS_CLI", "target/release/mad-engine")
             history = h19.cell(cli, root, 100, 32000, host=True, repeats=2)
 
             def command(*args, ok=True):
@@ -122,7 +122,7 @@ class RoundBudget(unittest.TestCase):
     def test_timing_reader(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "case"
-            cli = os.getenv("HARNESS_CLI", "target/release/crimson")
+            cli = os.getenv("HARNESS_CLI", "target/release/mad-engine")
             history = h19.cell(cli, root, 100, 4000, host=True)
             records = [
                 json.loads(line)

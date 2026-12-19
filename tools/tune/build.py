@@ -35,7 +35,7 @@ def build(dest, blocking, independent, causal=False):
     env = dict(
         os.environ,
         CARGO_TARGET_DIR=str(Path("target/xtx-bundle").resolve()),
-        RUSTFLAGS=f"--remap-path-prefix={Path.home()}=/home/user --remap-path-prefix={Path.cwd()}=/src/amd-engine",
+        RUSTFLAGS=f"--remap-path-prefix={Path.home()}=/home/user --remap-path-prefix={Path.cwd()}=/src/mad-engine",
     )
     suites = sorted(
         {

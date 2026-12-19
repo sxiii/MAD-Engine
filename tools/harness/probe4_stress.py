@@ -32,7 +32,7 @@ def stress(build):
                 )
         for delay in (0, 20, 100, 250, 500, 2000):
             tool, r = check(
-                build / "crimson",
+                build / "mad-engine",
                 delay,
                 lambda: worker.group("shared", 0, "RFPS"),
                 worker.cancel,

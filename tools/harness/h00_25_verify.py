@@ -23,7 +23,7 @@ class Target(Handler):
         http.received.append((self.path, request))
         if self.path == "/v1/models":
             meta = {
-                "chat_protocol": "amd-engine-chat-v1",
+                "chat_protocol": "mad-engine-chat-v1",
                 "engine": {"seq_ctx": http.window, "seqs": 1},
             }
             if http.identity == "short":

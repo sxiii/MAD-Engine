@@ -13,7 +13,7 @@ def verify(root, mode):
     assert meta.get("decision_mode", "disabled") == mode
     probe(root)
     req = {
-        "model": "amd-engine",
+        "model": "mad-engine",
         "messages": [{"role": "user", "content": "Count."}],
         "max_tokens": 8,
     }

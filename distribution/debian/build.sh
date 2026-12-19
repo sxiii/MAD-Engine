@@ -10,7 +10,7 @@
 # a version whose release does not exist fails here rather than on someone else's machine.
 #
 # What is in it, and why:
-#   amd-engine, amd-engine-server   what someone installing the engine runs
+#   mad-engine, mad-engine-server   what someone installing the engine runs
 #   LICENSE, THIRD-PARTY-NOTICES.md  the licence has to ship with the binaries
 # Not in it: bench-endpoint. It references pidfd_spawnp and pidfd_getpid, which glibc 2.39 added, so
 # shipping it would raise the package's floor from 2.34 (Debian 12, Ubuntu 22.04) to 2.39 for everyone
@@ -31,20 +31,20 @@ command -v "$RUNNER" >/dev/null || {
 mkdir -p "$OUT"
 "$RUNNER" run --rm -v "$PWD":/src:ro -v "$OUT":/out -e VERSION="$VERSION" debian:bookworm bash -euc '
     apt-get update -qq && apt-get install -y -qq --no-install-recommends curl ca-certificates xz-utils >/dev/null
-    url="https://github.com/sxiii/MAD-Engine/releases/download/v${VERSION}/amd-engine-v${VERSION}-x86_64-linux.tar.xz"
+    url="https://github.com/sxiii/MAD-Engine/releases/download/v${VERSION}/mad-engine-v${VERSION}-x86_64-linux.tar.xz"
     curl -fsSLo /tmp/rel.tar.xz "$url" || { echo "no release v$VERSION" >&2; exit 1; }
     mkdir -p /tmp/x && tar -xJf /tmp/rel.tar.xz -C /tmp/x
 
-    pkg=/tmp/amd-engine
-    install -Dm755 /tmp/x/amd-engine "$pkg"/usr/bin/amd-engine
-    install -Dm755 /tmp/x/amd-engine-server "$pkg"/usr/bin/amd-engine-server
-    install -Dm644 /tmp/x/LICENSE "$pkg"/usr/share/doc/amd-engine/copyright
-    install -Dm644 /tmp/x/THIRD-PARTY-NOTICES.md "$pkg"/usr/share/doc/amd-engine/THIRD-PARTY-NOTICES.md
+    pkg=/tmp/mad-engine
+    install -Dm755 /tmp/x/mad-engine "$pkg"/usr/bin/mad-engine
+    install -Dm755 /tmp/x/mad-engine-server "$pkg"/usr/bin/mad-engine-server
+    install -Dm644 /tmp/x/LICENSE "$pkg"/usr/share/doc/mad-engine/copyright
+    install -Dm644 /tmp/x/THIRD-PARTY-NOTICES.md "$pkg"/usr/share/doc/mad-engine/THIRD-PARTY-NOTICES.md
     mkdir -p "$pkg"/DEBIAN
     # libc6 2.34 is what the two binaries reference (objdump -T), not the 2.39 of the build host;
     # libvulkan1 is the loader the engine dlopens, mesa-vulkan-drivers the RADV it runs on
     cat > "$pkg"/DEBIAN/control <<EOF
-Package: amd-engine
+Package: mad-engine
 Version: ${VERSION}-1
 Architecture: amd64
 Maintainer: MAD-Engine contributors <https://github.com/sxiii/MAD-Engine/issues>
@@ -58,19 +58,19 @@ Description: Qwen4-35B-A3B inference engine for Radeon RDNA3
  Mesa RADV and Vulkan compute: an OpenAI-compatible server with Anthropic'"'"'s Messages API,
  speculative decoding with the model'"'"'s own MTP block, and context windows to 1,048,576 tokens.
  .
- The model files are 32 GB and are not part of this package; "amd-engine info" names the file it
+ The model files are 32 GB and are not part of this package; "mad-engine info" names the file it
  is missing. The benchmark runner is not packaged either (it needs a newer glibc than the engine
  does); the README builds it from source.
 EOF
     (cd "$pkg" && find . -type f ! -path "./DEBIAN/*" -print0 | sort -z \
         | xargs -0 md5sum > DEBIAN/md5sums)
-    dpkg-deb --build --root-owner-group "$pkg" "/out/amd-engine_${VERSION}-1_amd64.deb"
+    dpkg-deb --build --root-owner-group "$pkg" "/out/mad-engine_${VERSION}-1_amd64.deb"
     echo "--- info ---"
-    dpkg-deb --info "/out/amd-engine_${VERSION}-1_amd64.deb"
+    dpkg-deb --info "/out/mad-engine_${VERSION}-1_amd64.deb"
     echo "--- contents ---"
-    dpkg-deb --contents "/out/amd-engine_${VERSION}-1_amd64.deb"
+    dpkg-deb --contents "/out/mad-engine_${VERSION}-1_amd64.deb"
 '
-ls -1 "$OUT"/amd-engine_"$VERSION"-1_amd64.deb >/dev/null || {
+ls -1 "$OUT"/mad-engine_"$VERSION"-1_amd64.deb >/dev/null || {
     echo "the package is not in $OUT" >&2
     exit 1
 }

@@ -174,7 +174,7 @@ def check_native(work):
 
 
 def verify_model():
-    first_shard = Path(os.environ["AMD_ENGINE_MODEL"]).resolve()
+    first_shard = Path(os.environ["MAD_ENGINE_MODEL"]).resolve()
     for i, meta in enumerate(json.loads((FROZEN / "model.json").read_text())):
         path = first_shard.parent / meta["file"]
         if i == 0 and first_shard != path:
@@ -228,7 +228,7 @@ def main():
             os.environ,
             LQ2_DIR=str(work),
             LQ2_NATIVE=str(int(args.native)),
-            AMD_ENGINE_MODEL=str(Path(os.environ["AMD_ENGINE_MODEL"]).resolve()),
+            MAD_ENGINE_MODEL=str(Path(os.environ["MAD_ENGINE_MODEL"]).resolve()),
         ),
         check=True,
     )

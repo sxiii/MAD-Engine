@@ -195,7 +195,7 @@ def evidence(cli):
                     term.send("/status\r")
                     expect(term, "Proof at open · " + result)
                     term.send("\x1b")
-                    expect(term, "Crimson")
+                    expect(term, "MAD-Engine")
         assert not http.seen
 
 
@@ -281,7 +281,7 @@ def config(srv):
         ["--call-margins", "0.5,1,2", "--spec", "0"],
     ]:
         with check("T23 invalid " + " ".join(flags)) as row, Lab() as lab:
-            lab.env["AMD_ENGINE_MODEL"] = str(MODEL)
+            lab.env["MAD_ENGINE_MODEL"] = str(MODEL)
             done, _ = lab.run([str(srv), "--print-config", *flags])
             row["exit"] = done.returncode
             assert done.returncode == 2 and flags[0] in done.stderr and not done.stdout
@@ -291,7 +291,7 @@ def config(srv):
             Lab() as lab,
         ):
             lab.env.update(
-                AMD_ENGINE_MODEL=str(MODEL), PF_F16="split", PF_MAX_TOK="512"
+                MAD_ENGINE_MODEL=str(MODEL), PF_F16="split", PF_MAX_TOK="512"
             )
             extra = ["--prefill", "dense", "--ctx", "65536"] if explicit else []
             done, _ = lab.run([str(srv), "--print-config", *extra])
@@ -321,7 +321,7 @@ def preferences(cli):
         with check(f"T23 bad preferences {raw}") as row, Lab() as lab:
             from h00_run_idle import opened
 
-            path = lab.home / ".amd-engine/tui.json"
+            path = lab.home / ".mad-engine/tui.json"
             path.parent.mkdir()
             path.write_text(raw)
             term = opened(lab, cli, "--port", "9")

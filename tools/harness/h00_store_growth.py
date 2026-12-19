@@ -95,7 +95,7 @@ def told(cli):
         ):
             options = ["--port", str(http.server_port)]
             with lab.terminal(cli, *options, w=width, h=40, session=name) as term:
-                term.until("Crimson")
+                term.until("MAD-Engine")
                 term.until(words)
                 term.until("fixture")
         http.shutdown()

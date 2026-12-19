@@ -3,7 +3,7 @@
 
   python3 -B tools/harness/h00_store_fixtures.py CLI NAME      records one, only needed for a new format
 
-CLI is `amd-engine` of the old commit. The files in fixtures/h00-sessions came from 936246a (v2), 67ce87a (v3),
+CLI is `mad-engine` of the old commit. The files in fixtures/h00-sessions came from 936246a (v2), 67ce87a (v3),
 15c0d39 (v4), e57b2b8 (v4-pins: format 4 with the pin book of H20), 8a77ee4 (v5) and the step 20 CLI (v6). All content is synthetic.
 `place` writes one into the store of a private environment, for the project of that environment.
 """
@@ -20,7 +20,7 @@ from contextlib import closing
 
 FOLDER = pathlib.Path(__file__).with_name("fixtures") / "h00-sessions"
 NAMES = ("v2", "v3", "v4", "v4-pins", "v5", "v6")
-KEY = "user.amd_engine.v1"
+KEY = "user.mad_engine.v1"
 
 
 def files(lab):

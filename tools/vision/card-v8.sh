@@ -10,8 +10,8 @@
 # Needs: llama-swap down (`llm down`), VRAM holding only the desktop, the oracle images
 # (`tools/vision/refs.sh`). Pins the clock level to high like tools/bench-b7.sh.
 set -euo pipefail
-if [[ -z ${AMD_ENGINE_INHIBIT:-} ]] && command -v systemd-inhibit >/dev/null; then
-    AMD_ENGINE_INHIBIT=1 exec systemd-inhibit --what=idle:sleep --who="${0##*/}" --why="GPU benchmark" "$0" "$@"
+if [[ -z ${MAD_ENGINE_INHIBIT:-} ]] && command -v systemd-inhibit >/dev/null; then
+    MAD_ENGINE_INHIBIT=1 exec systemd-inhibit --what=idle:sleep --who="${0##*/}" --why="GPU benchmark" "$0" "$@"
 fi
 cd "$(dirname "$0")/../.."
 gpu=/sys/class/drm/card1/device
@@ -34,7 +34,7 @@ restore_level() {
     fi
 }
 D=$HOME/ai-models/qwen4/UD-IQ4_XS
-export AMD_ENGINE_MODEL=${AMD_ENGINE_MODEL:-$D/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf}
+export MAD_ENGINE_MODEL=${MAD_ENGINE_MODEL:-$D/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf}
 MMPROJ=$HOME/ai-models/UD-IQ4_XS/mmproj-BF16.gguf
 unset PF_MAX_TOK PF_F16 PF_EXACT PF_ATTN_WMMA PF_MOE_MV
 unset PF_DENSE_CORRECTION PF_EXPERT_CORRECTION PF_MTP_BATCH PF_INT2 PF_INT2_OFF
@@ -42,11 +42,11 @@ out=bench/results/V8-$(date +%Y%m%d-%H%M%S)
 mkdir "$out"
 echo "Writing results to $out (desktop VRAM $vram_mib MiB, level $level_before before)"
 start=$(date +%s)
-cargo build --offline --release -p server -p benchrun --bin crimson-server --bin bench-endpoint
-server=target/release/crimson-server
+cargo build --offline --release -p server -p benchrun --bin mad-engine-server --bin bench-endpoint
+server=target/release/mad-engine-server
 runner=target/release/bench-endpoint
 sha256sum "$server" "$runner" > "$out/binaries.sha256"
-cat "${AMD_ENGINE_MODEL%-00001-of-00002.gguf}-00002-of-00002.gguf" >/dev/null
+cat "${MAD_ENGINE_MODEL%-00001-of-00002.gguf}-00002-of-00002.gguf" >/dev/null
 
 port=${V8_PORT:-18090}
 url=http://127.0.0.1:$port
@@ -98,7 +98,7 @@ stop_server; sleep 4
 start_server vision 131072 --mmproj "$MMPROJ"
 text text-vision
 echo "== 2. images at 131072"
-images vision amd-engine
+images vision mad-engine
 stop_server; sleep 4
 start_server text-plain-2 131072
 text text-plain-2
@@ -106,7 +106,7 @@ stop_server; sleep 4
 
 echo "== 3. images at 262144"
 if start_server vision-262144 262144 --mmproj "$MMPROJ"; then
-    images vision-262144 amd-engine || true
+    images vision-262144 mad-engine || true
 else
     echo "the 262144 server did not load: see $out/vision-262144.server.log"
 fi
@@ -114,7 +114,7 @@ stop_server; sleep 4
 
 echo "== 4. llama.cpp reference build, the route's flags"
 GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM=1 "$HOME/llama.cpp-qwen4/build/bin/llama-server" \
-    -m "$AMD_ENGINE_MODEL" --alias qwen4-35b \
+    -m "$MAD_ENGINE_MODEL" --alias qwen4-35b \
     --mmproj "$MMPROJ" --no-mmproj-offload --image-min-tokens 1024 --image-max-tokens 1024 \
     --device Vulkan0 -fa on --load-mode mmap --lazy-mode on --moe-cache-mib 1024 -fitt 256 \
     -c 131072 -np 1 -ctk q8_0 -ctv q8_0 -b 2048 -ub 512 --ctx-checkpoints 32 -cms 4096 \

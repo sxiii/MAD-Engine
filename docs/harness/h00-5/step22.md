@@ -33,12 +33,12 @@ set -e
 out=target/step22
 mkdir -p "$out"
 cargo build --offline --locked --release -p cli
-cp target/release/crimson "$out/verified"
+cp target/release/mad-engine "$out/verified"
 cargo test --release --offline --locked -p agent ma07 >"$out/contracts.log" 2>&1
 cargo build --offline --locked --release -p cli --features blink
-cp target/release/crimson "$out/blink"
+cp target/release/mad-engine "$out/blink"
 cargo build --offline --locked --release -p cli
-cmp target/release/crimson "$out/verified"
+cmp target/release/mad-engine "$out/verified"
 export HARNESS_CLI="$PWD/$out/verified"
 python3 -B tools/harness/h00_22_verify.py "$out" >"$out/cases.jsonl"
 python3 -B tools/harness/h00_21_verify.py "$HARNESS_CLI" >"$out/storage.jsonl"

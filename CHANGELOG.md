@@ -5,12 +5,12 @@ what changes for someone who uses the engine.
 
 ## 0.2.0 (2026-12-17)
 
-- The project is now Crimson. Use `crimson agent`, `crimson info` and
-  `crimson server`. Install the matching `crimson-server` beside `crimson`.
+- The project is now MAD-Engine. Use `mad-engine agent`, `mad-engine info` and
+  `mad-engine server`. Install the matching `mad-engine-server` beside `mad-engine`.
   Existing model IDs, session directories and environment variables still work.
 
 - The experimental coding agent now stores new sessions in format 7.
-  Preview an upgrade with `crimson agent migrate` before using `--apply`.
+  Preview an upgrade with `mad-engine agent migrate` before using `--apply`.
   Older clients require a [pre-upgrade backup](docs/harness/README.md#going-back-to-an-older-client).
 - Inspect local model profiles and preview a change with `agent model-switch PORT`.
   Applying the change requires explicit approval. The tested 27B profile supports
@@ -31,9 +31,9 @@ what changes for someone who uses the engine.
 - The control center shows the model it serves and the vision projector's state: a MODEL line with
   the reported name (`general.name`, else `--model-id` / `--alias`) and `vision: mmproj on · FILE`
   or `off`. The header is MAD-ENGINE now.
-- Renamed the reported default model id from `amd-engine` to `MAD-Engine` (the `owned_by` field of
+- Renamed the reported default model id from `mad-engine` to `MAD-Engine` (the `owned_by` field of
   `/v1/models` with it). Any requested model name is still accepted, so clients pinning
-  `amd-engine` keep working; the binaries keep their names.
+  `mad-engine` keep working; the binaries keep their names.
 - Fixed: the CONTEXT chart was missing from the history grid until the first request ran — it now
   sits on the grid from the first frame, at zero until a request gives it something to show.
 
@@ -54,7 +54,7 @@ what changes for someone who uses the engine.
   the `<` / `>` time zoom. A narrow terminal keeps the old 2×2 of four charts.
 - Fixed: the control center jolted at a phase switch (prefill → decode) — log lines written behind
   the alternate screen scrolled it. With the HUD up, the server's log now goes to
-  `/tmp/amd-engine-server-hud.log` instead of the terminal; the screen keeps its one stable frame.
+  `/tmp/mad-engine-server-hud.log` instead of the terminal; the screen keeps its one stable frame.
 - The `--round-log` lines carry two more fields on MTP rounds: `alt1`, the draft head's second
   candidate at position 1, and `rej1`, the token the trunk sampled when draft 1 itself was rejected.
   With `tools/tree-headroom.py` they measure the draft-tree headroom offline (TODO O1): how often a
@@ -81,7 +81,7 @@ what changes for someone who uses the engine.
   queries (research/09 L3's cheap partial version: 19 ms of a 64 ms attention family at shallow depth);
   the round buffers grow with it (33 → 66 / 133 MiB), the per-column arithmetic is unchanged.
 - `timings` labels GDN's three matvecs separately: `gdn_qkvz`, `gdn_ba`, `gdn_out`.
-- The request body limit is now `AMD_ENGINE_BODY_LIMIT_MB` (default 128 MiB, was a fixed 64 MiB):
+- The request body limit is now `MAD_ENGINE_BODY_LIMIT_MB` (default 128 MiB, was a fixed 64 MiB):
   a large file (a 70 MB book, say) posts to `/v1/chat/completions` in one request instead of
   being read in client-side chunks. A prompt past the context is still refused cleanly with
   `exceed_context_size_error` before any GPU work.
@@ -94,7 +94,7 @@ what changes for someone who uses the engine.
   Unloads have a separate queue and an optional `--unload-timeout`. A stopped worker
   reports HTTP 503 on `/health`. Busy queues send `Retry-After`.
 - Added BF16 n-gram support following [arjeousski's PR #11](https://github.com/Maggus407/AMD-Engine/pull/11).
-  Select a replacement with `--ngram` or `AMD_ENGINE_NGRAM`. Inspect the selection
+  Select a replacement with `--ngram` or `MAD_ENGINE_NGRAM`. Inspect the selection
   with `--print-config` and request digests with `--hash-weights`.
 - The RX 7900 XTX selects 2,048-token F16 prefill when memory permits, checking
   on every load. Added shared BAR and available RAM checks. Host cache allocation
@@ -119,7 +119,7 @@ what changes for someone who uses the engine.
 - Fixed stale pending-request counts after worker loss and preserved the original
   engine error for queued work held by a preloaded worker. A cancelled prefill
   counts only the prompt tokens actually decoded. Added
-  `amd_engine_requests_disconnected_total` and [multi-agent release checks](tools/multiagent/README.md).
+  `mad_engine_requests_disconnected_total` and [multi-agent release checks](tools/multiagent/README.md).
 
 - A refused park leaves other conversations and their checkpoints intact. A successful
   park removes only the checkpoints needed after accounting for evictions. System
@@ -150,7 +150,7 @@ what changes for someone who uses the engine.
   still polls GPU fences. [Testing on a second XTX](bench/PROTOCOL.md#testing-on-a-second-xtx)
   covers the portable test bundle and cloud baseline comparisons.
 
-- `crimson --model FILE quant-check` compares a candidate GGUF against the current
+- `mad-engine --model FILE quant-check` compares a candidate GGUF against the current
   UD-IQ4_XS layout without a GPU. The loader now checks each tensor's role, shape and shard.
   `tools/compare-xtx.py` compares matched XTX benchmark runs offline.
 
@@ -249,12 +249,12 @@ The first version meant to be installed by others (section U of `TODO.md`, after
 - The benchmark runs from a clone: the prompt files of the protocol are in `bench/workloads/`.
   `bench-endpoint --no-warmup` no longer reads the warm-up prompt, the runner defaults to the server's
   port 8090 and has `--help`.
-- The model is found in `./models/`, `~/.local/share/amd-engine/` or `~/Downloads/`, or named with
-  `--model FILE` / `AMD_ENGINE_MODEL`. No path of the development machine is left in the server, the
+- The model is found in `./models/`, `~/.local/share/mad-engine/` or `~/Downloads/`, or named with
+  `--model FILE` / `MAD_ENGINE_MODEL`. No path of the development machine is left in the server, the
   tools or the tests.
-- `crimson server --help` and `--version`; an unknown option is refused instead of ignored.
+- `mad-engine server --help` and `--version`; an unknown option is refused instead of ignored.
 - `--device INDEX|NAME` and `--list-devices`; missing Vulkan extensions are named in the error.
-- A model file of another quantisation is refused when it is opened; `crimson info` and `/v1/models`
+- A model file of another quantisation is refused when it is opened; `mad-engine info` and `/v1/models`
   say which revision of the MTP block a file carries.
 - `--ctx 16384` and `--ctx 32768` (not measured yet).
 - `cargo test --workspace` passes without the model files.

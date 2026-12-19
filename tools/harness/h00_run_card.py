@@ -39,7 +39,7 @@ class Server:
         self.port, self.log = port, lab.root / f"server-{port}.log"
         command = [*before, srv, "--port", port, "--ctx", ctx, "--kv", "q8"]
         command += options
-        env = lab.env | {"AMD_ENGINE_MODEL": str(model)}
+        env = lab.env | {"MAD_ENGINE_MODEL": str(model)}
         with contextlib.ExitStack() as stack:
             out = log or stack.enter_context(self.log.open("wb"))
             self.proc = subprocess.Popen(
@@ -211,7 +211,7 @@ def occupied(srv, cli, model):
         row["refusal"] = [status, told["error"]["message"]]
         assert status == 503 and "cannot load" in row["refusal"][1], row
         refusal(
-            row, lab, cli, second, first.proc.pid, "crimson-server", "POST /unload"
+            row, lab, cli, second, first.proc.pid, "mad-engine-server", "POST /unload"
         )
         # Nobody touched the first one, and the card is free for the other as soon as it lets go.
         assert first.health()["loaded"] and first.answer() == answer
@@ -257,7 +257,7 @@ def native(cli, model):
             command += ["--ctx", 65536, "--kv", "q8", "--workspace", lab.project]
             proc = subprocess.Popen(
                 [str(c) for c in command],
-                env=lab.env | {"AMD_ENGINE_MODEL": str(model)},
+                env=lab.env | {"MAD_ENGINE_MODEL": str(model)},
                 cwd=lab.project,
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,

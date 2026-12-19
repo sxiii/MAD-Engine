@@ -741,8 +741,8 @@ async fn errors() {
         }
     }
     let (_, m) = call(&r, "GET", "/metrics", None).await;
-    assert!(m.contains("amd_engine_request_failures_total 4\n"), "{m}");
-    assert!(m.contains("amd_engine_requests_pending 0\n"), "{m}");
+    assert!(m.contains("mad_engine_request_failures_total 4\n"), "{m}");
+    assert!(m.contains("mad_engine_requests_pending 0\n"), "{m}");
 }
 
 #[tokio::test]
@@ -810,13 +810,13 @@ async fn small_routes() {
     chat(&r, json!({"messages": user("hi")})).await;
     let (_, m) = call(&r, "GET", "/metrics", None).await;
     let n = r.script.lock().unwrap().emitted[0];
-    assert!(m.contains("amd_engine_requests_total 1\n"), "{m}");
+    assert!(m.contains("mad_engine_requests_total 1\n"), "{m}");
     assert!(
-        m.contains(&format!("amd_engine_tokens_predicted_total {n}\n")),
+        m.contains(&format!("mad_engine_tokens_predicted_total {n}\n")),
         "{m}"
     );
     assert!(
-        m.contains("amd_engine_draft_tokens_accepted_total 3\n"),
+        m.contains("mad_engine_draft_tokens_accepted_total 3\n"),
         "{m}"
     );
     // `<|image_pad|>` in text is a token like any other, with or without --mmproj
@@ -1100,7 +1100,7 @@ async fn qwen_code_requests() {
         "parameters": {"type": "object", "properties": {"title": {"type": "string"}, "score": {"type": "integer"}}}}}]);
     let (s, v) = chat(
         &r,
-        json!({"model": "qwen4-35b-amd-engine", "messages": parts, "tools": tools, "tool_choice": "required",
+        json!({"model": "qwen4-35b-mad-engine", "messages": parts, "tools": tools, "tool_choice": "required",
                "stream": false, "max_tokens": 64000, "chat_template_kwargs": {"enable_thinking": false},
                "reasoning_effort": "high", "presence_penalty": 1.5}),
     )
@@ -1646,7 +1646,7 @@ async fn bench_workloads_at(r: &Rig, names: &[std::path::PathBuf]) {
             o.remove(k);
         }
         for (k, v) in [
-            ("model", json!("amd-engine")),
+            ("model", json!("mad-engine")),
             ("max_tokens", json!(512)),
             ("temperature", json!(1.0)),
             ("top_p", json!(0.95)),
@@ -2278,7 +2278,7 @@ async fn timed_out_unload_cancels_the_queued_command() {
 async fn sleep_blocks_both_adapters_until_explicit_resume() {
     let r = transport("ok");
     assert_eq!(call(&r, "POST", "/sleep", None).await.0, StatusCode::OK);
-    let req = json!({"model":"amd-engine","max_tokens":20,"messages":user("hi")});
+    let req = json!({"model":"mad-engine","max_tokens":20,"messages":user("hi")});
     for path in ["/v1/chat/completions", "/v1/messages", "/chat/completions"] {
         let (code, body) = call(&r, "POST", path, Some(req.clone())).await;
         assert_eq!(code, StatusCode::SERVICE_UNAVAILABLE, "{body}");

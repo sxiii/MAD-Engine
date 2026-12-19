@@ -10,7 +10,7 @@ The fixed run uses a private synchronous example linked to the engine. A separat
 
 ## Reproduction
 
-Follow CLAUDE.md and bench/PROTOCOL.md. Use a vacant local RX 7900 XTX with no model server and the existing guard. Keep the 256 MiB device reserve. Supply `CRIMSON_MODEL` as the absolute path to the first local GGUF shard and `CRIMSON_BASE` and `CRIMSON_CANDIDATE` as absolute, fresh build directories. Run from the workspace root.
+Follow CLAUDE.md and bench/PROTOCOL.md. Use a vacant local RX 7900 XTX with no model server and the existing guard. Keep the 256 MiB device reserve. Supply `MAD-ENGINE_MODEL` as the absolute path to the first local GGUF shard and `MAD-ENGINE_BASE` and `MAD-ENGINE_CANDIDATE` as absolute, fresh build directories. Run from the workspace root.
 
 Build the baseline on the starting revision. Copy only `crates/engine/examples/probe4.rs` and its sibling `probe4/group.rs` into that tree as measurement equipment. Leave the engine and product sources unchanged and omit the probe feature. Use the same offline Cargo toolchain, profile and CLI flags in both trees.
 
@@ -18,8 +18,8 @@ Build the baseline on the starting revision. Copy only `crates/engine/examples/p
 cargo build --release --offline --locked -p cli -p server \
   --features cli/h20-demo,cli/native,cli/blink
 cargo build --release --offline --locked -p engine --example probe4
-mkdir "$CRIMSON_BASE"
-cp target/release/{crimson,crimson-server,examples/probe4} "$CRIMSON_BASE/"
+mkdir "$MAD-ENGINE_BASE"
+cp target/release/{mad-engine,mad-engine-server,examples/probe4} "$MAD-ENGINE_BASE/"
 ```
 
 Build the candidate on the revision under test. The build directories contain a CLI, server and example each. The server executable is hashed but stays unloaded during example runs.
@@ -28,16 +28,16 @@ Build the candidate on the revision under test. The build directories contain a 
 cargo build --release --offline --locked -p cli -p server \
   --features cli/h20-demo,cli/native,cli/blink,engine/probe4
 cargo build --release --offline --locked -p engine --features probe4 --example probe4
-mkdir "$CRIMSON_CANDIDATE"
-cp target/release/{crimson,crimson-server,examples/probe4} "$CRIMSON_CANDIDATE/"
+mkdir "$MAD-ENGINE_CANDIDATE"
+cp target/release/{mad-engine,mad-engine-server,examples/probe4} "$MAD-ENGINE_CANDIDATE/"
 python3 -B tools/harness/test_probe4.py
 OUT="$(mktemp -d)"
 python3 -B tools/harness/probe4.py plan --profile xtx-128k \
   --depth 131072 --ctx 262144 --variants 4 --suffix 128 --max-replay 64 \
   --warmup 5 --runs 100 --blocks 2 --seed 11 --out "$OUT/plan.json"
 python3 -B tools/harness/probe4.py run --plan "$OUT/plan.json" \
-  --baseline "$CRIMSON_BASE" --candidate "$CRIMSON_CANDIDATE" \
-  --model "$CRIMSON_MODEL" --out "$OUT/results.jsonl"
+  --baseline "$MAD-ENGINE_BASE" --candidate "$MAD-ENGINE_CANDIDATE" \
+  --model "$MAD-ENGINE_MODEL" --out "$OUT/results.jsonl"
 python3 -B tools/harness/probe4_report.py --plan "$OUT/plan.json" \
   --input "$OUT/results.jsonl" --out "$OUT/report" --strict
 ```
@@ -58,7 +58,7 @@ Keep the original JSONL on interruption. A new run needs a fresh path. Strict mo
 ```bash
 cargo build --release --offline --locked -p engine --features probe4 --example h20_logits
 export HARNESS_CLI="$PWD/target/release/examples/h20_logits"
-export PROBE4_MODEL="$CRIMSON_MODEL" PF_F16=1 PF_MAX_TOK=2048
+export PROBE4_MODEL="$MAD-ENGINE_MODEL" PF_F16=1 PF_MAX_TOK=2048
 python3 -B tools/harness/probe4_inputs.py 0 0 | \
   bash tools/decision/xtx.sh native "$OUT/cold" "$HARNESS_CLI" --probe4 4096 131072
 python3 -B tools/harness/probe4_inputs.py --curve 0 | \
@@ -67,6 +67,6 @@ python3 -B tools/harness/probe4_inputs.py --curve 0 | \
 
 The curve is exploratory with drafting off. It reports actual lengths and rejected replay distances. Short inputs use a compact choice exercise. The natural Python exercises retain their complete evidence. No curve result substitutes for a required run.
 
-The native experiment requires `cli/probe4`, `AMD_H20_SIDE=1`, `CRIMSON_PROBE4=shadow`, `--hash-weights` and a measured positive `CRIMSON_PROBE4_P95_NS`. Only the in-process adapter can hold a ticket. It requires both private capabilities and known weights. An admitted request binds the input, schema and workspace. Only a single eligible local run_check can consume that snapshot after dispatch. The observer uses a synthetic import question and discards scores. It never uses the public serial fallback. The scheduler requires ten prior samples for that snapshot, check type and prepared state. Both remaining time at the lower decile and remaining turn budget must exceed the supplied p95 plus 20 ms.
+The native experiment requires `cli/probe4`, `AMD_H20_SIDE=1`, `MAD_ENGINE_PROBE4=shadow`, `--hash-weights` and a measured positive `MAD_ENGINE_PROBE4_P95_NS`. Only the in-process adapter can hold a ticket. It requires both private capabilities and known weights. An admitted request binds the input, schema and workspace. Only a single eligible local run_check can consume that snapshot after dispatch. The observer uses a synthetic import question and discards scores. It never uses the public serial fallback. The scheduler requires ten prior samples for that snapshot, check type and prepared state. Both remaining time at the lower decile and remaining turn budget must exceed the supplied p95 plus 20 ms.
 
 Run ignored GPU tests by first compiling with `cargo test --no-run` and passing the individual test executable through the same XTX guard, one at a time. Use `--ignored --test-threads=1 --nocapture` with the exact native test name. The agent test requires an unused `PROBE4_TEST_OUT` path. Its always-start mode exists only in the test. The server test covers ticket refusal, reuse and stale owners. These diagnostics do not authorize deployment. A blind comparison of completed tasks and independent evidence is still required.

@@ -1,4 +1,4 @@
-"""Freeze and replay the LQ1 benchmark against one local Crimson endpoint."""
+"""Freeze and replay the LQ1 benchmark against one local MAD-Engine endpoint."""
 
 import argparse
 import http.client

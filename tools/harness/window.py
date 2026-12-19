@@ -16,7 +16,7 @@ def run(kind, dest, explicit=False):
     root.mkdir(parents=True)
     env = dict(os.environ, AMD_AGENT_HOME=str(dest / "state"))
     args = [
-        os.getenv("HARNESS_CLI", "target/release/crimson"),
+        os.getenv("HARNESS_CLI", "target/release/mad-engine"),
         "agent",
         "chat",
         "--json",

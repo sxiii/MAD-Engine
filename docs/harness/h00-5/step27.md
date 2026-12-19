@@ -8,7 +8,7 @@ The [register](../../../bench/results/H00-20261216/step27/results.md) covers 140
 - **Q-T10 failed on C.** The H16 audit ignored destination refusals recorded before dispatch as `tool_gate`. It now verifies the unchanged tree and the explicit refusal. The H17 test now checks the specific duplicate-ID error and still requires an empty diff. With the same C binary the suite then passed 184 cases, with two more passing separately on Blink with diagnostic assets. See [check logs](../../../bench/results/H00-20261216/step27/checks.jsonl). Rebuild the corrected checkout to close Q-T10.
 - **M30 failed on C.** A damaged checksum reached the decoder's staging allocation. The worker refused the bytes before upload. The local change in [file.rs](../../../crates/server/src/engine_worker/snapshot/file.rs) verifies a bounded stream in 64 KiB chunks before allocation and checks staged data again to catch concurrent edits. This adds a second read for valid restores. All 78 server library tests passed, including a corruption in the last byte after two full chunks. No timing claim. M28 and M29 exercise the real file reader with synthetic weight keys and a small combined recurrent/KV payload. Native replay after a miss still needs a device run for the corrected build.
 - The [state machine](../../../crates/agent/src/backend/ma12.rs) compares admission, cancellation, stale completions and recovery with a separate binding and pending-reply model. Each [seed](../../../bench/results/H00-20261216/step27/state.jsonl) drives 250 episodes of 40 operations. Failure reduction removes steps until no individual removal reproduces the error. R1 uses the long replay binding with a cloned handle, R2 the scalar protocol and 4096 positions, R3 text only. F uses real loopback requests and malformed replies. Serial-role enforcement and profile changes run in separate [process tests](../../../bench/results/H00-20261216/step27/models.jsonl). The wire test uses seed 22 and at least 10,000 fragmented parser transitions.
-- [Process checks](../../../bench/results/H00-20261216/step27/process.jsonl) retain the first T03/T07 attempts. An occupied device blocked the plan query and the fixture treated a renamed binary as an extra process. Across all groups 404 active process checks passed. T03 and T07 were rerun with available VRAM and a byte-identical CLI named `crimson`. The original host wrapper was edited while active and returned a shell error after writing the last result. All seven [individual host exits](../../../bench/results/H00-20261216/step27/groups.jsonl) were zero, including the 51 store checks. The final script passes shell syntax validation.
+- [Process checks](../../../bench/results/H00-20261216/step27/process.jsonl) retain the first T03/T07 attempts. An occupied device blocked the plan query and the fixture treated a renamed binary as an extra process. Across all groups 404 active process checks passed. T03 and T07 were rerun with available VRAM and a byte-identical CLI named `mad-engine`. The original host wrapper was edited while active and returned a shell error after writing the last result. All seven [individual host exits](../../../bench/results/H00-20261216/step27/groups.jsonl) were zero, including the 51 store checks. The final script passes shell syntax validation.
 - [XTX](../../../bench/results/H00-20261216/step27/gpu.jsonl) used the existing local 35B weights. The 24 [fork comparisons](../../../bench/results/H00-20261216/step27/native.jsonl) matched phase 3 except for the deliberately variable free-memory allowance. Model rollback after an injected load failure at 65536 positions returned the same answer. The full window rejected an extra token and retained Main. The fence worker is an instrumented build of C. The first editor probe waited for contiguous digits across interleaved streams. The revised probe waits for the UI's first Side text marker and drains redraws while checking the second request. Waiting for the marker alone still timed out on the second request. With the PTY drained, [both cases passed](../../../bench/results/H00-20261216/step27/tty.jsonl), including cursor position, exact pasted text, two active requests and cancellation.
 - An early GPU pressure request was denied by automatic review because the card could be occupied between runs. After explicit user direction, `llm down` and per-run render-client, memory, process and lock checks, the guarded tests ran sequentially. The model service and high clock service were inactive at entry. Temporary high clocks were managed by the repository guard. An early question run produced 100 answers but the wrapper failed after a mid-run edit. The register uses the repeat with a successful exit.
 
@@ -20,14 +20,14 @@ Each replay checks SQLite integrity, event and retirement rows, sequence coverag
 
 ## Repeat
 
-Use the repository root, offline Cargo cache, the retained build outputs from steps 17–26, the local model files and the reference fixtures in `~/AMD-Engine`. Use a fresh output directory for a new run. The GPU runner refuses to overwrite a passing group. Preserve the C server under `target/step27/bin/crimson-server` before rebuilding the working tree. Verify the SHA-256 values against `target/step26/binaries.sha256`. Commands in [the host list](../../../bench/results/H00-20261216/step27/commands.jsonl) ran in the detached C checkout. The extra Rust tests were first added without changing production code. To reproduce M30 on C, copy only the test module and its registration into that checkout.
+Use the repository root, offline Cargo cache, the retained build outputs from steps 17–26, the local model files and the reference fixtures in `~/AMD-Engine`. Use a fresh output directory for a new run. The GPU runner refuses to overwrite a passing group. Preserve the C server under `target/step27/bin/mad-engine-server` before rebuilding the working tree. Verify the SHA-256 values against `target/step26/binaries.sha256`. Commands in [the host list](../../../bench/results/H00-20261216/step27/commands.jsonl) ran in the detached C checkout. The extra Rust tests were first added without changing production code. To reproduce M30 on C, copy only the test module and its registration into that checkout.
 
 ```bash
 out="$PWD/target/step27"
 mkdir -p "$out/bin" "$out/home"
 git worktree add --detach "$out/src" h00-c
-cp target/step26/verified "$out/bin/crimson"
-cp target/release/crimson-server "$out/bin/"
+cp target/step26/verified "$out/bin/mad-engine"
+cp target/release/mad-engine-server "$out/bin/"
 cargo build --offline --locked --release --target-dir "$out/blink" -p cli -p server --features cli/native,cli/blink,server/blink
 out="$PWD/target/step27"
 mkdir -p "$out/home"
@@ -36,19 +36,19 @@ python3 -B tools/harness/h00_suite.py "$out/src" "$out/host" --inputs "$HOME/AMD
 bash tools/harness/h00_27_local.sh host >"$out/host-cases.txt"
 bash tools/harness/h00_27_local.sh model >"$out/model-cases.txt"
 bash tools/harness/h00_27_local.sh effects >"$out/effects-cases.txt"
-python3 -B tools/harness/h00_run.py target/step27/bin/crimson --only idle --seconds 600 --out target/step27/idle.jsonl >target/step27/idle.log 2>&1
+python3 -B tools/harness/h00_run.py target/step27/bin/mad-engine --only idle --seconds 600 --out target/step27/idle.jsonl >target/step27/idle.log 2>&1
 python3 -B tools/harness/h00_27_power.py target/step26/verified target/step21/old/v6 >target/step27/power.jsonl
 cargo test --locked --offline --release -p agent --lib ma12_profile_transitions -- --nocapture >target/step27/ma12.log 2>&1
 cargo test --release --offline --locked -p routing --features blink >"$out/routing.log" 2>&1
 cargo test --release --offline --locked -p server --lib >"$out/snapshot-fixed.log" 2>&1
 cargo fmt --all --check
 cargo clippy --locked --offline --all-targets -p agent -p server -- -D warnings >"$out/clippy.log" 2>&1
-timeout 125 python3 -B tools/harness/h00_27_cycles.py target/step27/bin/crimson >target/step27/cycles.log 2>&1
-python3 -B tools/harness/h00_27_git.py target/step27/bin/crimson >target/step27/approval.log 2>&1
-HARNESS_CLI="$PWD/target/step27/bin/crimson" python3 -B tools/harness/h00_27_slots.py >target/step27/slots.log 2>&1
-out="$PWD/target/step27"; export HARNESS_CLI="$out/bin/crimson"
+timeout 125 python3 -B tools/harness/h00_27_cycles.py target/step27/bin/mad-engine >target/step27/cycles.log 2>&1
+python3 -B tools/harness/h00_27_git.py target/step27/bin/mad-engine >target/step27/approval.log 2>&1
+HARNESS_CLI="$PWD/target/step27/bin/mad-engine" python3 -B tools/harness/h00_27_slots.py >target/step27/slots.log 2>&1
+out="$PWD/target/step27"; export HARNESS_CLI="$out/bin/mad-engine"
 python3 -B tools/harness/h00_golden.py "$HARNESS_CLI" --compare bench/results/H00-20261216/golden-a.json --write "$out/golden.json" >"$out/golden.log" 2>&1
-export HARNESS_CLI="$PWD/target/step27/bin/crimson" TMPDIR="$PWD/target/step27/home"
+export HARNESS_CLI="$PWD/target/step27/bin/mad-engine" TMPDIR="$PWD/target/step27/home"
 python3 -B -m unittest discover -v -s tools/harness -p 'test*.py' >target/step27/harness-fixed.log 2>&1
 HARNESS_CLI="$PWD/target/step26/blink" HARNESS_DIAGNOSTIC="$PWD/runs/decision/diagnostic" AMD_DECISION_ASSETS="$PWD/runs/decision/assets" python3 -B tools/harness/test_cli.py -v -k shadow >target/step27/shadow.log 2>&1
 ```
@@ -73,8 +73,8 @@ python3 -B tools/harness/h00_27_report.py
 | IDs | Prerequisite and next command |
 |---|---|
 | Q-T10, M30 | [Step 30](step30.md#new-local-evidence) passed the clean build and server checks with both fixes. Native replay after a miss remains unverified on that build. Run `cargo test --release --offline --locked -p server --lib` and the clean checkout command above. |
-| T22 | The user deferred the two-hour run. The [idle and Esc samples](../../../bench/results/H00-20261216/step27/resources.jsonl) cover only short checks. When a dedicated window is available run `python3 -B tools/harness/h00_run.py target/step27/bin/crimson --card target/step27/bin/crimson-server --only soak --minutes 120 --out target/step27/soak.jsonl` after the XTX preflight. |
-| M33 | HTTP already ran serially at two advertised seats. Add a private paired worker and repeat `HARNESS_CLI="$PWD/target/step27/bin/crimson" python3 -B tools/harness/h00_27_slots.py` with that worker. |
-| M49 | The negative control rejects both pushes and counts one local test. A positive handoff requires the Git demo and the switch in the same workflow. Extend and run `python3 -B tools/harness/h00_27_git.py target/step27/bin/crimson` using only the local bare remote. |
-| M50 | Add native forks and cancellation under queue load to `python3 -B tools/harness/h00_27_cycles.py target/step27/bin/crimson`. The current 100 switches, 100 session branches and 100 refused transfers held 13 descriptors and one thread after warmup. |
+| T22 | The user deferred the two-hour run. The [idle and Esc samples](../../../bench/results/H00-20261216/step27/resources.jsonl) cover only short checks. When a dedicated window is available run `python3 -B tools/harness/h00_run.py target/step27/bin/mad-engine --card target/step27/bin/mad-engine-server --only soak --minutes 120 --out target/step27/soak.jsonl` after the XTX preflight. |
+| M33 | HTTP already ran serially at two advertised seats. Add a private paired worker and repeat `HARNESS_CLI="$PWD/target/step27/bin/mad-engine" python3 -B tools/harness/h00_27_slots.py` with that worker. |
+| M49 | The negative control rejects both pushes and counts one local test. A positive handoff requires the Git demo and the switch in the same workflow. Extend and run `python3 -B tools/harness/h00_27_git.py target/step27/bin/mad-engine` using only the local bare remote. |
+| M50 | Add native forks and cancellation under queue load to `python3 -B tools/harness/h00_27_cycles.py target/step27/bin/mad-engine`. The current 100 switches, 100 session branches and 100 refused transfers held 13 descriptors and one thread after warmup. |
 | T24, E19, E26–28, E30–36 | A live intent classifier, validated feedback and a reference channel are missing. Run `python3 -B -m unittest discover -s tools/harness -p 'test_h20*.py' -v` for rejection controls. Once supported, rerun the device groups above with the paired feedback arm and add positive assertions before changing the gate. |

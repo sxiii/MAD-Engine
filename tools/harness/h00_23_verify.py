@@ -29,7 +29,7 @@ class Profile(Handler):
             }
             if self.server.generic
             else {
-                "chat_protocol": "amd-engine-chat-v1",
+                "chat_protocol": "mad-engine-chat-v1",
                 "engine": {"seq_ctx": 32768, "seqs": 1},
             }
         )

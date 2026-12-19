@@ -4,7 +4,7 @@
 //! for and teacher-forced, thinking off. The cases reach to 240K tokens, three tenths short of the
 //! served context; a needle that was not read gives digits at about −2.3 nats each.
 //!
-//! `AMD_ENGINE_QWEN36=/path/to/Qwen3.6-35B-A3B-IQ4_XS-Q8_0.gguf cargo test -p engine --release
+//! `MAD_ENGINE_QWEN36=/path/to/Qwen3.6-35B-A3B-IQ4_XS-Q8_0.gguf cargo test -p engine --release
 //!  --test q35_needle -- --ignored --nocapture`
 
 use engine::decode::Decoder;
@@ -50,10 +50,10 @@ fn message(body: &str, size: usize, at: f64, name: &str, value: &str) -> String 
 }
 
 #[test]
-#[ignore = "needs the GPU and AMD_ENGINE_QWEN36"]
+#[ignore = "needs the GPU and MAD_ENGINE_QWEN36"]
 fn needle_logprob() {
-    let Ok(mp) = std::env::var("AMD_ENGINE_QWEN36") else {
-        return eprintln!("AMD_ENGINE_QWEN36 absent, skipped");
+    let Ok(mp) = std::env::var("MAD_ENGINE_QWEN36") else {
+        return eprintln!("MAD_ENGINE_QWEN36 absent, skipped");
     };
     let w = model::qwen35::open(&mp).unwrap();
     let tok = tokenizer::Tokenizer::from_gguf(&w.model).unwrap();

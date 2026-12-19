@@ -319,7 +319,7 @@ def sample_memory(row, path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cli", default="target/release/crimson")
+    parser.add_argument("--cli", default="target/release/mad-engine")
     parser.add_argument("--port", type=int)
     parser.add_argument("--arm", default="candidate", choices=["candidate", "base"])
     parser.add_argument("--backend", required=False)

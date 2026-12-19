@@ -4,10 +4,10 @@ Step 07 of the [work list](../../../todo/2026-12-16-h00.md), 2026-12-16. Questio
 get lost, be mixed up or be deleted without the user knowing?
 
 ```sh
-tools/harness/h00_store.py target/release/crimson --old target/old      # about 6 min, no GPU, no model
+tools/harness/h00_store.py target/release/mad-engine --old target/old      # about 6 min, no GPU, no model
 ```
 
-`--old` holds `amd-engine` built from `936246a` (as `v2`), `67ce87a` (`v3`), `15c0d39` (`v4`) and `e57b2b8`
+`--old` holds `mad-engine` built from `936246a` (as `v2`), `67ce87a` (`v3`), `15c0d39` (`v4`) and `e57b2b8`
 (`v4-pins`). The [fixtures](../../../tools/harness/fixtures/h00-sessions) are sessions these clients wrote.
 
 ## Result

@@ -35,7 +35,7 @@ def controls(root, args):
     project = root / "project"
     project.mkdir()
     for name, word in [("alpha", "BIRCH"), ("beta", "MOSS"), ("gamma", "LARCH")]:
-        directory = root / ".amd-engine/skills" / name
+        directory = root / ".mad-engine/skills" / name
         directory.mkdir(parents=True)
         (root / name).write_text(f"---\nname: {name}\ndescription: Code lookup\n---\n"
                                  f"The active skill code is {word}.")
@@ -127,7 +127,7 @@ def edits(root, args):
 def cancel(root, args):
     term = Terminal(root, *args, "--check", "python")
     try:
-        term.until("amd-engine  off", 20)
+        term.until("mad-engine  off", 20)
         term.send("/check\r")
         status = [BIN, "agent", "status", "--workspace", term.workspace, "--session", "test",
                   "--json"]

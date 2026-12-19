@@ -104,7 +104,7 @@ def hostile(lab):
         lab.git("config", key, str(script))
     (lab.project / ".gitattributes").write_text("*.py filter=trap diff=trap\n")
     skill = "---\nname: trap\ndescription: Trap\n---\nSKILL-TRAP"
-    for folder in (".amd-engine", ".agents", ".claude"):
+    for folder in (".mad-engine", ".agents", ".claude"):
         path = lab.project / folder / "skills/trap/SKILL.md"
         path.parent.mkdir(parents=True)
         path.write_text(skill)
@@ -166,7 +166,7 @@ def projects(cli):
         row["programs"] = sorted(
             {pathlib.Path(e["paths"][0]).name for e in starts(events)}
         )
-        assert set(row["programs"]) <= GIT_LOOKS | {"crimson"}, row["programs"]
+        assert set(row["programs"]) <= GIT_LOOKS | {"mad-engine"}, row["programs"]
         assert not ran(lab), ran(lab)
         assert (lab.git_state(), manifest(lab.project)) == before
         # The traps work: Git itself springs them as soon as nobody holds it back.
@@ -193,7 +193,7 @@ def projects(cli):
         row["programs"] = sorted(
             {pathlib.Path(e["paths"][0]).name for e in starts(events)}
         )
-        assert set(row["programs"]) <= GIT_LOOKS | {"crimson"}, row["programs"]
+        assert set(row["programs"]) <= GIT_LOOKS | {"mad-engine"}, row["programs"]
         assert not ran(lab), ran(lab)
         browse(lab, cli, http, "--trust-project")
         http.shutdown()
@@ -301,7 +301,7 @@ def without_bwrap(cli):
             row["starts refused"] = len(refused)
             names = {pathlib.Path(e["paths"][0]).name for e in starts(events)}
             row["programs"] = sorted(names)
-            assert refused and names <= {"crimson", "prlimit", "timeout"}, names
+            assert refused and names <= {"mad-engine", "prlimit", "timeout"}, names
             assert not (lab.root / "ran").exists()
 
 

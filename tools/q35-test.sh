@@ -19,7 +19,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 GGUF="${QWEN36_GGUF:-$HOME/ai-models/qwen36/Qwen3.6-35B-A3B-IQ4_XS-Q8_0.gguf}"
-export AMD_ENGINE_QWEN36="$GGUF"
+export MAD_ENGINE_QWEN36="$GGUF"
 export QWEN36_GGUF="$GGUF"
 N="${E2E_Q35_N:-32}"
 
@@ -81,7 +81,7 @@ serve() {
     cargo build -p server --release
     local port="${SERVE_PORT:-18099}"
     local log; log=$(mktemp)
-    ./target/release/crimson-server --model "$GGUF" --port "$port" --ctx 65536 --no-hud \
+    ./target/release/mad-engine-server --model "$GGUF" --port "$port" --ctx 65536 --no-hud \
         >"$log" 2>&1 &
     pid=$!   # global: the EXIT trap outlives this function, so 'local' would break it
     finish() {
@@ -163,11 +163,11 @@ qm5() {
     card_free
     echo "== QM5 card gates: KL parity vs the CPU reference, needle at 262144, serving bench"
     cargo build -p engine -p server -p benchrun --release \
-        --bin crimson-server --bin bench-endpoint
+        --bin mad-engine-server --bin bench-endpoint
     echo "-- gate 1: greedy vs the QM2 CPU reference (KL)"
-    AMD_ENGINE_QWEN36="$GGUF" cargo test -p engine --release --test q35_e2e -- --ignored --nocapture
+    MAD_ENGINE_QWEN36="$GGUF" cargo test -p engine --release --test q35_e2e -- --ignored --nocapture
     echo "-- gate 2: needle retrieval at depth (262144 ctx, Q8_0 KV)"
-    AMD_ENGINE_QWEN36="$GGUF" cargo test -p engine --release --test q35_needle -- --ignored --nocapture
+    MAD_ENGINE_QWEN36="$GGUF" cargo test -p engine --release --test q35_needle -- --ignored --nocapture
     echo "-- gate 3: decode/prefill tok/s through the serving endpoint"
     local out="bench/results/Q35-$(date +%Y%m%d-%H%M%S)"
     mkdir -p "$out"
@@ -181,7 +181,7 @@ qm5() {
         pid=
     }
     trap finish EXIT
-    ./target/release/crimson-server --model "$GGUF" --port "$port" \
+    ./target/release/mad-engine-server --model "$GGUF" --port "$port" \
         --ctx 65536 --kv q8 --no-hud >"$log" 2>&1 &
     pid=$!
     local i ok=0

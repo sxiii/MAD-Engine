@@ -1,4 +1,4 @@
-# Crimson
+# MAD-Engine
 
 Own inference engine for exactly one model (Qwen4-35B-A3B, Unsloth UD-IQ4_XS, GGUF arch `qwen4exp`)
 on exactly one GPU (Radeon RX 7900 XTX, gfx1100) on this machine. Rust host, hand-written GPU kernels.
@@ -17,7 +17,7 @@ on exactly one GPU (Radeon RX 7900 XTX, gfx1100) on this machine. Rust host, han
 - `sudo` needs the user's password: ask the user to run such commands with `! sudo …`.
 - Keep everything under `/home`. Context sizes are 65536, 131072, 262144, 307200, 524288 or 1048576 (the last three by the user's
 decision 2026-12-11, corrected to the exact 524288 the same day, TODO LW; above 131072 the tiered K/V cache keeps the card at the 131072 cost and
-the history grows in host RAM): the Qwen Code route (`amd-engine` in llama-swap) serves 262144 with
+the history grows in host RAM): the Qwen Code route (`mad-engine` in llama-swap) serves 262144 with
 the tiered K/V cache (TODO T2); tests, gates and benchmarks stay at 131072 (65536 for the F16 parity
 configuration) unless a box says otherwise.
 

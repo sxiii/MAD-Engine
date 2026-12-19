@@ -37,7 +37,7 @@ NOTHING = Allowed()
 FILES = Allowed(weights=True)
 READ = Allowed(writes=SQLITE)
 
-# Commands of crimson without a session.
+# Commands of mad-engine without a session.
 CLI = {
     "--help": NOTHING,
     "--version": NOTHING,
@@ -53,7 +53,7 @@ CLI = {
     "--offline doctor --json": FILES,
     "agent doctor": Allowed(asks=ENGINE),
 }
-# Commands of crimson-server that end on their own.
+# Commands of mad-engine-server that end on their own.
 SERVER = {
     "--help": NOTHING,
     "--version": NOTHING,
@@ -62,7 +62,7 @@ SERVER = {
     "--list-devices": Allowed(writes=frozenset({"driver cache"}), gpu=True),
     "--print-plan": Allowed(writes=frozenset({"driver cache"}), gpu=True, weights=True),
 }
-# Commands of `crimson agent` on an existing session of a project without Git.
+# Commands of `mad-engine agent` on an existing session of a project without Git.
 AGENT = {
     "status": READ,
     "status --offline": READ,

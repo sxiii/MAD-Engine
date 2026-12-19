@@ -25,7 +25,7 @@ for run in 1 2; do
         [[ $name != default ]] || features=()
         # An own network namespace without interfaces: a download fails instead of passing unnoticed.
         unshare -rn cargo build --release --locked --offline -p cli -p server "${features[@]}" >&2
-        for binary in crimson crimson-server; do
+        for binary in mad-engine mad-engine-server; do
             file=$CARGO_TARGET_DIR/release/$binary
             hash=$(sha256sum "$file" | cut -d' ' -f1)
             version=$("$file" --version)

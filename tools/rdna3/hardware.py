@@ -33,7 +33,7 @@ def arguments():
     p.add_argument("--device", type=int, required=True)
     p.add_argument("--card", required=True, help="DRM cardN identified by the operator")
     p.add_argument("--model", type=Path, required=True, help="stock first shard")
-    p.add_argument("--server", type=Path, default=Path("target/release/crimson-server"))
+    p.add_argument("--server", type=Path, default=Path("target/release/mad-engine-server"))
     p.add_argument("--client", type=Path, default=Path("target/release/bench-endpoint"))
     p.add_argument("--load-test", "--test-binary", type=Path, help="Cargo test executable for this phase")
     p.add_argument("--ctx", type=int, choices=[16384, 65536, 98304, 131072, 262144], default=65536)
@@ -160,12 +160,12 @@ def get(url):
 
 
 def driver(text):
-    return next((s for s in text.splitlines() if s.startswith("crimson: ") and
+    return next((s for s in text.splitlines() if s.startswith("mad-engine: ") and
                  "(driver " in s), None)
 
 
 def refusal(url, meta):
-    payload = {"model": "amd-engine", "messages": [{"role": "user", "content": "test"}],
+    payload = {"model": "mad-engine", "messages": [{"role": "user", "content": "test"}],
                "max_tokens": 1}
     request = urllib.request.Request(url + "/v1/chat/completions", json.dumps(payload).encode(),
                                      {"Content-Type": "application/json"})
@@ -272,7 +272,7 @@ def variant(a, out, env, d, meta):
             if "--test-token-log" in usage.stdout:
                 args += ["--test-token-log", out / "tokens.jsonl"]
             else:
-                env["AMD_ENGINE_TEST_TOKEN_LOG"] = str(out / "tokens.jsonl")
+                env["MAD_ENGINE_TEST_TOKEN_LOG"] = str(out / "tokens.jsonl")
     with process(args, env, log, d, meta["peaks"]) as proc:
         watchdog = supervise.Watchdog()
         for _ in range(1200):
@@ -339,9 +339,9 @@ def main():
     out.mkdir(mode=0o700, parents=True, exist_ok=False)
     d = Path("/sys/class/drm") / a.card / "device"
     env = {k: v for k, v in os.environ.items() if not k.startswith(
-        ("AMD_ENGINE_", "TEST_", "KV_", "PF_", "ATTN_", "AMD_SWARM", "AMD_DECISION"))}
-    env.update(AMD_ENGINE_DEVICE=str(a.device), AMD_ENGINE_MODEL=str(a.model.resolve()),
-               AMD_ENGINE_GPU_REPORT="1", KV_Q8="1", PF_F16="f16")
+        ("MAD_ENGINE_", "TEST_", "KV_", "PF_", "ATTN_", "AMD_SWARM", "AMD_DECISION"))}
+    env.update(MAD_ENGINE_DEVICE=str(a.device), MAD_ENGINE_MODEL=str(a.model.resolve()),
+               MAD_ENGINE_GPU_REPORT="1", KV_Q8="1", PF_F16="f16")
     if a.chunk:
         env["PF_MAX_TOK"] = str(a.chunk)
     stamp = datetime.now(timezone.utc)
@@ -352,7 +352,7 @@ def main():
                 engine=None, plan=None, comparison=None, dma_bytes=None, misses=None)
     try:
         meta["gpu"], meta["pci"] = check_card(a, env, d)
-        env["AMD_ENGINE_BENCH_PCI"] = meta["pci"]
+        env["MAD_ENGINE_BENCH_PCI"] = meta["pci"]
         meta["before"] = idle(d)
         meta["gtt_before"] = read(d / "mem_info_gtt_used")
         meta["server_version"] = command(str(a.server), "--version")

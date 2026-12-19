@@ -77,7 +77,7 @@ def native(cli, lab, transfer=None):
         "11",
     ]
     try:
-        with process(cmd, lab, {"AMD_ENGINE_MODEL": str(MODEL)}) as p:
+        with process(cmd, lab, {"MAD_ENGINE_MODEL": str(MODEL)}) as p:
 
             def ask(line):
                 print(line, file=p.stdin, flush=True)

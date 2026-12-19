@@ -16,7 +16,7 @@ class Window(Handler):
         h = self.server
         if self.path == "/v1/models":
             engine = {"seq_ctx": h.window, "seqs": 1, "capabilities": h.caps}
-            meta = {"chat_protocol": "amd-engine-chat-v1", "engine": engine}
+            meta = {"chat_protocol": "mad-engine-chat-v1", "engine": engine}
             body = {"data": [{"id": "fixture", "meta": meta}]}
         elif self.path == "/tokenize":
             body = {"tokens": [7] * h.count}

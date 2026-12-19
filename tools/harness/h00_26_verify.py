@@ -62,7 +62,7 @@ def run(lab, *args, error=None, cli=None, quiet=False):
 
 def offline():
     with Lab() as lab:
-        lab.env.update(HTTPS_PROXY=URL, AMD_ENGINE_MODEL=URL)
+        lab.env.update(HTTPS_PROXY=URL, MAD_ENGINE_MODEL=URL)
         report = run(lab, "models", "list", "--offline", quiet=True)
         assert [p["name"] for p in report["profiles"]] == ["engine", "messages"]
         for args in [
@@ -122,25 +122,25 @@ def remote():
 
 def diagnostics():
     with Lab() as lab, worker(*["public"] * 6) as h:
-        lab.env.update(AMD_ENGINE_MODEL=URL, API_KEY=SECRET)
+        lab.env.update(MAD_ENGINE_MODEL=URL, API_KEY=SECRET)
         where = ["--port", str(h.server_port), "--profile", "engine"]
         h.model = {
             "id": URL,
             "meta": {
-                "chat_protocol": "amd-engine-chat-v1",
+                "chat_protocol": "mad-engine-chat-v1",
                 "engine": {
                     "headers": {"Authorization": SECRET},
                     "resources": {"driver": SECRET},
                     "seqs": 1,
                     "seq_ctx": 32768,
-                    "chat_model": "amd-engine",
+                    "chat_model": "mad-engine",
                     "capabilities": {"schema": 1, "max_output_tokens": 64},
                 },
             },
         }
         for name in ["inspect", "doctor", "calibrate"]:
             c = run(lab, "models", name, *where, quiet=True)["engine"]
-            assert c["adapter"] == "amd-engine-chat-v1"
+            assert c["adapter"] == "mad-engine-chat-v1"
             assert (
                 c["performance"]["plan"]["output"]
                 == c["cost"]["output_token_ceiling"]

@@ -182,7 +182,7 @@ impl Gpu {
         unsafe {
             let entry = ash::Entry::load().map_err(|e| Error::Loader(e.to_string()))?;
             let app = vk::ApplicationInfo::default()
-                .application_name(c"crimson")
+                .application_name(c"mad-engine")
                 .api_version(vk::API_VERSION_1_3);
             let instance = entry
                 .create_instance(
@@ -200,7 +200,7 @@ impl Gpu {
                 .to_string_lossy()
                 .into_owned();
             eprintln!(
-                "crimson: {name}, {} {} (driver {:#x}), glslang {}",
+                "mad-engine: {name}, {} {} (driver {:#x}), glslang {}",
                 CStr::from_ptr(driver.driver_name.as_ptr()).to_string_lossy(),
                 CStr::from_ptr(driver.driver_info.as_ptr()).to_string_lossy(),
                 props.driver_version,
@@ -377,7 +377,7 @@ impl Gpu {
                 allocs: Default::default(),
                 _single_thread: PhantomData,
             };
-            if std::env::var_os("AMD_ENGINE_GPU_REPORT").is_some() {
+            if std::env::var_os("MAD_ENGINE_GPU_REPORT").is_some() {
                 eprintln!(
                     "Vulkan device={:#x} type={:?} api={:#x}",
                     props.device_id, props.device_type, props.api_version

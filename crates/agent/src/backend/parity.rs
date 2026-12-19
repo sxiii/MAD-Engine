@@ -39,7 +39,7 @@ impl HttpBody for Waiting {
 async fn transports_preserve_tool_groups_and_cancel_a_stalled_stream() {
     let (tx, mut rx) = unbounded_channel();
     let models = axum::routing::get(|| async {
-        let meta = json!({"chat_protocol":"amd-engine-chat-v1","engine":{"seq_ctx":32768}});
+        let meta = json!({"chat_protocol":"mad-engine-chat-v1","engine":{"seq_ctx":32768}});
         Json(json!({"data":[{"meta":meta}]}))
     });
     let router = Router::new().route("/v1/models", models).route(

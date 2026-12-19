@@ -41,7 +41,7 @@ pub(crate) fn configure(
     }
     if opt.host_expert_layers > 0 {
         eprintln!(
-            "crimson-server: experimental host experts in {} layers, expect slower inference",
+            "mad-engine-server: experimental host experts in {} layers, expect slower inference",
             opt.host_expert_layers
         );
     }

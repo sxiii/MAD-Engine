@@ -3,7 +3,7 @@
 //! results as JSONL with the environment block of [`benchrun`].
 //!
 //!   cargo run -p benchrun --release --bin bench-endpoint -- [--url http://127.0.0.1:8090]
-//!       [--model amd-engine] [--prompts copy,long,reason] [--seeds 5] [--n 512] [--temp 1.0]
+//!       [--model mad-engine] [--prompts copy,long,reason] [--seeds 5] [--n 512] [--temp 1.0]
 //!       [--no-warmup] [--label TEXT] [--out bench/results/endpoint-STAMP.jsonl]
 //!       [--expect-prompt-tokens 1328,20043,410] [--warm]
 //!       [--two-turn [--n1 8192] [--tool-result FILE] [--followup TEXT]]
@@ -32,16 +32,16 @@ use std::time::{Duration, Instant};
 const USAGE: &str = "\
 bench-endpoint: the benchmark requests of bench/PROTOCOL.md against an OpenAI endpoint
 
-  bench-endpoint [--url http://127.0.0.1:8090] [--model amd-engine] [--prompts copy,long,reason]
+  bench-endpoint [--url http://127.0.0.1:8090] [--model mad-engine] [--prompts copy,long,reason]
       [--seeds 5] [--n 512] [--temp 1.0] [--no-warmup] [--warm] [--label TEXT]
       [--out bench/results/endpoint-STAMP.jsonl] [--expect-prompt-tokens 1307,19505,407]
       [--two-turn [--n1 8192] [--tool-result FILE] [--followup TEXT]]
 
---url      the server (crimson server listens on port 8090 by default)
+--url      the server (mad-engine server listens on port 8090 by default)
 --model    the model name sent in each request
---ngram FILE  local copy of the server's replacement table. Overrides AMD_ENGINE_NGRAM.
+--ngram FILE  local copy of the server's replacement table. Overrides MAD_ENGINE_NGRAM.
 --prompts  names of files in bench/workloads/ (NAME.json or NAME.txt), or paths with a /;
-           AMD_ENGINE_WORKLOADS names another directory to look in first
+           MAD_ENGINE_WORKLOADS names another directory to look in first
 --no-warmup  skip the warm-up request (novel.txt, 64 tokens) before the measured ones
 --warm       reuse prompts. With --expect-prompt-tokens, require one new token after seed 1
 
@@ -136,7 +136,7 @@ fn workload(name: &str) -> Workload {
         .map(|d| d.display().to_string())
         .collect();
     die(format!(
-        "workload {name:?}: no {name}.json or {name}.txt in {} (AMD_ENGINE_WORKLOADS adds a directory)",
+        "workload {name:?}: no {name}.json or {name}.txt in {} (MAD_ENGINE_WORKLOADS adds a directory)",
         dirs.join(", ")
     ))
 }
@@ -192,7 +192,7 @@ fn main() {
     let url = arg("--url", "http://127.0.0.1:8090");
     let url = url.trim_end_matches('/').to_string();
 
-    let model = arg("--model", "amd-engine");
+    let model = arg("--model", "mad-engine");
 
     let prompts: Vec<String> = arg("--prompts", "copy,long,reason")
         .split(',')

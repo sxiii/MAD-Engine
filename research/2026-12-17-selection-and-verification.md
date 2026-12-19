@@ -36,7 +36,7 @@ After the [local GPU checks](../bench/PROTOCOL.md), run twice in separate
 processes and compare the counters with the [recorded runs](../bench/results/qsa-parity-20261217/summary.txt).
 
 ```sh
-AMD_ENGINE_DEVICE="7900 XTX" cargo test --release --offline --locked -p engine \
+MAD_ENGINE_DEVICE="7900 XTX" cargo test --release --offline --locked -p engine \
   --test attn_score_mm -- --ignored --exact selection::prefill_decode_topk_at_depth \
   --nocapture --test-threads=1
 ```

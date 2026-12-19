@@ -39,7 +39,7 @@ def metrics():
         for k, v in (
             line.split()
             for line in text.splitlines()
-            if line.startswith("amd_engine_request") and "seconds" not in line
+            if line.startswith("mad_engine_request") and "seconds" not in line
         )
     }
 
@@ -49,7 +49,7 @@ class Gate:
         self.log = root / "server.log"
         self.offset = self.log.stat().st_size
         self.before = metrics()
-        assert self.before["amd_engine_requests_pending"] == 0
+        assert self.before["mad_engine_requests_pending"] == 0
         for path in ("resume", "armed", "arm", "pressure"):
             (root / path).unlink(missing_ok=True)
 
@@ -75,7 +75,7 @@ class Gate:
         with self.log.open() as f:
             f.seek(self.offset)
             row = released(f)
-        until(lambda: metrics()["amd_engine_requests_pending"] == 0)
+        until(lambda: metrics()["mad_engine_requests_pending"] == 0)
         lines = self.lines()
         assert "probe: timeout" not in lines and lines.count("h20: ") == 1
         assert row["released_pages"] > 0
@@ -96,7 +96,7 @@ class Gate:
             assert lines.index("probe: refused_third") < lines.index("h20: ")
         end = metrics()
         delta = {k: end[k] - v for k, v in self.before.items()}
-        assert delta["amd_engine_request_failures_total"] == failures
+        assert delta["mad_engine_request_failures_total"] == failures
         events = [
             line.split()[1] for line in lines.splitlines() if line.startswith("probe: ")
         ]
@@ -154,7 +154,7 @@ def editor():
             t.send("ä")
             t.until("Teil e\u0301ä▏Z")
             gate.hold()
-            assert metrics()["amd_engine_requests_pending"] == 2
+            assert metrics()["mad_engine_requests_pending"] == 2
             t.send("\r")
             t.until("Side question received")
             gate.resume()
@@ -170,7 +170,7 @@ def editor():
             t.send("/stop\r")
             t.until("Dispatch locked")
             t.until("Step 0 Cancelled", 10)
-            until(lambda: metrics()["amd_engine_requests_pending"] == 0)
+            until(lambda: metrics()["mad_engine_requests_pending"] == 0)
             main, first, second = proxy.bodies
             assert "h20_side" not in main and first["h20_side"] == second["h20_side"]
             expected = "Grüße 水\nTeil e\u0301äZ"
@@ -231,7 +231,7 @@ def close_ui():
             gate.resume(closed=True)
             row = gate.verify("hangup", pty_exit=code, side_visible=True)
             assert (
-                row["cancelled"] and row["amd_engine_requests_disconnected_total"] == 2
+                row["cancelled"] and row["mad_engine_requests_disconnected_total"] == 2
             )
         finally:
             if not closed:
@@ -338,7 +338,7 @@ class Compaction:
         assert new["messages"] != self.old["messages"]
         with call(port, "/v1/chat/completions", new) as response:
             assert response.status == 200
-            assert metrics()["amd_engine_requests_pending"] == 2
+            assert metrics()["mad_engine_requests_pending"] == 2
             self.gate.resume()
             with self.sock.getresponse() as answer:
                 assert answer.status == 200

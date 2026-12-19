@@ -285,7 +285,7 @@ fn truecolor_frame_fits_with_wide_text_and_an_offline_engine() {
         &anyhow::anyhow!("Cannot connect to 127.0.0.1:8090"),
     );
     let view = ui.render();
-    assert!(view.contains("◆ CRIMSON") && view.contains("Disconnected"));
+    assert!(view.contains("◆ MAD-ENGINE") && view.contains("Disconnected"));
     assert!(view.contains("Cannot connect") && !view.contains("Ready"));
     ui.config = json!({"model_id":"fixture","seq_ctx":131072});
     assert!(!ui.render().contains("Cannot connect"));

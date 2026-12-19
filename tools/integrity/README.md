@@ -25,12 +25,12 @@ Do not publish stderr, prompts or traces.
 Run T10 on a Windows machine with an idle test card in a console with
 Ctrl+Break support. Set TMP and TEMP to a private NTFS directory on the
 same volume as a disposable local model pair, which must permit hard links
-and deletion of those links. Set AMD_ENGINE_MODEL to the first shard and
-AMD_ENGINE_DEVICE to the target device. Use a Vulkan-capable server build.
+and deletion of those links. Set MAD_ENGINE_MODEL to the first shard and
+MAD_ENGINE_DEVICE to the target device. Use a Vulkan-capable server build.
 
 ```powershell
 cargo build --locked --release -p server
-$env:SERVER = (Resolve-Path target/release/crimson-server.exe).Path
+$env:SERVER = (Resolve-Path target/release/mad-engine-server.exe).Path
 py -3 -B tools/integrity/windows.py
 ```
 
@@ -42,7 +42,7 @@ directory immediately. An unsupported platform is blocked.
 ## GPU measurement rules fixed before the 100-cycle run
 
 Check the idle device and its clocks using bench/PROTOCOL.md. Supply
-AMD_ENGINE_DEVICE, AMD_ENGINE_MODEL, SERVER and CARD (the DRM device
+MAD_ENGINE_DEVICE, MAD_ENGINE_MODEL, SERVER and CARD (the DRM device
 directory). Run from the bundle with copy.txt. The test owns one process
 group and a newly allocated loopback port per server. Never retry a reset.
 Use the same settings for both builds, one slot, Q8, 131072 context,

@@ -22,7 +22,7 @@ pub(crate) const REQUIRED: [(&CStr, &str); 2] = [
 static SELECTOR: OnceLock<String> = OnceLock::new();
 
 /// Names the device every later [`crate::Gpu::new`] of this process opens: its index in
-/// [`devices`] or a part of its name. Without it `AMD_ENGINE_DEVICE` is read, and without that the
+/// [`devices`] or a part of its name. Without it `MAD_ENGINE_DEVICE` is read, and without that the
 /// RDNA3 card with the most VRAM is taken. The first call wins.
 pub fn select_device(selector: &str) {
     let _ = SELECTOR.set(selector.to_string());
@@ -32,7 +32,7 @@ fn selector() -> Option<String> {
     SELECTOR
         .get()
         .cloned()
-        .or_else(|| std::env::var("AMD_ENGINE_DEVICE").ok())
+        .or_else(|| std::env::var("MAD_ENGINE_DEVICE").ok())
         .filter(|s| !s.is_empty())
 }
 
@@ -171,14 +171,14 @@ fn resolve(infos: &[DeviceInfo], selector: Option<&str>) -> Result<usize> {
             .ok_or_else(|| {
                 Error::NoDevice(format!(
                     "no RDNA3 Radeon card on the RADV driver (RX 7900 / 7800 / 7700 / 7600 series): {}; \
-                     --device or AMD_ENGINE_DEVICE opens another one, unverified",
+                     --device or MAD_ENGINE_DEVICE opens another one, unverified",
                     found(infos)
                 ))
             }),
     }
 }
 
-/// The device to open. Without a selector ([`select_device`], `AMD_ENGINE_DEVICE`): the RDNA3 chip
+/// The device to open. Without a selector ([`select_device`], `MAD_ENGINE_DEVICE`): the RDNA3 chip
 /// with the largest device-local heap. With one: that device, whatever it is; anything but an RDNA3
 /// chip on RADV is announced as unverified.
 ///
@@ -190,7 +190,7 @@ pub(crate) unsafe fn choose(instance: &ash::Instance) -> Result<vk::PhysicalDevi
     let pick = resolve(&infos, selector().as_deref())?;
     if !infos[pick].rdna3 {
         eprintln!(
-            "crimson: opening {}: not an RDNA3 card on RADV, unverified",
+            "mad-engine: opening {}: not an RDNA3 card on RADV, unverified",
             infos[pick].name
         );
     }
@@ -210,7 +210,7 @@ pub(crate) unsafe fn choose(instance: &ash::Instance) -> Result<vk::PhysicalDevi
             &mut vk::PhysicalDeviceFeatures2::default().push_next(&mut features),
         );
     }
-    if std::env::var_os("AMD_ENGINE_GPU_REPORT").is_some() {
+    if std::env::var_os("MAD_ENGINE_GPU_REPORT").is_some() {
         eprintln!(
             "subgroup default={} range={}..{} ops={:?} required={:?} full={}",
             groups.subgroup_size,

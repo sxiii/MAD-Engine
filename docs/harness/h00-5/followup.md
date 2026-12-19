@@ -104,7 +104,7 @@ bash "$d/preview.sh" h00-check
 mkdir -p "$r/checks"
 ln -s "$PWD/target/step29/server" "$r/server"
 cargo build --offline --locked --release -p cli
-cp target/release/crimson "$r/after-cli"
+cp target/release/mad-engine "$r/after-cli"
 python3 -B "$d/ci.py" "$r"
 python3 -B "$r/src/tools/harness/h00_suite.py" "$r/src" "$r/extra" --inputs "$HOME/AMD-Engine" --only native-blink,build-blink,cli-blink,build-again
 for group in migration storage main demo; do

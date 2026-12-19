@@ -86,7 +86,7 @@ pub fn guard(args: &[String], opt: &mut Options) -> Result<(), String> {
         );
     }
     if opt.depth.drafts() > 0 {
-        eprintln!("amd-engine-server: --spec forced off, qwen35moe carries no MTP block");
+        eprintln!("mad-engine-server: --spec forced off, qwen35moe carries no MTP block");
     }
     opt.depth = engine::spec::Depth::Off;
     opt.suffix = None;

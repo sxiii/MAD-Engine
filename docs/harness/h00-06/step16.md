@@ -173,11 +173,11 @@ python3 -B tools/harness/h00_duplicates.py ../AMD-Engine-h00-a >"$out/duplicates
 python3 -B tools/harness/h00_model.py "$out/src" >"$out/model.json"
 cargo build --manifest-path "$out/src/Cargo.toml" --locked --offline --release -p cli -p server \
   --features cli/native,cli/blink,server/blink --target-dir "$out/blink"
-cli="$out/src/target/release/crimson"
-server="$out/src/target/release/crimson-server"
+cli="$out/src/target/release/mad-engine"
+server="$out/src/target/release/mad-engine-server"
 python3 -B tools/harness/h00_control.py "$cli" --out "$out/control.jsonl"
 python3 -B tools/harness/h00_effects.py "$cli" "$server" --checkout "$out/src" \
-  --blink "$out/blink/release/crimson" "$out/blink/release/crimson-server" --out "$out/effects.jsonl"
+  --blink "$out/blink/release/mad-engine" "$out/blink/release/mad-engine-server" --out "$out/effects.jsonl"
 for name in work queue live_safety; do
   python3 -B "tools/harness/h00_$name.py" "$cli" --out "$out/$name.jsonl"
 done

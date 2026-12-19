@@ -6,7 +6,7 @@ import urllib.request as http
 
 URL = "http://127.0.0.1:18971/"
 req = {
-    "model": "amd-engine",
+    "model": "mad-engine",
     "seed": 11,
     "temperature": 0,
     "max_tokens": 128,

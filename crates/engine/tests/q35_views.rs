@@ -1,6 +1,6 @@
 //! Host check of the `qwen35moe` (Qwen3.6-35B-A3B) file against what the engine's weight views
 //! read (TODO QM3). No GPU: the tensor directory, the placement plan and the shapes are all the
-//! views consult before any device memory exists. Gated on `AMD_ENGINE_QWEN36=1` and the local
+//! views consult before any device memory exists. Gated on `MAD_ENGINE_QWEN36=1` and the local
 //! model file (override the path with `QWEN36_GGUF`); silently skipped otherwise.
 
 use gguf::{GgmlType, Model};
@@ -22,7 +22,7 @@ fn ty(m: &Model, name: &str) -> GgmlType {
 
 #[test]
 fn q35_engine_views() {
-    if !std::env::var("AMD_ENGINE_QWEN36").is_ok_and(|v| v == "1") {
+    if !std::env::var("MAD_ENGINE_QWEN36").is_ok_and(|v| v == "1") {
         return;
     }
     let path = std::env::var("QWEN36_GGUF").unwrap_or_else(|_| FILE.into());

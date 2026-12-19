@@ -6,7 +6,7 @@
 //! the measurement is the point. Run one configuration per process: radv does not hand freed VRAM
 //! back to the pool within a process, so a failed F16 attempt would poison a Q8 retry.
 //!
-//! `AMD_ENGINE_QWEN36=/path/to/Qwen3.6-35B-A3B-IQ4_XS-Q8_0.gguf cargo test -p engine --release
+//! `MAD_ENGINE_QWEN36=/path/to/Qwen3.6-35B-A3B-IQ4_XS-Q8_0.gguf cargo test -p engine --release
 //!  --test q35_budget -- --ignored --nocapture`  (BUDGET_Q8=1 for the Q8_0 cache)
 
 use engine::decode::Decoder;
@@ -16,10 +16,10 @@ use gpu::Gpu;
 const CTX: u32 = 262144;
 
 #[test]
-#[ignore = "needs the GPU and AMD_ENGINE_QWEN36"]
+#[ignore = "needs the GPU and MAD_ENGINE_QWEN36"]
 fn budget_262144() {
-    let Ok(mp) = std::env::var("AMD_ENGINE_QWEN36") else {
-        return eprintln!("AMD_ENGINE_QWEN36 absent, skipped");
+    let Ok(mp) = std::env::var("MAD_ENGINE_QWEN36") else {
+        return eprintln!("MAD_ENGINE_QWEN36 absent, skipped");
     };
     let q8 = std::env::var("BUDGET_Q8").is_ok_and(|v| v == "1");
     let w = model::qwen35::open(&mp).unwrap();

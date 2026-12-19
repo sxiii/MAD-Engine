@@ -84,10 +84,8 @@ pub(crate) fn owners(error: &anyhow::Error) -> Option<String> {
                     .map(|c| if c.is_ascii_graphic() { c } else { '?' })
                     .collect();
                 let action = match name.as_str() {
-                    "crimson-server" | "amd-engine-server" => "POST /unload on that server if idle",
-                    "crimson" | "amd-engine" => {
-                        "/sleep in that chat if using a private native worker"
-                    }
+                    "mad-engine-server" => "POST /unload on that server if idle",
+                    "mad-engine" => "/sleep in that chat if using a private native worker",
                     _ => "release memory in that application",
                 };
                 rows.push((

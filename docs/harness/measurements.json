@@ -45,7 +45,7 @@
     }
   },
   "sha256": {
-    "amd-engine-server": "68115a2ad5ee6a36b961290dc363887f123c54f7f21fc88dc08e817508f6d02d",
+    "mad-engine-server": "68115a2ad5ee6a36b961290dc363887f123c54f7f21fc88dc08e817508f6d02d",
     "candidate": "2dac33522ed2664a75c09690efabe7baf27204ddb274fd4ab8fb87fe11013f3e",
     "h04": "a9cb2ebc28752c7456e400b41ab5bd207a88c38ec55a8520f080e852816e99a4",
     "cli-new": "b48dc9e086a9d701a93adf9da6394af826862a6c5d2b5decdb160971285a3c29",

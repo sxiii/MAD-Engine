@@ -22,7 +22,7 @@ Compared to the original [AMD-XTX-Qwen4-Engine](https://github.com/Maggus407/AMD
 - **LoRA support** — `--lora FILE` applies a GGUF adapter (`adapter.type = "lora"`) on top of the model: `attn_output`, `ssm_out` and both `ffn_down` products get the adapter's increment in decode, speculation, prefill and the MTP draft. No upstream equivalent.
 - **TUI / HUD** — `--hud` draws the server's control center in its own terminal: load progress, tokens per second, live requests, memory report, and a 3×2 history grid (GPU load, VRAM, card power, context fill, decode rate, junction temperature) on fixed scales with value grid lines and a time ruler (`--no-hud` for piped setups).
 - **`--model-id NAME`** — report any model name in `/v1/models` and answers, handy for llama-swap style routing.
-- **Developer CLI** — `crimson` inspects the model without a GPU: `quant-check`, `info`, `tokenize`, `render`.
+- **Developer CLI** — `mad-engine` inspects the model without a GPU: `quant-check`, `info`, `tokenize`, `render`.
 - A long tail of engine tuning, benchmarks and tools (`bench/`, `tools/`) that upstream does not carry.
 
 ## Tools it was tried with
@@ -196,10 +196,10 @@ The server and CLI use the first matching **Part 1** file in this order and look
 
 1. `./models/` in the directory where you run the command
 2. `models/` in the checkout used to build the binary
-3. `$XDG_DATA_HOME/amd-engine/` (usually `~/.local/share/amd-engine/`)
+3. `$XDG_DATA_HOME/mad-engine/` (usually `~/.local/share/mad-engine/`)
 4. `~/Downloads/`
 
-For any other folder, or to choose between multiple copies, set `AMD_ENGINE_MODEL` to the **Part 1 file**
+For any other folder, or to choose between multiple copies, set `MAD_ENGINE_MODEL` to the **Part 1 file**
 before running the quick start. Replace `/path/to` with your directory.
 
 ```sh
@@ -219,23 +219,23 @@ git clone https://github.com/sxiii/MAD-Engine.git
 cd MAD-Engine
 cargo build --release -p server -p cli
 
-# Path of the first shard. Default: AMD_ENGINE_MODEL, else that file in ./models/,
-# ~/.local/share/amd-engine/ or ~/Downloads/
-export AMD_ENGINE_MODEL=/path/to/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf
+# Path of the first shard. Default: MAD_ENGINE_MODEL, else that file in ./models/,
+# ~/.local/share/mad-engine/ or ~/Downloads/
+export MAD_ENGINE_MODEL=/path/to/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf
 
 # No GPU needed: prints the model configuration if the files are found and are the right ones.
-target/release/crimson info
+target/release/mad-engine info
 
 # The server. Nothing touches the GPU until the first chat request, which loads the model.
-target/release/crimson-server --port 8090 --ctx 131072
+target/release/mad-engine-server --port 8090 --ctx 131072
 
 # ...or with a LoRA adapter on top (one adapter per server; see "Improvements over upstream")
-target/release/crimson-server --port 8090 --ctx 131072 --lora /path/to/adapter.gguf
+target/release/mad-engine-server --port 8090 --ctx 131072 --lora /path/to/adapter.gguf
 ```
 
 ```sh
 curl http://127.0.0.1:8090/v1/chat/completions -H 'Content-Type: application/json' -d '{
-  "model": "amd-engine",
+  "model": "mad-engine",
   "messages": [{"role": "user", "content": "Write a haiku about VRAM."}],
   "max_tokens": 2000
 }'
@@ -285,13 +285,13 @@ directory:
 | `Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf` | 11,520,258,240 | `419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4` |
 | `Qwen4-35B-A3B-mmproj-BF16.gguf` (only for image input) | 902,822,144 | `db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e` |
 
-The engine looks for the first shard in `./models/`, `~/.local/share/amd-engine/` and `~/Downloads/`;
-`--model FILE` or `AMD_ENGINE_MODEL=FILE` names any other place. The second shard is found beside
+The engine looks for the first shard in `./models/`, `~/.local/share/mad-engine/` and `~/Downloads/`;
+`--model FILE` or `MAD_ENGINE_MODEL=FILE` names any other place. The second shard is found beside
 the first.
 
 The first shard changed on 2026-12-07, when Qwen replaced the draft (MTP) block; the hash above is
 the file since then. A download from before (`513d029c…`) runs too, with fewer accepted drafts and
-so a lower decode speed; `crimson info` says which one a file is.
+so a lower decode speed; `mad-engine info` says which one a file is.
 
 </details>
 
@@ -328,7 +328,7 @@ so a lower decode speed; `crimson info` says which one a file is.
 <details>
 <summary><b>Server options</b></summary>
 
-`crimson-server --help` lists every option; an option it does not know is refused. The ones
+`mad-engine-server --help` lists every option; an option it does not know is refused. The ones
 most often needed:
 
 | Flag | Meaning |
@@ -339,7 +339,7 @@ most often needed:
 | `--device INDEX\|NAME`, `--list-devices` | which card to open, if the default (the RDNA3 card with the most VRAM) is not the right one |
 | `--spec 0…3` | speculation depth with the model's own MTP block (default 2) |
 | `--preload` | load the model into VRAM at start instead of with the first chat request |
-| `--hud \| --no-hud` | the control-center screen of the server's own terminal (auto when both stdin and stdout are a terminal, off in a piped route): live tok/s, the session's tokens, the card's telemetry, a 3×2 history grid with fixed scales and time rulers, hotkeys `d` / `g` / `h` / `q` / `x`. With the HUD up the server's log goes to `/tmp/amd-engine-server-hud.log`, so the screen never scrolls |
+| `--hud \| --no-hud` | the control-center screen of the server's own terminal (auto when both stdin and stdout are a terminal, off in a piped route): live tok/s, the session's tokens, the card's telemetry, a 3×2 history grid with fixed scales and time rulers, hotkeys `d` / `g` / `h` / `q` / `x`. With the HUD up the server's log goes to `/tmp/mad-engine-server-hud.log`, so the screen never scrolls |
 | `--stream-whole` | a streaming answer carries the whole decode in one burst at the end instead of a delta per few tokens: the client's wall time over the completion tokens is then the outside generation speed |
 | `--idle-unload SECONDS` | free the card after this long without a request |
 | `--alias NAME` | the model name in responses (default `MAD-Engine`), for clients that expect a particular one |
@@ -408,9 +408,9 @@ Steps:
 3. Find the two model shards (Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf and
    -00002-of-00002.gguf; README section "Get the model"). If they are not on disk, ask me where I
    put them or whether to download them; do not download 32 GB without asking. Check their SHA-256
-   against the README. Set AMD_ENGINE_MODEL to the first shard unless it is in one of the places
+   against the README. Set MAD_ENGINE_MODEL to the first shard unless it is in one of the places
    the engine looks in.
-4. Run `target/release/crimson info` (no GPU) and show me the output.
+4. Run `target/release/mad-engine info` (no GPU) and show me the output.
 5. The scripts in tools/ assume the card is card1. If it is a different cardN here, tell me, and
    use the right path in every command you run.
 6. Ask me to pin the clocks:
@@ -418,7 +418,7 @@ Steps:
 7. After my go-ahead, check the upload:
    `cargo test --release -p engine --test load -- --ignored --nocapture`
    It must end with "mismatches []".
-8. Start `target/release/crimson-server --port 8090 --ctx 131072` in the background, wait for
+8. Start `target/release/mad-engine-server --port 8090 --ctx 131072` in the background, wait for
    it to listen, send one chat completion with curl, and show me the answer and the `timings`
    block (tokens per second). Check `journalctl -k` for amdgpu messages afterwards.
 9. Summarise: versions found, load time, decode speed, anything that differed from the README.
@@ -432,7 +432,7 @@ The requests of `bench/PROTOCOL.md` against a running server; the prompt files a
 `bench/workloads/`:
 
 ```sh
-target/release/crimson-server --ctx 131072 &          # port 8090
+target/release/mad-engine-server --ctx 131072 &          # port 8090
 cargo run --release -p benchrun --bin bench-endpoint -- --prompts copy,long,reason
 ```
 
@@ -472,7 +472,7 @@ cargo test --release -p engine --test load -- --ignored --nocapture
 ```
 
 Some parity tests compare against llama.cpp and skip unless a CPU build of it is found
-(`AMD_ENGINE_LLAMA_REF`, see `crates/gguf/src/locate.rs`).
+(`MAD_ENGINE_LLAMA_REF`, see `crates/gguf/src/locate.rs`).
 
 </details>
 
@@ -521,9 +521,9 @@ This is an occasional check, not part of `./check.sh`. Details: `TODO.md` sectio
 | `crates/gpu` | Vulkan layer: memory, pipelines, pre-recorded command buffers |
 | `kernels/` | the GLSL compute kernels |
 | `crates/engine` | decode, prefill, attention, MoE, speculation, K/V cache |
-| `crates/server` | the OpenAI-compatible server (`crimson-server`) |
-| `crates/agent` | the experimental coding harness (`crimson agent`) |
-| `crates/cli` | the `crimson` CLI: `info`, `quant-check`, `tokenize`, `render`, `agent` |
+| `crates/server` | the OpenAI-compatible server (`mad-engine-server`) |
+| `crates/agent` | the experimental coding harness (`mad-engine agent`) |
+| `crates/cli` | the `mad-engine` CLI: `info`, `quant-check`, `tokenize`, `render`, `agent` |
 | `crates/vision` | the vision tower's CPU half: patch embedding, frame pairs |
 | `crates/gguf`, `model`, `tokenizer`, `template`, `quant` | file format, configuration, tokenizer, chat template, block formats |
 | `crates/reference` | CPU reference the kernels are checked against |

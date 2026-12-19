@@ -1,11 +1,11 @@
-//! Loads the real LoRA adapter GGUF (`AMD_ENGINE_LORA`) into the GPU the way the server does and
+//! Loads the real LoRA adapter GGUF (`MAD_ENGINE_LORA`) into the GPU the way the server does and
 //! runs every lookup the weight structs make. `cargo test -p engine --release --test lora_load_probe -- --ignored --nocapture`
 
 #[test]
-#[ignore = "needs the GPU and AMD_ENGINE_LORA"]
+#[ignore = "needs the GPU and MAD_ENGINE_LORA"]
 fn adapter_loads_and_lookups() {
-    let Some(path) = std::env::var_os("AMD_ENGINE_LORA") else {
-        eprintln!("AMD_ENGINE_LORA not set, skipping");
+    let Some(path) = std::env::var_os("MAD_ENGINE_LORA") else {
+        eprintln!("MAD_ENGINE_LORA not set, skipping");
         return;
     };
     let m = gguf::Model::open(&path).unwrap();

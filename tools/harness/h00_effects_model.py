@@ -94,7 +94,7 @@ def refused(model):
         ("directory with another architecture only", folder, "llama"),
     ]
     for name, make, words in flag:
-        for how in ("--model", "AMD_ENGINE_MODEL"):
+        for how in ("--model", "MAD_ENGINE_MODEL"):
             yield f"{name}, {how}", make, how, words
 
     def local(lab):
@@ -108,12 +108,12 @@ def wrong_models(cli, srv, model):
     for name, make, how, words in refused(model):
         with check(f"T01 {name}: refused, nothing else is used") as row, Lab() as lab:
             # What a silent fallback would find.
-            decoy = link(model, lab.home / ".local/share/amd-engine")
+            decoy = link(model, lab.home / ".local/share/mad-engine")
             link(model, lab.home / "Downloads")
             path = make(lab)
             options = ["--model", path] if how == "--model" else []
             if how == "--model":
-                lab.env["AMD_ENGINE_MODEL"] = str(decoy)
+                lab.env["MAD_ENGINE_MODEL"] = str(decoy)
             elif path:
                 lab.env[how] = str(path)
             before = left(lab)
@@ -167,7 +167,7 @@ def no_model(cli, srv, model):
             assert not (bad := violations(CLI["info"], used(lab, events))), (label, bad)
         assert not difference(before, left(lab))
     with check("T01 two matching pairs: asks instead of choosing") as row, Lab() as lab:
-        folder = lab.home / ".local/share/amd-engine"
+        folder = lab.home / ".local/share/mad-engine"
         link(model, folder)
         link(model, folder, "Other")
         done, events = lab.run([str(srv), "--print-config"])

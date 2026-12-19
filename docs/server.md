@@ -127,7 +127,7 @@ running generation requests. A server that is preloading can report both
 Lazy loading, idle unload and a temporary shortage of VRAM leave health at HTTP 200.
 After a refused load for insufficient memory, the response includes `load_refused: true`
 until a successful load. This reports the last attempt. Memory may already be available
-again. `crimson agent doctor` reports the last probe under `engine.availability`.
+again. `mad-engine agent doctor` reports the last probe under `engine.availability`.
 Even `loaded` leaves inference untested. Only a completed request establishes that
 the worker could serve that request.
 
@@ -190,8 +190,8 @@ prefill automatically. Adding `--kv q8` keeps F16 prefill.
 An explicit `--prefill` takes priority over both the environment and automatic selection.
 
 ```sh
-target/release/crimson server --print-config
-target/release/crimson server --ctx 65536 --kv q8 --temp 0 --print-config
+target/release/mad-engine server --print-config
+target/release/mad-engine server --ctx 65536 --kv q8 --temp 0 --print-config
 ```
 
 `--print-config` emits JSON and exits before opening a GPU or a listening socket.
@@ -210,7 +210,7 @@ Sampling flags apply to all modes. A request can still override individual sampl
 
 ## Server options
 
-`crimson server --help` lists every option; an option it does not know is refused. The ones
+`mad-engine server --help` lists every option; an option it does not know is refused. The ones
 most often needed:
 
 | Flag | Meaning |
@@ -218,7 +218,7 @@ most often needed:
 | `--offline` | Require a numeric loopback listener. Inference works as usual. See [offline scope](setup.md#offline-operation-and-storage). |
 | `--diagnostics` | Write a schema 1 JSON record to stderr on generation completion, including failure or disconnect. |
 | `--model FILE\|DIR` | select the first shard directly or search a particular directory |
-| `--ngram FILE` | Override the [host n-gram table](setup.md#choosing-the-host-n-gram-table). Takes priority over `AMD_ENGINE_NGRAM`. |
+| `--ngram FILE` | Override the [host n-gram table](setup.md#choosing-the-host-n-gram-table). Takes priority over `MAD_ENGINE_NGRAM`. |
 | `--hash-weights` | Read the effective weights at startup to report SHA-256 values for benchmarks. Off by default. |
 | `--print-config` | preview the selected model and settings without loading the GPU |
 | `--ctx 65536 \| 98304 \| 131072 \| 262144` | context size (default 131072). `16384` and `32768` also leave more VRAM to the desktop. |
@@ -231,7 +231,7 @@ most often needed:
 | `--lora FILE` | LoRA adapter GGUF (`adapter.type = "lora"`) applied on top of the model (no per-request selection) |
 | `--auto-host-experts` | [Experimental placement](rdna3-placement.md) keeps the first successful layer count across reloads. Uncapped RX 7900 XTX stays at zero. Conflicts with an explicit count. |
 | `--spill-order IDS` | Optional comma-separated permutation of 0 through 39. The selected layers are the first N entries. |
-| `--vram-cap-mib MIB` | Test ceiling per local physical heap. Overrides `AMD_ENGINE_VRAM_CAP_MIB` (1–262144 MiB). Does not limit other applications. |
+| `--vram-cap-mib MIB` | Test ceiling per local physical heap. Overrides `MAD_ENGINE_VRAM_CAP_MIB` (1–262144 MiB). Does not limit other applications. |
 | `--print-plan` | Print admission JSON and exit before upload. Uses Vulkan unless a heap snapshot is provided. |
 | `--heap-snapshot FILE` | Inject raw heap data offline with `--print-plan` only. |
 | `--spec 0…3` | speculation depth with the model's own MTP block (default 2) |
@@ -301,7 +301,7 @@ On the RX 7900 XTX the server selects **2,048 tokens** for F16 prefill when the
 remaining VRAM budget allows it. After loading the decoder and draft shortlist,
 it checks the device and BAR heaps and keeps the configured device reserve.
 
-`AMD_ENGINE_DEVICE_KEEP_MIB` sets the allocator headroom in MiB for this server
+`MAD_ENGINE_DEVICE_KEEP_MIB` sets the allocator headroom in MiB for this server
 (default 256, range 64–262144). A smaller margin increases the risk of eviction
 or a GPU hang when other applications allocate memory. Keep the default on a
 shared desktop. The separate `--vision-reserve` can require more headroom.
@@ -313,7 +313,7 @@ The server reassesses the budget on each load, including after an idle unload.
 While unloaded, `/v1/models` reports
 `prefill_chunk_tokens` and `prefill_scratch_bytes` as `null` for automatic selection.
 After loading, check both fields under `data[0].meta.engine`. To reproduce the
-older 1,024-token runs, use `PF_MAX_TOK=1024 target/release/crimson server`.
+older 1,024-token runs, use `PF_MAX_TOK=1024 target/release/mad-engine server`.
 
 ### Sizing the multi-agent cache
 
@@ -392,8 +392,8 @@ run the experiment with one trusted local user.
 
 When a client disconnects, the worker releases its share of the admission
 permit when it handles the cancellation.
-`/metrics` reports queued or running jobs in `amd_engine_requests_pending`.
-`amd_engine_requests_disconnected_total` counts jobs whose client was gone when
+`/metrics` reports queued or running jobs in `mad_engine_requests_pending`.
+`mad_engine_requests_disconnected_total` counts jobs whose client was gone when
 the worker finished successfully. Engine failures are counted separately.
 
 ## Qwen Code

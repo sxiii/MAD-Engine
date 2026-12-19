@@ -54,7 +54,7 @@ Keep the LQ1 baseline and existing parser intact. Separately prototype an opt-in
 ## Replaying the fix
 
 Use the [frozen inputs and verified reference](../bench/results/lq2-xtx-20261213/README.md)
-with a new output directory for each run. Keep `AMD_ENGINE_MODEL` set to the first shard.
+with a new output directory for each run. Keep `MAD_ENGINE_MODEL` set to the first shard.
 
 ```sh
 python3 -IB tools/lq2.py "$ref" target/lq2-native --native

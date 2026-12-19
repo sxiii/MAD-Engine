@@ -65,7 +65,7 @@ impl Log {
     pub fn welcome(&mut self, notes: &[String]) {
         self.add(
             Role::Welcome,
-            "Crimson    F5 Engine    Ctrl+P actions    /help",
+            "MAD-Engine    F5 Engine    Ctrl+P actions    /help",
         );
         for note in notes {
             let storage = note.starts_with("new session ")

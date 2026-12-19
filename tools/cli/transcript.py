@@ -142,7 +142,7 @@ class Replay(BaseHTTPRequestHandler):
         self.wfile.write(json.dumps(data).encode())
 
     def do_GET(self):
-        meta = {"chat_protocol": "amd-engine-chat-v1",
+        meta = {"chat_protocol": "mad-engine-chat-v1",
                 "engine": {"seq_ctx": 131072, "seqs": 1}}
         self.send_json({"data": [{"id": "fixture", "meta": meta}]})
 
@@ -196,14 +196,14 @@ def run(before, output):
                 elif state == "sent" and DRAFT + cursor in view and "drawHud(ctx, player);" in view:
                     assert (NEXT in view) != before and (TASK in view) != before
                     if not before:
-                        assert "◆ CRIMSON" in rows[0] and "Generating" in rows[0]
+                        assert "◆ MAD-ENGINE" in rows[0] and "Generating" in rows[0]
                         assert "JavaScript" in view and "lines above" in view
                         assert "1 in /queue" in view
                         assert "WAITING" in view and view.count(NEXT) == view.count(TASK) == 1
                         y = next(i for i, r in enumerate(rows) if "drawHud(ctx, player);" in r)
                         assert all(tuple(screen.cell(y, x).bg[1:]) == CODE for x in range(3, WIDTH - 1))
                     if output:
-                        screen.capture(output / "Crimson-Stream.png")
+                        screen.capture(output / "MAD-Engine-Stream.png")
                     state = "queued"
                 elif (state == "queued" and "Retro-Arena-Shooter" in view
                       and "Schießen" in view and "Ready" in rows[0]
@@ -222,7 +222,7 @@ def run(before, output):
                         assert tuple(screen.cell(HEIGHT - 3, 5 + len(DRAFT)).fg[1:]) == (255, 98, 122)
                         assert screen.cell(HEIGHT - 3, 5 + len(DRAFT)).text() == cursor
                     if output:
-                        screen.capture(output / "Crimson-Verlauf.png")
+                        screen.capture(output / "MAD-Engine-Verlauf.png")
                     assert not srv.replies
                     print("Reproduced missing task and queue preview" if before
                           else "PASS stream, queued input, handoff and completed transcript")

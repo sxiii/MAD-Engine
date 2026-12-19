@@ -1,4 +1,4 @@
-//! crimson developer CLI: what the model file says, without the GPU (`USAGE`).
+//! mad-engine developer CLI: what the model file says, without the GPU (`USAGE`).
 #[macro_use]
 extern crate stdio;
 
@@ -7,33 +7,33 @@ mod companion;
 mod storage;
 
 const USAGE: &str = "\
-Crimson local inference and coding agent
+MAD-Engine local inference and coding agent
 
-  crimson                                             open this folder in the TUI and start or reuse the local engine
-  crimson server [--help]                             run the local inference server only
-  crimson bench-env                                     benchmark environment (optional)
-  crimson bench-endpoint --help                         endpoint benchmark (optional)
+  mad-engine                                             open this folder in the TUI and start or reuse the local engine
+  mad-engine server [--help]                             run the local inference server only
+  mad-engine bench-env                                     benchmark environment (optional)
+  mad-engine bench-endpoint --help                         endpoint benchmark (optional)
 
-  crimson --offline COMMAND                          same result: these commands use no network.
+  mad-engine --offline COMMAND                          same result: these commands use no network.
                                                           Before `agent` it limits the agent to status
-  crimson agent --help                                isolated coding sessions
-  crimson [--model FILE|DIR] [--ngram FILE] quant-check   check the model and host table
-  crimson [--model FILE|DIR] [--ngram FILE] info          the model's configuration
-  crimson [--model FILE|DIR] tokenize [--special] TEXT token ids of TEXT (TEXT - reads stdin)
-  crimson [--model FILE|DIR] render < request.json     an OpenAI chat request as the rendered prompt
+  mad-engine agent --help                                isolated coding sessions
+  mad-engine [--model FILE|DIR] [--ngram FILE] quant-check   check the model and host table
+  mad-engine [--model FILE|DIR] [--ngram FILE] info          the model's configuration
+  mad-engine [--model FILE|DIR] tokenize [--special] TEXT token ids of TEXT (TEXT - reads stdin)
+  mad-engine [--model FILE|DIR] render < request.json     an OpenAI chat request as the rendered prompt
                                                           and its token ids
-  crimson [--model FILE|DIR] storage|doctor|cache list [--json]
-  crimson cache clean [--dry-run|--apply] [--json]     preview unless --apply
-  crimson --help | --version
+  mad-engine [--model FILE|DIR] storage|doctor|cache list [--json]
+  mad-engine cache clean [--dry-run|--apply] [--json]     preview unless --apply
+  mad-engine --help | --version
 
---model FILE|DIR  first shard or directory. Default: AMD_ENGINE_MODEL, else look for a compatible
-                  pair in ./models/, the checkout's models/ or ~/.local/share/amd-engine/,
+--model FILE|DIR  first shard or directory. Default: MAD_ENGINE_MODEL, else look for a compatible
+                  pair in ./models/, the checkout's models/ or ~/.local/share/mad-engine/,
                   then the original name in ~/Downloads/
---ngram FILE      host table for info or quant-check (IQ4_NL or BF16). Overrides AMD_ENGINE_NGRAM.
+--ngram FILE      host table for info or quant-check (IQ4_NL or BF16). Overrides MAD_ENGINE_NGRAM.
 ";
 
 fn fail(msg: &str) -> ! {
-    eprintln!("crimson: {msg}");
+    eprintln!("mad-engine: {msg}");
     std::process::exit(2)
 }
 
@@ -79,7 +79,7 @@ fn main() {
         }
         Some("info" | "tokenize" | "render" | "quant-check") => {}
         Some("--help" | "-h") => return println!("{}", USAGE.trim_end()),
-        Some("--version") => return println!("crimson {}", env!("ENGINE_VERSION")),
+        Some("--version") => return println!("mad-engine {}", env!("ENGINE_VERSION")),
         Some(other) => fail(&format!("unknown command {other:?}; --help lists them")),
         None => {
             eprintln!("{}", USAGE.trim_end());
@@ -99,10 +99,10 @@ fn main() {
     };
     let source = model::model_source(model_arg.is_some());
     let model_path = model::resolve_model(model_arg).unwrap_or_else(|e| {
-        eprintln!("crimson: {e}");
+        eprintln!("mad-engine: {e}");
         std::process::exit(1)
     });
-    eprintln!("crimson: {} via {source}", model_path.display());
+    eprintln!("mad-engine: {} via {source}", model_path.display());
     // qwen35moe (TODO QM3): `model::Weights` cannot describe that architecture, but `info`
     // still reports its configuration from the GGUF header.
     if args[0] == "info"

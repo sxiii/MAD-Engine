@@ -90,8 +90,8 @@ class Client:
             check(r.status == 200, r.status)
             rows = r.read().decode().splitlines()
         return {
-            key.removeprefix("amd_engine_"): float(value)
-            for key, value in (s.split() for s in rows if s.startswith("amd_engine_"))
+            key.removeprefix("mad_engine_"): float(value)
+            for key, value in (s.split() for s in rows if s.startswith("mad_engine_"))
         }
 
     def drained(self, timeout=30):

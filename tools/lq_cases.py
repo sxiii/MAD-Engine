@@ -227,7 +227,7 @@ def layout(seed, lines, count, tasks):
 
 def request(doc, question):
     return {
-        "model": "amd-engine",
+        "model": "mad-engine",
         "messages": [{"role": "user", "content": doc + question + FORMAT}],
         "temperature": 0.0,
         "top_p": 1.0,

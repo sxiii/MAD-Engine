@@ -1,5 +1,5 @@
-crimson agent doctor|run|chat|resume|status|diff|cancel|apply|check
-crimson agent models list|inspect|doctor|calibrate [--json]
+mad-engine agent doctor|run|chat|resume|status|diff|cancel|apply|check
+mad-engine agent models list|inspect|doctor|calibrate [--json]
   --profile engine|messages (alias for --adapter, choose the local worker with --port)
   --render adapter|legacy|shadow (legacy and shadow require the engine protocol)
   --workspace DIR --session NAME --backend http|native|replay --port 8090
@@ -11,7 +11,7 @@ crimson agent models list|inspect|doctor|calibrate [--json]
   --effort off|low|high|xhigh --seed 11 --seconds 900 --tokens 32768
   --rounds 32 --per-call 8192 --non-stream --json --replay FILE
   --offline (only models list or saved status outside Git, no server request or other program. Omit for inference
-    via 127.0.0.1. crimson server --offline allows inference on numeric loopback.)
+    via 127.0.0.1. mad-engine server --offline allows inference on numeric loopback.)
   --diagnostics (JSON on stderr)
   --spec N (native draft depth, 0 disables MTP)
   --checkpoint (native main branch, local run/chat/resume)
@@ -40,8 +40,8 @@ crimson agent models list|inspect|doctor|calibrate [--json]
   migrate [--dry-run | --apply] (CLI only, verify an existing session, dry run by default)
   gc [--keep N] [--apply] (CLI only, preview by default)
   Chat options include --tui, --plain, --ascii, --events, --trust-project, --control-tools.
-  Sessions stay unencrypted in ~/.local/state/amd-engine or AMD_AGENT_HOME. /clear and gc keep their text.
-  crimson storage shows what they occupy. Deleting the directory of a session deletes it.
+  Sessions stay unencrypted in ~/.local/state/mad-engine or AMD_AGENT_HOME. /clear and gc keep their text.
+  mad-engine storage shows what they occupy. Deleting the directory of a session deletes it.
   Use --json for one result per input or --events for ordered JSON lines.
   /help /sessions [FILTER] /new [NAME] /rename TITLE /session NAME /clear /snapshot
   /engine [capabilities|refresh|undo] /model /effort LEVEL /profile [NAME]

@@ -1,4 +1,4 @@
-//! HS1. Linux, idle GPU, fixed clocks. Run once per AMD_ENGINE_CPU setting.
+//! HS1. Linux, idle GPU, fixed clocks. Run once per MAD_ENGINE_CPU setting.
 //! cargo run --release -p gpu --example submit_probe
 //! The first two cases use normal submissions. Only the last adds GPU timestamps, to estimate
 //! non-GPU time. Timestamp readback is outside the submit + wait clock in all cases.

@@ -82,11 +82,11 @@ def metrics():
     http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     with http.open("http://127.0.0.1:18971/metrics", timeout=5) as response:
         return {
-            k.removeprefix("amd_engine_"): int(v)
+            k.removeprefix("mad_engine_"): int(v)
             for k, v in (
                 row.split()
                 for row in response.read().decode().splitlines()
-                if row.startswith("amd_engine_request")
+                if row.startswith("mad_engine_request")
             )
         }
 

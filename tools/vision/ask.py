@@ -17,7 +17,7 @@ import urllib.request
 ap = argparse.ArgumentParser()
 ap.add_argument("--url", required=True)
 ap.add_argument("--image", required=True)
-ap.add_argument("--model", default="amd-engine")
+ap.add_argument("--model", default="mad-engine")
 ap.add_argument("--question", default="Describe this image in two sentences. What shapes, colours and text do you see?")
 ap.add_argument("--max-tokens", type=int, default=96)
 ap.add_argument("--repeat", type=int, default=2)

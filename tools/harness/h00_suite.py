@@ -8,7 +8,7 @@ OUT       new directory: summary.jsonl (one row per command), tests.jsonl (one r
 --inputs  checkout that holds refs/, the tensor-dump tools and runs/decision/assets. They are linked,
           never copied. Without them many parity tests return early and Cargo still says `ok`.
 
-Every command gets a private HOME and session directory. Model files come from AMD_ENGINE_MODEL or
+Every command gets a private HOME and session directory. Model files come from MAD_ENGINE_MODEL or
 ~/Downloads and are only read. No GPU, no downloads: Cargo runs offline. Exit 1 if a command failed,
 otherwise 3 if an h00 check was open.
 """
@@ -28,7 +28,7 @@ from h00_features import matrix
 PY = [sys.executable, "-B"]
 CARGO = ["--locked", "--offline"]
 CONTROL = pathlib.Path(__file__).resolve().with_name("h00_control.py")
-BINARIES = ("crimson", "crimson-server")
+BINARIES = ("mad-engine", "mad-engine-server")
 OPTIONAL = "engine/xtx-sparse,gpu/blocking-wait,engine/causal-prefill,engine/independent-prefill,engine/kernel-tuning"
 
 
@@ -97,7 +97,7 @@ SETS = {
     "process": [
         ("build", cargo("build", "--release", "-p", "cli", "-p", "server")),
         # From this checkout, because state A does not have it.
-        ("lab-control", [*PY, str(CONTROL), "target/release/crimson"]),
+        ("lab-control", [*PY, str(CONTROL), "target/release/mad-engine"]),
         (
             "build-native-blink",
             cargo("build", "--release", "--target-dir", "target/native-blink")
@@ -112,23 +112,23 @@ SETS = {
         ),
         (
             "user-work",
-            [*PY, str(CONTROL.with_name("h00_work.py")), "target/release/crimson"],
+            [*PY, str(CONTROL.with_name("h00_work.py")), "target/release/mad-engine"],
         ),
         (
             "session-store",
-            [*PY, str(CONTROL.with_name("h00_store.py")), "target/release/crimson"]
+            [*PY, str(CONTROL.with_name("h00_store.py")), "target/release/mad-engine"]
             # Clients of older commits, see docs/harness/h00-06/session-store.md. OPEN without them.
             + ["--old", "target/old"],
         ),
         (
             "processes",
-            [*PY, str(CONTROL.with_name("h00_run.py")), "target/release/crimson"]
+            [*PY, str(CONTROL.with_name("h00_run.py")), "target/release/mad-engine"]
             # The full ten minutes are measured separately, see docs/harness/h00-06/processes.md.
             + ["--seconds", "60"],
         ),
         (
             "queue",
-            [*PY, str(CONTROL.with_name("h00_queue.py")), "target/release/crimson"],
+            [*PY, str(CONTROL.with_name("h00_queue.py")), "target/release/mad-engine"],
         ),
         ("integrity-fast", [*PY, "tools/integrity/fast.py"]),
         ("architecture", [*PY, "tools/harness/test_h00_architecture.py"]),
@@ -140,8 +140,8 @@ SETS = {
             [
                 *PY,
                 str(CONTROL.with_name("h00_status.py")),
-                "target/release/crimson",
-                "target/release/crimson-server",
+                "target/release/mad-engine",
+                "target/release/mad-engine-server",
                 "--portable",
             ],
         ),
@@ -161,7 +161,7 @@ SETS = {
             [
                 *PY,
                 str(CONTROL.with_name("h00_live_safety.py")),
-                "target/release/crimson",
+                "target/release/mad-engine",
             ],
         ),
         (
@@ -291,7 +291,7 @@ def main():
         link(checkout, args.inputs.resolve())
     home = pathlib.Path.home()
     model = os.environ.get(
-        "AMD_ENGINE_MODEL",
+        "MAD_ENGINE_MODEL",
         str(home / "Downloads/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf"),
     )
     every = [
@@ -321,12 +321,12 @@ def main():
                     "RUSTUP_HOME": os.environ.get("RUSTUP_HOME", str(home / ".rustup")),
                     "CARGO_NET_OFFLINE": "true",
                     "CARGO_TERM_COLOR": "never",
-                    "AMD_ENGINE_LLAMA_REF": str(home / "llama.cpp-qwen4/build-ref"),
+                    "MAD_ENGINE_LLAMA_REF": str(home / "llama.cpp-qwen4/build-ref"),
                     "AMD_DECISION_ASSETS": str(checkout / "runs/decision/assets"),
                 }
                 python = sys.executable
                 if args.inputs:
-                    env["AMD_ENGINE_MODEL"] = model
+                    env["MAD_ENGINE_MODEL"] = model
                     if label in EXTRA and (args.inputs / EXTRA[label][1]).exists():
                         key, place = EXTRA[label]
                         env[key] = str((args.inputs / place).resolve())

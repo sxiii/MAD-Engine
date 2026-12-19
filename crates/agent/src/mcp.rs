@@ -63,7 +63,7 @@ impl Client {
             limit: Duration::from_millis(spec.timeout_ms),
             tools: BTreeMap::new(),
         };
-        let hello=c.request("initialize",json!({"protocolVersion":VERSION,"capabilities":{},"clientInfo":{"name":"crimson","version":env!("CARGO_PKG_VERSION")}})).await?;
+        let hello=c.request("initialize",json!({"protocolVersion":VERSION,"capabilities":{},"clientInfo":{"name":"mad-engine","version":env!("CARGO_PKG_VERSION")}})).await?;
         ensure!(
             hello["protocolVersion"] == VERSION && hello["capabilities"]["tools"].is_object(),
             "unsupported MCP version or server"
@@ -145,7 +145,7 @@ pub struct Registry {
 pub fn home() -> Result<PathBuf> {
     let home = PathBuf::from(std::env::var_os("HOME").context("no HOME")?);
     ensure!(home.is_absolute(), "invalid HOME");
-    Ok(home.canonicalize().unwrap_or(home).join(".amd-engine"))
+    Ok(home.canonicalize().unwrap_or(home).join(".mad-engine"))
 }
 mod config;
 use config::specs;

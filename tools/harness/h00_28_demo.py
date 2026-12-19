@@ -60,7 +60,7 @@ def command(lab, cli, *args, trace=False):
     else:
         p = subprocess.run(
             argv,
-            env=lab.env | {"AMD_ENGINE_MODEL": str(MODEL)},
+            env=lab.env | {"MAD_ENGINE_MODEL": str(MODEL)},
             cwd=lab.project,
             capture_output=True,
             text=True,
@@ -338,7 +338,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--fixture", action="store_true")
     parser.add_argument(
-        "--cli", type=Path, default=Path("target/step27/bin/crimson").resolve()
+        "--cli", type=Path, default=Path("target/step27/bin/mad-engine").resolve()
     )
     parser.add_argument(
         "--native", type=Path, default=Path("target/step26/native").resolve()
@@ -346,7 +346,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--server",
         type=Path,
-        default=Path("target/step27/bin/crimson-server").resolve(),
+        default=Path("target/step27/bin/mad-engine-server").resolve(),
     )
     parser.add_argument(
         "--cpu",

@@ -36,9 +36,9 @@ Use Linux with a cached Rust toolchain, loopback and child-process tracing. Run 
 set -eo pipefail
 cargo build --offline --locked --release -p cli -p server --message-format=json-render-diagnostics |
   python3 -B tools/harness/h00_release_features.py
-python3 -B tools/harness/h00_release_defaults.py target/release/crimson
-python3 -B tools/harness/h00_release_defaults.py target/release/crimson \
-  --server target/release/crimson-server --model "$MODEL"
+python3 -B tools/harness/h00_release_defaults.py target/release/mad-engine
+python3 -B tools/harness/h00_release_defaults.py target/release/mad-engine \
+  --server target/release/mad-engine-server --model "$MODEL"
 cargo test --offline --locked --release -p agent -p server --lib
 python3 -B tools/harness/test_h19_prepare.py -v
 python3 -B -m unittest discover -s tools/harness -p 'test_h20*.py' -v

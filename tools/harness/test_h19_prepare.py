@@ -13,7 +13,7 @@ from h00_lab import Lab, descendants
 from h00_server import Hold, server
 from h00_sessions import call
 
-CLI = Path(os.environ.get("HARNESS_CLI", "target/release/crimson")).resolve()
+CLI = Path(os.environ.get("HARNESS_CLI", "target/release/mad-engine")).resolve()
 PROBE = """import os, sys, unittest
 from pathlib import Path
 assert os.getcwd() == '/work'

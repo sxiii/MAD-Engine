@@ -24,7 +24,7 @@ class Listing(BaseHTTPRequestHandler):
         assert self.path == '/v1/models'
         self.send_response(200)
         self.end_headers()
-        meta = {'chat_protocol':'amd-engine-chat-v1','engine':{'seq_ctx':131072,'seqs':1}}
+        meta = {'chat_protocol':'mad-engine-chat-v1','engine':{'seq_ctx':131072,'seqs':1}}
         self.wfile.write(json.dumps({'data':[{'id':'launcher-fixture','meta':meta}]}).encode())
 HTTPServer(('127.0.0.1',8090),Listing).serve_forever()
 """
@@ -46,12 +46,12 @@ class Launcher(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.cli = self.root / "installed" / "crimson"
+        self.cli = self.root / "installed" / "mad-engine"
         self.cli.parent.mkdir()
         shutil.copy(BIN, self.cli)
-        self.link = self.root / "crimson"
+        self.link = self.root / "mad-engine"
         self.link.symlink_to(self.cli)
-        self.server = self.cli.with_name("crimson-server")
+        self.server = self.cli.with_name("mad-engine-server")
         self.record = self.server.with_suffix(".json")
         self.helper(HELPER)
 
@@ -103,7 +103,7 @@ class Launcher(unittest.TestCase):
     def test_missing_companion(self):
         self.server.unlink()
         t = self.open()
-        t.until("Install crimson-server beside crimson")
+        t.until("Install mad-engine-server beside mad-engine")
         self.assertEqual(t.proc.wait(timeout=4), 2)
 
     def test_reject_other_listener(self):
@@ -117,7 +117,7 @@ class Launcher(unittest.TestCase):
             with listener.accept()[0] as conn:
                 self.assertIn(b"GET /v1/models ", conn.recv(4096))
                 conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}")
-            t.until("not a compatible Crimson server")
+            t.until("not a compatible MAD-Engine server")
             self.assertEqual(t.proc.wait(timeout=4), 2)
             self.assertFalse(self.record.exists())
 
@@ -137,7 +137,7 @@ class Launcher(unittest.TestCase):
     def test_no_terminal(self):
         result = subprocess.run([self.link], input=b"", capture_output=True, timeout=3)
         self.assertEqual(result.returncode, 2)
-        self.assertIn(b"crimson server", result.stderr)
+        self.assertIn(b"mad-engine server", result.stderr)
         self.assertFalse(self.record.exists())
 
 

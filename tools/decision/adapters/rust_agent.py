@@ -50,7 +50,7 @@ def solve(statement, arm, seed, limits, url, tool, *, native=False, diagnostic=N
         if native:
             args[3:3] = ["--backend", "native"]
             env.update(
-                {k: os.environ[k] for k in ("AMD_ENGINE_MODEL", "AMD_ENGINE_DEVICE")}
+                {k: os.environ[k] for k in ("MAD_ENGINE_MODEL", "MAD_ENGINE_DEVICE")}
             )
         if diagnostic is not None:
             bundle, assets = diagnostic

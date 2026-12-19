@@ -6,7 +6,7 @@
 
 ## Using the profile
 
-Run `crimson agent doctor --port 8090` to see the selected worker's plan without generating an answer. Add `--calibrate` on a dedicated local worker for six synthetic streams, two at each of three prompt lengths. This may load the model and replace its warm prefix. It creates no session, job or tool call. It uses seed 11, temperature zero, a ceiling of 64 tokens per request and the configured token limits. The worker must support streaming. For an in-process build use `agent doctor --backend native --calibrate`.
+Run `mad-engine agent doctor --port 8090` to see the selected worker's plan without generating an answer. Add `--calibrate` on a dedicated local worker for six synthetic streams, two at each of three prompt lengths. This may load the model and replace its warm prefix. It creates no session, job or tool call. It uses seed 11, temperature zero, a ceiling of 64 tokens per request and the configured token limits. The worker must support streaming. For an in-process build use `agent doctor --backend native --calibrate`.
 
 * `engine.performance` reports the input budget, reserve, resident memory and whether the resident seats have known GPU headroom. Unknown quantities remain null. Additional CPU, host and cache checks apply before parallel work.
 * `engine.capabilities.measurements` contains at most 64 recent observations per binding. Group by profile, actual input length, cached tokens and parallelism. A tool observation measures the round through the tool result. Server timing and time to first visible output differ, especially for buffered clients. Calibration re-tokenizes visible output. Ordinary mixed tool and reasoning responses leave visible rate unknown.
@@ -58,13 +58,13 @@ cargo test --release --offline --locked -p agent --features native
 cargo test --release --offline --locked -p agent --features native backend::
 cargo test --release --offline --locked -p server --test http private_side
 cargo build --offline --locked --release -p server
-cp target/release/crimson-server "$out/worker"
+cp target/release/mad-engine-server "$out/worker"
 cargo build --offline --locked --release -p cli --features native
-cp target/release/crimson "$out/native"
+cp target/release/mad-engine "$out/native"
 cargo build --offline --locked --release -p cli --features blink
-cp target/release/crimson "$out/blink"
+cp target/release/mad-engine "$out/blink"
 cargo build --offline --locked --release -p cli -p server
-cp target/release/crimson "$out/candidate"
+cp target/release/mad-engine "$out/candidate"
 export HARNESS_CLI="$PWD/$out/candidate"
 python3 -B tools/harness/h00_20_verify.py "$HARNESS_CLI" >"$out/cases.jsonl"
 python3 -B tools/harness/test_h00_architecture.py
@@ -72,7 +72,7 @@ python3 -B tools/harness/test_h00_boundaries.py
 python3 -B -m unittest discover -s tools/harness -p 'test_h20*.py'
 python3 -B tools/harness/test_cli.py
 HARNESS_CLI="$PWD/$out/blink" HARNESS_DIAGNOSTIC=runs/decision/diagnostic python3 -B tools/harness/test_cli.py -v -k shadow
-python3 -B tools/harness/h00_status.py "$HARNESS_CLI" target/release/crimson-server --portable
+python3 -B tools/harness/h00_status.py "$HARNESS_CLI" target/release/mad-engine-server --portable
 python3 -B tools/harness/h00_live_safety.py "$HARNESS_CLI" --out "$out/live.jsonl"
 python3 -B tools/harness/h00_golden.py "$HARNESS_CLI" --compare bench/results/H00-20261216/golden-a.json --write "$out/candidate.json"
 cmp target/step19/candidate.json "$out/candidate.json"

@@ -18,8 +18,8 @@ reviewed.** Evidence marked *CI* ran publicly on a commit with the same content.
 |---|---|---|---|---|---|
 | `agent` (92 / 18,234) | `agent::main` → `cli`. Detail below | Sessions, processes, loopback | Default, `native`, `blink`, `h20-demo`: clippy clean here | part | Modules below |
 | `artifact` (2 / 226) | Private file publication for `agent`, `server` | Writes with rename, xattr marks, leases | SIGKILL and ENOSPC fixtures (integrity T08) | part | No test with a file system that lacks xattrs or leases. 07 |
-| `benchrun` (10 / 1,388) | `bench-env`, `bench-endpoint` | Writes results and a hash cache in `~/.cache/amd-engine`, starts `sha256sum` and Git, loopback HTTP | CI build | scan | 12 |
-| `cli` (3 / 306) | `crimson`: model inspection, `storage`, `doctor`, `cache` | Reads only. `cache clean --apply` deletes | `tools/integrity/fast.py` | read | T03 per command done in 05 |
+| `benchrun` (10 / 1,388) | `bench-env`, `bench-endpoint` | Writes results and a hash cache in `~/.cache/mad-engine`, starts `sha256sum` and Git, loopback HTTP | CI build | scan | 12 |
+| `cli` (3 / 306) | `mad-engine`: model inspection, `storage`, `doctor`, `cache` | Reads only. `cache clean --apply` deletes | `tools/integrity/fast.py` | read | T03 per command done in 05 |
 | `decision` (5 / 615) | Controller and Blink encoder, one worker thread | Reads bundle and weights | `blink` clippy clean here | scan | Not built in CI (F13). 12, 24 |
 | `engine` (111 / 24,683) | `Decoder`, `spec::Session` | GPU memory, 48 environment switches, no file writes | CI compiles `xtx-sparse`, `causal-prefill`, `independent-prefill`, `kernel-tuning`. `moe-trace`, `qsa-trace` clippy clean here | scan | 134 ignored tests need the card. 08, 14, 29 |
 | `gguf` (6 / 1,063) | Read-only mapping, shard lookup | Reads, one prefetch thread | CI, real model tests return early without files | scan | T01. 05 |
@@ -51,7 +51,7 @@ reviewed.** Evidence marked *CI* ran publicly on a commit with the same content.
 | Control and settings | `control.rs`, `control/*`, `events.rs`, `intent.rs` | Searches for a local model file on request | scan | T21, T23 |
 | Swarm and experiments | `swarm.rs`, `swarm/*`, `experiments.rs`, `experiments/*` | Threads, cancel file | scan | T15, T18 |
 
-**Network summary for `crimson` and `crimson-server`.** Every outgoing connection in their code
+**Network summary for `mad-engine` and `mad-engine-server`.** Every outgoing connection in their code
 goes to IPv4 loopback. `bench-endpoint` connects to the URL it is given. The server listens on the address given with `--host`, by default 127.0.0.1, and has no
 authentication. No code in them downloads, updates or reports anything. This was a static
 result. [Step 05](side-effects.md) observed it with child processes and name lookups and found one

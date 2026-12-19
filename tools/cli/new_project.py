@@ -69,7 +69,7 @@ class NewProject(unittest.TestCase):
         term.send("/permissions\r")
         term.until('"isolated_edit": false')
         term.send(b"\x1b")
-        term.until("Crimson")
+        term.until("MAD-Engine")
         self.assertFalse(self.path.exists())
 
     def test_read_only(self):
@@ -89,7 +89,7 @@ class NewProject(unittest.TestCase):
         term.send("/permissions\r")
         term.until('"isolated_edit": false')
         term.send(b"\x1b")
-        term.until("Crimson")
+        term.until("MAD-Engine")
         self.assertFalse(self.path.exists())
 
     def test_directory_replacement_cannot_redirect_save(self):

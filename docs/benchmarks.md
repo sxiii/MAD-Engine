@@ -34,7 +34,7 @@ automatically for every row in the text table. Times exclude model loading. Chec
 
 ## Speculative decoding benchmark (B7, RX 7900 XTX, 2026-12-10)
 
-**Engine:** `amd-engine` (build `aea3d34`, clean tree)  
+**Engine:** `mad-engine` (build `aea3d34`, clean tree)  
 **GPU:** AMD Radeon RX 7900 XTX (24 GB VRAM)  
 **Speculative decoding:** MTP depth 2, margins 0.5 / 1  
 **Benchmark runner:** `bench-endpoint`, B7 protocol (`bench/PROTOCOL.md`), run `bench/results/B7-20261210-051932/`  
@@ -94,7 +94,7 @@ Median over 5 seeds; spread min / p10 / p90 / max in tok/s.
 ```bash
 target/release/bench-endpoint \
   --url http://127.0.0.1:18090 \
-  --model amd-engine \
+  --model mad-engine \
   --prompts qwen-toolcall \
   --seeds 5 \
   --n 512 \
@@ -258,7 +258,7 @@ target/release/bench-endpoint --prompts copy,long,reason --seeds 5 --n 512 --war
 ```
 
 For 250K, stop the first server. Start a fresh one with
-`target/release/crimson-server --ctx 262144 --preload`.
+`target/release/mad-engine-server --ctx 262144 --preload`.
 Run the following command in another terminal.
 
 ```sh
@@ -285,7 +285,7 @@ measurements.
 
 For a replacement table, start the server with `--ngram FILE --hash-weights`.
 Pass `--ngram FILE` to `bench-endpoint` too, using the client's copy. Both
-commands accept `AMD_ENGINE_NGRAM`. The client checks the selected metadata and
+commands accept `MAD_ENGINE_NGRAM`. The client checks the selected metadata and
 file digests before writing results. `model.shards[1]` identifies the effective
 file. A native BF16 second shard also requires server hashes. Clients without
 local model files can record the server's reported hashes without independently
@@ -311,7 +311,7 @@ cargo test --release -p engine --test load -- --ignored --nocapture
 ```
 
 Some parity tests compare against llama.cpp and skip unless a CPU build of it is found
-(`AMD_ENGINE_LLAMA_REF`, see `crates/gguf/src/locate.rs`).
+(`MAD_ENGINE_LLAMA_REF`, see `crates/gguf/src/locate.rs`).
 
 ## Long-context retrieval
 

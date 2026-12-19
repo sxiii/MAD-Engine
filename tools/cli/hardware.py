@@ -1,4 +1,4 @@
-"""One real, already supervised, loopback Crimson endpoint. Never launches a worker."""
+"""One real, already supervised, loopback MAD-Engine endpoint. Never launches a worker."""
 import argparse
 import hashlib
 import json
@@ -30,15 +30,15 @@ def live(path, port):
     (project / "note.txt").write_text("The test code is MAPLE.")
     term = Terminal(path, *args, w=120, h=40)
     try:
-        term.until("amd-engine  auto", 15)
+        term.until("mad-engine  auto", 15)
         term.send(F5)
         term.until("Effort low")
         term.send(DOWN + DOWN + b"\r")
         term.until("backend ", 20)
-        term.until("amd-engine  low")
+        term.until("mad-engine  low")
         term.send("/engine effort=high context=256k\r")
         term.until("backend capacity", 15)
-        term.until("amd-engine  low")
+        term.until("mad-engine  low")
         term.send("Use list_files then read_range on note.txt and report the test code.\r")
         term.until("Turn finished", 400)
         term.send(b"\x0f")
@@ -69,7 +69,7 @@ def pair(path, port, session, tui, seed):
     term = Terminal(path, *args, session=session) if tui else None
     if tui:
         try:
-            term.until("amd-engine  off", 20)
+            term.until("mad-engine  off", 20)
             term.send(prompt + "\r")
             term.until("Turn finished", 240)
         finally:

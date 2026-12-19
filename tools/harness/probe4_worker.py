@@ -22,7 +22,7 @@ class Worker:
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             text=True,
-            env=dict(os.environ, CRIMSON_PROBE4="shadow" if active else "off"),
+            env=dict(os.environ, MAD_ENGINE_PROBE4="shadow" if active else "off"),
         )
         self.ticket = 0
         self.lock = threading.Lock()

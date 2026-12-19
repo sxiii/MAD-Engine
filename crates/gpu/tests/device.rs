@@ -376,7 +376,7 @@ fn failed_selection_closes_device() {
     // A selector is process-wide. Do not set it in the parent test suite.
     if std::env::var_os("DEVICE_FAILURE_CHILD").is_some() {
         let start = drm_count();
-        gpu::select_device("nonexistent-amd-engine-fixture");
+        gpu::select_device("nonexistent-mad-engine-fixture");
         for _ in 0..3 {
             assert!(Gpu::new().is_err());
             assert_eq!(drm_count(), start);

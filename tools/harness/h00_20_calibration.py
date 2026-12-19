@@ -64,7 +64,7 @@ def native(cli):
             CARD / "power_dpm_force_performance_level"
         ).read_text().strip() == "high"
         with Lab() as lab:
-            lab.env["AMD_ENGINE_MODEL"] = str(MODEL)
+            lab.env["MAD_ENGINE_MODEL"] = str(MODEL)
             report = measure(
                 cli, lab, ["--backend", "native", "--ctx", "131072", "--kv", "q8"]
             )

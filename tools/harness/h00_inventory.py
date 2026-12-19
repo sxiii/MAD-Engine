@@ -19,7 +19,7 @@ from h00_scope import area, git, kind, without_tests
 
 MORE = {
     "token id": r"\b(?:24[78]_?\d{3}|(?:bos|eos|eot|pad)_token_id)\b",
-    "model alias": r'"model"\s*:\s*"amd-engine"',
+    "model alias": r'"model"\s*:\s*"mad-engine"',
     "role mapping": r"""["']role["']\s*:\s*["'](?:assistant|tool|system|user|developer)["']""",
     "template": r"(?i)chat_template|apply-template|template_sha256|enable_thinking",
     "stop": r"""(?i)stop_(?:token|sequence|word)|["']stop["']|\[DONE\]""",

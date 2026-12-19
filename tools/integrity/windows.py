@@ -35,9 +35,9 @@ def main():
             USERPROFILE=work,
             TEMP=str(tmp),
             TMP=str(tmp),
-            AMD_ENGINE_MODEL=str(files[0]),
+            MAD_ENGINE_MODEL=str(files[0]),
         )
-        for name in ("AMD_ENGINE_NGRAM", "AMD_DECISION", "AMD_SWARM"):
+        for name in ("MAD_ENGINE_NGRAM", "AMD_DECISION", "AMD_SWARM"):
             env.pop(name, None)
         p = subprocess.Popen(
             [

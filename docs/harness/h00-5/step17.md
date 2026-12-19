@@ -56,9 +56,9 @@ Run from the root with the installed offline toolchain. The comparison used sepa
 ```sh
 cargo metadata --format-version 1 --offline --locked --no-deps > /dev/null
 cargo build --offline --locked --release -p cli
-# Save target/release/crimson as b or candidate before building native.
+# Save target/release/mad-engine as b or candidate before building native.
 cargo build --offline --locked --release -p cli --features native
-# Save target/release/crimson as native-b or native.
+# Save target/release/mad-engine as native-b or native.
 cargo fmt --all -- --check
 tools/lint-lines.sh
 cargo clippy --offline --locked --workspace --all-targets -- -D warnings

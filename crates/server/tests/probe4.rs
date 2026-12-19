@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use tower::ServiceExt;
 
 async fn main_request(app: &Arc<App>, messages: &Value) -> Value {
-    let req = json!({"model":"amd-engine","messages":messages,
+    let req = json!({"model":"mad-engine","messages":messages,
         "max_tokens":4,"temperature":0.0, "metadata":{"session_id":"local","branch_id":"main"},
         "chat_template_kwargs":{"enable_thinking":false}});
     let response = router(app.clone())
@@ -29,7 +29,7 @@ async fn main_request(app: &Arc<App>, messages: &Value) -> Value {
 }
 
 #[tokio::test]
-#[ignore = "exclusive guarded local XTX, AMD_H20_SIDE=1 and CRIMSON_PROBE4=shadow"]
+#[ignore = "exclusive guarded local XTX, AMD_H20_SIDE=1 and MAD_ENGINE_PROBE4=shadow"]
 async fn private_scope_and_reuse() {
     let args = "--ctx 262144 --kv q8 --spec 2 --no-suffix --hash-weights --offline"
         .split_whitespace()

@@ -305,7 +305,7 @@ pub fn inventory(external: Vec<(PathBuf, &'static str)>, apply: bool) -> Result<
     let home = std::env::var_os("AMD_AGENT_HOME")
         .map(PathBuf::from)
         .or_else(|| {
-            std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/state/amd-engine"))
+            std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/state/mad-engine"))
         })
         .context("no session home")?;
     inv.sessions(&home)?;

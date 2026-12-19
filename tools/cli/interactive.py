@@ -10,7 +10,7 @@ from measure import Replay
 
 
 def keys(root):
-    prefs = root / ".amd-engine"
+    prefs = root / ".mad-engine"
     prefs.mkdir()
     (prefs / "tui.json").write_text(json.dumps({"keys": {"f8": "f5"}}))
     replies = root / "reply"
@@ -29,12 +29,12 @@ def keys(root):
         term.send(b"\x1b[19~")
         term.until("Effort low")
         term.send(ESC)
-        term.until("Crimson")
+        term.until("MAD-Engine")
         term.until("> keep|")
         term.send(b"\x15/status\r")
         term.until("Status")
         term.send(ESC)
-        term.until("Crimson")
+        term.until("MAD-Engine")
         term.send(b"\x12")
         term.until("History")
         term.send("stat")

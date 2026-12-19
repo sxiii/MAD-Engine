@@ -52,8 +52,8 @@ jobs:
       - name: Offline startup and storage (model-free)
         run: |
           cargo build --release --locked -p cli -p server --message-format=json-render-diagnostics | python3 -B tools/harness/h00_release_features.py
-          python3 -B tools/harness/h00_release_defaults.py target/release/crimson
-          AMD_ENGINE_PORTABLE=1 cargo test --release --locked -p gguf --lib locate::
+          python3 -B tools/harness/h00_release_defaults.py target/release/mad-engine
+          MAD_ENGINE_PORTABLE=1 cargo test --release --locked -p gguf --lib locate::
           python3 -B tools/integrity/fast.py
           python3 -B tools/harness/test_h00_architecture.py
           python3 -B tools/harness/test_h00_boundaries.py
@@ -62,8 +62,8 @@ jobs:
           cargo test --release --locked -p agent --features native wire::
           python3 -B tools/harness/test_h00_golden.py
           python3 -B tools/harness/test_h00_storage.py
-          python3 -B tools/harness/h00_21_verify.py target/release/crimson
-          python3 -B tools/harness/h00_22_verify.py --processes target/release/crimson
+          python3 -B tools/harness/h00_21_verify.py target/release/mad-engine
+          python3 -B tools/harness/h00_22_verify.py --processes target/release/mad-engine
           python3 -B tools/harness/test_cli.py TestAgent.test_empty_workspace_cannot_replace_lost_packed_history
           # Populate the optional dependency cache before the offline cargo tree checks.
           cargo check --locked -p cli --features native,blink
@@ -84,9 +84,9 @@ jobs:
           python3 -B tools/harness/test_cli.py -k test_retention_
           python3 -B tools/cli/dashboards.py
           python3 -B tools/cli/interactive.py
-          python3 -B tools/harness/h00_20_verify.py target/release/crimson
-          python3 -B tools/harness/h00_queue.py target/release/crimson
-          python3 -B tools/harness/h00_status.py target/release/crimson target/release/crimson-server --portable
+          python3 -B tools/harness/h00_20_verify.py target/release/mad-engine
+          python3 -B tools/harness/h00_queue.py target/release/mad-engine
+          python3 -B tools/harness/h00_status.py target/release/mad-engine target/release/mad-engine-server --portable
           if ! /usr/bin/bwrap --unshare-all --unshare-user --disable-userns --ro-bind /usr /usr --ro-bind /lib /lib --ro-bind-try /lib64 /lib64 -- /usr/bin/true; then
             export CLI_HTTP_ONLY=1
           elif [ "$(nproc)" -ge 4 ] && [ "$(awk '/MemAvailable:/{print $2}' /proc/meminfo)" -gt 9437184 ]; then
@@ -94,19 +94,19 @@ jobs:
           fi
           python3 -B tools/harness/test_h19_prepare.py
           python3 -B -m unittest discover -s tools/harness -p 'test_h20*.py'
-          python3 -B tools/harness/h00_23_verify.py target/release/crimson
+          python3 -B tools/harness/h00_23_verify.py target/release/mad-engine
           python3 -B tools/harness/test_h00_ma08.py
           python3 -B tools/cli/h20.py
           python3 -B tools/harness/h20_client_test.py
           python3 -B tools/harness/h20_order.py
           python3 -B tools/harness/h20_compaction.py
-          python3 -B tools/harness/h00_live_safety.py target/release/crimson
+          python3 -B tools/harness/h00_live_safety.py target/release/mad-engine
           python3 -B tools/harness/h20_oracle.py --fixture --sizes 4096 >target/h20-oracle.jsonl
           python3 -B tools/cli/regressions.py
           python3 -B tools/cli/extensions.py
           cargo build --release --locked -p cli --features cli/h20-demo
           python3 -B tools/cli/h20_git.py
-          python3 -B tools/harness/h00_27_git.py --demo target/release/crimson
+          python3 -B tools/harness/h00_27_git.py --demo target/release/mad-engine
       - name: Tool routing, native actions and local MCP servers (model-free)
         run: |
           cargo build --release --locked -p cli -p routing
@@ -244,23 +244,23 @@ jobs:
       - name: package
         run: |
           # one list for the copies and the checksums, so the two cannot drift: v0.2.0's first cut
-          # hashed `amd-engine-*`, which does not match the CLI (`amd-engine`), and shipped a
+          # hashed `mad-engine-*`, which does not match the CLI (`mad-engine`), and shipped a
           # SHA256SUMS without it
-          bins="amd-engine-server amd-engine bench-endpoint"
+          bins="mad-engine-server mad-engine bench-endpoint"
           mkdir -p dist
           for b in $bins; do cp "target/release/$b" dist/; done
           # every package needs these, and the release tarball is what they are packaged from
           cp LICENSE THIRD-PARTY-NOTICES.md dist/
           # the symbols stay: a GPU hang is debugged from a coredump (tools/devcoredump-saver.sh)
           (cd dist && sha256sum $bins > SHA256SUMS)
-          tar -cJf "amd-engine-${GITHUB_REF_NAME}-x86_64-linux.tar.xz" -C dist .
+          tar -cJf "mad-engine-${GITHUB_REF_NAME}-x86_64-linux.tar.xz" -C dist .
           mkdir -p dist-musl
-          for b in amd-engine amd-engine-server; do
+          for b in mad-engine mad-engine-server; do
             cp "target/x86_64-unknown-linux-musl/release/$b" dist-musl/
           done
           cp LICENSE THIRD-PARTY-NOTICES.md dist-musl/
-          (cd dist-musl && sha256sum amd-engine amd-engine-server > SHA256SUMS)
-          tar -cJf "amd-engine-${GITHUB_REF_NAME}-x86_64-musl.tar.xz" -C dist-musl .
+          (cd dist-musl && sha256sum mad-engine mad-engine-server > SHA256SUMS)
+          tar -cJf "mad-engine-${GITHUB_REF_NAME}-x86_64-musl.tar.xz" -C dist-musl .
       - name: the release notes
         run: |
           ver="${GITHUB_REF_NAME#v}"
@@ -268,7 +268,7 @@ jobs:
             echo "Qwen4-35B-A3B on a Radeon RX 7900 XTX (RDNA3, Mesa RADV, Vulkan 1.3)."
             echo
             echo "**The model files are not part of the release** (32 GB; the README, Get the model)."
-            echo "\`amd-engine info\` says which file is missing."
+            echo "\`mad-engine info\` says which file is missing."
             echo
             echo "Built from \`v${GITHUB_REF_NAME#v}\` on ubuntu-24.04 (glibc 2.39); the kernels are"
             echo "compiled into the binaries, so no glslang is needed at run time."
@@ -287,5 +287,5 @@ jobs:
           # --latest: gh creates a draft by default, and a draft release is not a release
           gh release create "$GITHUB_REF_NAME" \
             --verify-tag --latest --title "$GITHUB_REF_NAME" --notes-file dist/notes.md \
-            "amd-engine-${GITHUB_REF_NAME}-x86_64-linux.tar.xz" \
-            "amd-engine-${GITHUB_REF_NAME}-x86_64-musl.tar.xz" dist/SHA256SUMS
+            "mad-engine-${GITHUB_REF_NAME}-x86_64-linux.tar.xz" \
+            "mad-engine-${GITHUB_REF_NAME}-x86_64-musl.tar.xz" dist/SHA256SUMS

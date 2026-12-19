@@ -1,10 +1,10 @@
 //! `qwen35moe` (Qwen3.6-35B-A3B) parsing and the engine guard (TODO QM). Point
-//! `AMD_ENGINE_QWEN36` at a Qwen3.6 GGUF (any quant; only metadata is read, but `Model::open`
+//! `MAD_ENGINE_QWEN36` at a Qwen3.6 GGUF (any quant; only metadata is read, but `Model::open`
 //! checks the tensor directory against the file size). Skipped when the file is absent.
 use model::gguf::Model;
 
 fn model() -> Option<Model> {
-    let p = std::env::var("AMD_ENGINE_QWEN36").ok()?;
+    let p = std::env::var("MAD_ENGINE_QWEN36").ok()?;
     let p = std::path::Path::new(&p);
     p.exists().then(|| Model::open(p).unwrap())
 }
@@ -12,7 +12,7 @@ fn model() -> Option<Model> {
 #[test]
 fn config_parses_and_the_engine_guard_holds() {
     let Some(m) = model() else {
-        return eprintln!("AMD_ENGINE_QWEN36 absent, skipped");
+        return eprintln!("MAD_ENGINE_QWEN36 absent, skipped");
     };
     let c = model::Config::from_gguf(&m).unwrap();
     assert_eq!(c.arch, model::Arch::Qwen35Moe);
@@ -32,7 +32,7 @@ fn config_parses_and_the_engine_guard_holds() {
 #[test]
 fn qwen35_weights_build_with_full_tensor_coverage() {
     let Some(m) = model() else {
-        return eprintln!("AMD_ENGINE_QWEN36 absent, skipped");
+        return eprintln!("MAD_ENGINE_QWEN36 absent, skipped");
     };
     let w = model::qwen35::from_gguf(m).expect("qwen35moe weights");
     assert_eq!(w.layers.len(), 40);

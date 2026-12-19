@@ -9,7 +9,7 @@ pub const ROWS: u64 = 160_003_584;
 
 /// A specified but unusable table must never silently select the bundled one.
 pub fn resolve(explicit: Option<PathBuf>) -> Result<Option<PathBuf>> {
-    let path = explicit.or_else(|| std::env::var_os("AMD_ENGINE_NGRAM").map(PathBuf::from));
+    let path = explicit.or_else(|| std::env::var_os("MAD_ENGINE_NGRAM").map(PathBuf::from));
     if let Some(p) = &path {
         let md = p
             .metadata()

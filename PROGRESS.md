@@ -1,7 +1,7 @@
-# PROGRESS — 2026-12-19 session: upstream Crimson merge (27 commits)
+# PROGRESS — 2026-12-19 session: upstream MAD-Engine merge (27 commits)
 
-What was taken from https://github.com/Maggus407/Crimson (Maggus407/Crimson,
-`crimson/master` = 25f1136) into the fork, and the decisions that need the
+What was taken from https://github.com/Maggus407/MAD-Engine (Maggus407/MAD-Engine,
+`mad-engine/master` = 25f1136) into the fork, and the decisions that need the
 owner's eye. No GPU workload — the merge was gated by `cargo check`,
 `check.sh` lints, clippy and the quick test suite only; the engine was never
 run with a model (no room on the card).
@@ -15,7 +15,7 @@ run with a model (no room on the card).
    spec-adaptive, stream-whole, model-id, AQ tensors, MAD_VERIFY, the large
    ctx sizes, the Pending arena, the DC9 `sys_end` checkpoint.
 2. **Upstream features taken**: the experimental coding harness (`crates/agent`
-   + `crimson agent`), `startup.rs` (flags/profile/placement/snapshot/uma/
+   + `mad-engine agent`), `startup.rs` (flags/profile/placement/snapshot/uma/
    probe4), the new server flags (`--offline`, `--diagnostics`, `--print-plan`,
    `--heap-snapshot`, `--vram-cap-mib`, `--spill-order`, `--auto-host-experts`,
    `--test-token-log`, `--host-expert-layers`), prompt progress
@@ -26,8 +26,8 @@ run with a model (no room on the card).
    `cargo clippy --workspace --all-targets -D warnings`, `./check.sh --quick`
    (all tests incl. the 46 upstream http tests and the profile startup tests).
 4. **Scripts renamed with the binaries**: `tools/*.sh` now call
-   `target/release/crimson` / `crimson-server` (upstream renamed
-   `amd-engine`/`amd-engine-server`), `lint-server-flags.py` follows.
+   `target/release/mad-engine` / `mad-engine-server` (upstream renamed
+   `mad-engine`/`mad-engine-server`), `lint-server-flags.py` follows.
 5. **Fixed along the way**: `lint-mods.sh` skipped the first line of every
    file (a `mod` on line 1 was invisible — `startup.rs` tripped it); the
    q35 dispatch resolved the model by exact name only, now it uses
@@ -36,9 +36,9 @@ run with a model (no room on the card).
 
 ## Decisions the owner should re-check (merge-time calls, reversible)
 
-- **Binary rename accepted**: `crimson` / `crimson-server`. Release tarballs
-  keep the upstream `amd-engine-*` naming (upstream's own ci.yml). The model
-  ID string `amd-engine` used by `tools/needle.py`, `tools/vision/ask.py` and
+- **Binary rename accepted**: `mad-engine` / `mad-engine-server`. Release tarballs
+  keep the upstream `mad-engine-*` naming (upstream's own ci.yml). The model
+  ID string `mad-engine` used by `tools/needle.py`, `tools/vision/ask.py` and
   friends was NOT touched (it is a request field, unrelated to the binary).
 - **Video support removed** (upstream deleted it wholesale: `vision::video`,
   `crates/reference/tests/video.rs`, `tools/vision/refs-video.sh` are gone).
@@ -49,7 +49,7 @@ run with a model (no room on the card).
 - **`api/cont.rs` deleted** in favour of upstream's inline continuation with
   `Part::Auto`/`Content`/`Reasoning` (`continue_final_message`).
 - **README kept local** (the fork's own benchmark page); upstream's
-   Crimson-branded README was not taken.
+   MAD-Engine-branded README was not taken.
 - **lint-lines baseline regenerated** for the merged tree (30 entries) — both
   sides passed their own lints; the union grew some files past their baselines.
 - **Version skew**: `Cargo.toml` says 0.3.1 (local) while the merged

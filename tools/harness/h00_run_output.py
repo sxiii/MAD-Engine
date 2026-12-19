@@ -122,7 +122,7 @@ def extension(cli):
         check("T13 an extension that answers too much or without end") as row,
         Lab() as lab,
     ):
-        home = lab.home / ".amd-engine"
+        home = lab.home / ".mad-engine"
         home.mkdir()
         spec = {"command": "/usr/bin/python3", "args": ["-I", "-c", f"exec({TOOL!r})"]}
         (home / "mcp.json").write_text(json.dumps({"mcpServers": {"big": spec}}))

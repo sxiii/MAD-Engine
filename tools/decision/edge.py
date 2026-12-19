@@ -16,7 +16,7 @@ URL = "http://127.0.0.1:18971"
 
 def entry(path, opts):
     req = {
-        "model": "amd-engine",
+        "model": "mad-engine",
         "max_tokens": 48,
         "temperature": 0,
         "seed": 11,
@@ -103,7 +103,7 @@ def run(out):
         URL,
         oa,
         {
-            "model": "amd-engine",
+            "model": "mad-engine",
             "messages": [{"role": "user", "content": "Count to 300."}],
             "max_tokens": 1024,
             "stream": True,

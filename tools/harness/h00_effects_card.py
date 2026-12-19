@@ -44,7 +44,7 @@ def ready(model):
     if not model.exists():
         raise Open(f"no model at {model}")
     if subprocess.run(
-        ["pgrep", "llama-server|amd-engine-serv|crimson-server"], check=False, capture_output=True
+        ["pgrep", "llama-server|mad-engine-serv|mad-engine-server"], check=False, capture_output=True
     ).stdout:
         raise Open("another engine is running")
     if h00_card.card("mem_info_vram_used") > 3 << 30:
@@ -86,7 +86,7 @@ def starting(cli, srv, native, model):
     for name, options in cases:
         with check(f"T02 T04 server and client offline, {name}") as row, Lab() as lab:
             ready(model)
-            lab.env["AMD_ENGINE_MODEL"] = str(model)
+            lab.env["MAD_ENGINE_MODEL"] = str(model)
             (lab.project / "app.py").write_text("answer = 42\n")
             before, began = manifest(model.parent, 0), time.time()
             client = [cli, *ask, "--workspace", lab.project, "--port", PORT]
@@ -119,7 +119,7 @@ def starting(cli, srv, native, model):
         if not native:
             raise Open("no native build given")
         ready(model)
-        lab.env["AMD_ENGINE_MODEL"] = str(model)
+        lab.env["MAD_ENGINE_MODEL"] = str(model)
         (lab.project / "test_app.py").write_text(
             "import unittest\nclass T(unittest.TestCase):\n    def test(self): pass\n"
         )
@@ -154,7 +154,7 @@ def metadata(srv, model):
         Lab() as lab,
     ):
         ready(model)
-        lab.env["AMD_ENGINE_MODEL"] = str(model)
+        lab.env["MAD_ENGINE_MODEL"] = str(model)
         before, began = manifest(model.parent, 0), time.time()
         with (lab.root / "server.log").open("w") as out:
             command = [str(srv), "--ctx", "32768", "--port", str(PORT)]
@@ -197,9 +197,9 @@ def logs(cli, srv, model):
     with check("T08 server logs hold no content of a request") as row, Lab() as lab:
         ready(model)
         lab.env |= {
-            "AMD_ENGINE_MODEL": str(model),
+            "MAD_ENGINE_MODEL": str(model),
             "HF_TOKEN": mark("environment"),
-            "AMD_ENGINE_TEST_TOKEN_LOG": str(lab.root / "inherited.jsonl"),
+            "MAD_ENGINE_TEST_TOKEN_LOG": str(lab.root / "inherited.jsonl"),
         }
         before, began = manifest(model.parent, 0), time.time()
         client = [
@@ -241,7 +241,7 @@ def logs(cli, srv, model):
         if "--test-token-log" not in usage:
             raise Open("this build knows only the variable")
         ready(model)
-        lab.env["AMD_ENGINE_MODEL"] = str(model)
+        lab.env["MAD_ENGINE_MODEL"] = str(model)
         before, began = manifest(model.parent, 0), time.time()
         client = [
             cli,

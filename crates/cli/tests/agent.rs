@@ -15,7 +15,7 @@ impl Rig {
         Self(dir)
     }
     fn request(&self, cmd: &[&str], ok: bool) -> Value {
-        let p = Command::new(env!("CARGO_BIN_EXE_crimson"))
+        let p = Command::new(env!("CARGO_BIN_EXE_mad-engine"))
             .args(["agent"])
             .args(cmd)
             .args(["--json", "--workspace"])
@@ -401,7 +401,7 @@ fn a_failed_run_or_chat_line_leaves_the_session_usable() {
     // a fork still needs a completed commit
     r.request(&["fork", "third"], false);
 
-    let mut chat = Command::new(env!("CARGO_BIN_EXE_crimson"))
+    let mut chat = Command::new(env!("CARGO_BIN_EXE_mad-engine"))
         .args(["agent", "chat", "--json", "--replay", replay, "--workspace"])
         .arg(r.0.join("work"))
         .env("AMD_AGENT_HOME", r.0.join("home"))

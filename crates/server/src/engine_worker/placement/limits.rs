@@ -10,7 +10,7 @@ pub(super) fn cap(cli: Option<String>) -> Result<Option<String>, String> {
     if cli.is_some() {
         return Ok(cli);
     }
-    let key = "AMD_ENGINE_VRAM_CAP_MIB";
+    let key = "MAD_ENGINE_VRAM_CAP_MIB";
     let value = env(key)?;
     if let Some(s) = &value
         && !matches!(s.parse::<u64>(), Ok(1..=262144))
@@ -21,7 +21,7 @@ pub(super) fn cap(cli: Option<String>) -> Result<Option<String>, String> {
 }
 
 pub(super) fn keep() -> Result<gpu::DeviceKeep, String> {
-    let key = "AMD_ENGINE_DEVICE_KEEP_MIB";
+    let key = "MAD_ENGINE_DEVICE_KEEP_MIB";
     let Some(s) = env(key)? else {
         return Ok(Default::default());
     };

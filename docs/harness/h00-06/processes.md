@@ -5,9 +5,9 @@ grow without end, retry without pause or stop working because of output, a signa
 
 ```sh
 T=target/release; N=target/native-blink/release     # N is built with cli/native
-tools/harness/h00_run.py $T/crimson                                       # 14 min, ten of them idle
-tools/harness/h00_run.py $T/crimson --card $T/crimson-server --native $N/crimson        # 5 min
-tools/harness/h00_run.py $T/crimson --card $T/crimson-server --only soak --minutes 30
+tools/harness/h00_run.py $T/mad-engine                                       # 14 min, ten of them idle
+tools/harness/h00_run.py $T/mad-engine --card $T/mad-engine-server --native $N/mad-engine        # 5 min
+tools/harness/h00_run.py $T/mad-engine --card $T/mad-engine-server --only soak --minutes 30
 ```
 
 ## Result

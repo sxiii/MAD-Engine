@@ -21,16 +21,16 @@ impl Folder {
     }
 
     fn server(&self) -> Command {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_crimson-server"));
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_mad-engine-server"));
         cmd.current_dir(&self.0)
             .arg("--print-config")
             .env("HOME", &self.0)
             .env("XDG_DATA_HOME", self.0.join("share"));
         for k in [
-            "AMD_ENGINE_MODEL",
-            "AMD_ENGINE_NGRAM",
-            "AMD_ENGINE_VRAM_CAP_MIB",
-            "AMD_ENGINE_DEVICE_KEEP_MIB",
+            "MAD_ENGINE_MODEL",
+            "MAD_ENGINE_NGRAM",
+            "MAD_ENGINE_VRAM_CAP_MIB",
+            "MAD_ENGINE_DEVICE_KEEP_MIB",
             "PF_F16",
             "PF_MAX_TOK",
             "KV_HOT",
@@ -76,7 +76,7 @@ fn error(cmd: &mut Command) -> String {
 fn invalid_ngram_selection_fails_before_gpu_startup() {
     let dir = Folder::new("bad-table");
     for bad in ["missing.gguf", "", "models"] {
-        assert!(error(dir.server().env("AMD_ENGINE_NGRAM", bad)).contains("n-gram"));
+        assert!(error(dir.server().env("MAD_ENGINE_NGRAM", bad)).contains("n-gram"));
     }
     assert!(error(dir.server().arg("--ngram")).contains("needs a value"));
     assert!(error(dir.server().args(["--ngram", "one", "--ngram", "two"])).contains("duplicate"));
@@ -93,13 +93,13 @@ fn selected_table_is_reported_without_disclosing_paths_or_changing_profile() {
     symlink(&shard_paths(&first)[1], &table).unwrap();
     let stock = config(&mut dir.server());
     assert_eq!(stock["ngram"]["source"], "bundled");
-    let mut selected = config(dir.server().env("AMD_ENGINE_NGRAM", &table));
+    let mut selected = config(dir.server().env("MAD_ENGINE_NGRAM", &table));
     assert_eq!(selected["ngram"]["source"], "replacement");
     assert!(!selected["ngram"].to_string().contains("secret-table"));
     assert!(selected["ngram"]["file_sha256"].is_null());
     let explicit = config(
         dir.server()
-            .env("AMD_ENGINE_NGRAM", "missing")
+            .env("MAD_ENGINE_NGRAM", "missing")
             .arg("--ngram")
             .arg(&table),
     );
@@ -109,7 +109,7 @@ fn selected_table_is_reported_without_disclosing_paths_or_changing_profile() {
     assert!(
         error(
             dir.server()
-                .env("AMD_ENGINE_NGRAM", &table)
+                .env("MAD_ENGINE_NGRAM", &table)
                 .args(["--ngram", "bad"])
         )
         .contains("bad")
@@ -218,17 +218,17 @@ fn explicit_file_beats_environment_and_ambiguity() {
             && message.contains("custom-")
             && message.contains("other-")
     );
-    let env = config(dir.server().env("AMD_ENGINE_MODEL", &second));
+    let env = config(dir.server().env("MAD_ENGINE_MODEL", &second));
     assert_eq!(env["model"], second.to_str().unwrap());
     let cli = config(
         dir.server()
-            .env("AMD_ENGINE_MODEL", &second)
+            .env("MAD_ENGINE_MODEL", &second)
             .arg("--model")
             .arg(&first),
     );
     assert_eq!(cli["model"], first.to_str().unwrap());
     assert!(
-        error(dir.server().env("AMD_ENGINE_MODEL", "missing.gguf"))
+        error(dir.server().env("MAD_ENGINE_MODEL", "missing.gguf"))
             .contains("cannot open missing.gguf")
     );
 }
@@ -264,8 +264,8 @@ fn memory_limits_validate_before_upload_and_cli_wins() {
     };
     let dir = Folder::new("memory-limits");
     dir.pair("model", &source);
-    let cap = "AMD_ENGINE_VRAM_CAP_MIB";
-    let keep = "AMD_ENGINE_DEVICE_KEEP_MIB";
+    let cap = "MAD_ENGINE_VRAM_CAP_MIB";
+    let keep = "MAD_ENGINE_DEVICE_KEEP_MIB";
     assert_eq!(config(&mut dir.server())["device_keep_bytes"], 256u64 << 20);
     let cfg = config(dir.server().env(cap, "16384").env(keep, "64"));
     assert_eq!(cfg["vram_cap_bytes"], 16384u64 << 20);

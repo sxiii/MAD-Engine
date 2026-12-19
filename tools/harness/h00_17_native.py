@@ -38,7 +38,7 @@ def run(cli):
         ]
         result = subprocess.run(
             cmd,
-            env=lab.env | {"AMD_ENGINE_MODEL": str(MODEL)},
+            env=lab.env | {"MAD_ENGINE_MODEL": str(MODEL)},
             cwd=lab.project,
             input="Reply with just the word MAPLE without using tools.\n/quit\n",
             text=True,

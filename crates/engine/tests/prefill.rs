@@ -395,7 +395,7 @@ fn prefill_profile() {
         || gguf::locate::prompt_path("long"),
         |path| benchrun::repo().join(path),
     );
-    let model = std::env::var_os("AMD_ENGINE_MODEL")
+    let model = std::env::var_os("MAD_ENGINE_MODEL")
         .map_or_else(benchrun::default_model, |path| benchrun::repo().join(path));
     let kv_q8 = std::env::var("KV_Q8").is_ok_and(|v| v == "1");
     let prefill_env = [

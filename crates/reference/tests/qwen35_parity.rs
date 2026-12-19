@@ -2,7 +2,7 @@
 //!
 //! `tools/tensor-dump/tensor-dump-rdna3` (built against `~/llama.cpp-rdna3`, CPU backend) writes
 //! `logits.bin` for a token list; the reference replays the same ids and compares distributions.
-//! Skipped unless `AMD_ENGINE_QWEN36` points at a full Qwen3.6 GGUF **and** the tool binary exists.
+//! Skipped unless `MAD_ENGINE_QWEN36` points at a full Qwen3.6 GGUF **and** the tool binary exists.
 //! Tolerances: the f32 oracle against llama.cpp's CPU backend. Qwen3.6's UD file mixes Q4_K/Q5_K/
 //! Q8_0, and near-tied logits (Δ ~0.003 nats happen) take different expert/routing branches under
 //! rounding noise, so the gate is the distribution (KL < 2.5e-2); top-1 is printed, not asserted —
@@ -21,7 +21,7 @@ const PROMPTS: &[(&str, &[u32])] = &[
 ];
 
 fn paths() -> Option<(PathBuf, PathBuf)> {
-    let mp = std::env::var("AMD_ENGINE_QWEN36").ok()?;
+    let mp = std::env::var("MAD_ENGINE_QWEN36").ok()?;
     let mp = PathBuf::from(mp);
     let tool =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/tensor-dump/tensor-dump-rdna3");

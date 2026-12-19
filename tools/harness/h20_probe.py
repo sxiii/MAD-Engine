@@ -134,7 +134,7 @@ def probe(opts, proxy, directory, n):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cli", default="target/release/crimson")
+    parser.add_argument("--cli", default="target/release/mad-engine")
     parser.add_argument("--port", type=int, default=8090)
     parser.add_argument("--sizes", nargs="+", type=int, default=[4096, 32768, 131072])
     options = parser.parse_args()

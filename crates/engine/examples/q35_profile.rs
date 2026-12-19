@@ -6,7 +6,7 @@
 //! greedy steps are timed per kernel family (`Decoder::set_timed`, `families` of the record35 sections:
 //! embed, norms, GDN, attention, residual, MoE, head, sampler). `--abl 1` also ablates: each family out
 //! of one recording, family cost = full − without (`Decoder::set_skip`), median over `--reps` steps.
-//! Needs a free card and `AMD_ENGINE_QWEN36` (tools/q35-test.sh exports it).
+//! Needs a free card and `MAD_ENGINE_QWEN36` (tools/q35-test.sh exports it).
 
 use engine::decode::Decoder;
 use engine::sample::SampleParams;
@@ -38,7 +38,7 @@ fn main() {
     let depth: usize = arg(&a, "--depth", "1024").parse().unwrap();
     let reps: usize = arg(&a, "--reps", "8").parse().unwrap();
     let abl: bool = arg(&a, "--abl", "0") == "1";
-    let mp = std::env::var("AMD_ENGINE_QWEN36").expect("AMD_ENGINE_QWEN36 absent");
+    let mp = std::env::var("MAD_ENGINE_QWEN36").expect("MAD_ENGINE_QWEN36 absent");
     let w = model::qwen35::open(&mp).unwrap();
     let tok = tokenizer::Tokenizer::from_gguf(&w.model).unwrap();
     let text = std::fs::read_to_string("bench/workloads/copy.txt").unwrap();

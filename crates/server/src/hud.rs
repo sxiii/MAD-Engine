@@ -5,7 +5,7 @@
 //! The engine thread reports into [`HudState`] through [`update`]; this thread samples it, the GPU
 //! counters and the clock, and redraws the screen at ~10 Hz in the terminal's alternate buffer —
 //! one stable screen, nothing spammed into the scroll (with the HUD up, the server's own log goes
-//! to `/tmp/amd-engine-server-hud.log` instead of the terminal, so a log line can never scroll the
+//! to `/tmp/mad-engine-server-hud.log` instead of the terminal, so a log line can never scroll the
 //! screen). The frame scales with the terminal: it fills its width (the `+` / `-` / `0` hotkeys set
 //! the share) and the history grid takes the height that is left: a 3×2 table — GPU load, VRAM and
 //! card power over the context window's fill, the decode rate and the junction temperature — each
@@ -279,7 +279,7 @@ fn run(state: Arc<Mutex<HudState>>, shutdown: Sender<()>, stop: Arc<AtomicBool>)
         std::fs::OpenOptions::new()
             .create(true)
             .append(true)
-            .open("/tmp/amd-engine-server-hud.log")
+            .open("/tmp/mad-engine-server-hud.log")
             .ok()
             .and_then(|f| {
                 let ok = unsafe { libc::dup2(f.as_raw_fd(), libc::STDERR_FILENO) } == 0;

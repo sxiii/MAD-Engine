@@ -5,7 +5,7 @@ use std::sync::{
 };
 
 fn model() -> Value {
-    json!({"id":"fixture","meta":{"chat_protocol":"amd-engine-chat-v1",
+    json!({"id":"fixture","meta":{"chat_protocol":"mad-engine-chat-v1",
         "engine":{"seq_ctx":4096,"seqs":1},
         "capabilities":{"schema":1,"json_object":true,"tools":true}}})
 }

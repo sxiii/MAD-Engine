@@ -26,8 +26,8 @@ class Endpoint:
             def do_GET(self):
                 # R0 addresses this worker with the engine alias, irrespective of its display ID.
                 config = {"seq_ctx": window, "seqs": 1, "mmproj": False,
-                          "chat_model": "amd-engine", **(engine or {})}
-                self.send({"data": [{"id": "test", "meta": {"chat_protocol": "amd-engine-chat-v1", "engine": config}}]})
+                          "chat_model": "mad-engine", **(engine or {})}
+                self.send({"data": [{"id": "test", "meta": {"chat_protocol": "mad-engine-chat-v1", "engine": config}}]})
 
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))

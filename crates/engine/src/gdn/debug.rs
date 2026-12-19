@@ -2,7 +2,7 @@
 //! (qkv/z/beta/alpha projections, conv, delta, gated norm, out projection) compared against the same
 //! math recomputed in the test from the GPU's own buffers. The first stage that diverges is the bug.
 //!
-//! `AMD_ENGINE_QWEN36=... cargo test -p engine --release -- --ignored gdn0_vs_reference --nocapture`
+//! `MAD_ENGINE_QWEN36=... cargo test -p engine --release -- --ignored gdn0_vs_reference --nocapture`
 
 use super::{ConvArgs, DeltaArgs, GdnKernels, GdnScratch, GdnState, GdnW, NormArgs};
 use crate::matvec::MatVec;
@@ -31,10 +31,10 @@ fn mv_ref(view: &model::View, m: &gguf::Model, x: &[f32]) -> Vec<f32> {
 }
 
 #[test]
-#[ignore = "needs the GPU and AMD_ENGINE_QWEN36"]
+#[ignore = "needs the GPU and MAD_ENGINE_QWEN36"]
 fn gdn0_vs_reference() {
-    let Ok(path) = std::env::var("AMD_ENGINE_QWEN36") else {
-        return eprintln!("AMD_ENGINE_QWEN36 absent, skipped");
+    let Ok(path) = std::env::var("MAD_ENGINE_QWEN36") else {
+        return eprintln!("MAD_ENGINE_QWEN36 absent, skipped");
     };
     let w = model::qwen35::open(&path).unwrap();
     let tok = tokenizer::Tokenizer::from_gguf(&w.model).unwrap();

@@ -210,8 +210,8 @@ class Handler(BaseHTTPRequestHandler):
             body = json.dumps(http.health).encode()
             return self.send(body, fault=fault, status=503 if stopped else 200)
         if request is None:
-            engine = {"chat_model": "amd-engine", "seq_ctx": 32768, "ctx": 32768, "seqs": 1, "kv": "q8_0"}
-            models = {"data": [{"id": "fixture", "meta": {"chat_protocol": "amd-engine-chat-v1", "engine": engine}}]}
+            engine = {"chat_model": "mad-engine", "seq_ctx": 32768, "ctx": 32768, "seqs": 1, "kv": "q8_0"}
+            models = {"data": [{"id": "fixture", "meta": {"chat_protocol": "mad-engine-chat-v1", "engine": engine}}]}
             return self.send(json.dumps(models).encode(), fault=fault)
         if self.path == "/mcp":
             method = request["method"]

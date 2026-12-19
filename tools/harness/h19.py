@@ -168,7 +168,7 @@ def warmup(dest):
         }
 
     request = {
-        "model": "amd-engine",
+        "model": "mad-engine",
         "messages": [
             {"role": "user", "content": Path("bench/workloads/novel.txt").read_text()}
         ],

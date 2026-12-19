@@ -12,7 +12,7 @@ Use the settings from the 2026-12-04 baseline sweep below to compare the two ser
 | CPU | `energy_performance_preference = balance_performance` |
 | Request | `POST /v1/chat/completions`, one user message = the prompt file, `max_tokens 512`, `temperature 1.0`, `top_p 0.95`, `top_k 20`, `seed = rep number (1, 2, …)`, `cache_prompt false`. No `reasoning_effort` sent → template default `high` (thinking on) |
 | Warm-up | one request with `novel.txt`, 64 tokens, discarded |
-| Prompts | in `bench/workloads/` (the baseline read the same files from its own directory): `copy.txt` (1,307 tokens), `long.txt` (19,505 tokens, "20K"), `reason.txt` (407 tokens), `long80k.txt` (65,291 tokens; the "80K depth" check). Reconstructed 2026-12-10 after the originals were lost; the counts are the rendered counts of the files, so comparisons across the prompt change are invalid. The first reconstruction is kept as variants and the reference baseline B7-20261210-051932 ran on those: `copy-manifesto.txt` (1,328), `long-rfc9110.txt` (20,043), `reason-tanks.txt` (410), `long80k-kv.txt` (65,288). `AMD_ENGINE_WORKLOADS` names another directory of workloads, searched first |
+| Prompts | in `bench/workloads/` (the baseline read the same files from its own directory): `copy.txt` (1,307 tokens), `long.txt` (19,505 tokens, "20K"), `reason.txt` (407 tokens), `long80k.txt` (65,291 tokens; the "80K depth" check). Reconstructed 2026-12-10 after the originals were lost; the counts are the rendered counts of the files, so comparisons across the prompt change are invalid. The first reconstruction is kept as variants and the reference baseline B7-20261210-051932 ran on those: `copy-manifesto.txt` (1,328), `long-rfc9110.txt` (20,043), `reason-tanks.txt` (410), `long80k-kv.txt` (65,288). `MAD_ENGINE_WORKLOADS` names another directory of workloads, searched first |
 | Metrics | server `timings.predicted_per_second` (decode tok/s), `timings.prompt_per_second` (prefill tok/s), `draft_n`, `draft_n_accepted` |
 | Result | decode 136 / 143 / 147 tok/s (copy / long / reason), 131 at 80K depth; prefill ~2,200 tok/s |
 
@@ -23,7 +23,7 @@ Use the settings from the 2026-12-04 baseline sweep below to compare the two ser
    small-kernel decode is up to 40 % slower.
 3. Same context (131072), same KV precision class (q8_0 or a format that passes the KL gate), MTP depth as tuned.
 4. Same request shape as above, sent through the engine's OpenAI endpoint with `bench-endpoint` (since 2026-12-07,
-   TODO B1: `cargo run -p benchrun --release --bin bench-endpoint -- --url URL --model amd-engine`; warm-up, prompts copy / long /
+   TODO B1: `cargo run -p benchrun --release --bin bench-endpoint -- --url URL --model mad-engine`; warm-up, prompts copy / long /
    reason, seeds 1–5, JSONL with the environment block; `--model qwen4-35b` for the baseline route; more workloads
    with `--prompts`: populated depth up to `long128k` and replayed Qwen Code requests, see `bench/workloads/README.md`,
    TODO B3). The engine must report
@@ -49,7 +49,7 @@ speed work compares against this run.
 
 Since 2026-12-07 (TODO M1) the run to compare against is `bench/results/B7-20261207-181856/`: build c119e61
 with Qwen's updated MTP block (shard 1 SHA-256 `9ac1d6d2…`). `B7-20261207-184119/` is the same build on the
-old block (set `AMD_ENGINE_MODEL` to the 2026-12-04 first shard), and
+old block (set `MAD_ENGINE_MODEL` to the 2026-12-04 first shard), and
 `B7-20261207-150000/` the original baseline on the old block. A run records its shard hashes in the
 environment line; check them before comparing. Since the 2026-12-10 prompt reconstruction that baseline is
 no longer comparable on the same tokens; re-run `tools/bench-b7.sh` to re-baseline before any speed comparison.
@@ -164,7 +164,7 @@ token counts, cache hits, finish reasons, round counts and draft statistics by s
 On Linux, build `cargo build --release -p gpu --example submit_probe` and
 `cargo build --release -p engine --example bench` before timing. Use the normal polling build
 and the same idle-card and fixed-clock precautions as the endpoint tests. Run
-`target/release/examples/submit_probe` with `AMD_ENGINE_CPU=off` and with one allowed logical
+`target/release/examples/submit_probe` with `MAD_ENGINE_CPU=off` and with one allowed logical
 CPU at a time, then in reverse order. Compare untimed stream p50 and p95. The separate span
 case includes query work and estimates GPU execution time.
 
@@ -292,18 +292,18 @@ before the GPU tests. Stop on failure or a GPU reset.
 ```sh
 set -e
 sha256sum -c SHA256SUMS
-export AMD_ENGINE_MODEL=/path/to/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf
-export AMD_ENGINE_WORKLOADS="$PWD"
-./crimson server --list-devices
-./crimson quant-check
-./crimson bench-env >environment.json
+export MAD_ENGINE_MODEL=/path/to/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf
+export MAD_ENGINE_WORKLOADS="$PWD"
+./mad-engine server --list-devices
+./mad-engine quant-check
+./mad-engine bench-env >environment.json
 ./device-test --ignored --nocapture --test-threads=1 device_and_budgets upload_download_all_heaps arena_alignment axpy_and_subgroups
 ./load-test --ignored --nocapture --test-threads=1
-./crimson server --host 127.0.0.1 --port 18090 --ctx 131072 --kv q8
+./mad-engine server --host 127.0.0.1 --port 18090 --ctx 131072 --kv q8
 ```
 
 In another shell in the same directory, export the same model and workload variables.
-Run `./crimson bench-endpoint --url http://127.0.0.1:18090 --expect-prompt-tokens 1307,19505,407 --out cold.jsonl`.
+Run `./mad-engine bench-endpoint --url http://127.0.0.1:18090 --expect-prompt-tokens 1307,19505,407 --out cold.jsonl`.
 Keep the manifest with the results. Only compare builds with the same client. Record CPU
 and RAM quotas, GPU clocks and any PLE locking warning. Automatic clocks make these
 diagnostic runs unsuitable for the release check above.

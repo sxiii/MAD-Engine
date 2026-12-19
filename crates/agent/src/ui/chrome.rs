@@ -98,7 +98,7 @@ impl Ui {
         } else {
             format!("  ·  {model}")
         };
-        let brand = "◆ CRIMSON";
+        let brand = "◆ MAD-ENGINE";
         let room = w - brand.width() - state.width() - 4;
         let metrics = fit(&metrics, room.saturating_sub(18));
         let mut path = String::new();

@@ -9,7 +9,7 @@ pub fn run() {
         command = args.next();
     }
     let binary = match command.as_deref().and_then(|s| s.to_str()) {
-        Some("server") => "crimson-server",
+        Some("server") => "mad-engine-server",
         Some("bench-env") if !offline => "bench-env",
         Some("bench-endpoint") if !offline => "bench-endpoint",
         _ => return,
@@ -29,7 +29,7 @@ pub fn run() {
         Err(error) => error,
     };
     super::fail(&format!(
-        "cannot start {}: {error}. Install {binary} beside crimson.",
+        "cannot start {}: {error}. Install {binary} beside mad-engine.",
         path.display()
     ));
 }

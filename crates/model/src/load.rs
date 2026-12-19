@@ -183,7 +183,7 @@ impl Weights {
         };
         if repacked > 0 {
             eprintln!(
-                "amd-engine: MTP experts repacked Q5_K → Q4_K in memory ({repacked} tensors); \
+                "mad-engine: MTP experts repacked Q5_K → Q4_K in memory ({repacked} tensors); \
                  the draft path runs the trunk's Q4_K kernels"
             );
         }

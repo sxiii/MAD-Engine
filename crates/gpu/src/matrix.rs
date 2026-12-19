@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 
 pub fn window_prefill() -> bool {
     static QUIET: OnceLock<bool> = OnceLock::new();
-    *QUIET.get_or_init(|| std::env::var("AMD_ENGINE_NO_WMMA").as_deref() == Ok("1"))
+    *QUIET.get_or_init(|| std::env::var("MAD_ENGINE_NO_WMMA").as_deref() == Ok("1"))
 }
 
 fn supported(p: &vk::CooperativeMatrixPropertiesKHR<'_>) -> bool {
@@ -28,7 +28,7 @@ pub(super) fn check(
         "cooperative"
     };
     eprintln!(
-        "crimson: OS={} Vulkan driver={driver:?} prefill={path}",
+        "mad-engine: OS={} Vulkan driver={driver:?} prefill={path}",
         std::env::consts::OS
     );
     if window_prefill() {
@@ -36,7 +36,7 @@ pub(super) fn check(
     }
     if cfg!(windows) && driver == vk::DriverId::AMD_PROPRIETARY {
         return Err(Error::Missing(
-            "unverified Windows cooperative path, set AMD_ENGINE_NO_WMMA=1 for text windows".into(),
+            "unverified Windows cooperative path, set MAD_ENGINE_NO_WMMA=1 for text windows".into(),
         ));
     }
     let api = ash::khr::cooperative_matrix::Instance::new(entry, instance);
@@ -55,7 +55,7 @@ pub(super) fn check(
         api.get_physical_device_cooperative_matrix_properties(dev)
             .ctx("vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR")?
     };
-    if std::env::var_os("AMD_ENGINE_GPU_REPORT").is_some() {
+    if std::env::var_os("MAD_ENGINE_GPU_REPORT").is_some() {
         for p in &shapes {
             eprintln!(
                 "matrix {}x{}x{} {:?} {:?} {:?} -> {:?} {:?}",
@@ -69,7 +69,7 @@ pub(super) fn check(
             .contains(vk::ShaderStageFlags::COMPUTE)
         || !shapes.iter().any(supported)
     {
-        return Err(Error::Missing("need subgroup FP16 × FP16 → FP32 16×16×16 compute, or set AMD_ENGINE_NO_WMMA=1 for text windows".into()));
+        return Err(Error::Missing("need subgroup FP16 × FP16 → FP32 16×16×16 compute, or set MAD_ENGINE_NO_WMMA=1 for text windows".into()));
     }
     Ok(())
 }

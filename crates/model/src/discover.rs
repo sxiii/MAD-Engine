@@ -30,7 +30,7 @@ pub fn model_source(explicit: bool) -> &'static str {
     if explicit {
         "--model"
     } else if locate::model_override().is_some() {
-        "AMD_ENGINE_MODEL"
+        "MAD_ENGINE_MODEL"
     } else {
         "automatic search"
     }

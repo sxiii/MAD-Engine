@@ -308,7 +308,7 @@ pub fn router(app: Arc<App>) -> Router {
         // chat request loads the model
         .route("/", get(health))
         .route("/metrics", get(metrics))
-        // a large file posts in one request; the limit is AMD_ENGINE_BODY_LIMIT_MB (body.rs)
+        // a large file posts in one request; the limit is MAD_ENGINE_BODY_LIMIT_MB (body.rs)
         .layer(DefaultBodyLimit::max(crate::body::limit_bytes()))
         .with_state(app)
 }

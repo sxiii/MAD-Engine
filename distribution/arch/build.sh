@@ -31,14 +31,14 @@ TAG="archlinux:base-devel"
     cd /build
     # the release tarball carries the checksum the PKGBUILD pins; a version whose release does not
     # exist fails here, not on someone else'"'"'s machine
-    url="https://github.com/sxiii/MAD-Engine/releases/download/v${VERSION}/amd-engine-v${VERSION}-x86_64-linux.tar.xz"
+    url="https://github.com/sxiii/MAD-Engine/releases/download/v${VERSION}/mad-engine-v${VERSION}-x86_64-linux.tar.xz"
     curl -fsSLO "$url" || { echo "no release v$VERSION" >&2; exit 1; }
     su builder -c "cd /build && makepkg --noconfirm --nodeps"
-    pkg=$(ls -1 amd-engine-bin-*.pkg.tar.zst)
+    pkg=$(ls -1 mad-engine-bin-*.pkg.tar.zst)
     cp "$pkg" /out/
     echo "built /out/$pkg"
 '
-ls -1 "$OUT"/amd-engine-bin-"$VERSION"-*.pkg.tar.zst >/dev/null || {
+ls -1 "$OUT"/mad-engine-bin-"$VERSION"-*.pkg.tar.zst >/dev/null || {
     echo "the package is not in $OUT" >&2
     exit 1
 }

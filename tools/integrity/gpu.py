@@ -17,9 +17,9 @@ from pathlib import Path
 CONTEXT = int(os.getenv("CTX", "131072"))
 CHAT = "/v1/chat/completions"
 HEALTH = "/health"
-SERVER = Path(os.environ.get("SERVER", "target/release/crimson-server")).resolve()
+SERVER = Path(os.environ.get("SERVER", "target/release/mad-engine-server")).resolve()
 CARD = Path(os.environ.get("CARD", "/sys/class/drm/card1/device"))
-MODEL = Path(os.environ["AMD_ENGINE_MODEL"]).resolve(strict=True)
+MODEL = Path(os.environ["MAD_ENGINE_MODEL"]).resolve(strict=True)
 PROJ = MODEL.parent / "Qwen4-35B-A3B-mmproj-BF16.gguf"
 
 
@@ -92,8 +92,8 @@ def server(base=False, extra=(), ctx=CONTEXT, trace=None, swarm=False):
             "XDG_DATA_HOME": home,
             "PATH": os.environ["PATH"],
             "RAYON_NUM_THREADS": "6",
-            "AMD_ENGINE_MODEL": str(MODEL),
-            "AMD_ENGINE_DEVICE": os.environ["AMD_ENGINE_DEVICE"],
+            "MAD_ENGINE_MODEL": str(MODEL),
+            "MAD_ENGINE_DEVICE": os.environ["MAD_ENGINE_DEVICE"],
             "PF_MAX_TOK": "1024",
             "MESA_SHADER_CACHE_DISABLE": "true",
         }
@@ -179,7 +179,7 @@ def server(base=False, extra=(), ctx=CONTEXT, trace=None, swarm=False):
 
 def task(n=16, seed=1):
     return {
-        "model": "amd-engine",
+        "model": "mad-engine",
         "messages": [{"role": "user", "content": "List the first ten prime numbers."}],
         "max_tokens": n,
         "reasoning_effort": "off",

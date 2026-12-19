@@ -40,8 +40,8 @@ Use Linux with Bubblewrap, user namespaces, process tracing and loopback availab
 cargo build --offline --locked --release -p cli
 cargo test --offline --locked --release -p agent --lib
 python3 -B -m unittest discover -s tools/harness -p 'test_h20*.py' -v
-python3 -B tools/harness/h20e_release.py target/release/crimson
-python3 -B tools/harness/h00_live_safety.py target/release/crimson
-python3 -B tools/harness/h00_25_verify.py target/release/crimson
-python3 -B tools/harness/h00_27_git.py target/release/crimson
+python3 -B tools/harness/h20e_release.py target/release/mad-engine
+python3 -B tools/harness/h00_live_safety.py target/release/mad-engine
+python3 -B tools/harness/h00_25_verify.py target/release/mad-engine
+python3 -B tools/harness/h00_27_git.py target/release/mad-engine
 ```

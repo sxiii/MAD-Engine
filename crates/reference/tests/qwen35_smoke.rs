@@ -1,12 +1,12 @@
-//! Shape smoke test for the `qwen35moe` reference (TODO QM2). Point `AMD_ENGINE_QWEN36` at a
+//! Shape smoke test for the `qwen35moe` reference (TODO QM2). Point `MAD_ENGINE_QWEN36` at a
 //! Qwen3.6 GGUF; with a metadata-only (zero-weight) file it still walks every layer and asserts
 //! the shapes and state updates, without asserting values. Parity against llama.cpp is QM5.
 use reference::qwen35::{Q35Opts, Q35Reference, Q35State};
 
 #[test]
 fn forward_walks_every_layer() {
-    let Ok(p) = std::env::var("AMD_ENGINE_QWEN36") else {
-        return eprintln!("AMD_ENGINE_QWEN36 absent, skipped");
+    let Ok(p) = std::env::var("MAD_ENGINE_QWEN36") else {
+        return eprintln!("MAD_ENGINE_QWEN36 absent, skipped");
     };
     let w = model::qwen35::open(&p).expect("qwen35moe weights");
     let r = Q35Reference::new(&w, Q35Opts::default());

@@ -35,8 +35,8 @@ sending session data.
 cargo test --release --offline --locked -p agent --lib ma11_checkpoint5_third_adapter
 cargo test --release --offline --locked -p agent --lib m05_unknown_name
 cargo build --release --offline --locked -p cli -p server
-target/release/crimson agent models list --offline
-python3 -B tools/harness/h00_22_verify.py --processes target/release/crimson
+target/release/mad-engine agent models list --offline
+python3 -B tools/harness/h00_22_verify.py --processes target/release/mad-engine
 ```
 
 For the test server, use the two retained [step 30 binaries](step30.md#repeat).
@@ -46,7 +46,7 @@ a changed digest, a server that collapses roles, an unexpected tool reply
 and the three render modes. See the [seven observations](../../../bench/results/H00-20261216/step30/adapters.jsonl).
 
 ```sh
-python3 -B tools/harness/h00_26_verify.py target/step30/cli target/step30/b/target/release/amd-engine
+python3 -B tools/harness/h00_26_verify.py target/step30/cli target/step30/b/target/release/mad-engine
 ```
 
 To add another protocol, compare the [three-file example](../../../bench/results/H00-20261216/step26/fixture.diff).
@@ -63,7 +63,7 @@ first. For a trusted messages worker substitute its port, another session
 name and `--profile messages`.
 
 ```sh
-cli=target/release/crimson
+cli=target/release/mad-engine
 "$cli" agent models inspect --profile engine --port 8090 --json
 "$cli" agent run --session local-example --profile engine --port 8090 --non-stream 'Reply with just the word MAPLE.'
 ```

@@ -143,7 +143,7 @@ pub fn place(root: &Path, session: &str) -> Result<PathBuf> {
         .map(PathBuf::from)
         .unwrap_or_else(|| {
             PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
-                .join(".local/state/amd-engine")
+                .join(".local/state/mad-engine")
         });
     ensure!(home.is_absolute(), "set AMD_AGENT_HOME outside project");
     let project = hash(root.as_os_str().as_encoded_bytes());
@@ -178,7 +178,7 @@ impl Store {
         let (lock, reader) = opening::lease(path, &obj, write, maintenance, wait_for_idle)?;
         let write = write && projection != Projection::Preview;
         if write && !maintenance && crate::storage::interrupted(path) {
-            tell("interrupted write found, inspect with crimson cache list");
+            tell("interrupted write found, inspect with mad-engine cache list");
         }
         let (db, version) = schema::open(path, write, tell)?;
         let branch = db.query_row("select branch from active", [], |r| r.get::<_, String>(0))?;

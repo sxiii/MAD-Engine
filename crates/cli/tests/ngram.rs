@@ -2,8 +2,8 @@ use model::gguf::{locate, shard_paths};
 use std::process::Command;
 
 fn cli() -> Command {
-    let mut c = Command::new(env!("CARGO_BIN_EXE_crimson"));
-    c.env_remove("AMD_ENGINE_NGRAM");
+    let mut c = Command::new(env!("CARGO_BIN_EXE_mad-engine"));
+    c.env_remove("MAD_ENGINE_NGRAM");
     c
 }
 
@@ -20,7 +20,7 @@ fn a_bad_ngram_option_must_not_fall_back() {
     }
     let out = cli()
         .args(["info"])
-        .env("AMD_ENGINE_NGRAM", "")
+        .env("MAD_ENGINE_NGRAM", "")
         .output()
         .unwrap();
     assert!(!out.status.success());
@@ -33,7 +33,7 @@ fn info_and_quant_check_use_the_same_table() {
     let table = &shard_paths(&path)[1];
     for op in ["info", "quant-check"] {
         let explicit = cli()
-            .env("AMD_ENGINE_NGRAM", "invalid")
+            .env("MAD_ENGINE_NGRAM", "invalid")
             .arg("--ngram")
             .arg(table)
             .arg("--model")
@@ -42,7 +42,7 @@ fn info_and_quant_check_use_the_same_table() {
             .output()
             .unwrap();
         let from_env = cli()
-            .env("AMD_ENGINE_NGRAM", table)
+            .env("MAD_ENGINE_NGRAM", table)
             .arg("--model")
             .arg(&path)
             .arg(op)
@@ -53,7 +53,7 @@ fn info_and_quant_check_use_the_same_table() {
         assert!(String::from_utf8_lossy(&explicit.stdout).contains("replacement"));
     }
     let tok = cli()
-        .env("AMD_ENGINE_NGRAM", "invalid")
+        .env("MAD_ENGINE_NGRAM", "invalid")
         .arg("--model")
         .arg(&path)
         .args(["tokenize", "hello"])

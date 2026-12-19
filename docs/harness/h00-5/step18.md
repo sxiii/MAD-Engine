@@ -10,7 +10,7 @@ The [registry](../../../crates/agent/src/backend/registry.rs) accepts one local 
 
 | Profile | Selection | Rendering and limits |
 |---|---|---|
-| `amd-engine-chat-v1` | Native worker, engine replay, or compatible loopback worker with `--adapter engine` or automatic selection | Borrow structured messages and tool definitions. The worker applies its template. Replay keeps its estimated byte count. |
+| `mad-engine-chat-v1` | Native worker, engine replay, or compatible loopback worker with `--adapter engine` or automatic selection | Borrow structured messages and tool definitions. The worker applies its template. Replay keeps its estimated byte count. |
 | `messages-v1` | `--adapter messages` or `meta.chat_protocol` equal to `messages-v1` with successful probes | Structured text chat only. Includes system roles and multipart text. Refuses editing, delegated runs, image data, tool history and returned tool calls. |
 | `fixture-bytes-v1` | CPU tests only | JSON rows, single-letter roles, UTF-8 bytes, BOS 256, stop 257, 4,096 positions |
 | `fixture-scalars-v1` | CPU tests only | Newline-separated rows, distinct role names, Unicode scalars, BOS 1,114,112, stop 1,114,113, 4,096 positions |
@@ -46,7 +46,7 @@ The [workspace run](../../../bench/results/H00-20261216/step18/workspace.log) re
 
 The final [agent run](../../../bench/results/H00-20261216/step18/agent.log) passed 100 tests with the H18 search benchmark ignored. The [22 backend tests with native enabled](../../../bench/results/H00-20261216/step18/contracts.log) include the loopback transport and overlap with the agent tests. The default [CLI suite](../../../bench/results/H00-20261216/step18/cli.log) passed 45 tests. The two skipped tests [passed with Blink](../../../bench/results/H00-20261216/step18/blink.log) and the existing diagnostic bundle. All [10 live safety checks](../../../bench/results/H00-20261216/step18/live.jsonl), [26 portable status checks](../../../bench/results/H00-20261216/step18/status.log) and [four PTY cases](../../../bench/results/H00-20261216/step18/pty.log) passed. The [H20 client log](../../../bench/results/H00-20261216/step18/h20.log) uses a simulated worker.
 
-The tool routing fixture used the display ID `test`. The [first R0 comparison](../../../bench/results/H00-20261216/step18/r0-before.log) found that the new client addressed that ID while the old client always sent `amd-engine`. The fixture now advertises `chat_model` as `amd-engine` separately. All [39 routing tests](../../../bench/results/H00-20261216/step18/r0.log) passed. The five serialized requests match after the existing test removes request metadata. M04 independently checks that a different alias is actually used. [Extension tests](../../../bench/results/H00-20261216/step18/extensions.log) passed over both local HTTP and stdio.
+The tool routing fixture used the display ID `test`. The [first R0 comparison](../../../bench/results/H00-20261216/step18/r0-before.log) found that the new client addressed that ID while the old client always sent `mad-engine`. The fixture now advertises `chat_model` as `mad-engine` separately. All [39 routing tests](../../../bench/results/H00-20261216/step18/r0.log) passed. The five serialized requests match after the existing test removes request metadata. M04 independently checks that a different alias is actually used. [Extension tests](../../../bench/results/H00-20261216/step18/extensions.log) passed over both local HTTP and stdio.
 
 ## Repeat
 
@@ -65,22 +65,22 @@ cargo test --release --offline --locked --workspace
 cargo test --release --offline --locked -p agent
 cargo test --release --offline --locked -p agent --features native backend:: >"$out/contracts.log" 2>&1
 cargo build --offline --locked --release -p cli -p server
-cp target/release/crimson "$out/candidate"
+cp target/release/mad-engine "$out/candidate"
 cargo build --offline --locked --release -p cli --features native
-cp target/release/crimson "$out/native"
+cp target/release/mad-engine "$out/native"
 export HARNESS_CLI="$PWD/$out/candidate"
 python3 -B tools/harness/test_h00_boundaries.py -v
 python3 -B tools/harness/test_h00_architecture.py
 python3 -B tools/harness/test_cli.py
 cargo build --release --offline --locked -p cli --features blink
-cp target/release/crimson "$out/blink"
+cp target/release/mad-engine "$out/blink"
 HARNESS_CLI="$out/blink" HARNESS_DIAGNOSTIC=runs/decision/diagnostic python3 -B tools/harness/test_cli.py -v -k shadow
 python3 -B tools/cli/extensions.py
 PYTHONPATH=tools/tool-routing python3 -B -m unittest discover -s tools/tool-routing/tests
 R0_CLI="$PWD/../AMD-Engine/runs/tool-routing/bin/r0-cli" PYTHONPATH=tools/tool-routing python3 -B -m unittest discover -s tools/tool-routing/tests -v
 python3 -B tools/cli/h20.py
 python3 -B tools/harness/h20_client_test.py
-python3 -B tools/harness/h00_status.py "$HARNESS_CLI" target/release/crimson-server --portable
+python3 -B tools/harness/h00_status.py "$HARNESS_CLI" target/release/mad-engine-server --portable
 python3 -B tools/harness/h00_live_safety.py "$HARNESS_CLI" --out "$out/live.jsonl"
 python3 -B tools/harness/h00_golden.py "$HARNESS_CLI" --compare bench/results/H00-20261216/golden-a.json --write "$out/candidate.json"
 cmp target/step17/candidate.json "$out/candidate.json"
@@ -93,7 +93,7 @@ model="$HOME/Downloads/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf"
 projector="$HOME/Downloads/Qwen4-35B-A3B-mmproj-BF16.gguf"
 other="$HOME/Downloads/Qwen3.8-27B-UD-Q4_K_M.gguf"
 server="$HOME/llama.cpp-qwen4/build/bin/llama-server"
-target/release/crimson-server --offline --model "$model" --mmproj "$projector" --hash-weights --print-config >"$out/engine.json"
+target/release/mad-engine-server --offline --model "$model" --mmproj "$projector" --hash-weights --print-config >"$out/engine.json"
 python3 -B tools/harness/h00_18_model.py "$other" --cli "$out/candidate" --server "$server" >"$out/27b.jsonl"
 python3 -B tools/harness/h00_17_native.py "$out/native" >"$out/native.jsonl"
 python3 -B tools/harness/h00_18_verify.py "$out" "$model" >"$out/cases.jsonl"

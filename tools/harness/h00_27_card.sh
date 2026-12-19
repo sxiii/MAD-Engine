@@ -10,7 +10,7 @@ idle() {
     [[ $(<"$gpu/gpu_busy_percent") -lt 30 ]]
     [[ $(awk '/MemAvailable:/{print $2}' /proc/meminfo) -gt 24000000 ]]
     [[ $(systemctl --user is-active llama-swap.service || true) == inactive ]]
-    if pgrep -x 'block|poll|llama-server|amd-engine-serv|crimson-server' >/dev/null; then exit 77; fi
+    if pgrep -x 'block|poll|llama-server|mad-engine-serv|mad-engine-server' >/dev/null; then exit 77; fi
     if fuser /dev/kfd >/dev/null 2>&1; then exit 77; fi
     clients=$(fuser /dev/dri/renderD128 2>/dev/null)
     [[ -n "$clients" ]]
@@ -21,13 +21,13 @@ idle() {
         esac
     done
 }
-sed "s@target/release/crimson-server@target/step27/bin/crimson-server@" target/step26/binaries.sha256 | sha256sum --quiet -c -
+sed "s@target/release/mad-engine-server@target/step27/bin/mad-engine-server@" target/step26/binaries.sha256 | sha256sum --quiet -c -
 export KV_HOT=65536 PF_MAX_TOK=1024 AMD_H20_SIDE=1
 base="$out/gpu/$1"
 mkdir -p "$base"
 test ! -e "$base/passed" || { echo "Use a fresh output directory" >&2; exit 2; }
-cli="$out/bin/crimson"
-srv="$out/bin/crimson-server"
+cli="$out/bin/mad-engine"
+srv="$out/bin/mad-engine-server"
 export HARNESS_CLI="$cli"
 guard() {
     for sample in {1..5}; do idle; sleep 1; done
@@ -47,13 +47,13 @@ server_case() {
 }
 case "$1" in
     rollback) HARNESS_CLI=target/step26/native guard native python3 -B tools/harness/h00_25_models.py target/step26/native >"$out/rollback.jsonl" ;;
-    effects) guard native python3 -B tools/harness/h00_effects.py "$cli" "$srv" --only card --card --blink "$out/blink/release/crimson" "$out/blink/release/crimson-server" --out "$out/card.jsonl" ;;
+    effects) guard native python3 -B tools/harness/h00_effects.py "$cli" "$srv" --only card --card --blink "$out/blink/release/mad-engine" "$out/blink/release/mad-engine-server" --out "$out/card.jsonl" ;;
     native) HARNESS_CLI="$out/logits" guard native "$out/logits" --pressure --reject 4095 4096 4097 >"$base/results.jsonl" ;;
     tty)
-        srv="$out/instrument/release/crimson-server"
+        srv="$out/instrument/release/mad-engine-server"
         server_case 131072 python3 -B tools/harness/h20_fence.py --port 18971 hangup editor ;;
     fence)
-        srv="$out/instrument/release/crimson-server"
+        srv="$out/instrument/release/mad-engine-server"
         server_case 131072 python3 -B tools/harness/h20_fence.py --port 18971 occupied disconnect compact ;;
     bounds) server_case 131072 python3 -B tools/harness/h20_bounds.py --port 18971 --sweep --sweep-output 1 ;;
     full) server_case 131072 python3 -B tools/harness/h20_bounds.py --port 18971 --full 131072 ;;

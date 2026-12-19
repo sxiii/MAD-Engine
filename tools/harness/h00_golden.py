@@ -4,10 +4,10 @@
   python3 -B tools/harness/h00_golden.py CLI --write FILE      record
   python3 -B tools/harness/h00_golden.py CLI --compare FILE    exit 1 on the first difference per session
 
-CLI is the release `crimson` of a build state. Each session talks to a scripted loopback server
+CLI is the release `mad-engine` of a build state. Each session talks to a scripted loopback server
 that sends its stream in seven-byte pieces. Recorded are every request the agent made, its events, the
-tool order, the exit code and the project files. With a model file (AMD_ENGINE_MODEL or ~/Downloads)
-each request is also rendered by `crimson render`, so the real template and tokenizer are covered.
+tool order, the exit code and the project files. With a model file (MAD_ENGINE_MODEL or ~/Downloads)
+each request is also rendered by `mad-engine render`, so the real template and tokenizer are covered.
 Times, paths and session names are replaced. Text pieces are joined, because their size depends on TCP.
 """
 
@@ -240,7 +240,7 @@ def main():
     default = (
         pathlib.Path.home() / "Downloads/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf"
     )
-    model = os.environ.get("AMD_ENGINE_MODEL") or (
+    model = os.environ.get("MAD_ENGINE_MODEL") or (
         str(default) if default.is_file() else None
     )
     found = {name: session(cli, name, model) for name in SESSIONS}

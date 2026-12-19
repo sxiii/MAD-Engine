@@ -5,9 +5,9 @@ write, send, start or fetch anything that nobody asked for?
 
 ```sh
 T=target/release; N=target/native-blink/release     # N is built with cli/native,cli/blink,server/blink
-tools/harness/h00_effects.py $T/crimson $T/crimson-server --blink $N/crimson $N/crimson-server
-tools/harness/h00_effects.py $T/crimson $T/crimson-server --blink … --card --only card   # real model
-tools/harness/h00_effects.py $T/crimson $T/crimson-server --checkout DIR --only T05      # observed build
+tools/harness/h00_effects.py $T/mad-engine $T/mad-engine-server --blink $N/mad-engine $N/mad-engine-server
+tools/harness/h00_effects.py $T/mad-engine $T/mad-engine-server --blink … --card --only card   # real model
+tools/harness/h00_effects.py $T/mad-engine $T/mad-engine-server --checkout DIR --only T05      # observed build
 ```
 
 Everything runs in the [test environment](test-environment.md) under its observer. What a command may do was

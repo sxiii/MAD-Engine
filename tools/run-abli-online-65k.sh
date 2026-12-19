@@ -12,7 +12,7 @@ MODEL="${MODEL_DIR}/${MODEL_NAME}-00001-of-00002.gguf"
 SHARD2="${HOME}/ai-models/qwen4/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf"
 ln -sfn "$SHARD2" "$MODEL_DIR/Qwen4-35B-A3B-OBLITERATED-UD-IQ4_XS-00002-of-00002.gguf"
 
-ENGINE="${REPO_ROOT}/target/release/crimson-server"
+ENGINE="${REPO_ROOT}/target/release/mad-engine-server"
 
 # ── Configuration ────────────────────────────────────────
 PORT="${PORT:-18090}"
@@ -42,7 +42,7 @@ if [[ ! -f "$SHARD2" ]]; then
 fi
 
 # ── Environment ──────────────────────────────────────────
-export AMD_ENGINE_MODEL="$MODEL"
+export MAD_ENGINE_MODEL="$MODEL"
 
 echo "================================================"
 echo " MAD Engine / $MODEL"

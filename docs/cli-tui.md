@@ -1,10 +1,10 @@
 # Agent terminal
 
-In an interactive Linux terminal, run `crimson` from your project directory. See the [one-time setup](../README.md#quick-start) to put the launcher on your path. Keep `crimson-server` beside the actual executable.
+In an interactive Linux terminal, run `mad-engine` from your project directory. See the [one-time setup](../README.md#quick-start) to put the launcher on your path. Keep `mad-engine-server` beside the actual executable.
 
-The bare command opens the current directory's default session. It checks for a compatible engine at `127.0.0.1:8090`. If the port is free, Crimson starts its own loopback server and stops it when you leave the terminal. The model loads on the first chat request. An incompatible listener produces a startup error. Use `crimson server` to run a standalone engine that stays up across sessions.
+The bare command opens the current directory's default session. It checks for a compatible engine at `127.0.0.1:8090`. If the port is free, MAD-Engine starts its own loopback server and stops it when you leave the terminal. The model loads on the first chat request. An incompatible listener produces a startup error. Use `mad-engine server` to run a standalone engine that stays up across sessions.
 
-Explicit `crimson agent chat` keeps the line interface and `crimson agent chat --tui` uses an existing server. Calling `crimson` without a terminal prints usage and starts no server.
+Explicit `mad-engine agent chat` keeps the line interface and `mad-engine agent chat --tui` uses an existing server. Calling `mad-engine` without a terminal prints usage and starts no server.
 
 ## Try it without a model
 
@@ -12,7 +12,7 @@ Explicit `crimson agent chat` keeps the line interface and `crimson agent chat -
 cargo build --locked --release -p cli
 demo=$(mktemp -d)
 mkdir "$demo/project"
-AMD_AGENT_HOME="$demo/state" target/release/crimson agent chat --tui \
+AMD_AGENT_HOME="$demo/state" target/release/mad-engine agent chat --tui \
   --workspace "$demo/project" --replay tools/cli/replay.json
 ```
 
@@ -25,19 +25,19 @@ For a repeatable streaming session, use [recording.json](../tools/cli/recording.
 Start with the [server setup guide](setup.md). The following uses an existing loopback worker with no model launch.
 
 ```bash
-target/release/crimson agent chat --tui --workspace . --session daily --port 8090
+target/release/mad-engine agent chat --tui --workspace . --session daily --port 8090
 ```
 
 Choose the workspace and endpoint deliberately. Prompts can include workspace text, selected skill contents, attachments and tool output. A forwarded port sends that data to the other machine. Keep private materials on a private local backend. The test scripts use synthetic projects.
 
-- **Starting in an empty directory** with an empty session snapshot enables `write_file` and `apply_patch` in the interactive TUI. After a completed coding turn, Crimson saves new root-level files and reports each saved path. Later turns in the same open TUI can update those files if their versions still match. An interrupted turn leaves its edits in the snapshot. A save conflict leaves the other version on disk. Inspect `/diff` to see the session changes.
+- **Starting in an empty directory** with an empty session snapshot enables `write_file` and `apply_patch` in the interactive TUI. After a completed coding turn, MAD-Engine saves new root-level files and reports each saved path. Later turns in the same open TUI can update those files if their versions still match. An interrupted turn leaves its edits in the snapshot. A save conflict leaves the other version on disk. Inspect `/diff` to see the session changes.
 - Any directory entry, including a hidden file or subdirectory, counts as a nonempty workspace. Nonempty projects, pipes and scripts still start read-only. Switching sessions or branches ends automatic saving. Use `--mode read-only` to disable edits even in an empty project, or `--mode isolated-edit --edit-handles` to keep edits isolated until explicit apply. Use `/permissions` to check the current mode.
 - Add `--mode isolated-edit --check python` for checked edits and Swarm. Python checks require the existing Linux sandbox. See [the harness guide](harness/README.md).
 - With `--edit-handles` in isolated-edit mode, `write_file` can replace an existing file only after one complete `read_range` in the current turn. The default range is 100 lines, with at most 200 lines and a 4096-byte numbered preview. With `--repo-tools`, the page limit is 16 KiB including line numbers. Use `apply_patch` for an exact edit when the preview is partial. Redirect `agent diff` to a file to keep original line endings.
 - `--backend native` starts the existing in-process engine and needs compatible local files and a build with `--features cli/native`. Follow the GPU checks before starting it. Use a dedicated slot. Do not start it alongside another loaded worker.
 - Use `--plain` to force line mode. Pipes and `--json` also disable terminal control. `--json` emits one schema 1 result per input. `--events` adds ordered request, public text, usage, tool and terminal result or error rows. Host-only commands can have a null request. Sequence numbers are per process.
 - `--offline` limits the agent to direct status in non-Git workspaces. Without it the client still connects to 127.0.0.1 only. [Both offline options](setup.md#offline-operation-and-storage). Use replay for interactive model-free development.
-- Session stores default to `~/.local/state/amd-engine`. Set `AMD_AGENT_HOME` to an absolute private directory outside the project. Files, prompts, tool messages and results in that directory can be sensitive. Input drafts are memory-only unless sent to an editor.
+- Session stores default to `~/.local/state/mad-engine`. Set `AMD_AGENT_HOME` to an absolute private directory outside the project. Files, prompts, tool messages and results in that directory can be sensitive. Input drafts are memory-only unless sent to an editor.
 
 ## Reading a conversation
 
@@ -70,7 +70,7 @@ The line above the editor shows the latest waiting input and queue count. Open `
 
 When the queue is full, a refused task stays in the input line. You can still open the queue, search history and stop the active turn. The next task waits until you close the queue. If a confirmation needs room, remove an entry, close the queue with Esc and confirm the preview again. Esc in the preview cancels it.
 
-Copy [the preferences example](../configs/cli/tui.json) into the user-owned `~/.amd-engine/tui.json` if desired. A symlink can point to a user-owned preferences file. The example maps F8 to F5 and Ctrl+K to Ctrl+P. Keys map physical input to the existing shortcut. Esc, Ctrl+C and ordinary text input are reserved. Remaps appear in `/help`. Use `NO_COLOR=1`, `--ascii`, or the high contrast preference. The hide list accepts `path`, `git`, `slots`, `model`, `effort`, `context`, `decode`, `hint` and `probe`. Unknown fields stop startup and leave the file intact. Git ref checks run at most once per five seconds. Tracked line counts require `--trust-project` because Git filters may execute project code.
+Copy [the preferences example](../configs/cli/tui.json) into the user-owned `~/.mad-engine/tui.json` if desired. A symlink can point to a user-owned preferences file. The example maps F8 to F5 and Ctrl+K to Ctrl+P. Keys map physical input to the existing shortcut. Esc, Ctrl+C and ordinary text input are reserved. Remaps appear in `/help`. Use `NO_COLOR=1`, `--ascii`, or the high contrast preference. The hide list accepts `path`, `git`, `slots`, `model`, `effort`, `context`, `decode`, `hint` and `probe`. Unknown fields stop startup and leave the file intact. Git ref checks run at most once per five seconds. Tracked line counts require `--trust-project` because Git filters may execute project code.
 
 ## Settings and evidence
 
@@ -106,9 +106,9 @@ A closed window, SIGTERM and SIGHUP end the running turn like Esc and then the c
 
 ## Local extensions
 
-User skills live under `~/.amd-engine/skills/NAME/SKILL.md`. Project directories `.amd-engine/skills`, `.agents/skills` and `.claude/skills` require `--trust-project`. Give the file a front matter block with a name and a one-line description. `manual-only: true` or `disable-model-invocation: true` blocks automatic activation. Use `/skills SOURCE/NAME` to disambiguate, `/skills auto` to enable explicit `$name` references and `/skills off` to clear. Reselect changed files. Links must resolve inside your home directory for user skills or the trusted workspace for project skills. `/skills` lists skipped links and files above 64 KiB. Registration never launches scripts.
+User skills live under `~/.mad-engine/skills/NAME/SKILL.md`. Project directories `.mad-engine/skills`, `.agents/skills` and `.claude/skills` require `--trust-project`. Give the file a front matter block with a name and a one-line description. `manual-only: true` or `disable-model-invocation: true` blocks automatic activation. Use `/skills SOURCE/NAME` to disambiguate, `/skills auto` to enable explicit `$name` references and `/skills off` to clear. Reselect changed files. Links must resolve inside your home directory for user skills or the trusted workspace for project skills. `/skills` lists skipped links and files above 64 KiB. Registration never launches scripts.
 
-The user file is `~/.amd-engine/mcp.json`. `/mcp` lists configuration errors alongside valid servers. A project `.mcp.json` is read only with `--trust-project`. The following example assumes a compatible local test service.
+The user file is `~/.mad-engine/mcp.json`. `/mcp` lists configuration errors alongside valid servers. A project `.mcp.json` is read only with `--trust-project`. The following example assumes a compatible local test service.
 
 ```json
 {"mcpServers":{"demo":{"url":"http://127.0.0.1:8809/mcp","timeout_ms":5000}}}

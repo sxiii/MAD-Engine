@@ -103,10 +103,10 @@ The host runner records per-command and per-test outcomes.
 
 ```sh
 cargo build --offline --locked --release -p cli -p server
-c=target/release/crimson
+c=target/release/mad-engine
 r=target/checkpoint2-new
 mkdir -p "$r/fs"
-python3 -B tools/harness/h00_effects.py "$c" target/release/crimson-server --only T04,T07 --out "$r/effects.jsonl"
+python3 -B tools/harness/h00_effects.py "$c" target/release/mad-engine-server --only T04,T07 --out "$r/effects.jsonl"
 python3 -B tools/harness/h00_work.py "$c" --out "$r/work.jsonl"
 TMPDIR="$PWD/$r/fs" python3 -B tools/harness/h00_work.py "$c" --out "$r/work-ext4.jsonl"
 python3 -B tools/harness/h00_store.py "$c" --only damage,cleanup --out "$r/store.jsonl"

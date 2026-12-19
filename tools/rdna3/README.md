@@ -7,32 +7,32 @@ Run from the checkout, with Python 3.11+, the Vulkan SDK, Rust and the **existin
 
 ## One fresh worker per measurement
 
-Choose the Vulkan device explicitly with `--list-devices`. Use a separate target directory. These examples use a POSIX shell and a single operator-chosen port. Set `AMD_ENGINE_MODEL` to shard one and `PLE` to shard two in both shells. Run the server in terminal one and the client in terminal two. Save the build revision and any local patch. Keep the two binaries from these builds separate.
+Choose the Vulkan device explicitly with `--list-devices`. Use a separate target directory. These examples use a POSIX shell and a single operator-chosen port. Set `MAD_ENGINE_MODEL` to shard one and `PLE` to shard two in both shells. Run the server in terminal one and the client in terminal two. Save the build revision and any local patch. Keep the two binaries from these builds separate.
 
 ```sh
 cargo build --locked --release --target-dir target/profile -p server --features transfer-profile
-bin=target/profile/release/crimson-server
+bin=target/profile/release/mad-engine-server
 "$bin" --list-devices
-export AMD_ENGINE_GPU_REPORT=1 PF_TRACE=1 PF_MAX_TOK=512
-# Set AMD_ENGINE_NO_WMMA=1 before startup for Windows or unverified cooperative paths.
+export MAD_ENGINE_GPU_REPORT=1 PF_TRACE=1 PF_MAX_TOK=512
+# Set MAD_ENGINE_NO_WMMA=1 before startup for Windows or unverified cooperative paths.
 "$bin" --device "$DEVICE" --host 127.0.0.1 --port 18763 --hash-weights --preload \
   --ctx 131072 --kv q8 --seqs 1 --spec 2 --host-cache-budget 12 2> one.server
 ```
 
 ```sh
 python3 tools/rdna3/probe.py --port 18763 --length 8192 --warm > one.out
-python3 tools/rdna3/manifest.py one.server --profile one --binary target/profile/release/crimson-server \
-  --shards "$AMD_ENGINE_MODEL" "$PLE" --link "$LINK" --device "/sys/class/drm/$CARD/device" > one.json
+python3 tools/rdna3/manifest.py one.server --profile one --binary target/profile/release/mad-engine-server \
+  --shards "$MAD_ENGINE_MODEL" "$PLE" --link "$LINK" --device "/sys/class/drm/$CARD/device" > one.json
 python3 tools/rdna3/export.py one.out > one.csv
 ```
 
 The client expects a fresh server. Wait for the loaded message before starting it. Stop only that worker with Ctrl+C after the run. The exporter expects UTF-8 logs. The manifest's `--device` argument is optional on systems without sysfs. Record the negotiated speed and width under load, the port, cable, tunnel and enclosure model separately. The client checks byte accounting, budgets, event totals and response equality. Any missing code fails a full recall check. A truncated three-token edge check tests placement only.
 
-On Windows use a Developer Command Prompt with the SDK installed. Use `set AMD_ENGINE_NO_WMMA=1`, `set AMD_ENGINE_GPU_REPORT=1`, `set PF_TRACE=1`, `set PF_MAX_TOK=512` and the same Cargo command. Start with e.g.
+On Windows use a Developer Command Prompt with the SDK installed. Use `set MAD_ENGINE_NO_WMMA=1`, `set MAD_ENGINE_GPU_REPORT=1`, `set PF_TRACE=1`, `set PF_MAX_TOK=512` and the same Cargo command. Start with e.g.
 ```bat
-target\profile\release\crimson-server.exe --device 0 --host 127.0.0.1 --port 18763 --hash-weights --preload --ctx 131072 --kv q8 --seqs 1 --spec 2 --host-cache-budget 12 2> one.server
+target\profile\release\mad-engine-server.exe --device 0 --host 127.0.0.1 --port 18763 --hash-weights --preload --ctx 131072 --kv q8 --seqs 1 --spec 2 --host-cache-budget 12 2> one.server
 ```
-Replace device 0 with the correct index. Use the same Python commands, changing the binary suffix, using `"%AMD_ENGINE_MODEL%" "%PLE%"` as the two paths and omitting sysfs. Run `cargo test --locked -p gguf --lib positioned` and `cargo test --locked -p model --release --test ple_cache -- --include-ignored --nocapture`. Test two full start, POST /unload and reload cycles on localhost, confirming the same shard hashes and output. Windows PLE pass zero uses whatever pages the OS provides. Record actual hard faults with the OS profiler, without flushing caches.
+Replace device 0 with the correct index. Use the same Python commands, changing the binary suffix, using `"%MAD_ENGINE_MODEL%" "%PLE%"` as the two paths and omitting sysfs. Run `cargo test --locked -p gguf --lib positioned` and `cargo test --locked -p model --release --test ple_cache -- --include-ignored --nocapture`. Test two full start, POST /unload and reload cycles on localhost, confirming the same shard hashes and output. Windows PLE pass zero uses whatever pages the OS provides. Record actual hard faults with the OS profiler, without flushing caches.
 
 ## Profiles
 
@@ -46,13 +46,13 @@ Return the manifest, client JSONL, CSV, driver version and any failure with the 
 ## Windows reload check
 
 Use a separate worker for reloads. Transfer export assumes a single model load. After setting
-`AMD_ENGINE_NO_WMMA=1` and choosing the test device, run the text parity checks one at a time
+`MAD_ENGINE_NO_WMMA=1` and choosing the test device, run the text parity checks one at a time
 from the Developer Command Prompt. Replace 0 with the correct device index. Keep the two installed files fixed.
 
 ```bat
-set AMD_ENGINE_NO_WMMA=1
-set AMD_ENGINE_DEVICE=0
-set AMD_ENGINE_GPU_REPORT=1
+set MAD_ENGINE_NO_WMMA=1
+set MAD_ENGINE_DEVICE=0
+set MAD_ENGINE_GPU_REPORT=1
 set WIN_N=2400
 set KV_Q8=1
 cargo test --locked --release -p engine --test gemm -- tile_edges --ignored --exact --nocapture
@@ -68,7 +68,7 @@ confirms worker teardown and driver accounting may lag. Only proceed while headr
 ```powershell
 $origin = 'http://127.0.0.1:18763'
 $payload = @{
-  model = 'amd-engine'
+  model = 'mad-engine'
   messages = @(@{ role = 'user'; content = 'Return just the number 4271.' })
   chat_template_kwargs = @{ enable_thinking = $false }
   temperature = 0
@@ -87,6 +87,6 @@ if (!(Invoke-RestMethod -Method Post -Uri "$origin/unload").ok) { throw 'Unload 
 if ((Invoke-RdnaTextCheck) -cne $initial) { throw 'Response changed' }
 ```
 
-Save the output of `Get-FileHash -Algorithm SHA256 $env:AMD_ENGINE_MODEL,$env:PLE`
+Save the output of `Get-FileHash -Algorithm SHA256 $env:MAD_ENGINE_MODEL,$env:PLE`
 before and after. Share hashes only. Record each worker's driver ID, prefill selection and
 both load results. Never retry a device loss.

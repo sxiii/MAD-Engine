@@ -249,7 +249,7 @@ fn separate_layouts_and_hardware_without_fragmenting_by_free_bytes() {
 #[tokio::test]
 async fn usage_uncertainty_is_monotone_and_expires_on_reload() {
     let b = Backend::http(1);
-    let mut m = json!({"id":"fixture","meta":{"chat_protocol":"amd-engine-chat-v1",
+    let mut m = json!({"id":"fixture","meta":{"chat_protocol":"mad-engine-chat-v1",
         "engine":{"seq_ctx":4096,"seqs":1,"capabilities":{"schema":1,"estimated_count":true,"uncertainty_tokens":2}}}});
     let c = b.adapter.inspect(&b.transport, m.clone()).await.unwrap();
     let clone = b.clone();

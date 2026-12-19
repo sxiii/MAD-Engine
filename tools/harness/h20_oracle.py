@@ -26,7 +26,7 @@ class Oracle(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.server.port:
             return self.send(json.load(call(self.server.port, self.path)))
-        self.send({"data": [{"meta": {"chat_protocol": "amd-engine-chat-v1", "engine": {"seq_ctx": 262144}}}]})
+        self.send({"data": [{"meta": {"chat_protocol": "mad-engine-chat-v1", "engine": {"seq_ctx": 262144}}}]})
 
     def backend(self, path, body):
         if self.server.port:
@@ -172,7 +172,7 @@ def series(opts, srv, n, directory):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cli", default="target/release/crimson")
+    parser.add_argument("--cli", default="target/release/mad-engine")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--port", type=int)
     mode.add_argument("--fixture", action="store_true", help="transport test only")

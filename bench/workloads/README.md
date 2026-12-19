@@ -1,7 +1,7 @@
 # Benchmark workloads (TODO B3)
 
 `bench-endpoint --prompts NAME,…` looks a name up here (`NAME.json`, then `NAME.txt`); a name with a `/` is
-the path of a file, and `AMD_ENGINE_WORKLOADS` names a directory that is searched first. All files of the
+the path of a file, and `MAD_ENGINE_WORKLOADS` names a directory that is searched first. All files of the
 protocol are in this directory, so a clone can run the benchmark as it is:
 
     cargo run --release -p benchrun --bin bench-endpoint -- --prompts copy,long,reason
@@ -14,7 +14,7 @@ workload in its JSONL block (`run.workloads`). Sampling is always the protocol's
 
 ## Populated depth (one user message, thinking at the template default `high`)
 
-Rendered prompt tokens, from `crimson render` and the server's own count (`--test http bench_workloads`):
+Rendered prompt tokens, from `mad-engine render` and the server's own count (`--test http bench_workloads`):
 
 | Name | Tokens | Source |
 | --- | ---: | --- |
@@ -66,5 +66,5 @@ FILE`) or, without tool calls, a user follow-up (`--followup TEXT`), on the serv
 `cache_prompt: false` request before each turn 1 drops the live sequence so turn 1 starts cold.
 `qwen-toolcall.result.txt` is the real tool result of turn 1 in the captured session (the `unittest` output,
 first `tool` message of `qwen-patch.json`). The chat template keeps the whole turn-1 prompt as the prefix of
-turn 2 (`amd-engine render`: 10,534 of 10,534 tokens for `qwen-toolcall`) and keeps the last answer's
+turn 2 (`mad-engine render`: 10,534 of 10,534 tokens for `qwen-toolcall`) and keeps the last answer's
 reasoning, so `cache_n` of turn 2 shows how much of the generated text the server reused as well.

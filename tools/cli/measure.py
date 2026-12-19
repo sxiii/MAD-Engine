@@ -22,7 +22,7 @@ class Replay(BaseHTTPRequestHandler):
         self.wfile.write(json.dumps(value).encode())
 
     def do_GET(self):
-        self.send({"data": [{"id": "fixture", "meta": {"chat_protocol": "amd-engine-chat-v1", "engine": {"seq_ctx": 131072, "seqs": 1}}}]})
+        self.send({"data": [{"id": "fixture", "meta": {"chat_protocol": "mad-engine-chat-v1", "engine": {"seq_ctx": 131072, "seqs": 1}}}]})
 
     def do_POST(self):
         request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))

@@ -295,7 +295,7 @@ pub(super) async fn metrics(State(app): State<Arc<App>>) -> String {
     let mut s = String::new();
     for (name, ty, help, v) in rows {
         s += &format!(
-            "# HELP amd_engine_{name} {help}\n# TYPE amd_engine_{name} {ty}\namd_engine_{name} {v}\n"
+            "# HELP mad_engine_{name} {help}\n# TYPE mad_engine_{name} {ty}\nmad_engine_{name} {v}\n"
         );
     }
     s

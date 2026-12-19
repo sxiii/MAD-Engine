@@ -83,7 +83,7 @@ def matrix():
             trace = Path(work) / f"trace-{i}"
             with server(extra=options, ctx=ctx, trace=trace) as (port, proc, tmp, ms):
                 meta = request(port, "/v1/models")["data"][0]["meta"]["engine"]
-                assert meta["offline"] and meta["model_source"] == "AMD_ENGINE_MODEL"
+                assert meta["offline"] and meta["model_source"] == "MAD_ENGINE_MODEL"
                 assert meta["ctx"] == ctx and meta["spec_depth"] == spec
                 assert bool(meta["mmproj"]) == vision and meta["mtp_active"] == bool(
                     spec

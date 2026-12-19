@@ -1,13 +1,13 @@
-pkill -f amd-engine-server 2>/dev/null; sleep 2
+pkill -f mad-engine-server 2>/dev/null; sleep 2
 
-export AMD_ENGINE_MODEL=$HOME/ai-models/qwen4/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf
-cat "${AMD_ENGINE_MODEL%-00001-of-00002.gguf}-00002-of-00002.gguf" >/dev/null
+export MAD_ENGINE_MODEL=$HOME/ai-models/qwen4/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf
+cat "${MAD_ENGINE_MODEL%-00001-of-00002.gguf}-00002-of-00002.gguf" >/dev/null
 export PF_F16=f16 PF_TRACE=1 KV_Q8=1
 unset PF_EXACT PF_ATTN_WMMA PF_MOE_MV PF_DENSE_CORRECTION PF_EXPERT_CORRECTION PF_MTP_BATCH PF_INT2 PF_INT2_OFF
 
 out=bench/results/DC2-$(date +%Y%m%d-%H%M%S); mkdir -p "$out"
 port=18090; url=http://127.0.0.1:$port
-server=target/release/amd-engine-server
+server=target/release/mad-engine-server
 
 for pmt in 2048 1024; do
   PF_MAX_TOK=$pmt "$server" --port "$port" --ctx 262144 --kv q8 --spec 2 \

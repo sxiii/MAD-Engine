@@ -25,7 +25,7 @@ fn turn() -> Value {
 }
 
 fn model() -> Value {
-    json!({"id":"local-alias","owned_by":"amd-engine","meta":{"engine":{
+    json!({"id":"local-alias","owned_by":"mad-engine","meta":{"engine":{
         "profile":"Qwen4-35B-A3B UD-IQ4_XS","seq_ctx":32768,
         "ngram":{"primary_sha256":registry::PRIMARY,"payload_sha256":"table"},
         "identity":{"tokenizer":"v1","special":{"add_bos":false},"template":"a"}
@@ -249,7 +249,7 @@ async fn messages_preserve_text_and_reject_tool_history_images_and_unsolicited_c
     let input = b.prepare(&req).unwrap();
     assert_eq!(
         *input.body,
-        json!({"model":"amd-engine","messages":req["messages"]})
+        json!({"model":"mad-engine","messages":req["messages"]})
     );
     let error = b.complete(&req).await.err().unwrap();
     assert!(error.to_string().contains("text-only"));

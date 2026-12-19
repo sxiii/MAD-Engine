@@ -3,7 +3,7 @@ use super::{PathBuf, read};
 /// Supervised measurements bind every sample to the verified Vulkan PCI address.
 /// Keep the historical largest-AMD-card default for unselected runs.
 pub fn card() -> Option<PathBuf> {
-    let pci = std::env::var_os("AMD_ENGINE_BENCH_PCI");
+    let pci = std::env::var_os("MAD_ENGINE_BENCH_PCI");
     let cards = std::fs::read_dir("/sys/class/drm")
         .ok()?
         .filter_map(|e| e.ok())

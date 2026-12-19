@@ -2,7 +2,7 @@
 # Build the Docker image from a published release, run it, and optionally save it.
 #
 #   distribution/docker/build.sh 0.2.0            build + verify, image in the local store
-#   distribution/docker/build.sh 0.2.0 out/       ... and save out/amd-engine-0.2.0-x86_64-docker.tar.gz
+#   distribution/docker/build.sh 0.2.0 out/       ... and save out/mad-engine-0.2.0-x86_64-docker.tar.gz
 #
 # VERSION defaults to the release the tree is tagged at. The script downloads the release tarball,
 # so a version whose release does not exist fails here rather than on someone else's machine.
@@ -24,24 +24,24 @@ command -v "$RUNNER" >/dev/null || {
 }
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-url="https://github.com/sxiii/MAD-Engine/releases/download/v${VERSION}/amd-engine-v${VERSION}-x86_64-linux.tar.xz"
+url="https://github.com/sxiii/MAD-Engine/releases/download/v${VERSION}/mad-engine-v${VERSION}-x86_64-linux.tar.xz"
 curl -fsSLo "$work/rel.tar.xz" "$url" || {
     echo "no release v$VERSION" >&2
     exit 1
 }
 mkdir -p "$work/x"
 tar -xJf "$work/rel.tar.xz" -C "$work/x"
-cp "$work"/x/amd-engine "$work"/x/amd-engine-server \
+cp "$work"/x/mad-engine "$work"/x/mad-engine-server \
    "$work"/x/LICENSE "$work"/x/THIRD-PARTY-NOTICES.md "$work"/
 cp Dockerfile "$work/"
-"$RUNNER" build -t "amd-engine:$VERSION" "$work" >/dev/null
+"$RUNNER" build -t "mad-engine:$VERSION" "$work" >/dev/null
 # the image is not done when it builds, it is done when it starts
-"$RUNNER" run --rm "amd-engine:$VERSION" amd-engine --version
-"$RUNNER" run --rm --entrypoint sh "amd-engine:$VERSION" -c \
+"$RUNNER" run --rm "mad-engine:$VERSION" mad-engine --version
+"$RUNNER" run --rm --entrypoint sh "mad-engine:$VERSION" -c \
     'ls /usr/share/vulkan/icd.d/ >/dev/null && echo "the ICD directory: ok"'
 if [ -n "$OUT" ]; then
     mkdir -p "$OUT"
-    "$RUNNER" save "amd-engine:$VERSION" | gzip >"$OUT/amd-engine-$VERSION-x86_64-docker.tar.gz"
-    ls -lh "$OUT/amd-engine-$VERSION-x86_64-docker.tar.gz"
+    "$RUNNER" save "mad-engine:$VERSION" | gzip >"$OUT/mad-engine-$VERSION-x86_64-docker.tar.gz"
+    ls -lh "$OUT/mad-engine-$VERSION-x86_64-docker.tar.gz"
 fi
-echo "image amd-engine:$VERSION built and run"
+echo "image mad-engine:$VERSION built and run"

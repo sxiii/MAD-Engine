@@ -7,8 +7,8 @@ Step 06 of the [work list](../../../todo/2026-12-16-h00.md), 2026-12-16. Questio
 or overwrite something that belongs to the user?
 
 ```sh
-tools/harness/h00_work.py target/release/crimson                        # tmpfs, about 70 s
-TMPDIR=$PWD/target/lab tools/harness/h00_work.py target/release/crimson # the file system of the checkout
+tools/harness/h00_work.py target/release/mad-engine                        # tmpfs, about 70 s
+TMPDIR=$PWD/target/lab tools/harness/h00_work.py target/release/mad-engine # the file system of the checkout
 ```
 
 No GPU and no model. The second editor, the kill and the failing call happen at an exact system call of the

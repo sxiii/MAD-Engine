@@ -125,7 +125,7 @@ def solve(statement, arm, seed, limits, url, tool):
                 raise TimeoutError
             req = dict(
                 messages=messages,
-                model="amd-engine",
+                model="mad-engine",
                 tools=TOOLS,
                 seed=seed,
                 max_tokens=min(limits["call"], left),

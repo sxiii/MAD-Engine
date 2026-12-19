@@ -100,7 +100,7 @@ impl Backend {
 #[tokio::test]
 async fn ma09_costs_are_local_unknowns_stay_null_and_reload_resets_evidence() -> Result<()> {
     let b = Backend::http(1);
-    let mut m = json!({"id":"fixture","meta":{"chat_protocol":"amd-engine-chat-v1",
+    let mut m = json!({"id":"fixture","meta":{"chat_protocol":"mad-engine-chat-v1",
         "engine":{"seq_ctx":4096,"seqs":1,"h20_side":true}}});
     let c = b.adapter.inspect(&b.transport, m.clone()).await?;
     let mut opt = crate::invocation::defaults();

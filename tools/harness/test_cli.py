@@ -35,7 +35,7 @@ class TestAgent(CompactionCases, ExperimentCases, HistoryCases, MediaCases, PinC
         self.project = self.root / "project"
         self.project.mkdir()
         self.env = dict(os.environ, AMD_AGENT_HOME=str(self.root / "state"))
-        self.bin = os.getenv("HARNESS_CLI", "target/release/crimson")
+        self.bin = os.getenv("HARNESS_CLI", "target/release/mad-engine")
 
     def saved(self, key):
         return saved(next(self.root.rglob("history.sqlite")), key)
@@ -60,7 +60,7 @@ class TestAgent(CompactionCases, ExperimentCases, HistoryCases, MediaCases, PinC
 
             def do_GET(self):
                 self.send(
-                    {"data": [{"meta": {"chat_protocol": "amd-engine-chat-v1", "engine": {"seq_ctx": window, "seqs": 1, "mmproj": vision, **(engine or {})}}}]}
+                    {"data": [{"meta": {"chat_protocol": "mad-engine-chat-v1", "engine": {"seq_ctx": window, "seqs": 1, "mmproj": vision, **(engine or {})}}}]}
                 )
 
             def do_POST(self):
@@ -246,7 +246,7 @@ class TestAgent(CompactionCases, ExperimentCases, HistoryCases, MediaCases, PinC
             def do_GET(self):
                 self.send_response(200)
                 self.end_headers()
-                self.wfile.write(b'{"data":[{"meta":{"chat_protocol":"amd-engine-chat-v1","engine":{"seq_ctx":131072}}}]}')
+                self.wfile.write(b'{"data":[{"meta":{"chat_protocol":"mad-engine-chat-v1","engine":{"seq_ctx":131072}}}]}')
 
             def do_POST(self):
                 self.rfile.read(int(self.headers["Content-Length"]))

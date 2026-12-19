@@ -84,14 +84,14 @@ and exclusive access. T22 remains deferred by request.
 
 | Priority and gap | Prerequisite and next executable check |
 |---|---|
-| P0 · M49, F17–18 | Bind the approved commit and destination across a switch in the local bare-repository demo. Repeat `python3 -B tools/harness/h00_27_git.py target/step27/bin/crimson`. Current negative controls reject both pushes. Keep Git actions demo-only. |
+| P0 · M49, F17–18 | Bind the approved commit and destination across a switch in the local bare-repository demo. Repeat `python3 -B tools/harness/h00_27_git.py target/step27/bin/mad-engine`. Current negative controls reject both pushes. Keep Git actions demo-only. |
 | P0 · T24, E19, E26–28, E30–36 | Add a trusted review and reference channel, then positive interruption and delivery assertions. Run `python3 -B -m unittest discover -s tools/harness -p 'test_h20*.py' -v` and the [paired device groups](step27.md#remaining-evidence). Current controls check refusal. |
-| P1 · M33, M50, T22 | A private paired worker, native queue load and a dedicated soak window are missing. Run `HARNESS_CLI="$PWD/target/step27/bin/crimson" python3 -B tools/harness/h00_27_slots.py`, then `python3 -B tools/harness/h00_27_cycles.py target/step27/bin/crimson`. [Two-hour command](step27.md#remaining-evidence). |
+| P1 · M33, M50, T22 | A private paired worker, native queue load and a dedicated soak window are missing. Run `HARNESS_CLI="$PWD/target/step27/bin/mad-engine" python3 -B tools/harness/h00_27_slots.py`, then `python3 -B tools/harness/h00_27_cycles.py target/step27/bin/mad-engine`. [Two-hour command](step27.md#remaining-evidence). |
 | P1 · F11, F40, H19 | Retain fresh checks. Reduce startup and snapshot copying, verify shared binding storage with migration and crash tests. Repeat `bash tools/harness/h00_29_local.sh h19`. C spent 20.43–36.94% outside inference at 4K. B met all write limits. |
 | P1 · H20 and warm performance | Resolve length exhaustion and missing counters, instrument per-token copies, increase paired samples. Start with `bash tools/harness/h00_29_local.sh hot`. [Pilot, cost and full-matrix prerequisites](step29.md#remaining-evidence). The one cost pair added 1,375 ms at trigger 513. |
 | P1 · H12, F22, second-model tools | Independent operator, signed candidate and adjudicated references required for [H12](../h12.md#independent-handoff). First check the host interfaces with `python3 -B tools/harness/test_h12.py`. Keep causal prefill opt-in pending KL evidence and approval. Run `cargo check --offline --locked -p engine --features causal-prefill` for compilation only. D requires a verified tool channel before [paired edits](step29.md#remaining-evidence). |
-| P2 · F31 | Implement exact bounded previews with a full-render control. On ext4 run `python3 -B tools/harness/h00_store.py target/release/crimson --only growth`. Confirm T11, T12 and T18 on the same client. |
-| CI and information · F12–16, F21 | Hosted confirmation awaits an authorized push or PR. F13 feature coverage has improved. Ordinary CI still omits optional inputs and suites. Use the reference command below to distinguish skips. Review configuration provenance with `target/release/crimson-server --print-config` and the [inventory](../h00-06/findings.md). |
+| P2 · F31 | Implement exact bounded previews with a full-render control. On ext4 run `python3 -B tools/harness/h00_store.py target/release/mad-engine --only growth`. Confirm T11, T12 and T18 on the same client. |
+| CI and information · F12–16, F21 | Hosted confirmation awaits an authorized push or PR. F13 feature coverage has improved. Ordinary CI still omits optional inputs and suites. Use the reference command below to distinguish skips. Review configuration provenance with `target/release/mad-engine-server --print-config` and the [inventory](../h00-06/findings.md). |
 
 ## Repeat
 
@@ -138,11 +138,11 @@ python3 -B "$d/ci.py" "$out"
 git clone -q --shared "$out/src" "$out/inputs"
 python3 -B "$out/inputs/tools/harness/h00_suite.py" "$out/inputs" "$out/host" --inputs "$HOME/AMD-Engine" --only workspace,native-blink,build,harness-all,build-blink,cli-blink,build-again
 python3 -B tools/harness/h00_quality.py "$out/comparison" --summary "$out/b-complexity.md" >"$out/quality-b.json"
-python3 -B tools/harness/h00_30_verify.py "$out/src" target/step27/package "$out/b/target/release/amd-engine" target/step17/b >"$out/cases.jsonl"
+python3 -B tools/harness/h00_30_verify.py "$out/src" target/step27/package "$out/b/target/release/mad-engine" target/step17/b >"$out/cases.jsonl"
 (
     cd "$out/src"
     export HARNESS_CLI="$out/cli"
-    python3 -B tools/harness/h00_26_verify.py "$HARNESS_CLI" "$out/b/target/release/amd-engine" >"$out/adapters.jsonl"
+    python3 -B tools/harness/h00_26_verify.py "$HARNESS_CLI" "$out/b/target/release/mad-engine" >"$out/adapters.jsonl"
     python3 -B tools/harness/h00_golden.py "$HARNESS_CLI" --compare bench/results/H00-20261216/golden-a.json --write "$out/golden.json" >"$out/golden.log"
 )
 python3 -B tools/harness/h00_30_collect.py "$out" "$out/reduced"

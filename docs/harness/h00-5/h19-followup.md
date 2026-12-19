@@ -79,7 +79,7 @@ mkdir "$r"
 cp target/step31/verified/after-cli "$r/before-cli"
 ln -s "$PWD/target/step29/server" "$r/server"
 cargo build --offline --locked --release -p cli
-cp target/release/crimson "$r/candidate-cli"
+cp target/release/mad-engine "$r/candidate-cli"
 for group in checks recovery extras; do
     bash "$d/host.sh" "$r" "$group"
 done

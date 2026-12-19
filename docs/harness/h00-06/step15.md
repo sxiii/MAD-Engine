@@ -174,7 +174,7 @@ and the Blink diagnostic inputs described in [the RC1 review](acceptance-b.md).
 cargo build --offline --locked --release -p cli
 export TMPDIR="$PWD/target/step15/home"
 mkdir -p "$TMPDIR"
-cli=target/release/crimson
+cli=target/release/mad-engine
 python3 -B tools/harness/h00_store.py "$cli" --old target/old --only cleanup,damage,upgrade
 python3 -B tools/harness/h00_store.py "$cli" --only growth --out "$TMPDIR/growth.jsonl"
 PYTHONPATH=tools/harness python3 -B bench/results/H00-20261216/step15/fixture.py "$cli"

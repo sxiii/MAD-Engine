@@ -10,7 +10,7 @@ idle() {
     [[ $(<"$gpu/gpu_busy_percent") -lt 30 ]]
     [[ $(awk '/MemAvailable:/{print $2}' /proc/meminfo) -gt 24000000 ]]
     [[ $(systemctl --user is-active llama-swap.service || true) == inactive ]]
-    if pgrep -x 'block|poll|llama-server|amd-engine-serv|crimson-server' >/dev/null; then exit 77; fi
+    if pgrep -x 'block|poll|llama-server|mad-engine-serv|mad-engine-server' >/dev/null; then exit 77; fi
     if fuser /dev/kfd >/dev/null 2>&1; then exit 77; fi
     clients=$(fuser /dev/dri/renderD128 2>/dev/null)
     [[ -n "$clients" ]]
@@ -21,8 +21,8 @@ idle() {
         esac
     done
 }
-sed "s@target/release/crimson-server@target/step27/bin/crimson-server@" target/step26/binaries.sha256 | sha256sum --quiet -c -
-cmp target/step26/verified target/step27/bin/crimson
+sed "s@target/release/mad-engine-server@target/step27/bin/mad-engine-server@" target/step26/binaries.sha256 | sha256sum --quiet -c -
+cmp target/step26/verified target/step27/bin/mad-engine
 export HARNESS_CLI="$PWD/target/step26/native"
 export TMPDIR="$out/home"
 mkdir -p "$TMPDIR"

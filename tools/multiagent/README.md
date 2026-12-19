@@ -21,7 +21,7 @@ A build of HEAD alone will omit uncommitted changes.
 ```sh
 export CARGO_TARGET_DIR="$(mktemp -d)"
 cargo build --offline --locked --workspace --release
-server="$CARGO_TARGET_DIR/release/crimson-server"
+server="$CARGO_TARGET_DIR/release/mad-engine-server"
 sha256sum "$server"
 python3 -m unittest discover -s tools/multiagent
 ```

@@ -1,7 +1,7 @@
-# Coding with Crimson
+# Coding with MAD-Engine
 
-The experimental `crimson agent` command runs an isolated editing session.
-The default client talks to one dedicated Crimson process on IPv4 loopback.
+The experimental `mad-engine agent` command runs an isolated editing session.
+The default client talks to one dedicated MAD-Engine process on IPv4 loopback.
 Read the [development record](progress.md) for what has actually been tested
 and the [benchmark report](results.md) and [measurements](measurements.json) for the frozen inputs and results.
 
@@ -23,8 +23,8 @@ The ordinary build requires no Blink weights, network service or account.
 
 ```sh
 cargo build --locked --release -p server -p cli
-target/release/crimson agent --help
-target/release/crimson agent doctor
+target/release/mad-engine agent --help
+target/release/mad-engine agent doctor
 ```
 
 Doctor prints build features, a filtered local worker report and any connection
@@ -35,7 +35,7 @@ sandbox still needs a working namespace policy.
 ## Choose a local model profile
 
 ```sh
-engine=target/release/crimson
+engine=target/release/mad-engine
 "$engine" agent models list --offline
 "$engine" agent models inspect --profile engine --port 8090 --json
 "$engine" agent models doctor --profile messages --port 8091
@@ -78,14 +78,14 @@ GPU. For development in this checkout, follow AGENTS.md and the local safety
 protocol before running any GPU commands.
 
 ```sh
-target/release/crimson-server --host 127.0.0.1 --port 8090 --ctx 32768 --kv q8 --seqs 1
+target/release/mad-engine-server --host 127.0.0.1 --port 8090 --ctx 32768 --kv q8 --seqs 1
 ```
 
 In another terminal set DEMO_REPO to the project directory. Keep the session
 directory outside it. Pick a fresh session name to capture a newer original.
 
 ```sh
-engine=target/release/crimson
+engine=target/release/mad-engine
 "$engine" agent doctor --port 8090
 "$engine" agent chat --workspace "$DEMO_REPO" --session fix --mode isolated-edit --check python
 ```
@@ -371,9 +371,9 @@ authorizes sending this session's conversation, tool schemas, results, pins and
 supported attachments to that local endpoint for rendering and future turns.
 
 ```sh
-crimson agent model-switch 8091 --session demo --dry-run
-crimson agent model-switch 8091 --session demo --apply
-crimson agent chat --session demo
+mad-engine agent model-switch 8091 --session demo --dry-run
+mad-engine agent model-switch 8091 --session demo --apply
+mad-engine agent chat --session demo
 ```
 
 In chat use `/model-switch 8091` for the preview and `/model-switch 8091 --apply`
@@ -398,7 +398,7 @@ See [step 25](h00-5/step25.md) for recovery, scope and tests.
 
 ### Local control
 
-Use `crimson agent status --offline --diagnostics --workspace "$PROJECT"`
+Use `mad-engine agent status --offline --diagnostics --workspace "$PROJECT"`
 on an existing non-Git workspace. Direct evidence questions such as
 “Did you test it?” also work. Offline mode refuses general agent tasks,
 remote providers, child processes and Git workspaces, and names the reason.
@@ -415,7 +415,7 @@ from the reply, whether this request compacted history, and any controller
 fallback. Its agent count describes the individual completion. Unknown
 counters are null. Keep ordinary output private.
 
-`crimson cache clean` previews only. Add `--apply` to remove inactive,
+`mad-engine cache clean` previews only. Add `--apply` to remove inactive,
 verified read memos and recognized interrupted writes. This command never
 expires history. Linux checks pinned directories, writer and reader locks,
 owner, filesystem identity, private permissions, link count, a user xattr,
@@ -461,7 +461,7 @@ Expired rows remain in `tree` with `retained: false`. SQLite keeps the event
 log, including instructions and tool metadata. Collection cannot erase a
 session's history for privacy purposes. `/clear` deletes nothing either. To remove
 the text, end the session and delete its directory. A new session and `/clear` print
-the path, `crimson storage` lists what each kind of file occupies.
+the path, `mad-engine storage` lists what each kind of file occupies.
 
 **The first write upgrades an older session to history format 7.** Older clients refuse
 that format. Before the upgrade the agent keeps the database as it was in
@@ -477,8 +477,8 @@ and session name as before. The first command is read-only. The second keeps a
 checked backup and upgrades only if necessary.
 
 ```sh
-crimson agent migrate --workspace DIR --session NAME --dry-run
-crimson agent migrate --workspace DIR --session NAME --apply
+mad-engine agent migrate --workspace DIR --session NAME --dry-run
+mad-engine agent migrate --workspace DIR --session NAME --apply
 ```
 
 Format 7 adds a [typed event and task journal](h00-5/step21.md) alongside
@@ -605,7 +605,7 @@ responses and skipped timeout retries. These still consume model rounds.
 
 Use `--stable-tool-results` on each agent invocation to keep check
 timings out of new model messages. For example, run
-`crimson agent run --check python --stable-tool-results "Check the tests"`.
+`mad-engine agent run --check python --stable-tool-results "Check the tests"`.
 The switch defaults off. It leaves existing history intact, so start a
 fresh session for comparisons.
 
@@ -641,7 +641,7 @@ of the same-seed result.
   OCR. There is no automatic claim of full-document coverage.
 * SQLite WAL and hashed blobs live at
   `$AMD_AGENT_HOME/<project-hash>/<session>` or under
-  `~/.local/state/amd-engine`. Protect this directory like the project.
+  `~/.local/state/mad-engine`. Protect this directory like the project.
   It contains plaintext instructions, source, attachments, outputs and
   revisions. Raw model thinking is discarded. There is no automatic upload,
   training or garbage collection. Use [session retention](#session-retention)
@@ -709,7 +709,7 @@ for replay, multiple images or ambiguous image pads. See the
 
 ```sh
 cargo build --locked --release -p cli --features native
-target/release/crimson agent chat --workspace "$DEMO_REPO" --backend native --ctx 32768 --kv q8 --seqs 1
+target/release/mad-engine agent chat --workspace "$DEMO_REPO" --backend native --ctx 32768 --kv q8 --seqs 1
 ```
 
 Stop the dedicated HTTP instance first. Native uses the same server router
@@ -724,7 +724,7 @@ options on restart. For example, run this twice with a follow-up question
 on the second invocation.
 
 ```sh
-target/release/crimson agent chat --workspace "$DEMO_REPO" --session demo \
+target/release/mad-engine agent chat --workspace "$DEMO_REPO" --session demo \
   --backend native --ctx 131072 --kv q8 --seqs 1 --checkpoint
 ```
 
@@ -765,7 +765,7 @@ disposable Python project with an addition bug and the HTTP server running,
 use the same workspace and session for every command.
 
 ```sh
-cli=target/release/crimson
+cli=target/release/mad-engine
 "$cli" agent swarm --workspace "$DEMO_REPO" --mode isolated-edit --check python \
   'Fix integer addition in calc.py and add a unittest in a new test_calc.py'
 "$cli" agent diff --workspace "$DEMO_REPO"
@@ -797,8 +797,8 @@ tree and pins the new instruction. Review active pins and start a fresh
 workflow when ready. An old ID cannot change a newer workflow.
 
 ```sh
-target/release/crimson agent status --workspace "$DEMO_REPO" --json
-target/release/crimson agent correct --workspace "$DEMO_REPO" "$WORKFLOW" \
+target/release/mad-engine agent status --workspace "$DEMO_REPO" --json
+target/release/mad-engine agent correct --workspace "$DEMO_REPO" "$WORKFLOW" \
   'Keep the existing public signature'
 ```
 

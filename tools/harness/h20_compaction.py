@@ -23,7 +23,7 @@ class Barrier(Fixture):
         self.send_json(
             {
                 "data": [
-                    {"meta": {"chat_protocol": "amd-engine-chat-v1", "engine": engine}}
+                    {"meta": {"chat_protocol": "mad-engine-chat-v1", "engine": engine}}
                 ]
             }
         )
@@ -95,7 +95,7 @@ class Barrier(Fixture):
 
 def exercise(srv, change_pin=False):
     opts = SimpleNamespace(
-        cli=os.getenv("HARNESS_CLI", "target/release/crimson"), timeout=30
+        cli=os.getenv("HARNESS_CLI", "target/release/mad-engine"), timeout=30
     )
     with chat(opts, srv, read_demo=True, data="x" * 5000) as (proc, send, read, wait):
         project = Path(proc.args[proc.args.index("--workspace") + 1])

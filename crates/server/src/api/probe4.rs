@@ -96,7 +96,7 @@ impl App {
     /// no way for a remote worker to grant them to the agent.
     pub fn private_scores(&self) -> bool {
         let c = &self.config;
-        std::env::var("CRIMSON_PROBE4").as_deref() == Ok("shadow")
+        std::env::var("MAD_ENGINE_PROBE4").as_deref() == Ok("shadow")
             && c["h20_side"] == true
             && c["kv"] == "q8_0"
             && c["seqs"] == 1

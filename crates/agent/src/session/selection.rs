@@ -56,7 +56,7 @@ mod tests {
     };
 
     fn model() -> Value {
-        json!({"data":[{"id":"local","meta":{"chat_protocol":"amd-engine-chat-v1",
+        json!({"data":[{"id":"local","meta":{"chat_protocol":"mad-engine-chat-v1",
             "engine":{"seqs":1,"seq_ctx":32768}}}]})
     }
 

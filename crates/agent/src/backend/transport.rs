@@ -55,7 +55,7 @@ impl Transport {
             Self::Native(router) => router.clone().oneshot(req).await?,
             Self::Http(port) => {
                 let socket = TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, *port))
-                    .await.with_context(|| format!("Cannot connect to 127.0.0.1:{port}. Start crimson server or check --port"))?;
+                    .await.with_context(|| format!("Cannot connect to 127.0.0.1:{port}. Start mad-engine server or check --port"))?;
                 let (mut client, conn) =
                     hyper::client::conn::http1::handshake(TokioIo::new(socket)).await?;
                 tokio::spawn(conn);

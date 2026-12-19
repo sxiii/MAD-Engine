@@ -5,9 +5,9 @@
 
 Triggers known file, process and network events and requires every observer to report exactly those. Then it
 takes single calls away from the observer, ends it, and changes files, Git state and processes behind its
-back: each of these has to be noticed too. With CLI, the `crimson` of a build state, the same observers
+back: each of these has to be noticed too. With CLI, the `mad-engine` of a build state, the same observers
 follow the real program once through HTTP, sandbox, session database and PTY. --card adds one answer from
-the real model by SERVER, the `crimson-server` of the same state. The card has to be free.
+the real model by SERVER, the `mad-engine-server` of the same state. The card has to be free.
 
 --out gets one JSON line per check: PASS, FAIL or OPEN (it could not run here). Exit 1 after a FAIL,
 otherwise 3 if something is OPEN.

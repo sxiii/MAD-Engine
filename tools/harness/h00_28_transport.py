@@ -119,7 +119,7 @@ def chat(lab, cli, flags):
         (lab.root / "chat.txt").open("w+") as log,
         subprocess.Popen(
             [cli, "agent", "chat", "--events", *COMMON, *flags],
-            env=lab.env | {"AMD_H20_LIVE": "rules", "AMD_ENGINE_MODEL": str(MODEL)},
+            env=lab.env | {"AMD_H20_LIVE": "rules", "MAD_ENGINE_MODEL": str(MODEL)},
             cwd=lab.project,
             stdin=-1,
             stdout=-1,

@@ -10,7 +10,7 @@ pub fn ngram(w: &Weights, hash: bool) -> Value {
         "bytes": t.bytes, "offset": t.offset, "mapped_bytes": t.mapped_bytes,
     });
     if hash {
-        eprintln!("crimson-server: hashing primary weights and selected host table");
+        eprintln!("mad-engine-server: hashing primary weights and selected host table");
         let table = &w.model.files[w.ple_table.t.shard].mmap;
         value["primary_sha256"] = json!(sha256(&w.model.files[0].mmap));
         if let Ok(template) = w.model.kv_str("tokenizer.chat_template") {

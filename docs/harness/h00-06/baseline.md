@@ -10,7 +10,7 @@ first fix. Every number below comes from a tool that runs the same way on B and 
 cd ~/AMD-Engine-h00          # the tools, never the code under test
 A=~/AMD-Engine-h00-a; OUT=$(mktemp -d)
 tools/harness/h00_suite.py $A $OUT/host --inputs ~/AMD-Engine          # about 9 min, no GPU
-tools/harness/h00_golden.py $A/target/release/crimson --compare bench/results/H00-20261216/golden-a.json
+tools/harness/h00_golden.py $A/target/release/mad-engine --compare bench/results/H00-20261216/golden-a.json
 tools/harness/h00_coverage.sh $A >$OUT/coverage.json
 tools/harness/h00_quality.py $A --coverage $OUT/coverage.json >$OUT/quality.json
 tools/harness/h00_duplicates.py $A >$OUT/duplicates.json

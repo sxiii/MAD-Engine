@@ -63,7 +63,7 @@ timings were excluded because the current branch uses dense prefill with
 I ran the same stripped server twice under the original snapshot settings
 (`PF_F16=1 KV_Q8_LEGACY=1`) with the unchanged cloud client, verified card,
 driver, shards, workloads and runner. A third pass selected the same complete
-IQ4_NL file explicitly via `AMD_ENGINE_NGRAM`. Startup and model metadata
+IQ4_NL file explicitly via `MAD_ENGINE_NGRAM`. Startup and model metadata
 confirmed the replacement. **All 45 cold completions matched the snapshot**
 on text hash, lengths, finish reason, draft counts and round counts. All 21
 cache replays matched on hashes and token counts. The comparator correctly

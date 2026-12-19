@@ -29,7 +29,7 @@ class Fixture(BaseHTTPRequestHandler):
         self.wfile.write(json.dumps(data).encode())
 
     def do_GET(self):
-        self.send_json({"data": [{"meta": {"chat_protocol": "amd-engine-chat-v1", "engine": {"seq_ctx": 262144, "seqs": 1,
+        self.send_json({"data": [{"meta": {"chat_protocol": "mad-engine-chat-v1", "engine": {"seq_ctx": 262144, "seqs": 1,
                                                       "h20_side": True}}}]})
 
     def do_POST(self):
@@ -105,7 +105,7 @@ def run():
         # It cannot establish numeric parity on a GPU.
         print("fixture hash comparison", flush=True)
         assert parity(srv.server_port, 4096)
-        opts = SimpleNamespace(cli=os.getenv("HARNESS_CLI", "target/release/crimson"), timeout=12)
+        opts = SimpleNamespace(cli=os.getenv("HARNESS_CLI", "target/release/mad-engine"), timeout=12)
         opts.revision = "fixture"
         for load in ("decode", "tool"):
             if load != "tool" or not os.getenv("CLI_HTTP_ONLY"):

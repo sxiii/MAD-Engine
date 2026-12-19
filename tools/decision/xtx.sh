@@ -15,7 +15,7 @@ else
 fi
 flock -n 9
 gpu=/sys/class/drm/card1/device
-if systemctl --user is-active --quiet llama-swap || pgrep -x 'llama-server|amd-engine-serv|crimson-server' >/dev/null; then
+if systemctl --user is-active --quiet llama-swap || pgrep -x 'llama-server|mad-engine-serv|mad-engine-server' >/dev/null; then
     echo "Another server is running" >&2; exit 1
 fi
 test "$(<"$gpu/mem_info_vram_used")" -lt 3221225472
@@ -32,17 +32,17 @@ cleanup() {
 trap cleanup EXIT
 if [[ $before != high ]]; then systemctl start amdgpu-perf-high.service; fi
 test "$(<"$gpu/power_dpm_force_performance_level")" = high
-export AMD_ENGINE_MODEL="$HOME/Downloads/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf"
+export MAD_ENGINE_MODEL="$HOME/Downloads/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf"
 if [[ $server == native && -n ${PROBE4_MODEL:-} ]]; then
-    export AMD_ENGINE_MODEL="$PROBE4_MODEL"
+    export MAD_ENGINE_MODEL="$PROBE4_MODEL"
 fi
-export AMD_ENGINE_DEVICE="7900 XTX"
+export MAD_ENGINE_DEVICE="7900 XTX"
 url=http://127.0.0.1:18971
 if curl --silent -o /dev/null "$url"; then exit 1; fi
-cat "${AMD_ENGINE_MODEL/00001-of/00002-of}" >/dev/null
+cat "${MAD_ENGINE_MODEL/00001-of/00002-of}" >/dev/null
 export DECISION_START="$start"
 if [[ "$server" == native ]]; then
-    sha256sum "${HARNESS_CLI:-target/release/crimson}" >"$out/build"
+    sha256sum "${HARNESS_CLI:-target/release/mad-engine}" >"$out/build"
     "$@"
     exit
 fi
@@ -65,7 +65,7 @@ else
     for pass in cold warm; do
         options=()
         if [[ $pass = warm ]]; then options+=(--warm); fi
-        target/decision-ref/bench-endpoint --url "$url" --model amd-engine --prompts copy,long,reason --expect-prompt-tokens 1307,19505,407 --seeds 5 --out "$out/$pass.jsonl" "${options[@]}"
+        target/decision-ref/bench-endpoint --url "$url" --model mad-engine --prompts copy,long,reason --expect-prompt-tokens 1307,19505,407 --seeds 5 --out "$out/$pass.jsonl" "${options[@]}"
     done
     python3 tools/decision/probe.py "$out"
 fi

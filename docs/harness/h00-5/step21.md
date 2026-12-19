@@ -7,10 +7,10 @@
 From the same workspace and with the same agent home, replace `NAME` with an existing session. Close the old client first.
 
 ```sh
-crimson agent migrate --session NAME --dry-run
-crimson agent migrate --session NAME --apply
-crimson agent migrate --session NAME
-crimson agent recall --session NAME --json
+mad-engine agent migrate --session NAME --dry-run
+mad-engine agent migrate --session NAME --apply
+mad-engine agent migrate --session NAME
+mad-engine agent recall --session NAME --json
 ```
 
 The default is a dry run. The report includes both formats and the number of events, expired revisions, branches, unresolved effects and plan revisions. An upgrade prints the backup path. Repeating the operation checks the current generation and reports `changed=false`. Regular first writes use the same migration. Neither inspection nor migration starts inference or executes a plan. Allow space for a full database copy, new index pages and the WAL. Full verification walks historical states and can reread shared lists many times on a long session.
@@ -44,7 +44,7 @@ out=target/step21
 mkdir -p "$out/old"
 cp target/step20/candidate "$out/old/v6"
 cargo build --offline --locked --release -p cli
-cp target/release/crimson "$out/verified"
+cp target/release/mad-engine "$out/verified"
 export HARNESS_CLI="$PWD/$out/verified"
 python3 -B tools/harness/h00_21_verify.py "$HARNESS_CLI" >"$out/cases.jsonl"
 python3 -B tools/harness/h00_21_reopen.py "$out/old/v6" "$HARNESS_CLI" >>"$out/cases.jsonl"

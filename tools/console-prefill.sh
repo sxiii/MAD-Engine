@@ -16,8 +16,8 @@
 set -uo pipefail
 compositors='Hyprland|sway|kwin_wayland|gnome-shell|niri|river|labwc|weston'
 # The idle daemon may suspend the machine after 30 idle minutes: hold an idle and sleep inhibitor for the run.
-if [[ -z ${AMD_ENGINE_INHIBIT:-} ]] && command -v systemd-inhibit >/dev/null; then
-    AMD_ENGINE_INHIBIT=1 exec systemd-inhibit --what=idle:sleep --who="${0##*/}" --why="GPU benchmark" "$0" "$@"
+if [[ -z ${MAD_ENGINE_INHIBIT:-} ]] && command -v systemd-inhibit >/dev/null; then
+    MAD_ENGINE_INHIBIT=1 exec systemd-inhibit --what=idle:sleep --who="${0##*/}" --why="GPU benchmark" "$0" "$@"
 fi
 cd "$(dirname "$0")/.."
 desktop=0
@@ -48,7 +48,7 @@ mkdir -p "$out"
 sum=$out/summary.txt
 start=$(date +%s)
 echo "Building (no GPU work) ..."
-cargo build --offline --release -p server --bin crimson-server || exit 1
+cargo build --offline --release -p server --bin mad-engine-server || exit 1
 cargo build --offline --release -p benchrun --bin bench-endpoint || exit 1
 cargo test --offline --release -p engine --test prefill --no-run || exit 1
 git rev-parse HEAD >"$out/commit"
@@ -82,7 +82,7 @@ cat "$HOME/ai-models/qwen4/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf
 
 fits=()
 for size in 1024 $sizes; do
-    PF_MAX_TOK=$size target/release/crimson-server --port "$port" --ctx 131072 --kv q8 --spec 2 \
+    PF_MAX_TOK=$size target/release/mad-engine-server --port "$port" --ctx 131072 --kv q8 --spec 2 \
         --margins 0.5,1 >"$out/pf$size.server.log" 2>&1 &
     pid=$!
     for ((i = 0; i < 30; i++)); do

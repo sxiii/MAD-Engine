@@ -169,7 +169,7 @@ def render(report, out):
     strong{color:#992037}summary{cursor:pointer;padding:1em 0;font-weight:600}tr:hover{background:#f4f9fa}
     """
     page = f"""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{title}</title><style>{style}</style><main><strong>CRIMSON / PROBE4</strong>
+    <title>{title}</title><style>{style}</style><main><strong>MAD-ENGINE / PROBE4</strong>
     <h1>{title}</h1><p>{intro}</p><h2>Score gate {status} · text controls {control} · strict decision {strict}</h2><p>{legend}</p>
     <p>Dashed lines mark 300 ms and 200 MiB. Correct and invalid count individual choices out of four per group.</p>
     <section><table><thead><tr><th>Block / arm</th><th>State</th><th>n</th><th>p50 ms</th><th>p95 ms</th>

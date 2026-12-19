@@ -104,7 +104,7 @@ def check(out, spec):
 
 def admission(mode):
     clock = (trials.GPU / "power_dpm_force_performance_level").read_text().strip()
-    if clock != "high" or os.environ["AMD_ENGINE_DEVICE"] != "7900 XTX":
+    if clock != "high" or os.environ["MAD_ENGINE_DEVICE"] != "7900 XTX":
         raise RuntimeError("expected XTX guard")
     logs = subprocess.check_output(
         [

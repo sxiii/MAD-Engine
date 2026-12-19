@@ -82,10 +82,10 @@ The portable run in CI omits checks requiring the model files or a local test sa
 Run the last command only on the free local XTX with the native build available.
 
 ```sh
-cli=target/release/crimson
-server=target/release/crimson-server
+cli=target/release/mad-engine
+server=target/release/mad-engine-server
 python3 -B tools/harness/h00_status.py "$cli" "$server" --out target/status.jsonl
 python3 -B tools/harness/h00_run.py "$cli" --only outage
 python3 -B tools/harness/h00_golden.py "$cli" --compare bench/results/H00-20261216/golden-a.json
-python3 -B tools/harness/h00_status_card.py "$cli" "$server" target/native-blink/release/crimson target/card.jsonl
+python3 -B tools/harness/h00_status_card.py "$cli" "$server" target/native-blink/release/mad-engine target/card.jsonl
 ```

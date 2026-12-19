@@ -39,11 +39,11 @@ cargo fmt --all -- --check
 cargo clippy --offline --locked --workspace --all-targets -- -D warnings >"$out/clippy.log" 2>&1
 cargo clippy --offline --locked --release -p agent -p cli --features agent/native,agent/blink,agent/h20-demo --all-targets -- -D warnings >"$out/features.log" 2>&1
 cargo build --offline --locked --release -p cli >"$out/build.log" 2>&1
-cp target/release/crimson "$out/verified"
+cp target/release/mad-engine "$out/verified"
 cargo build --offline --locked --release -p cli --features blink >"$out/blink-build.log" 2>&1
-cp target/release/crimson "$out/blink"
+cp target/release/mad-engine "$out/blink"
 cargo build --offline --locked --release -p cli >"$out/rebuild.log" 2>&1
-cmp target/release/crimson "$out/verified"
+cmp target/release/mad-engine "$out/verified"
 cargo test --release --offline --locked -p agent --features blink ma09 >"$out/controller.log" 2>&1
 sha256sum -c tools/harness/h20_routes.sha256 >"$out/h20.log"
 cargo test --release --offline --locked -p agent frozen_report -- --nocapture >>"$out/h20.log" 2>&1
@@ -51,7 +51,7 @@ cargo test --release --offline --locked -p routing --features blink >"$out/rust-
 cargo test --release --offline --locked --workspace --exclude reference >"$out/workspace.log" 2>&1
 cargo test --release --offline --locked -p agent --features native >"$out/native.log" 2>&1
 cargo build --release --offline --locked -p cli >"$out/restore.log" 2>&1
-cmp target/release/crimson "$out/verified"
+cmp target/release/mad-engine "$out/verified"
 sha256sum "$out"/{verified,blink,ranker,bundle/bundle.json} >"$out/binaries.sha256"; cat "$out/binaries.sha256"
 export HARNESS_CLI="$PWD/$out/verified" TOOL_ROUTING_BIN="$PWD/$out/ranker" R0_CLI="$PWD/../AMD-Engine/runs/tool-routing/bin/r0-cli"
 HARNESS_CLI="$PWD/$out/blink" MA09_BUNDLE="$PWD/$out/bundle" python3 -B tools/tool-routing/tests/test_ma09.py -v >"$out/ma09.log" 2>&1

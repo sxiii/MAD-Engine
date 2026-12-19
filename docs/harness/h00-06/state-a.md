@@ -45,7 +45,7 @@ network namespace without interfaces. Result for A: PASS. All six
 hashes matched between the runs and also matched an earlier manual pair of builds. A pair of
 runs took about 80 s. [Raw report](../../../bench/results/H00-20261216/build-a.jsonl).
 
-| Configuration | `crimson` | `crimson-server` |
+| Configuration | `mad-engine` | `mad-engine-server` |
 |---|---|---|
 | default | `05b2ee16ac34` | `2709698a939e` |
 | `cli/native` | `60189a683b39` | `2709698a939e` |

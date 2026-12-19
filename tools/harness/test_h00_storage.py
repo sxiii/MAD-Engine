@@ -13,7 +13,7 @@ from types import SimpleNamespace
 from h00_store_fixtures import NAMES, place, rows
 from session_state import database, verified_pack_bytes
 
-CLI = Path(os.getenv("HARNESS_CLI", "target/release/crimson")).resolve()
+CLI = Path(os.getenv("HARNESS_CLI", "target/release/mad-engine")).resolve()
 
 
 class Storage(unittest.TestCase):

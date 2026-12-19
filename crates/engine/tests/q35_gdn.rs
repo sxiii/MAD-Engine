@@ -3,7 +3,7 @@
 //! on the CPU (projections, conv + per-head q/k norm, the delta rule in sequence, the silu(z) gated
 //! norm, the out projection). A structural bug shows as O(1); the split-GEMM format stays at 1e-4.
 //!
-//! `AMD_ENGINE_QWEN36=/path/to/Qwen3.6-35B-A3B-IQ4_XS-Q8_0.gguf cargo test -p engine --release
+//! `MAD_ENGINE_QWEN36=/path/to/Qwen3.6-35B-A3B-IQ4_XS-Q8_0.gguf cargo test -p engine --release
 //!  --test q35_gdn -- --ignored --nocapture`
 
 use engine::decode::Decoder;
@@ -47,10 +47,10 @@ fn scaled_stat(gpu: &[f32], want: &[f32], seg: usize) -> (f64, f64) {
 }
 
 #[test]
-#[ignore = "needs the GPU and AMD_ENGINE_QWEN36"]
+#[ignore = "needs the GPU and MAD_ENGINE_QWEN36"]
 fn gdn_chunk35() {
-    let Ok(mp) = std::env::var("AMD_ENGINE_QWEN36") else {
-        return eprintln!("AMD_ENGINE_QWEN36 absent, skipped");
+    let Ok(mp) = std::env::var("MAD_ENGINE_QWEN36") else {
+        return eprintln!("MAD_ENGINE_QWEN36 absent, skipped");
     };
     let w = model::qwen35::open(&mp).unwrap();
     let tok = tokenizer::Tokenizer::from_gguf(&w.model).unwrap();

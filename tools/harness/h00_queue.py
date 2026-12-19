@@ -118,7 +118,7 @@ def edit(cli, count, palette, race):
         term.send(ESC)
         # A draft is visible under a panel too. Wait for the transcript before
         # sending Enter or the terminal can read Esc + Enter as Alt+Enter.
-        expect(term, "Turn finished" if race else "Crimson")
+        expect(term, "Turn finished" if race else "MAD-Engine")
         if palette:
             expect(term, f"> {DRAFT}▏")
             term.send("\r")
@@ -187,7 +187,7 @@ def shortcuts(cli):
             expect(term, title)
             expect(term, f"> {DRAFT}▏")
             term.send(ESC)
-            expect(term, "Crimson")
+            expect(term, "MAD-Engine")
 
 
 def private(cli):
@@ -202,7 +202,7 @@ def private(cli):
         shown = expect(term, f"> {DRAFT}▏")
         assert b"marker" not in shown and b"> item-31" in shown
         term.send(ESC)
-        expect(term, "Crimson")
+        expect(term, "MAD-Engine")
         term.send(PALETTE)
         expect(term, PANEL)
         term.send("\x1b[A" + DELETE)
@@ -237,7 +237,7 @@ def card(cli, binary, row):
         try:
             args = ["--effort", "off", "--non-stream", "--per-call", "64"]
             with client(lab, cli, http.server_port, *args) as term:
-                expect(term, "amd-engine  off", 20)
+                expect(term, "mad-engine  off", 20)
                 jobs = [
                     f"ID-{n:02}. Reply only MAPLE without tools." for n in range(34)
                 ]
@@ -258,7 +258,7 @@ def card(cli, binary, row):
                 term.send(RIGHT * 2)
                 expect(term, "> ID-04")
                 term.send(ESC)
-                expect(term, "Crimson")
+                expect(term, "MAD-Engine")
                 expect(term, f"> {jobs[33]}▏")
                 term.send("\r")
                 expect(term, "| 32 queued")

@@ -88,8 +88,8 @@ model="$HOME/Downloads/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf"
 python3 -B "$out/old.py" "$model" tensors > "$out/old.txt"
 python3 -B tools/ggufdump.py "$model" tensors > "$out/new.txt"
 cmp "$out/old.txt" "$out/new.txt"
-python3 -B tools/harness/h00_golden.py target/release/crimson --compare bench/results/H00-20261216/golden-a.json
+python3 -B tools/harness/h00_golden.py target/release/mad-engine --compare bench/results/H00-20261216/golden-a.json
 cargo build --offline --locked --release -p cli -p server --features cli/native,cli/blink,server/blink --target-dir target/native-blink
-python3 -B tools/harness/h00_effects.py target/release/crimson target/release/crimson-server --only T01 --blink target/native-blink/release/crimson target/native-blink/release/crimson-server --out "$out/t01.jsonl"
+python3 -B tools/harness/h00_effects.py target/release/mad-engine target/release/mad-engine-server --only T01 --blink target/native-blink/release/mad-engine target/native-blink/release/mad-engine-server --out "$out/t01.jsonl"
 python3 -B tools/harness/h00_suite.py . "$out/inputs" --inputs "$HOME/AMD-Engine" --only native-blink,build,build-routing,tool-routing
 ```

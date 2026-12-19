@@ -14,7 +14,7 @@ class Preview(Handler):
         if self.path == "/v1/models":
             config = {"seq_ctx": 32768, "amd_preview": mode != "template"}
             return self.send(
-                json.dumps({"data": [{"meta": {"chat_protocol": "amd-engine-chat-v1", "engine": config}}]}).encode()
+                json.dumps({"data": [{"meta": {"chat_protocol": "mad-engine-chat-v1", "engine": config}}]}).encode()
             )
         if self.path == "/apply-template" and request.get("amd_preview"):
             reply = {"prompt": "."}

@@ -53,8 +53,8 @@ the installed 35B model, no other model process and a free local XTX. The regula
 cargo build --release --locked --offline -p cli -p server
 cargo test --release --locked --offline -p agent -- --show-output
 T=target/release    # use ../AMD-Engine-h00-a/target/release for A
-python3 -B tools/harness/h00_queue.py "$T/crimson" --out target/queue.jsonl
-python3 -B tools/harness/h00_queue.py "$T/crimson" --card "$T/crimson-server" --out target/queue-card.jsonl
+python3 -B tools/harness/h00_queue.py "$T/mad-engine" --out target/queue.jsonl
+python3 -B tools/harness/h00_queue.py "$T/mad-engine" --card "$T/mad-engine-server" --out target/queue-card.jsonl
 ```
 
 [13 additional commands](../../../bench/results/H00-20261216/host-09/summary.jsonl) passed.

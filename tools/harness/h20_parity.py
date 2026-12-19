@@ -7,7 +7,7 @@ from h20_probe import call
 
 
 def payload(messages, count):
-    return {"model": "amd-engine", "messages": messages, "max_tokens": count, "seed": 11,
+    return {"model": "mad-engine", "messages": messages, "max_tokens": count, "seed": 11,
             "stream": True, "stream_options": {"include_usage": True},
             "chat_template_kwargs": {"enable_thinking": False},
             "metadata": {"session_id": "h20-synthetic-parity", "branch_id": "main"}}

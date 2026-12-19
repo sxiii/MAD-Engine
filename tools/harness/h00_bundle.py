@@ -14,8 +14,8 @@ import tempfile
 from pathlib import Path
 
 PROGRAMS = {
-    "crimson-server",
-    "crimson",
+    "mad-engine-server",
+    "mad-engine",
     "bench-env",
     "bench-endpoint",
     "device-test",
@@ -63,11 +63,11 @@ def check(archive, policy):
             raise ValueError("incomplete or incorrect SHA256SUMS")
         if (root / "wait-policy.txt").read_text() != policy + "\n":
             raise ValueError("wrong wait policy")
-        for name in ("crimson", "crimson-server"):
+        for name in ("mad-engine", "mad-engine-server"):
             if f"({commit[:12]})" not in output(root / name, "--version"):
                 raise ValueError(f"wrong revision in {name}")
-        if output(root / "crimson", "server", "--version") != output(root / "crimson-server", "--version"):
-            raise ValueError("crimson server selected the wrong executable")
+        if output(root / "mad-engine", "server", "--version") != output(root / "mad-engine-server", "--version"):
+            raise ValueError("mad-engine server selected the wrong executable")
         for name, test in (
             ("device-test", "device_and_budgets"),
             ("load-test", "upload_and_verify_all"),

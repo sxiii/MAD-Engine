@@ -9,7 +9,7 @@
 //! parity class). The KL/argmax tally below is therefore informational — the structural gate is the
 //! shallow residual comparison in `prefill35_vs_cpu` (L ≤ 12), and only non-finite logits are hard.
 //!
-//! `AMD_ENGINE_QWEN36=/path/to/Qwen3.6-35B-A3B-IQ4_XS-Q8_0.gguf cargo test -p engine --release
+//! `MAD_ENGINE_QWEN36=/path/to/Qwen3.6-35B-A3B-IQ4_XS-Q8_0.gguf cargo test -p engine --release
 //!  --test q35_prefill -- --ignored --nocapture`  (PF_PROMPT / PF_SCORE / PF_CHUNK as above)
 
 use engine::decode::Decoder;
@@ -55,10 +55,10 @@ fn argmax(v: &[f32]) -> usize {
 }
 
 #[test]
-#[ignore = "needs the GPU and AMD_ENGINE_QWEN36"]
+#[ignore = "needs the GPU and MAD_ENGINE_QWEN36"]
 fn prefill_vs_steps() {
-    let Ok(mp) = std::env::var("AMD_ENGINE_QWEN36") else {
-        return eprintln!("AMD_ENGINE_QWEN36 absent, skipped");
+    let Ok(mp) = std::env::var("MAD_ENGINE_QWEN36") else {
+        return eprintln!("MAD_ENGINE_QWEN36 absent, skipped");
     };
     let env = |k: &str, d: usize| std::env::var(k).ok().map_or(d, |v| v.parse().unwrap());
     let (np, ns) = (env("PF_PROMPT", 512), env("PF_SCORE", 32));
@@ -171,10 +171,10 @@ fn prefill_vs_steps() {
 /// Residual of every chunk token after L layers, prefill vs steps (the structural bisection of
 /// `prefill_layers`): a structural bug shows as O(1), f16 GEMM noise as ~1e-3 and less.
 #[test]
-#[ignore = "needs the GPU and AMD_ENGINE_QWEN36"]
+#[ignore = "needs the GPU and MAD_ENGINE_QWEN36"]
 fn prefill_layers35() {
-    let Ok(mp) = std::env::var("AMD_ENGINE_QWEN36") else {
-        return eprintln!("AMD_ENGINE_QWEN36 absent, skipped");
+    let Ok(mp) = std::env::var("MAD_ENGINE_QWEN36") else {
+        return eprintln!("MAD_ENGINE_QWEN36 absent, skipped");
     };
     let env = |k: &str, d: usize| std::env::var(k).ok().map_or(d, |v| v.parse().unwrap());
     let (p0, n) = (env("PF_P0", 64), env("PF_NL", 64));
@@ -330,10 +330,10 @@ fn env_list(key: &str, defaults: &[usize]) -> Vec<usize> {
 /// this test exists to be run once, not in CI. `PF_LLAYERS` picks the checkpoints as above;
 /// `PF_CHUNK` runs the GPU prefill in chunks (the between-chunk state carry-over).
 #[test]
-#[ignore = "needs the GPU and AMD_ENGINE_QWEN36"]
+#[ignore = "needs the GPU and MAD_ENGINE_QWEN36"]
 fn prefill35_vs_cpu() {
-    let Ok(mp) = std::env::var("AMD_ENGINE_QWEN36") else {
-        return eprintln!("AMD_ENGINE_QWEN36 absent, skipped");
+    let Ok(mp) = std::env::var("MAD_ENGINE_QWEN36") else {
+        return eprintln!("MAD_ENGINE_QWEN36 absent, skipped");
     };
     let env = |k: &str, d: usize| std::env::var(k).ok().map_or(d, |v| v.parse().unwrap());
     let (p0, n) = (env("PF_P0", 64), env("PF_NL", 64));

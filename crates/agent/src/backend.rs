@@ -42,7 +42,7 @@ pub struct Session<A> {
 pub type Backend = Session<Registry>;
 
 pub(crate) fn chat_model(config: &Value) -> &str {
-    config["chat_model"].as_str().unwrap_or("amd-engine")
+    config["chat_model"].as_str().unwrap_or("mad-engine")
 }
 
 impl Backend {

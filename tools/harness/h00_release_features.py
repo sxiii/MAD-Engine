@@ -32,7 +32,7 @@ def verify(lines, policy):
     if (
         not finished
         or REQUIRED - seen.keys()
-        or not {"crimson", "crimson-server"} <= binaries
+        or not {"mad-engine", "mad-engine-server"} <= binaries
     ):
         sys.exit("incomplete CLI and server build, refusing release")
     return {"wait": policy, "features": seen, "binaries": sorted(binaries)}

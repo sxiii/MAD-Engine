@@ -4,7 +4,7 @@
 //! the oracle would have picked another token counts as wrong only past its margin (near-tie), the
 //! same gate as `e2e.rs`. The prompt is fed one token at a time (the q35 prefill graph is QM4).
 //!
-//! `AMD_ENGINE_QWEN36=/path/to/Qwen3.6-35B-A3B-IQ4_XS-Q8_0.gguf cargo test -p engine --release
+//! `MAD_ENGINE_QWEN36=/path/to/Qwen3.6-35B-A3B-IQ4_XS-Q8_0.gguf cargo test -p engine --release
 //!  --test q35_e2e -- --ignored --nocapture`  (E2E_Q35_N = generated tokens, default 32)
 
 use engine::decode::Decoder;
@@ -51,10 +51,10 @@ fn argmax(v: &[f32]) -> usize {
 }
 
 #[test]
-#[ignore = "needs the GPU and AMD_ENGINE_QWEN36"]
+#[ignore = "needs the GPU and MAD_ENGINE_QWEN36"]
 fn greedy_vs_q35_reference() {
-    let Ok(mp) = std::env::var("AMD_ENGINE_QWEN36") else {
-        return eprintln!("AMD_ENGINE_QWEN36 absent, skipped");
+    let Ok(mp) = std::env::var("MAD_ENGINE_QWEN36") else {
+        return eprintln!("MAD_ENGINE_QWEN36 absent, skipped");
     };
     let n_gen: usize = std::env::var("E2E_Q35_N").map_or(32, |s| s.parse().unwrap());
     let w = model::qwen35::open(&mp).unwrap();

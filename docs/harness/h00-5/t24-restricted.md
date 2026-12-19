@@ -53,7 +53,7 @@ python3 -B tools/cli/h20.py
 python3 -B tools/harness/h20_order.py
 python3 -B tools/harness/h20_compaction.py
 python3 -B tools/harness/h20_client_test.py
-python3 -B tools/harness/h00_live_safety.py target/release/crimson
+python3 -B tools/harness/h00_live_safety.py target/release/mad-engine
 ```
 
 For the recorded device checks, follow the [local preflight](../../../bench/PROTOCOL.md) with the retained [step 27 instrumented worker](step27.md) and a fresh `target/t24` directory. Run `bash bench/results/H00-20261216/t24-restricted/card.sh fence pending questions` on a free local XTX. The script writes fresh results below `target/t24` and refuses to replace existing runs.

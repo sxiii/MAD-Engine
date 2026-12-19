@@ -156,7 +156,7 @@ def main():
         }
     data["sha256"] = {
         f: digest(root / f)
-        for f in ["amd-engine-server", "candidate", "h04", "cli-new", "source.sha256"]
+        for f in ["mad-engine-server", "candidate", "h04", "cli-new", "source.sha256"]
     }
     data["sha256"]["plan"] = digest(pilot / "plan.json")
     data["sha256"]["diagnostic"] = digest(pilot / "diagnostic/manifest.json")

@@ -12,8 +12,8 @@ cd "$1"
 export CARGO_TARGET_DIR=$PWD/target/h00-coverage
 profiles=$CARGO_TARGET_DIR/profiles
 # Tests must not see the sessions or settings of this user.
-model=${AMD_ENGINE_MODEL:-$HOME/Downloads/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf}
-[[ ! -f $model ]] || export AMD_ENGINE_MODEL=$model
+model=${MAD_ENGINE_MODEL:-$HOME/Downloads/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf}
+[[ ! -f $model ]] || export MAD_ENGINE_MODEL=$model
 export CARGO_HOME=${CARGO_HOME:-$HOME/.cargo} RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}
 HOME=$(mktemp -d)
 export HOME

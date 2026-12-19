@@ -41,7 +41,7 @@ def run(period):
             "temperature": 0,
             "max_tokens": 40,
             "seed": 11,
-            "model": "amd-engine",
+            "model": "mad-engine",
             "cache_prompt": True,
             "chat_template_kwargs": {"enable_thinking": False},
         }

@@ -89,7 +89,7 @@ slot test showed no corresponding correctness difference.
 ## Host submission probe
 
 `cargo run --release -p gpu --example submit_probe` uses Linux thread counters.
-`AMD_ENGINE_CPU` accepts a logical CPU in the inherited mask. Unset or
+`MAD_ENGINE_CPU` accepts a logical CPU in the inherited mask. Unset or
 `off` leaves placement alone. Only the benchmark thread requests affinity
 after GPU initialization. The server has no new CPU placement policy.
 

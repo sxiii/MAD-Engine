@@ -42,7 +42,7 @@ fn run(
 #[test]
 #[ignore = "needs the GPU"]
 fn aq_block_reveal() {
-    let path = std::env::var("AMD_ENGINE_MODEL").unwrap();
+    let path = std::env::var("MAD_ENGINE_MODEL").unwrap();
     let m = Model::open(&path).unwrap();
     let t = m
         .tensors()
@@ -170,7 +170,7 @@ fn aq_block_reveal() {
 #[test]
 #[ignore = "no GPU needed"]
 fn norm_scan() {
-    let path = std::env::var("AMD_ENGINE_MODEL").unwrap();
+    let path = std::env::var("MAD_ENGINE_MODEL").unwrap();
     let m = Model::open(&path).unwrap();
     let names: Vec<String> = std::env::var("AQ_TENSORS")
         .unwrap_or_else(|_| "blk.0.hc_attn_norm.weight,blk.0.hc_ffn_norm.weight".into())

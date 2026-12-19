@@ -9,8 +9,8 @@
 # Needs: llama-swap down (`llm down`), VRAM holding only the desktop, the oracle images
 # (`tools/vision/refs.sh`). Clock level high for 2 and 3.
 set -euo pipefail
-if [[ -z ${AMD_ENGINE_INHIBIT:-} ]] && command -v systemd-inhibit >/dev/null; then
-    AMD_ENGINE_INHIBIT=1 exec systemd-inhibit --what=idle:sleep --who="${0##*/}" --why="GPU test" "$0" "$@"
+if [[ -z ${MAD_ENGINE_INHIBIT:-} ]] && command -v systemd-inhibit >/dev/null; then
+    MAD_ENGINE_INHIBIT=1 exec systemd-inhibit --what=idle:sleep --who="${0##*/}" --why="GPU test" "$0" "$@"
 fi
 cd "$(dirname "$0")/../.."
 gpu=/sys/class/drm/card1/device
@@ -24,7 +24,7 @@ if ((used > 3072)); then
     exit 1
 fi
 D=$HOME/ai-models/qwen4/UD-IQ4_XS
-export AMD_ENGINE_MODEL=${AMD_ENGINE_MODEL:-$D/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf}
+export MAD_ENGINE_MODEL=${MAD_ENGINE_MODEL:-$D/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf}
 MMPROJ=$HOME/ai-models/UD-IQ4_XS/mmproj-BF16.gguf
 unset PF_MAX_TOK PF_F16 PF_EXACT PF_ATTN_WMMA PF_MOE_MV
 unset PF_DENSE_CORRECTION PF_EXPERT_CORRECTION PF_MTP_BATCH PF_INT2 PF_INT2_OFF
@@ -40,8 +40,8 @@ level_before=$(<"$gpu/power_dpm_force_performance_level")
 } > "$out/env.txt"
 start=$(date +%s)
 cargo test --offline --release -p engine --test vit --no-run
-cargo build --offline --release -p server -p benchrun --bin crimson-server --bin bench-endpoint
-server=target/release/crimson-server
+cargo build --offline --release -p server -p benchrun --bin mad-engine-server --bin bench-endpoint
+server=target/release/mad-engine-server
 runner=target/release/bench-endpoint
 sha256sum "$server" "$runner" > "$out/binaries.sha256"
 
@@ -56,7 +56,7 @@ restore_level() {
         systemctl stop amdgpu-perf-high.service || true
     fi
 }
-cat "${AMD_ENGINE_MODEL%-00001-of-00002.gguf}-00002-of-00002.gguf" >/dev/null
+cat "${MAD_ENGINE_MODEL%-00001-of-00002.gguf}-00002-of-00002.gguf" >/dev/null
 port=${V11_PORT:-18090}
 url=http://127.0.0.1:$port
 pid=
@@ -86,7 +86,7 @@ start_server() { # name, ctx
 images() { # name
     local img
     for img in hd1920 wide1000 sq768; do
-        python3 -I tools/vision/ask.py --url "$url" --model amd-engine --image "refs/vision/img/$img.png" --label "$1" \
+        python3 -I tools/vision/ask.py --url "$url" --model mad-engine --image "refs/vision/img/$img.png" --label "$1" \
             --follow-up "Which colour is the rectangle, and what does the text say?" | tee -a "$out/$1.images.jsonl"
     done
 }

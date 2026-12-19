@@ -102,7 +102,7 @@ def build(checkout):
         )
         row["binaries"] = {
             n: (lab.root / "target/release" / n).stat().st_size
-            for n in ("crimson", "crimson-server")
+            for n in ("mad-engine", "mad-engine-server")
         }
     with check("T05 a missing crate is named, nothing is fetched") as row, Lab() as lab:
         before = status(checkout)

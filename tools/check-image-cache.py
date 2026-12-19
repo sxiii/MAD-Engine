@@ -30,7 +30,7 @@ def request(port, image, reuse):
         },
     ]
     body = {
-        "model": "amd-engine",
+        "model": "mad-engine",
         "messages": [{"role": "user", "content": content}],
         "max_tokens": 16,
         "temperature": 0,
