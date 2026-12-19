@@ -882,3 +882,49 @@ kernel bodies themselves (labels per round at 18K/2col: qkvz 1384, out 1152, del
 conv 239, ba 11.5 µs; the family ablation's share is ≈ 20 % of the round wall), which is
 `tools/tune/` geometry territory — `TUNE_DELTA` / `TUNE_GNORM` with the `window_ab` referee and the
 VGPR/spill census the geometry addendum asked for — not launch fusion.
+
+### Geometry-sweep verdict: 256x2 is bit-exact and genuinely faster in the window, flat at the endpoint — the GDN theme closes
+
+The last lever before closing the theme (piece 2's verdict pointed here: kernel-body geometry,
+`tools/tune/`, the VGPR/spill census). Ran the full harness on 2026-12-19
+(`bench/results/KT-20261219`): screen of 480 specializations, two `window_ab` processes
+(`AB_SET=delta`, paired rounds, four widths), then the auto-gates on the fastest qualifying shape.
+
+The cardless census first (`tools/shaderstats.sh`, RADV null winsys): all 22 GDN window configs —
+the shipped `gdn_delta_win`/`gdn_gnorm`, `preload`, 16 `xp_gdn_delta_win` shapes, 3 `xp_gdn_gnorm`
+shapes — compile to 96 VGPRs, 0 spills, 16 waves per SIMD. Nothing spills, occupancy is identical
+everywhere, so the sweep tests pure scheduling shape, and the geometry addendum's "faster-but-
+spilling is a false win on RDNA" cannot fire here.
+
+Bit-exactness held everywhere: `check_delta` in both processes reproduced every output bit (7
+windows, 19 columns of logits and residuals each, 4,873,728 values per shape) for all 19 shapes.
+The pass rule (3-column saving ≥ 0.5 % and 1-column delta nonpositive in each process) qualified
+`32x2`, `32x8`, `128x2` and `256x2`; `64x2` had the best 3-column saving (1.46 / 1.43 %) but was
+vetoed by its 1-column delta (+4 / +6 µs) — the veto working as designed. The `norm` shapes were
+all vetoed by their 1-column deltas; the gnorm geometry stands as shipped. The `128x8` control
+(duplicate of the default) measured −0.28 / −0.25 % — the noise floor of the referee.
+
+`256x2` (256 threads per workgroup, 2 rows per wave, grid `[8, 32, 1]` instead of `[4, 32, 1]` ×
+128) was the fastest qualifying shape and passed its auto-gates: `mv_cols` with `GDN_WIN=256x2`
+and `window_vs_steps` at Q8_0 K/V — 0 differing positions. In the window it is real: −90 / −96 µs
+at 3 columns (−1.26 / −1.34 %), −67 / −75 µs at 4, −25 / −24 µs at 1, +21 / +17 µs at 2.
+
+The endpoint did not take it. Step 7 (`round_profile`, both arms from the same kernel-tuning
+build): `gdn_delta_win` improved consistently — −2.96 / −4.79 / −3.10 / −4.45 % (1057→1026,
+1103→1050, 1058→1025, 1101→1052 µs per round at 20K 2/3 col and 240K 2/3 col) — but
+`gdn_gnorm` regressed by the same order in all four cells (+5.21 / +10.08 / +5.24 / +9.04 %,
+574→604, 513→564, 572→602, 518→564 µs), a kernel whose shape did not change; the mechanism is
+unresolved (scheduling interaction behind the barrier, or timing attribution under overlap). The
+round wall came out mixed inside its band: +0.74 / −0.20 / −0.30 / −0.63 %, the window GPU span
++0.63 / −0.17 / −0.26 / −0.50 %, and untouched kernels (`mvr_iq4_xs`, `mvr_q4_k`) swung ±1.2–1.4 %
+in both directions across the same cells.
+
+**Verdict: the window-level 1.3 % does not survive the endpoint; the GDN theme closes.** The stop
+rule is the same one that rejected pieces 1–2 — the endpoint is the referee, and the round did not
+move. `256x2` stays a benchmark-only shape behind `kernel-tuning` (it already is); the shipped
+geometry — 128 threads × 8 rows × grid `[4, 32, 1]` — is kept, and with the norm veto the whole
+`GDN_WIN` trial space has now been measured end to end. Third measured negative of the session
+(MV_COLZ, GDN_CONV_BA, 256x2), each bit-exact and each rejected at the same referee. The GDN mass
+(qkvz 1380, out 1150, delta 1055, gnorm 570 µs per round at 18K/2col; ≈ 20 % of the round wall at
+≤20K, ≈ 6 % at 240K) does not yield to launch fusion or workgroup geometry; what is left for it is
+kernel-body work with a different premise (e.g. the qkvz/out mat-vec shapes), not this theme.

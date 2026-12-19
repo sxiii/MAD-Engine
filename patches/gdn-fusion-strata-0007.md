@@ -354,3 +354,28 @@ Design and gates unchanged; nothing built.
   wall at ≤20K and ≈ 5 % at 240K. The remaining levers are kernel-body geometry —
   `tools/tune/`, `TUNE_DELTA` / `TUNE_GNORM`, the `window_ab` referee, the VGPR/spill census the
   geometry addendum asked for — which is a tuning project, not a fusion project.
+
+## Geometry addendum, 2026-12-19 (the remaining lever, measured — the theme closes)
+
+The set's verdict left one lever: kernel-body geometry (`TUNE_DELTA` / `TUNE_GNORM`, the
+`window_ab` referee, the VGPR/spill census). It was run in full on the XTX
+(`bench/results/KT-20261219` + step 7 endpoint profiles).
+
+- **Census:** all 22 GDN window configs (shipped pair, preload, 16 delta shapes, 3 norm shapes)
+  are 96 VGPRs / 0 spills / 16 waves per SIMD — the sweep is pure scheduling shape; nothing is a
+  spilling false win.
+- **Bits:** every one of the 19 shapes reproduced every output bit in both A/B processes
+  (`check_delta`, 4,873,728 values per shape); the fastest qualifier passed `mv_cols` and
+  `window_vs_steps` (Q8_0 K/V) with 0 differing positions.
+- **Window:** pass rule qualified `32x2`, `32x8`, `128x2`, `256x2`; `64x2` (best 3-col, 1.46 %)
+  was vetoed by its 1-column delta; all norm shapes vetoed by 1-column; `128x8` control −0.27 %
+  (noise floor). Winner `256x2`: −1.26 / −1.34 % at 3 columns.
+- **Endpoint:** `gdn_delta_win` −3…−4.8 % in all four cells, `gdn_gnorm` +5…+10 % in all four
+  (unchanged kernel — unresolved interaction), round wall mixed inside its band (+0.74 / −0.20 /
+  −0.30 / −0.63 %). The stop rule fires again: bit-exact, window-real, endpoint-flat.
+
+The shipped geometry stays (128 × 8, grid `[4, 32, 1]`); `256x2` remains benchmark-only behind
+`kernel-tuning`. With this, the whole `GDN_WIN` trial space is measured end to end and the GDN
+theme closes: three measured negatives (MV_COLZ, GDN_CONV_BA, 256x2), each bit-exact, each
+rejected by the endpoint referee. The remaining GDN mass would need kernel-body work with a
+different premise, not launch fusion or workgroup geometry. (PROGRESS.md, geometry-sweep verdict.)
