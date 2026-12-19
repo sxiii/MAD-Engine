@@ -334,7 +334,8 @@ most often needed:
 | Flag | Meaning |
 | --- | --- |
 | `--model FILE` | the first shard, if it is not in one of the places the engine looks in |
-| `--ctx 65536 \| 131072 \| 262144` | context size (default 131072). `16384` and `32768` start as well and leave more VRAM to the desktop; they have not been measured |
+| `--ctx N` | context size (default 131072): `16384`–`262144`, plus the large single-seat sizes `307200`, `524288`, `1048576` — above 262144 the K/V history grows in host RAM. `16384` and `32768` start as well and leave more VRAM to the desktop; they have not been measured |
+| `--seqs 1\|2` | resident sequences sharing one context's card memory (default 1). Either `--seqs 2` or `--ctx` over 262144, not both: the on-card K/V ring is split between the two seats, and above 262144 there is no ring left to split — the server refuses the combination at startup |
 | `--host ADDR`, `--port N` | where to listen (127.0.0.1, 8090) |
 | `--device INDEX\|NAME`, `--list-devices` | which card to open, if the default (the RDNA3 card with the most VRAM) is not the right one |
 | `--spec 0…3` | speculation depth with the model's own MTP block (default 2) |
