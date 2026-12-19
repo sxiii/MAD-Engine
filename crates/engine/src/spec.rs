@@ -40,6 +40,8 @@ mod depth;
 pub use depth::Depth;
 mod accept;
 pub use accept::{Verdict, column_draws, commit_draws, verdict};
+mod tree;
+pub use tree::{tree_column_draws, tree_verdict};
 mod session;
 mod side;
 #[cfg(feature = "probe4")]

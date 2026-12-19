@@ -68,7 +68,7 @@ pub fn commit_draws(rng: Option<&mut Mt19937>, n: usize) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     const EOG: u32 = 99;
@@ -122,7 +122,7 @@ mod tests {
 
     /// Synthetic target over a small vocabulary: the distribution after a sequence depends on its last
     /// two tokens; token 7 ends the generation.
-    fn target(seq: &[u32]) -> [f64; 8] {
+    pub(crate) fn target(seq: &[u32]) -> [f64; 8] {
         let n = seq.len();
         let (a, b) = (seq[n - 1] as u64, seq[n.saturating_sub(2)] as u64);
         let mut h = a.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ b.wrapping_mul(0xc2b2_ae3d_27d4_eb4f);
@@ -140,7 +140,7 @@ mod tests {
         p.map(|x| x / s)
     }
 
-    fn sample(p: &[f64; 8], rnd: f64) -> u32 {
+    pub(crate) fn sample(p: &[f64; 8], rnd: f64) -> u32 {
         let mut acc = 0.0;
         for (i, &x) in p.iter().enumerate() {
             acc += x;
@@ -152,7 +152,7 @@ mod tests {
     }
 
     /// Greedy drafter that agrees with the target's mode most of the time and is wrong otherwise.
-    fn draft(seq: &[u32]) -> u32 {
+    pub(crate) fn draft(seq: &[u32]) -> u32 {
         let p = target(seq);
         let mode = (0..8).max_by(|&i, &j| p[i].total_cmp(&p[j])).unwrap() as u32;
         if seq.len().is_multiple_of(5) {
@@ -162,7 +162,7 @@ mod tests {
         }
     }
 
-    fn plain(seed: u32, n: usize) -> Vec<u32> {
+    pub(crate) fn plain(seed: u32, n: usize) -> Vec<u32> {
         let mut rng = Mt19937::new(seed);
         let mut seq = vec![3u32];
         while seq.len() - 1 < n && *seq.last().unwrap() != 7 {
