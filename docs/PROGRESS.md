@@ -788,3 +788,27 @@ weights are read once per column (≈ 0.4 µs of extra traffic at four columns �
   `window_vs_steps` with the switch on — and the design's measurement (`round_profile` at 19000 and
   262144, off vs on) are scripted as `tools/card-20261219/step5-colz.sh`. The engine was not run
   with a model this session.
+
+### Step 5 verdict (card): the bits hold, the column grid as built is a regression — gated, re-measurement scripted
+
+- **Bit gates green with `MV_COLZ=1`**: `mv_cols` (all seven skeleton shape families × 2/3/4 columns
+  bit-identical to the single-column calls) and `window_vs_steps` (1423 windows, 3633 columns, 0
+  positions differing from plain decoding). The construction claim held.
+- **The measurement did not**: the round regressed +7.5 % / +12.7 % at 18000 (2/3 columns) and
+  +5.7 % / +9.1 % at 240000. The per-dispatch table localised it at once: `mv_q6_k` — the
+  multi-column Q6_K head product, one dispatch — went 496 → 952 µs (2 col) and 536 → 1405 µs
+  (3 col), and the head family with it (465 → 911, 518 → 1358 µs). The column grid re-reads the
+  head's weights once per column; at its size that is hundreds of MB of extra traffic. The design's
+  target — the 64-row beta/alpha — showed **no** gain underneath: the gdn family stayed flat
+  (1352 → 1366, 1393 → 1389 µs). MAD's ba product is ≈ 15 µs per layer on a 32-workgroup grid that
+  was never the bottleneck; Strata's 4.5× on their a/b did not transfer.
+- **Response**: `COLZ` is gated to small-rows products (`COLZ_MAX_ROWS = 256` — the beta/alpha and
+  its neighbours; the head product can no longer take it). The gate is committed (`8ec35e8`) with
+  `step5b-colz2.sh`: the bit gates again, the ≤20K off/on re-measurement, and 240K on-only (must be
+  back at step5's base). If the gated measurement shows no ba gain — the expectation from the flat
+  gdn family — the piece closes as measured-no-lever and the fusion set moves to piece 2 (the
+  conv + a/b fusion into one launch, which removes a barrier and a device-memory round trip rather
+  than re-shaping a grid).
+- Side observation from `mv_cols` (unchanged by this): the dense-rows kernels (`mvd_q5_k`,
+  `mvd_q8_0`) beat the skeleton at every column count on the GDN shapes (qkvz 27.3 vs 70.5 µs at
+  4 columns) — the skeleton is the right fallback, the rows kernels carry the serving path.
