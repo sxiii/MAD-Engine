@@ -5,6 +5,10 @@
 // this window's columns: each thread first commits the accepted prefix of the previous window (n = step
 // word 2 columns whose conv inputs sit in `store`), then computes this window's columns from
 // [history | x_0 .. x_cols-1] and leaves its own conv inputs in `store` for the next commit.
+// TODO R3 (tree window): word 3 = 1 makes the commit walk the commit path (step words 8..11) instead of
+// columns 0..n, and word 13 = 1 makes the window columns a tree [id, d1, d1', d2]: each column's 4-tap
+// conv reads the three inputs three apart behind it in its own branch (the alt behind [id, ...], d2 behind
+// [id, d1, ...]).
 #include "common.glsl"
 layout(local_size_x = 256) in;
 layout(push_constant, scalar) uniform P {
@@ -34,6 +38,7 @@ float wg_sum(float v) {
 void main() {
     uint base = gl_WorkGroupID.x * 2048u, t = gl_LocalInvocationIndex;
     uint n = min(p.step.v[2], 4u);
+    uint tree = p.step.v[13];
     precise float xs[4][8], vs[4][8];
     for (uint col = 0u; col < p.cols; col++) {
         precise float kv[8], qv[8], vv[8];
@@ -62,11 +67,22 @@ void main() {
             xs[col][j] = vv[j] * rg * p.nc.v[base + t + 256u * j];
         }
     }
+    // the tree window's conv taps (step word 13): s = [history(9) | x_0 .. x_cols-1], the taps are
+    // three apart behind the column in its own branch — the alt (col 2) behind [id, ...] like d1
+    // (col 1), d2 (col 3) behind [id, d1, ...]
+    const uint UP0[4] = uint[4](0u, 1u, 1u, 2u);
+    const uint UP1[4] = uint[4](3u, 4u, 4u, 5u);
+    const uint UP2[4] = uint[4](6u, 7u, 7u, 8u);
+    const uint UP3[4] = uint[4](9u, 10u, 11u, 12u);
     [[unroll]] for (uint j = 0u; j < 8u; j++) {
         uint c = base + t + 256u * j;
         precise float h[13], s[13];
         [[unroll]] for (uint k = 0u; k < 9u; k++) h[k] = p.win.v[k * 8192u + c];
-        for (uint i = 0u; i < 4u; i++) h[9u + i] = i < n ? p.store.v[8192u * i + c] : 0.0;
+        for (uint i = 0u; i < 4u; i++) {
+            // the previous window's commit path (step words 8..11) when it was a tree window (word 3)
+            uint col = i < n && p.step.v[3] == 1u ? p.step.v[8u + i] : i;
+            h[9u + i] = i < n ? p.store.v[8192u * col + c] : 0.0;
+        }
         for (uint k = 0u; k < 9u; k++) s[k] = h[n + k];
         if (n > 0u)
             for (uint k = 0u; k < 9u; k++) p.win.v[k * 8192u + c] = s[k];
@@ -78,8 +94,20 @@ void main() {
             }
         }
         for (uint col = 0u; col < p.cols; col++) {
-            precise float y = float(p.cw.v[4u * c]) * s[col] + float(p.cw.v[4u * c + 1u]) * s[col + 3u]
-                    + float(p.cw.v[4u * c + 2u]) * s[col + 6u] + float(p.cw.v[4u * c + 3u]) * s[col + 9u];
+            uint t0, t1, t2, t3;
+            if (tree == 1u) {
+                t0 = UP0[col];
+                t1 = UP1[col];
+                t2 = UP2[col];
+                t3 = UP3[col];
+            } else {
+                t0 = col;
+                t1 = col + 3u;
+                t2 = col + 6u;
+                t3 = col + 9u;
+            }
+            precise float y = float(p.cw.v[4u * c]) * s[t0] + float(p.cw.v[4u * c + 1u]) * s[t1]
+                    + float(p.cw.v[4u * c + 2u]) * s[t2] + float(p.cw.v[4u * c + 3u]) * s[t3];
             precise float conv = y / (1.0 + exp(-y));
             p.res.v[8192u * col + c] += vs[col][j] + conv;
         }

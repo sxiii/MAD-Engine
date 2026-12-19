@@ -6,6 +6,9 @@
 // the accepted prefix of the previous window: n = step word 2 columns whose raw conv inputs sit in `store`
 // (win = last 3 of [win | store[0..n)]), then computes this window's columns from [win | x_0 .. x_cols-1]
 // and leaves its own raw inputs in `store` for the next commit.
+// TODO R3 (tree window): word 3 = 1 makes the commit walk the commit path (step words 8..11) instead of
+// columns 0..n, and word 13 = 1 makes the window columns a tree [id, d1, d1', d2]: each column's 4-tap
+// conv reads the three inputs before it in its own branch (d1' behind [id, ...], d2 behind [id, d1, ...]).
 #include "common.glsl"
 layout(local_size_x = 128) in;
 layout(push_constant, scalar) uniform P {
@@ -25,9 +28,14 @@ shared float part[16];
 void main() {
     uint c = gl_GlobalInvocationID.x;
     uint n = min(p.step.v[2], 4u);
+    uint tree = p.step.v[13];
     float h[7];
     h[0] = p.win.v[c]; h[1] = p.win.v[8192u + c]; h[2] = p.win.v[16384u + c];
-    for (uint i = 0u; i < 4u; i++) h[3u + i] = i < n ? p.store.v[8192u * i + c] : 0.0;
+    for (uint i = 0u; i < 4u; i++) {
+        // the previous window's commit path (step words 8..11) when it was a tree window (word 3)
+        uint col = i < n && p.step.v[3] == 1u ? p.step.v[8u + i] : i;
+        h[3u + i] = i < n ? p.store.v[8192u * col + c] : 0.0;
+    }
     float s[7];
     s[0] = h[n]; s[1] = h[n + 1u]; s[2] = h[n + 2u];
     if (n > 0u) {
@@ -42,12 +50,31 @@ void main() {
             p.store.v[8192u * i + c] = s[3u + i];
         }
     }
+    // the tree window's conv taps (step word 13): the three inputs before the column in its own
+    // branch — s = [win(3) | x_0 .. x_cols-1], the tree's columns continue from column 0 (the alt)
+    // or column 1 (d2), never from the column before them
+    const uint TT0[4] = uint[4](0u, 1u, 1u, 2u);
+    const uint TT1[4] = uint[4](1u, 2u, 2u, 3u);
+    const uint TT2[4] = uint[4](2u, 3u, 3u, 4u);
+    const uint TT3[4] = uint[4](3u, 4u, 5u, 6u);
     for (uint col = 0u; col < p.cols; col++) {
+        uint t0, t1, t2, t3;
+        if (tree == 1u) {
+            t0 = TT0[col];
+            t1 = TT1[col];
+            t2 = TT2[col];
+            t3 = TT3[col];
+        } else {
+            t0 = col;
+            t1 = col + 1u;
+            t2 = col + 2u;
+            t3 = col + 3u;
+        }
         float y = 0.0;
-        y += p.w.v[4u * c] * s[col];
-        y += p.w.v[4u * c + 1u] * s[col + 1u];
-        y += p.w.v[4u * c + 2u] * s[col + 2u];
-        y += p.w.v[4u * c + 3u] * s[col + 3u];
+        y += p.w.v[4u * c] * s[t0];
+        y += p.w.v[4u * c + 1u] * s[t1];
+        y += p.w.v[4u * c + 2u] * s[t2];
+        y += p.w.v[4u * c + 3u] * s[t3];
         float u = y / (1.0 + exp(-y));
         if (gl_WorkGroupID.x < 32u) { // uniform per workgroup
             float ss = subgroupAdd(u * u);

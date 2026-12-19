@@ -5,6 +5,10 @@
 // commit, only if n > 0), then this window's columns run on the row in registers and only write o.
 //   beta = sigmoid(ba[j]);  decay = exp(softplus(ba[32 + j] + dt_bias[j]) · a[j])
 //   s = decay · S_r;  d = (v_r − s·k) · beta;  S_r = s + k d;  o_r = (S_r · q) / sqrt(128)
+// TODO R3 (tree window, only in the shipping build — the benchmark variants do not define TREE_WIN):
+// word 3 = 1 makes the commit walk the commit path (step words 8..11) instead of columns 0..n, and
+// word 13 = 1 makes the window columns a tree [id, d1, d1', d2]: each column continues from its
+// parent's snapshot (d1 and the alt from column 0, d2 from column 1), not from the previous column.
 #include "common.glsl"
 #extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
 #ifdef TUNE_DELTA
@@ -27,6 +31,11 @@ layout(push_constant, scalar) uniform P {
     uint cols;
     uint pad;
 } p;
+#ifdef TREE_WIN
+// The tree window [id, d1, d1', d2]'s parent map: column i (i >= 1) continues from the state column
+// 0, 0 or 1 produced (d1 and the alt sit at the same position behind id; d2 behind d1).
+const uint TREE_PAR[3] = uint[3](0u, 0u, 1u);
+#endif
 void gate(F32Buf ba, uint col, uint j, out float beta, out float decay) {
     beta = 1.0 / (1.0 + exp(-ba.v[64u * col + j]));
     precise float sx = ba.v[64u * col + 32u + j] + p.dt_bias.v[j];
@@ -36,6 +45,11 @@ void gate(F32Buf ba, uint col, uint j, out float beta, out float decay) {
 void main() {
     uint j = gl_WorkGroupID.y, h = j % 16u, lane = gl_SubgroupInvocationID;
     uint n = min(p.step.v[2], 4u);
+#ifdef TREE_WIN
+    uint tcommit = p.step.v[3]; // 1: the previous window's commit walks its path (words 8..11)
+    uint tree = p.step.v[13];   // 1: this window is the tree [id, d1, d1', d2]
+    uint col_c[4];
+#endif
 #ifdef PRELOAD_DELTA
     // Experimental 128x4 schedule. Bring all four independent state rows in
     // before calculating the gates. Preserve the step's arithmetic below.
@@ -47,8 +61,14 @@ void main() {
     float beta_c[4], decay_c[4], beta_n[4], decay_n[4];
     vec4 k_c[4], k_n[4], q_n[4];
     for (uint i = 0u; i < n; i++) {
-        gate(p.st_ba, i, j, beta_c[i], decay_c[i]);
-        k_c[i] = p.st_qkv.v[2048u * i + 512u + h * 32u + lane];
+#ifdef TREE_WIN
+        uint col = tcommit == 1u ? p.step.v[8u + i] : i;
+        col_c[i] = col;
+#else
+        uint col = i;
+#endif
+        gate(p.st_ba, col, j, beta_c[i], decay_c[i]);
+        k_c[i] = p.st_qkv.v[2048u * col + 512u + h * 32u + lane];
     }
     for (uint i = 0u; i < p.cols; i++) {
         gate(p.ba, i, j, beta_n[i], decay_n[i]);
@@ -75,17 +95,43 @@ void main() {
         for (uint i = 0u; i < n; i++) {
             s = s * decay_c[i];
             float kv = subgroupAdd(dot(s, k_c[i]));
+#ifdef TREE_WIN
+            float d = (vc.v[8192u * col_c[i] + j * 128u + r] - kv) * beta_c[i];
+#else
             float d = (vc.v[8192u * i + j * 128u + r] - kv) * beta_c[i];
+#endif
             s += k_c[i] * d;
         }
         if (n > 0u) p.s.v[idx] = s;
-        for (uint i = 0u; i < p.cols; i++) {
-            s = s * decay_n[i];
-            float kv = subgroupAdd(dot(s, k_n[i]));
-            float d = (vn.v[8192u * i + j * 128u + r] - kv) * beta_n[i];
-            s += k_n[i] * d;
-            float o = subgroupAdd(dot(s, q_n[i]));
-            if (lane == 0u) p.o.v[4096u * i + j * 128u + r] = o * (1.0 / sqrt(128.0));
+#ifdef TREE_WIN
+        if (tree == 0u)
+#endif
+        {
+            for (uint i = 0u; i < p.cols; i++) {
+                s = s * decay_n[i];
+                float kv = subgroupAdd(dot(s, k_n[i]));
+                float d = (vn.v[8192u * i + j * 128u + r] - kv) * beta_n[i];
+                s += k_n[i] * d;
+                float o = subgroupAdd(dot(s, q_n[i]));
+                if (lane == 0u) p.o.v[4096u * i + j * 128u + r] = o * (1.0 / sqrt(128.0));
+            }
         }
+#ifdef TREE_WIN
+        else {
+            // the tree's columns are not a chain: each continues from its parent's snapshot (the
+            // committed state for column 0), the per-column arithmetic is the chain's
+            vec4 s_snap[4];
+            for (uint i = 0u; i < p.cols; i++) {
+                vec4 sp = i == 0u ? s : s_snap[TREE_PAR[i - 1u]];
+                sp = sp * decay_n[i];
+                float kv = subgroupAdd(dot(sp, k_n[i]));
+                float d = (vn.v[8192u * i + j * 128u + r] - kv) * beta_n[i];
+                sp += k_n[i] * d;
+                s_snap[i] = sp;
+                float o = subgroupAdd(dot(sp, q_n[i]));
+                if (lane == 0u) p.o.v[4096u * i + j * 128u + r] = o * (1.0 / sqrt(128.0));
+            }
+        }
+#endif
     }
 }

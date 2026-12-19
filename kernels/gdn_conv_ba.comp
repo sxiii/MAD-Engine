@@ -5,13 +5,14 @@
 // GDN causal conv + SiLU + L2 norm of q and k, and the 64-row beta/alpha product, in one launch —
 // the GDN fusion set's piece 2 (`GDN_CONV_BA`; patches/gdn-fusion-strata-0007.md, Strata-0007's
 // conv+a/b fold). Grid (80, 1, 1) × 128 threads: workgroups 0..63 run the gdn_conv_win body
-// verbatim — one thread per conv channel, the lazy commit of the conv window unchanged — and
-// workgroups 64..79 run the beta/alpha product the mv_q8_0 skeleton dispatch used to: 16 workgroups
-// × 4 waves, one wave per row of the 64-row Q8_0 product, lane = one 64-weight unit, the skeleton's
-// xor-shuffle reduction tree. NCOL (the sequence's columns) is a spec constant as in the skeleton,
-// so every column keeps the single-column pipeline's arithmetic and the bits cannot move. The conv
-// output layout (st_qkv / qkv, 8192 floats per column) is the contract; this kernel only changes
-// who writes it.
+// verbatim — one thread per conv channel, the lazy commit of the conv window unchanged (plus the
+// R3 tree branch: the commit walks the step's commit path when word 3 = 1, the conv taps follow
+// the column's branch when word 13 = 1) — and workgroups 64..79 run the beta/alpha product the
+// mv_q8_0 skeleton dispatch used to: 16 workgroups × 4 waves, one wave per row of the 64-row
+// Q8_0 product, lane = one 64-weight unit, the skeleton's xor-shuffle reduction tree. NCOL (the
+// sequence's columns) is a spec constant as in the skeleton, so every column keeps the
+// single-column pipeline's arithmetic and the bits cannot move. The conv output layout
+// (st_qkv / qkv, 8192 floats per column) is the contract; this kernel only changes who writes it.
 #include "common.glsl"
 layout(local_size_x = 128) in;
 layout(constant_id = 0) const uint NCOL = 1;
@@ -45,12 +46,17 @@ vec4 x4c(uint c, uint i) {
 
 void main() {
     if (gl_WorkGroupID.x < 64u) {
-        // the gdn_conv_win body, verbatim
+        // the gdn_conv_win body, verbatim (plus the R3 tree branch: the commit walks the step's
+        // commit path when word 3 = 1, the conv taps follow the column's branch when word 13 = 1)
         uint c = gl_GlobalInvocationID.x;
         uint n = min(p.step.v[2], 4u);
+        uint tree = p.step.v[13];
         float h[7];
         h[0] = p.win.v[c]; h[1] = p.win.v[8192u + c]; h[2] = p.win.v[16384u + c];
-        for (uint i = 0u; i < 4u; i++) h[3u + i] = i < n ? p.store.v[8192u * i + c] : 0.0;
+        for (uint i = 0u; i < 4u; i++) {
+            uint col = i < n && p.step.v[3] == 1u ? p.step.v[8u + i] : i;
+            h[3u + i] = i < n ? p.store.v[8192u * col + c] : 0.0;
+        }
         float s[7];
         s[0] = h[n]; s[1] = h[n + 1u]; s[2] = h[n + 2u];
         if (n > 0u) {
@@ -65,12 +71,30 @@ void main() {
                 p.store.v[8192u * i + c] = s[3u + i];
             }
         }
+        // the tree window's conv taps (step word 13), as in gdn_conv_win: the three inputs before
+        // the column in its own branch
+        const uint BT0[4] = uint[4](0u, 1u, 1u, 2u);
+        const uint BT1[4] = uint[4](1u, 2u, 2u, 3u);
+        const uint BT2[4] = uint[4](2u, 3u, 3u, 4u);
+        const uint BT3[4] = uint[4](3u, 4u, 5u, 6u);
         for (uint col = 0u; col < p.cols; col++) {
+            uint t0, t1, t2, t3;
+            if (tree == 1u) {
+                t0 = BT0[col];
+                t1 = BT1[col];
+                t2 = BT2[col];
+                t3 = BT3[col];
+            } else {
+                t0 = col;
+                t1 = col + 1u;
+                t2 = col + 2u;
+                t3 = col + 3u;
+            }
             float y = 0.0;
-            y += p.w.v[4u * c] * s[col];
-            y += p.w.v[4u * c + 1u] * s[col + 1u];
-            y += p.w.v[4u * c + 2u] * s[col + 2u];
-            y += p.w.v[4u * c + 3u] * s[col + 3u];
+            y += p.w.v[4u * c] * s[t0];
+            y += p.w.v[4u * c + 1u] * s[t1];
+            y += p.w.v[4u * c + 2u] * s[t2];
+            y += p.w.v[4u * c + 3u] * s[t3];
             float u = y / (1.0 + exp(-y));
             if (gl_WorkGroupID.x < 32u) { // uniform per workgroup
                 float ss = subgroupAdd(u * u);
