@@ -367,3 +367,36 @@ The order in `IDEAS.md`: per-window expert log (few lines beside
 - The pre-existing working-tree changes (`heat.json` modified, the untracked
   `tools/run-qwen4-*` scripts and `tools/tensor-dump/tensor-dump-rdna3`) were
   again left as they were and are not part of this pass's commit.
+
+## Addendum, 2026-12-19 (eleventh pass — the Carnelian delta, the VBIOS triage rule, and the head-parity check)
+
+- **What was done**: a web pass (DDG on the first query — it flaked on the second, as in
+  passes eight and ten — plus direct pulls: the Carnelian commit log since the 12-07 read,
+  Carnelian issue #16 in full, the caminus 0.4.0 checklist, the stew675 r566–r568 delta, and
+  the arXiv API over MoE-speculative queries; the http arXiv export endpoint went silent this
+  pass, https worked).
+- **Recorded in `IDEAS.md` §"Eleventh pass"** (items 65–70): the Carnelian decode delta
+  checked against MAD's own head profile first — **MAD's output head is already at ≈ 81.5 %
+  of spec bandwidth (533 µs / 0.417 GB), at or above Carnelian's tuned 80.6 %**, which retires
+  the head as a suspicion (item 65); the **RX 7900 XTX VBIOS auto-boost root cause** (stock
+  `OD_SCLK` 2935 MHz above boost, `dpm=auto` to 3117–3121 MHz → silent corruption /
+  `device lost` on short bursts) as a card-level triage rule for MAD's Vulkan stack too, plus
+  the register-budget-before-toolchain-bump gate (item 66); the caminus physical-limit
+  acceptance bar as methodology confirmation (item 67); **LuckySpec** — the sixth citation of
+  the union-growth premise, an exactness reject as a lever, but its zero-cost window-core
+  reuse is external validation of MVR_DEDUP's first place on the card list (item 68); the
+  sibling-architecture **transfer rule** — step-time gains can vanish at the trajectory level,
+  so the free-running bench at unchanged acceptance is the only referee (item 69); and the
+  stew675 A6 delta in one line (item 70).
+- **Patch doc**: `patches/gdn-fusion-strata-0007.md` gains the eleventh-pass evidence addendum
+  (the transfer rule; the head-parity check keeping the head out of the fusion remainder).
+  Design and gates unchanged; nothing in `patches/` is referenced by the engine.
+- **No engine code change this pass** — the same stop rule as the eighth through tenth: no new
+  lever survived triage, and every remaining item on the card-session list needs a card
+  measurement. The card was not touched, no model was run. The 600 plan is unchanged:
+  O2 per-window run → GDN fusion set → R3 tree → I2/S5(c).
+- **Build verified**: `cargo check --workspace` green this pass; no Rust source was changed,
+  so the engine binary is untouched.
+- The pre-existing working-tree changes (`heat.json` modified, the untracked `tools/run-qwen4-*`
+  scripts and `tools/tensor-dump/tensor-dump-rdna3`) were again left as they were and are not
+  part of this pass's commit.

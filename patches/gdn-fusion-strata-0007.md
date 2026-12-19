@@ -243,3 +243,27 @@ gates pass, and their hyper-connection share (2.38 ms, second largest) is what
 MAD's K5 fused mixers already absorbed — confirmation K5 was the right early
 pick, and a warning that any fusion piece which re-opens hc arithmetic is
 re-doing settled work. Design and gates unchanged; nothing built.
+
+## Evidence addendum, 2026-12-19 (eleventh web pass — the transfer rule and the head-parity check)
+
+Two eleventh-pass findings touch this patch's measurement protocol, not its design
+(IDEAS.md items 65 and 69):
+
+1. **A step-time gain is not a tok/s gain until a free-running bench reproduces it.**
+   arXiv:2612.19754 ("When Step-Level Gains Vanish"), on a sibling GDN+MoE 35B-A3B
+   class model, reports forced/teacher-forced step gains of +19.7 % with the
+   free-running accepted length invariant and no holdout wall-time gain. Every
+   fusion piece in this patch is a step-time project; the protocol already ends at
+   the B7 free-running bench, and that ending is now load-bearing: a piece that
+   passes its bit-exactness and `window_ab` gates but does not move the
+   free-running median at unchanged acceptance is a rejected piece, whatever the
+   profiler said.
+2. **The output head is not a fusion target on this card.** MAD's head GEMV
+   measures 533 µs against 0.417 GB (B2 profile, `research/00` weight table) =
+   ≈ 81.5 % of the 960 GB/s spec — at or above the best externally reported tuned
+   head on the same chip (Carnelian `STRATA_Q6_RDNA_WIDE`, 758 GB/s / 80.6 %,
+   IDEAS item 65). No fusion piece of this patch should budget any of its
+   remainder to the head; the remainder lives in the trunk, which is what this
+   patch already claims.
+
+Design, piece list and gates unchanged; nothing built.
