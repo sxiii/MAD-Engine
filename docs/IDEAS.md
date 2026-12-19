@@ -815,3 +815,14 @@ the pair with `mvd_q8_0` −5…−52 µs/round, the round wall never worse than
 the old shape is one env line away (`MVD8_RPG=16 MVD8_WG=256 MVD8_WAVE=32`). PROGRESS.md carries
 the full record. The exp_down candidate (+3.85 %, `test-window`) remains the routed-expert
 theme's opening move.
+
+### The routed-expert theme closes (2026-12-19, step 13)
+
+The shapes sweep's `exp_down` winner (dedup:wave64:wg256:rpg128, +3.85 % warm) went through the
+full gate-and-endpoint protocol with a decomposition probe. Bit gates green, endpoint negative: the
+candidate as swept is worse in all four cells (the global wave64 ride-along costs the skeleton
+`mv_q8_0` family +109…+132 µs/round), and the pure dedup+rpg probe is mixed-signed with no lever.
+Warm +3.85 % did not survive cold streaming. exp_down closes as a measured negative; the
+routed-family knob space is exhausted at this depth (PROGRESS.md carries the table). What remains
+for the routed mass (≈ 23 % of the round at 20K) is structural, not knobs: per-window expert runs
+(O2, `--expert-windows` is built) or the tree (R3).

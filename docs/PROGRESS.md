@@ -967,3 +967,37 @@ K6 historical joint decision it replaces; `tools/tune/metrics.py`'s ROWS baselin
 the session's first candidate whose target kernel and endpoint both moved — against three measured
 negatives (MV_COLZ, GDN_CONV_BA, 256x2), which is what the endpoint referee is for. The knob
 remembers the old shape: `MVD8_RPG=16 MVD8_WG=256 MVD8_WAVE=32` restores it.
+
+### The routed-expert knob retune is rejected at the endpoint — exp_down closes as a measured negative
+
+The shapes sweep's `exp_down` winner (`mvr_q4_k` dedup:wave64:wg256:rpg128, +3.85 % warm at 3
+columns, verdict `test-window`) got its own gate-and-endpoint run (step 13), with two candidates
+because the winner rides two changes: **A** as swept (`MVR_DEDUP=1 MVR_RPG_Q4K=128 MV_WAVE=64` —
+the global wave also moves the skeleton mat-vecs and `gdn_qkvz`), **B** the decomposition probe
+(same dedup + rpg, no global wave). The bit gates were green with A: `mv_cols` rows kernels
+consistent, `ssm_out` max |d| 3.58e-7, `window_vs_steps` F16 and Q8_0 — 0 differing positions.
+
+The endpoint rejected both:
+
+| cell | round wall (A / B) | `mvr_q4_k` (A / B) | `mv_q8_0` (A / B) |
+| --- | --- | --- | --- |
+| 20K 2col | +1.45 / −0.45 % | −27 / −23 µs | +129 / −8 µs |
+| 20K 3col | +3.49 / +0.74 % | +26 / +31 µs | +109 / −77 µs |
+| 240K 2col | +0.49 / −1.07 % | −26 / −18 µs | +129 / −5 µs |
+| 240K 3col | +2.96 / +0.30 % | +45 / +46 µs | +132 / −42 µs |
+
+A is worse in **all four cells**. The target kernel `mvr_q4_k` is mixed (±23…+46 µs, sign flips
+with column count — the sweep's +3.85 % was warm-screening, and cold streaming did not keep it),
+and A's real damage is the ride-along: `mv_q8_0` (the skeleton family on the global wave64)
+regressed +109…+132 µs/round, dwarfing anything the dedup gave back. B isolates that: without the
+wave, `mv_q8_0` is flat (±8…−77 µs) and the round wall is mixed (−0.45/+0.74/−1.07/+0.30 %) — no
+consistent lever in either direction. The `moe_combine`/`swiglu` label spans shifted hugely under
+both arms (998→681/445 µs); scheduling/attribution artifacts of the round wall moving, not real
+family wins — the round wall is the truth, and it says no.
+
+**Verdict: exp_down closes as a measured negative.** The routed-family knob space is exhausted at
+this depth: dedup+rpg128 bit-exact but no endpoint lever, and the wave64 ride-along actively costs.
+Against the shipped `slots, wg256, rpg64, wave32`. Fourth measured negative of the session (MV_COLZ,
+GDN_CONV_BA, 256x2, exp_down) and one shipped win (the mvd8 retune) — the endpoint referee earned
+its keep. Step 12 also confirmed the retune's default wiring end-to-end without any env: GDN-out
+rows 11.24/11.56/11.95 µs (1–3 col), `window_vs_steps` 0 differing at F16 and Q8_0.
