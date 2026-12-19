@@ -74,6 +74,42 @@ pub(crate) struct ConvWinArgs {
 }
 unsafe impl Args for ConvWinArgs {}
 
+/// [`ConvWinArgs`] plus the beta/alpha product's inputs and output (the GDN fusion set's piece 2,
+/// `GDN_CONV_BA`): the Q8_0 `ssm_beta_alpha` weights, the layer input and the `s.ba` output slice of
+/// the sequence. The conv fields keep their offsets, so the conv body reads what it read before.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub(crate) struct ConvBaArgs {
+    pub(crate) step: u64,
+    pub(crate) qkv: u64,
+    pub(crate) w: u64,
+    pub(crate) win: u64,
+    pub(crate) out: u64,
+    pub(crate) store: u64,
+    pub(crate) ba_w: u64,
+    pub(crate) ba_x: u64,
+    pub(crate) ba_out: u64,
+    pub(crate) eps: f32,
+    pub(crate) cols: u32,
+    pub(crate) stride: u32,
+    /// Bytes of one ba row: 2176 = 32 units × 68 B (the Q8_0 64 × 2048 product).
+    pub(crate) ba_rb: u32,
+}
+unsafe impl Args for ConvBaArgs {}
+
+/// The GDN fusion set's piece 2 (`GDN_CONV_BA`; patches/gdn-fusion-strata-0007.md): the window's
+/// conv dispatches also compute the 64-row beta/alpha product, so the `gdn_ba` mat-vec dispatch
+/// goes away. The fused kernel reproduces the mv_q8_0 skeleton's lane arithmetic per (row, column),
+/// so the bits are the dispatch's bit for bit. Off by default; the plain path is kept.
+pub fn gdn_conv_ba() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| match std::env::var("GDN_CONV_BA").as_deref() {
+        Err(_) | Ok("0") => false,
+        Ok("1") => true,
+        Ok(v) => panic!("GDN_CONV_BA = {v}"),
+    })
+}
+
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub(crate) struct DeltaWinArgs {

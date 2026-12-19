@@ -14,6 +14,7 @@ pub struct GdnSeq<'a> {
     pub cols: u32,
 }
 
+mod conv;
 #[cfg(feature = "kernel-tuning")]
 mod grid;
 #[cfg(feature = "kernel-tuning")]
@@ -26,6 +27,9 @@ pub struct GdnKernels {
     pub(crate) norm_silu: Kernel,
     pub(crate) conv_win: Kernel,
     pub(crate) delta_win: Kernel,
+    /// The fused conv+beta/alpha kernel, one pipeline per column count (1..=4); empty unless
+    /// `GDN_CONV_BA` is on (the GDN fusion set's piece 2, [`conv::fuse_ba`]).
+    pub(crate) conv_ba: Vec<Kernel>,
     pub(crate) lora: crate::lora::LoraKernels,
     #[cfg(feature = "kernel-tuning")]
     trials: Vec<(String, Kernel, Grid)>,
@@ -35,6 +39,13 @@ pub struct GdnKernels {
 
 impl GdnKernels {
     pub fn new(gpu: &Gpu) -> Result<GdnKernels> {
+        // the fusion set's piece 2: one pipeline per column count, only with the switch on
+        let mut conv_ba = Vec::new();
+        if crate::gdn::gdn_conv_ba() {
+            for cols in 1..=4 {
+                conv_ba.push(gpu.kernel("gdn_conv_ba", kernels::GDN_CONV_BA, 32, &[cols])?);
+            }
+        }
         let kernels = GdnKernels {
             #[cfg(feature = "kernel-tuning")]
             trials: Vec::new(),
@@ -48,6 +59,7 @@ impl GdnKernels {
             norm_silu: gpu.kernel("gdn_gnorm", kernels::GDN_GNORM, 32, &[0, 1])?,
             conv_win: gpu.kernel("gdn_conv_win", kernels::GDN_CONV_WIN, 32, &[])?,
             delta_win: gpu.kernel("gdn_delta_win", kernels::GDN_DELTA_WIN, 32, &[])?,
+            conv_ba,
             lora: crate::lora::LoraKernels::new(gpu)?,
         };
         #[cfg(feature = "kernel-tuning")]
@@ -237,29 +249,17 @@ impl GdnKernels {
         // the three matvecs of the layer get their own timing labels (the recorded commands are
         // unchanged): round_profile and Timings::by_label can then split qkvz, beta/alpha and out
         r.relabel("gdn_qkvz");
-        mv.record_batch(r, w.ba_ty, w.ba, 2048, w.ba_rb, 64, x, s.ba, &bt(64, 2048));
-        r.relabel("gdn_ba");
+        // the fusion set's piece 2 (`GDN_CONV_BA`): the conv dispatches below also compute the
+        // beta/alpha product, so this mat-vec dispatch and its label go away
+        let fuse = conv::fuse_ba(w);
+        if !fuse {
+            mv.record_batch(r, w.ba_ty, w.ba, 2048, w.ba_rb, 64, x, s.ba, &bt(64, 2048));
+            r.relabel("gdn_ba");
+        }
         r.barrier();
         // the sequences' dispatches of one stage touch disjoint memory: no barrier between them
         for q in seqs {
-            assert_eq!(q.state % 16, 0);
-            let c0 = q.c0 as u64;
-            r.dispatch(
-                &self.conv_win,
-                [64, 1, 1],
-                &ConvWinArgs {
-                    step: q.step,
-                    qkv: s.qkvz + c0 * 12288 * 4,
-                    w: w.conv,
-                    win: GdnState::win(q.state),
-                    out: s.qkv + c0 * 8192 * 4,
-                    store: q.store.raw,
-                    eps,
-                    cols: q.cols,
-                    stride: 12288,
-                    pad: 0,
-                },
-            );
+            conv::record(r, self, w, s, eps, q, x, fuse);
         }
         r.barrier();
         for q in seqs {
@@ -376,6 +376,9 @@ impl GdnKernels {
     pub fn destroy(self, gpu: &Gpu) {
         #[cfg(feature = "kernel-tuning")]
         for (_, k, _) in self.trials {
+            gpu.destroy_kernel(k);
+        }
+        for k in self.conv_ba {
             gpu.destroy_kernel(k);
         }
         for k in [
