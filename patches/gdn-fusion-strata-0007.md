@@ -174,3 +174,52 @@ low-rank form online (67–87 % less state traffic) — "closely matching" is th
 paper's own word; any state compression moves bits, so it cannot pass
 `window_vs_steps` and joins the KL-gate-or-nothing class with item 22's
 pre-scale form.
+
+## Evidence addendum, 2026-12-19 (ninth web pass — the same idea shipped elsewhere, and how)
+
+`stew675/llama-cpp-rdna-boosts` (MIT, HIP, gfx1100/gfx1151/gfx1201) shipped
+**PR #534 / r538 (261215.021)**: eight bit-identical launch folds on the GDN
+verify step with `--spec-type draft-mtp`, on Qwen4-35B-A3B and Flash-Next —
+the same model class this patch targets. Read 2026-12-19 from
+`patches/README.md` and `benchmarks/2026-12-15-pr534-gdn-verify.md`; nothing
+run here.
+
+**The fold list, mapped to this patch's pieces where one exists:**
+
+1. direct conv reads the CONT window transposed and launches at the CONT —
+   shape change only (piece 2's family: who writes the conv output);
+2. tail store into the cache row — elides a store + a hop; **no MAD counterpart
+   yet; candidate piece 7** (check `record_window`'s store copy first);
+3. replay-row form reads the window straight from the cache row (history and
+   window gathers elided) — **no MAD counterpart; candidate piece 8**;
+4. F32 gate/beta rows + beta sigmoid in the conv launch — piece 5's extension
+   (the seventh pass already extended piece 5 from IdioticRemi's pre-op fold);
+5. output gated-norm scan reaching past the verify-width replay stores —
+   piece 4's territory (out-norm shape);
+6. Q8_0 merged gate/beta rows in the same launch — piece 5, quantised variant;
+7./8. pending-input gather batch copied by the conv launch — gather elision,
+   candidate piece 8's second half.
+
+Every fold is a **launch-boundary move, not an arithmetic move** — the same
+bit-identity rule this design is bound by, applied at dispatch granularity.
+
+**The gate discipline this repo uses, which this patch should copy:**
+
+- one commit per fold, each **bit-identical by construction**;
+- each fold has a **default-on kill switch** and a **census counter**;
+- a single **non-vacuity gate** (their `gate-gdn-verify-folds.sh`, gate 70):
+  census > 0 on the default path, every switch drops its own count to 0,
+  default == all-off text, width probes `maxdiff_vs_W8=0`, GPU-fault scan clean.
+  MAD's equivalent: the `window_ab` suite plus a fold census in the record layer
+  and one gate script that runs all folds on/off and diffs the texts.
+
+**The numbers, with the counterweight.** Win: +3.5 % reproduced (2-GPU tensor
+MTP-3, mean 207.2 vs 200.2 t/s); the contributor's single-card **gfx1100 claim
+is +4–6 %** (archived campaign, not re-measured by the maintainer). Counter-
+weight from the same repo's history: the earlier GDN fusion set (PR #444 → r465,
+five patches, `research/04` §B13) was **not reproduced by their own maintainer**
+(+1.3 % with MTP-3 on two R9700 against the claimed +2.6 % on a 7900 XTX). Two
+shipped fusion campaigns on the same model class, one reproduced at +3.5 % and
+one not — which is exactly why this patch's measurement rule (endpoint, B7
+protocol, one piece per commit) stays, and why the expected payoff section
+above keeps its "up to" hedge.

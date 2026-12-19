@@ -357,3 +357,46 @@ verify-MoE session's list now headed by the dedup re-pair.
   never matches the target. MAD's O1 +3.5 % is measured, not modeled, so the
   counterweight does not close R3 — but the positional split must be read
   before any width is chosen.
+
+## Ninth pass, 2026-12-19 (the stew675 RDNA-boosts delta since MAD's last read: r465 → r567)
+
+`research/04` §B12 read `stew675/llama-cpp-rdna-boosts` at its 2026-12-09 state
+(six `WORKLOG.md` entries). The repo has moved since: the patch set re-based onto
+upstream `8e821c729`, restructured into 21 LAYER blocks at r383, and shipped a
+correctness-audit series (A1–A8, 2026-12-15) plus gfx1100 default-on work through
+r567 (2026-12-19). This pass read `README.md`, `patches/README.md` (the amendment
+history and block index), `COMMUNITY-CONFIG.md`, and the two benchmark records
+(`2026-12-15-pr534-gdn-verify.md`, `2026-12-01-r400-mtp-4axis.md`). Same model
+family (`qwen4exp`), same card (`gfx1100`), MIT — ideas and numbers only, as ever.
+
+| # | Finding | Verdict for MAD |
+| --- | --- | --- |
+| 51 | **The GDN MTP verify-step launch folds** (PR #534, r538, 261215.021): eight bit-identical launch folds on the `rs_replay` GDN verify path with `--spec-type draft-mtp` on Qwen4-35B-A3B itself — transposing CONT read, tail store into the cache row, replay-row history/window gather elision, F32 gate/beta + sigmoid in the conv launch, gated-norm scan past the replay stores, Q8_0 merged gate/beta rows, and the pending-input gather batch copied by the conv launch. Every fold carries a default-on kill switch, a census counter, and a non-vacuity gate (gate 70: census > 0 by default, each switch drops its own count to 0); default == all-off text on Q4_K_XL and Flash-Next, `maxdiff_vs_W8=0` width probes, gfx1100/gfx1151 build clean with identical ON/OFF text. Win: +3.5 % reproduced (2-GPU tensor MTP-3, 207.2 vs 200.2 t/s); the contributor's single-card gfx1100 claim is +4–6 % (archived campaign). | The strongest external validation the fusion patch has: the exact idea (`patches/gdn-fusion-strata-0007.md`) shipped, gated and measured on the same model class — and note the folds are **launch-boundary moves, not arithmetic moves**, which is precisely MAD's bit-identity rule. The fold list maps onto MAD's seams (conv+gate/beta ≈ piece 2 + piece 5's extension; tail-store/cache-row and gather-elision have no MAD counterpart yet — candidates for the patch doc's piece list). The census + per-fold kill-switch + non-vacuity discipline is added to the patch doc's gate section. Counterweight recorded honestly: the same repo's earlier GDN fusion set (PR #444 → r465, already in `research/04` §B13) was **not reproduced by their own maintainer** (+1.3 % vs the claimed +2.6 %); the r538 folds were reproduced at +3.5 % on a different deployment, but the endpoint rule stands — MAD measures at the endpoint or not at all. Filed in the patch doc; no engine code. |
+| 52 | **Exact INT8-WMMA on gfx11, default-on** (r557–r559, 261218.010/.012): the gfx11 16-byte fragment map for exact per-32 `Q8_1 × INT8-WMMA` kernels (`Q5_0/Q8_0/IQ4_NL/IQ3_S` dense + fused gate+up+SwiGLU, then the routed `IQ4_NL/IQ4_XS` experts with `MUL_MAT_ID`), default ON on RDNA3/3.5. On **gfx1100**: pp2048/4096 **+7.2 / +7.5 %** vs stock (r559 default extension), KLD −0.000004 / 100.000 %, greedy text identical; on gfx1151 the routed path is +12.7…+13.1 % pp vs `MMB_ROUTED=0`. Decode (MMQ) untouched — this is a prefill-path win. | External evidence for **N3** (integer cooperative-matrix products, "never run here", step 1 = our own s8 rate) and for prefill lever 3: an exact int8-WMMA path on this exact chip is not theoretical, it is default-on in a live MIT delivery with a KLD ≈ 0 record. It does not change the 600 plan (prefill is not the decode goal) but it retires the "does s8 WMMA even work exact on gfx11" question — N3's step 1 becomes a rate probe with a known-good precedent, and the F15/F8 prefill boxes gain a shape reference (BM 128/BN 128 big + BM 64/BN 32 small tiles, register prefetch). **Card-session action: N3 step 1 joins the list.** No code. |
+| 53 | **The correctness-audit series A1–A8 and its rule: "a path over the limits is not a default"** (261215–261218): the fused hc mixers were audited to bit-identity against the unfused chain (A1: Q6_K fused mixer replays the chain bit for bit, default ON; A2: Q8_0-up fused mixer made bit-identical); `GGML_CUDA_MOE_KQ_F16` (the faster f16 expert path, +8.8 % pp) was **reverted to opt-in** after the audit measured KLD 0.0077 / 97.4 % on a confident in-domain point of Qwen4-35B-A3B itself — over their 0.005 / 98.0 % limits; the BF16 dense tile (KLD 0.0160 / 96.8 %) likewise reverted to opt-in. Plus the Q8_1 block-sum correction class (`d * sum(q)`, upstream #31247): every fused-path Q8_1 writer had to be re-matched to the CPU reference or the dot products diverged. | A fifth, sixth and seventh independent statement of MAD's exactness rule — and the closest one yet: a *faster-but-inexact expert path on this very model* was built, measured over the KLD limits, and reverted to opt-in by its own maintainers. MAD's KL-gate-or-nothing stance (items 14, 21, 34, 49) is confirmed from the other side of the stack. The Q8_1 correction class is **n/a here — verified this pass**: MAD writes no Q8_1 anywhere (`grep q8_1` across `crates/` and `kernels/` hits only `crates/gguf/src/types.rs`, the type definition); the KV cache is Q8_0 and the Q8_0 row sums in `rows_q8_0.glsl` already run under `precise`. **Recorded; no code.** |
+| 54 | **`hc_gate_mix` generalized** (PR #515, 261215.017): the fused hyper-connection gate-mix parameterized over weight types and xn formats, RDNA3/3.5 default-on at `mmb_min_t()=512`, exact-INT8 arm RDNA4-only. On **gfx1100**: pp2048 +1.7 % (4053.80 → 4123.56 t/s), KLD −0.000002 / 100.000 %, text identical; their admission floor exists because below it the path would swap stock MMQ for a BF16 *approximation* that measurably moves text at T=389. | Confirmation for MAD's fused mixers (K5, built and kept) and for the "fused path keeps the unfused arithmetic" audit shape the patch doc already demands. Prefill-only and small (+1.7 %); MAD's hc tensors are already fused in the file. **Recorded; no code.** |
+| 55 | **The rest of the delta, swept in one line each**: block `0013`'s adaptive draft depth (floor/cap/start controller in `speculative-adaptive.h`, default `n_max=3`) — MAD has `--spec-adaptive`, closed by S3, confirmation only; the r400 four-axis MTP protocol (acceptance census as a separate `-lv 4` run, `none` vs `draft-mtp` on the same build) — a cleaner acceptance-measurement shape than MAD's depth ablation, noted for the next B7 run; two-lane prefill (`0019`), streamed KV (`0014`), host/UMA expert stores (`0008`/`0015`), Meta tensor-parallel all-reduce (`0002`/`0016`) — offload, multi-GPU and long-context-serving classes: n/a (VRAM-resident single card) or already covered by T2's tiered cache. | **Recorded; no code.** |
+
+### What the ninth pass did not find
+
+No new decode-side lever — the third consecutive pass with an empty hands-down
+column, and this one re-read the closest external repo rather than sweeping new
+papers. What it added: the fusion patch's strongest external validation yet with
+a concrete fold-to-seam map and a gate-discipline upgrade (item 51, filed in
+`patches/gdn-fusion-strata-0007.md`); the retirement of N3's open question with
+a default-on exact int8-WMMA precedent on gfx1100 (item 52); and two more
+exactness rejects from the same repo's own audit history (item 53). The 600 plan
+is unchanged: **O2 per-window run → GDN fusion set → R3 tree → I2/S5(c)**.
+
+### Card-session list, amended (sixth time)
+
+- The verify-MoE session keeps its order: `MVR_DEDUP=1` re-pair first (item 44),
+  then the occupancy and zero-in-grouping retunes.
+- **N3 step 1** (the s8 cooperative-matrix rate probe, kernel test without the
+  model) is promoted beside them: item 52 shows the exact path exists and is
+  default-on on this chip elsewhere; the probe now has a known-good precedent
+  and a clear stop condition (below the f16 rate → close with our own number).
+- The GDN fusion set (`patches/gdn-fusion-strata-0007.md`) gains, from item 51,
+  the external fold list and the census + per-fold kill-switch + non-vacuity
+  gate shape; its first piece is still the geometry/VGPR check from the fifth
+  pass's addendum.

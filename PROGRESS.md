@@ -279,3 +279,44 @@ The order in `IDEAS.md`: per-window expert log (few lines beside
 - The pre-existing working-tree changes (`heat.json` modified, the untracked
   `tools/run-qwen4-*` scripts and `tools/tensor-dump/tensor-dump-rdna3`) were
   again left as they were and are not part of this pass's commit.
+
+## Addendum, 2026-12-19 (ninth pass — the stew675 RDNA-boosts delta, r465 → r567)
+
+- **What was done**: a targeted web pass instead of a broad one. `research/04`
+  §B12 had read `stew675/llama-cpp-rdna-boosts` at its 2026-12-09 state; the repo
+  has moved eleven releases since (layer-block restructure at r383, the
+  correctness-audit series A1–A8, gfx1100 default-on work through r567). Read
+  this pass: `README.md`, `patches/README.md` (amendment history + block index),
+  `COMMUNITY-CONFIG.md`, `benchmarks/2026-12-15-pr534-gdn-verify.md`,
+  `benchmarks/2026-12-01-r400-mtp-4axis.md`. Two DuckDuckGo sweeps alongside
+  (Vulkan/RDNA3 spec-decode landscape; MoE decode papers — the hits were the
+  offload/multi-GPU class MAD does not have, closed in one line in `IDEAS.md`).
+- **Recorded in `IDEAS.md` §"Ninth pass"** (items 51–55): the GDN MTP verify-step
+  launch folds (PR #534, bit-identical, per-fold kill switches, +3.5 %
+  reproduced / +4–6 % claimed on gfx1100) — the fusion patch's strongest external
+  validation; the exact INT8-WMMA routed+dense path default-on on gfx1100
+  (+7.2/+7.5 % pp, KLD ≈ 0) — retires N3's open question; the audit rule "a path
+  over the limits is not a default" with the `MOE_KQ_F16` revert on Qwen4 itself
+  — exactness rejects #5–7; `hc_gate_mix` on gfx1100 (+1.7 % pp, text identical)
+  — confirmation for K5; the rest swept in one line. Third consecutive pass with
+  an empty hands-down column.
+- **Verified n/a by grep, not assumption**: the Q8_1 block-sum correction class
+  (`d * sum(q)`, their audit A-series) does not apply to MAD — `grep q8_1` over
+  `crates/` and `kernels/` hits only `crates/gguf/src/types.rs` (the type
+  definition); MAD writes no Q8_1, and the Q8_0 row sums in `rows_q8_0.glsl`
+  already run under `precise`.
+- **Risky ideas kept out of the tree, as always**: the fold list, the two new
+  candidate pieces (tail-store-into-cache-row, replay-row gather elision) and
+  the census + kill-switch + non-vacuity gate shape were filed into
+  `patches/gdn-fusion-strata-0007.md` (ninth-pass evidence addendum). Nothing in
+  `patches/` is referenced by the engine; no kernel or Rust source changed.
+- **No engine code change this pass** — same stop rule as the eighth: every
+  remaining lever needs a card measurement, and the card was not touched, no
+  model was run. The 600 plan is unchanged: O2 per-window run → GDN fusion set →
+  R3 tree → I2/S5(c), with N3 step 1 (the s8 rate probe) promoted beside the
+  verify-MoE session's list (sixth amendment in `IDEAS.md`).
+- **Build verified**: `cargo build --workspace` green this pass (see commit); no
+  Rust source was changed, so the engine binary is untouched.
+- The pre-existing working-tree changes (`heat.json` modified, the untracked
+  `tools/run-qwen4-*` scripts and `tools/tensor-dump/tensor-dump-rdna3`) were
+  again left as they were and are not part of this pass's commit.
