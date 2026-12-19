@@ -418,30 +418,40 @@ fn tree_gdn_vs_chain() {
     let (cq2, co2, cout2) = lab.gdn_window(&[id, alt], false);
     let (cq3, co3, cout3) = lab.gdn_window(&[id, d1, d2], false);
 
-    // tree column i vs the chain run of its branch's last column
-    for (name, tree, chain, ci, width) in [
-        ("conv qkv", &tq, &cq0, 0, 8192),
-        ("conv qkv", &tq, &cq1, 1, 8192),
-        ("conv qkv", &tq, &cq2, 2, 8192),
-        ("conv qkv", &tq, &cq3, 3, 8192),
-        ("delta o", &to, &co0, 0, 4096),
-        ("delta o", &to, &co1, 1, 4096),
-        ("delta o", &to, &co2, 2, 4096),
-        ("delta o", &to, &co3, 3, 4096),
-        ("out", &tout, &cout0, 0, 2048),
-        ("out", &tout, &cout1, 1, 2048),
-        ("out", &tout, &cout2, 2, 2048),
-        ("out", &tout, &cout3, 3, 2048),
+    // tree column vs the chain run of its branch. The chain buffer does not share the tree's column
+    // numbering: the alt's branch is [id, alt] (its last column is 1), d2's is [id, d1, d2] (2).
+    for (name, tree, chain, tci, cci, width) in [
+        ("conv qkv", &tq, &cq0, 0, 0, 8192),
+        ("conv qkv", &tq, &cq1, 1, 1, 8192),
+        ("conv qkv", &tq, &cq2, 2, 1, 8192),
+        ("conv qkv", &tq, &cq3, 3, 2, 8192),
+        ("delta o", &to, &co0, 0, 0, 4096),
+        ("delta o", &to, &co1, 1, 1, 4096),
+        ("delta o", &to, &co2, 2, 1, 4096),
+        ("delta o", &to, &co3, 3, 2, 4096),
+        ("out", &tout, &cout0, 0, 0, 2048),
+        ("out", &tout, &cout1, 1, 1, 2048),
+        ("out", &tout, &cout2, 2, 1, 2048),
+        ("out", &tout, &cout3, 3, 2, 2048),
     ] {
-        let (t, cs) = (col(tree, ci, width), col(chain, ci, width));
+        let (t, cs) = (col(tree, tci, width), col(chain, cci, width));
         assert_eq!(
             t.iter().map(|x| x.to_bits()).collect::<Vec<_>>(),
             cs.iter().map(|x| x.to_bits()).collect::<Vec<_>>(),
-            "{name} column {ci} of the tree differs from the chain's along its branch"
+            "{name} tree column {tci} differs from the chain's column {cci} along its branch"
         );
     }
     // and the chain's own columns are unchanged by the tree code (the flag-off path)
-    assert_eq!(col(&cq1, 0, 8192), col(&tq, 0, 8192));
+    assert_eq!(
+        col(&cq1, 0, 8192)
+            .iter()
+            .map(|x| x.to_bits())
+            .collect::<Vec<_>>(),
+        col(&tq, 0, 8192)
+            .iter()
+            .map(|x| x.to_bits())
+            .collect::<Vec<_>>()
+    );
 }
 
 /// The PLE injection's tree window against plain decoding along each branch.
@@ -457,12 +467,13 @@ fn tree_ple_vs_chain() {
     let c2 = lab.ple_window(&[id, alt], false);
     let c3 = lab.ple_window(&[id, d1, d2], false);
 
-    for (ci, chain) in [(0, &c0), (1, &c1), (2, &c2), (3, &c3)] {
-        let (t, cs) = (col(&t, ci, 8192), col(chain, ci, 8192));
+    // as above: the alt's chain [id, alt] ends at column 1, d2's [id, d1, d2] at column 2
+    for (tci, cci, chain) in [(0, 0, &c0), (1, 1, &c1), (2, 1, &c2), (3, 2, &c3)] {
+        let (t, cs) = (col(&t, tci, 8192), col(chain, cci, 8192));
         assert_eq!(
             t.iter().map(|x| x.to_bits()).collect::<Vec<_>>(),
             cs.iter().map(|x| x.to_bits()).collect::<Vec<_>>(),
-            "PLE residual column {ci} of the tree differs from the chain's along its branch"
+            "PLE residual tree column {tci} differs from the chain's column {cci} along its branch"
         );
     }
 }
