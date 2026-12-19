@@ -1,7 +1,7 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
 // y = W x for MAD-FWSP affine AQ weights; unit = 16 weights = one code group slice.
-// AQ_BITS arrives as specialization constant 5 (see matvec.rs pipeline creation).
+// AQ_BITS arrives as specialization constant 6 (see matvec.rs pipeline creation; COLZ took 5).
 #include "common.glsl"
 #include "matvec.glsl"
 #include "unit_aq.glsl"

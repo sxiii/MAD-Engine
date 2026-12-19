@@ -32,6 +32,12 @@ layout(constant_id = 3) const uint NCOL = 1;
 // is the VLPR-lane form's bit for bit, so the lanes per row may follow the column count while a column
 // keeps the bits of the single-column call (`--test matvec mv_virtual_lanes`). 0 = off. No UNROLL with it.
 layout(constant_id = 4) const uint VLPR = 0;
+// Column grid (TODO I2 / the GDN fusion set's piece 1, Strata-0007's a/b shape): grid Z selects the
+// column with NCOL = 1 and no UNROLL — every workgroup owns one (row block, column) pair instead of
+// one row block for all columns, so a small-rows product (the 64-row beta/alpha) fills the card. Each
+// column runs the single-column pipeline's exact arithmetic, so the bits are the NCOL form's bit for
+// bit; the weights are read once per column instead of once for all. No UNROLL with it.
+layout(constant_id = 5) const uint COLZ = 0;
 const uint VL = VLPR > LPR ? VLPR : LPR;
 const uint NV = VL / LPR;
 
@@ -67,7 +73,7 @@ void main() {
     uint row = gl_WorkGroupID.x * (WG / LPR) + gl_LocalInvocationIndex / LPR;
     uint b = gl_WorkGroupID.y;
     uint e = p.ids != 0ul ? U32Buf(p.ids).v[b] : b;
-    uint col0 = UNROLL != 0u ? gl_WorkGroupID.z : 0u;
+    uint col0 = (UNROLL != 0u || COLZ != 0u) ? gl_WorkGroupID.z : 0u;
     x0 = p.x + uint64_t(4u * (b / max(p.x_div, 1u)) * p.x_stride) + uint64_t(4u * col0 * p.x_col);
     float acc[NCOL];
     [[unroll]] for (uint c = 0u; c < NCOL; c++) acc[c] = 0.0;

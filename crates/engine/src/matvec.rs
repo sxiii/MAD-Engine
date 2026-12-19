@@ -98,6 +98,25 @@ pub fn default_lpr(ty: GgmlType, units: u32, rows: u32) -> u32 {
     }
 }
 
+/// Column grid for the skeleton's multi-column calls (`MV_COLZ=1`, the GDN fusion set's piece 1):
+/// grid Z selects the column with NCOL = 1 — every workgroup owns one (row block, column) pair, so a
+/// small-rows product (the 64-row beta/alpha) fills the card instead of leaving it mostly idle. Each
+/// column keeps the single-column pipeline's arithmetic, so the bits do not move. 0 = the NCOL form.
+pub fn mv_colz() -> bool {
+    static COLZ: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *COLZ.get_or_init(|| match std::env::var("MV_COLZ").as_deref() {
+        Err(_) | Ok("0") => false,
+        Ok("1") => true,
+        Ok(v) => panic!("MV_COLZ = {v}"),
+    })
+}
+
+/// Whether a skeleton call takes the column grid: the switch on, no unrolled form (its grid Z is the
+/// step pipeline's), one batched slot and more than one column.
+pub(super) fn col_grid(unroll: bool, slots: u32, cols: u32) -> bool {
+    !unroll && slots == 1 && cols > 1 && mv_colz()
+}
+
 /// Rows of a stream whose weights the routed mat-vecs (`mvr_*`) load together (`MVR_AHEAD` = 0, 2 or 4;
 /// TODO K11). 0 = a row's loads when the row is computed.
 pub fn mvr_ahead() -> u32 {
@@ -157,7 +176,7 @@ impl Batch {
 /// Pipeline variant key: (type, lanes per row, workgroup size, unroll, columns, wave size, virtual lanes
 /// per row or 0); the rows-walking kernels put their rows per workgroup in the third place (`mvd_*`: their
 /// workgroup size, or 0, in the second; `mvr_*`: their decoder's form in the last).
-type Variant = (GgmlType, u32, u32, bool, u32, u32, u32, u32);
+type Variant = (GgmlType, u32, u32, bool, u32, u32, u32, u32, bool);
 
 pub struct MatVec {
     #[cfg(feature = "moe-trace")]
@@ -273,7 +292,7 @@ impl MatVec {
             self.dense_rows && bt.cols <= 4 && bt.slots == 1 && bt.ids == 0 && bt.expert_cols == 1
         }) {
             let rpg = d.rpg;
-            let key: Variant = (ty, d.wg, rpg, false, bt.cols, d.wave, 0, 0);
+            let key: Variant = (ty, d.wg, rpg, false, bt.cols, d.wave, 0, 0, false);
             let mut ks = self.kernels.borrow_mut();
             let idx = match ks.iter().position(|e| e.0 == key) {
                 Some(i) => i,
@@ -316,7 +335,7 @@ impl MatVec {
             assert!(bt.expert_cols == 1 || (bt.ids != 0 && bt.slots == 8 * bt.expert_cols));
             // without the dedup every slot is its own 1-column product
             let expert_cols = if sh.dedup { bt.expert_cols } else { 1 };
-            let key: Variant = (ty, 0, rpg, false, expert_cols, sh.wave, form, 0);
+            let key: Variant = (ty, 0, rpg, false, expert_cols, sh.wave, form, 0, false);
             let mut ks = self.kernels.borrow_mut();
             let idx = match ks.iter().position(|e| e.0 == key) {
                 Some(i) => i,
@@ -364,17 +383,24 @@ impl MatVec {
                 });
         let rows::Columns {
             unroll,
-            ncol,
+            mut ncol,
             wave,
-            groups_z,
+            mut groups_z,
         } = rows::skeleton_columns(ty, units / lpr, bt.cols, self.shapes.wave, sh.wave);
         assert!(
             !unroll || ncol == 1,
             "unrolled products use a single-column pipeline"
         );
-        // fewer lanes at many columns, each standing in for lanes of the form above (same bits)
+        // the column grid (MV_COLZ): one (row block, column) pair per workgroup instead of one row
+        // block for all columns — the same bits, a fuller card for the small-rows shapes
+        let colz = col_grid(unroll, bt.slots, bt.cols);
+        if colz {
+            (ncol, groups_z) = (1, bt.cols);
+        }
+        // fewer lanes at many columns, each standing in for lanes of the form above (same bits);
+        // the column grid already removes the per-column register pressure it exists for
         let mut vlpr = 0;
-        if let Some(n) = sh.narrow(ty, k, rows, bt.cols).filter(|_| bt.slots == 1) {
+        if !colz && let Some(n) = sh.narrow(ty, k, rows, bt.cols).filter(|_| bt.slots == 1) {
             assert!(
                 n.lpr < lpr && lpr.is_multiple_of(n.lpr) && !unroll,
                 "MV_NARROW {n:?}: lanes must divide {lpr} (no unrolled form)"
@@ -382,17 +408,18 @@ impl MatVec {
             (vlpr, lpr, wg) = (lpr, n.lpr, n.wg);
         }
         assert!(wg >= lpr && wg.is_multiple_of(wave));
-        let key: Variant = (ty, lpr, wg, unroll, ncol, wave, vlpr, aqb);
+        let key: Variant = (ty, lpr, wg, unroll, ncol, wave, vlpr, aqb, colz);
         let mut ks = self.kernels.borrow_mut();
         let idx = match ks.iter().position(|e| e.0 == key) {
             Some(i) => i,
             None => {
                 let (name, spv) = Self::spirv(ty);
-                // MAD-FWSP: у AQ-шейдера bits — spec constant 5 (после LPR/WG/UNROLL/NCOL/VLPR)
+                // spec constants in order: LPR, WG, UNROLL, NCOL, VLPR, COLZ; the AQ shader's bits
+                // (AQ_BITS) follow COLZ as constant 6
                 let spec: Vec<u32> = if aqb != 0 {
-                    vec![lpr, wg, unroll as u32, ncol, vlpr, aqb]
+                    vec![lpr, wg, unroll as u32, ncol, vlpr, colz as u32, aqb]
                 } else {
-                    vec![lpr, wg, unroll as u32, ncol, vlpr]
+                    vec![lpr, wg, unroll as u32, ncol, vlpr, colz as u32]
                 };
                 let k = r
                     .gpu()

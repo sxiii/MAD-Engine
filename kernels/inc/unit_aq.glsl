@@ -1,11 +1,11 @@
 // MAD-FWSP affine AQ unit decoder for the matvec skeleton (inc/matvec.glsl).
 // Unit = 16 consecutive weights (u32 code words × 16·bits/32). K = p.units·16;
 // gs derived from p.row_bytes exactly as in inc/w16_aq.glsl. AQ_BITS is
-// specialization constant 5.
+// specialization constant 6 (COLZ took 5 in matvec.glsl).
 #include "wbuf.glsl"
 uint xsel;
 vec4 x4(uint i) { return x4c(xsel, i); }
-layout(constant_id = 5) const uint AQ_BITS = 4;
+layout(constant_id = 6) const uint AQ_BITS = 4;
 
 float aq_bf(uint h) {
     return uintBitsToFloat(h << 16);

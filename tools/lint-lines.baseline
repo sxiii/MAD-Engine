@@ -8,7 +8,7 @@
 482 crates/engine/src/decode.rs
 406 crates/engine/src/decode/step.rs
 575 crates/engine/src/decode/window.rs
-432 crates/engine/src/matvec.rs
+459 crates/engine/src/matvec.rs
 413 crates/engine/src/spec/machine.rs
 441 crates/engine/src/weights.rs
 595 crates/fwsp-core/src/apply.rs

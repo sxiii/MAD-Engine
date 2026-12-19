@@ -767,3 +767,24 @@ Recommendation: the length-threshold flag, default off, gated by an A/B re-run o
 workloads plus a default-unchanged test. The tokens cannot move (the acceptance rule is depth-
 independent — `spec_equals_plain` covers depths 1–3), so the risk is policy shape, not output.
 Until then the serving default stays depth 2 and I2's box closes with the numbers above.
+
+### The GDN fusion set, piece 1 built: the MV_COLZ column grid (bit-neutral by construction)
+
+The design's first piece (Strata-0007's a/b shape): the skeleton mat-vec gains a `COLZ`
+specialization — grid Z selects the column with `NCOL = 1` and no unrolled form, so every workgroup
+owns one (row block, column) pair instead of one row block for all columns. The 64-row beta/alpha
+product (Q8_0, k 2048 — the skeleton path, not the dense-rows kernels) went from
+rows/2 = 32 workgroups to 32 × cols (up to 128) on the 96-CU card; each column runs the
+single-column pipeline's exact arithmetic, so the bits are the NCOL form's bit for bit, and the
+weights are read once per column (≈ 0.4 µs of extra traffic at four columns — negligible).
+
+- `kernels/inc/matvec.glsl`: `COLZ` at specialization constant 5; `unit_aq.glsl`'s `AQ_BITS` moves
+  to 6 (the one call site builds the spec vectors in order).
+- `crates/engine/src/matvec.rs`: `MV_COLZ=1` (default off, the design's switch rule) selects the
+  grid for non-unrolled multi-column calls; the variant key carries the flag; `MV_NARROW` is skipped
+  under it (the column grid removes the register pressure it exists for).
+- Gates that run without the card are green (`cargo check --workspace`, `check.sh --quick`, lints,
+  the matvec baseline moved 432 → 459). The bit gates that need the card — `mv_cols` and
+  `window_vs_steps` with the switch on — and the design's measurement (`round_profile` at 19000 and
+  262144, off vs on) are scripted as `tools/card-20261219/step5-colz.sh`. The engine was not run
+  with a model this session.
