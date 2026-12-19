@@ -1,6 +1,6 @@
 # Benchmarks and tests
 
-[Current results](../README.md#performance) · [Vision](#vision) · [Subagents](#subagents) · [Run the benchmark](#benchmark) · [Tests](#tests) · [Retrieval](#long-context-retrieval) · [Earlier measurements](#earlier-measurements)
+[Current results](../README.md#performance) · [B7 speculative benchmark](#speculative-decoding-benchmark-b7-rtx-7900-xtx-2026-12-10) · [llama.cpp comparison](#llamacpp-comparison-and-full-context-measurements) · [Vision](#vision) · [Subagents](#subagents) · [Run the benchmark](#benchmark) · [Tests](#tests) · [Retrieval](#long-context-retrieval) · [Earlier measurements](#earlier-measurements)
 
 ## How to read the results
 
@@ -24,6 +24,170 @@ automatically for every row in the text table. Times exclude model loading. Chec
   Sparse Q8 decode remains optional on the RX 7900 XTX and RX 7900 XT.
   The measurements above cover the XTX. To try either card, build with
   `cargo build --release --locked -p server --features engine/xtx-sparse`.
+
+## Test results (short prompts, in use)
+
+| Sample | Decode Tokens / s | Prefill Tokens |
+|---|---|---|
+| RFC 9110 prompt, first 80 KB cut-out | 299-311 tok/s | 4,414 tok/s |
+| Opencode, various tasks | 275-477 (Spikes) |
+
+## Speculative decoding benchmark (B7, RX 7900 XTX, 2026-12-10)
+
+**Engine:** `amd-engine` (build `aea3d34`, clean tree)  
+**GPU:** AMD Radeon RX 7900 XTX (24 GB VRAM)  
+**Speculative decoding:** MTP depth 2, margins 0.5 / 1  
+**Benchmark runner:** `bench-endpoint`, B7 protocol (`bench/PROTOCOL.md`), run `bench/results/B7-20261210-051932/`  
+**Seeds:** 5 per workload  
+**Temperature:** 1.0  
+**Maximum output tokens:** 512  
+**Warm-up:** Disabled (no `novel.txt` workload present)  
+**Prompt caching:** Disabled (0 cached tokens)  
+**Prompts:** the reconstructed set of 2026-12-10 (`bench/workloads/`); numbers from before that date are not comparable
+
+### B7 summary
+
+Median over 5 seeds; spread min / p10 / p90 / max in tok/s.
+
+| Workload | Prompt tokens | Decode min | P10 | **Median** | P90 | Max | Prefill median | TTFT median (ms) | Round median (ms) |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| Copy (1.3K) | 1,328 | 390.5 | 416.5 | **456.0** | 456.8 | 457.2 | 4,472 | 303 | 8.30 |
+| Long (20K) | 20,043 | 276.9 | 279.4 | **284.6** | 292.1 | 292.5 | 4,537 | 4,425 | 7.78 |
+| Reason (410) | 410 | 329.0 | 332.9 | **347.5** | 352.6 | 353.9 | 3,490 | 125 | 7.71 |
+| Long 80K | 65,288 | 299.3 | 302.0 | **308.7** | 310.6 | 311.3 | 4,414 | 14,798 | 8.05 |
+| Long 128K | 127,998 | 284.3 | 284.7 | **299.2** | 305.6 | 308.8 | 4,347 | 29,456 | 8.36 |
+| Qwen Toolcall | 10,534 | 374.1 | 377.8 | **388.1** | 398.9 | 403.4 | 4,537 | 2,329 | 8.10 |
+| Qwen Patch | 12,549 | 325.0 | 326.4 | **336.0** | 346.2 | 348.6 | 4,516 | 2,786 | 7.95 |
+| Qwen Memory | 8,405 | 269.1 | 269.9 | **271.6** | 291.7 | 294.2 | 4,506 | 1,873 | 7.72 |
+
+### B7 per-seed decode
+
+| Workload | Seed 1 | Seed 2 | Seed 3 | Seed 4 | Seed 5 |
+|---|--:|--:|--:|--:|--:|
+| Copy | 456.0 | 390.5 | 455.5 | 457.2 | 456.2 |
+| Long | 284.6 | 276.9 | 291.4 | 292.5 | 283.2 |
+| Reason | 353.9 | 350.6 | 338.8 | 329.0 | 347.5 |
+| Long 80K | 311.3 | 299.3 | 309.5 | 306.0 | 308.7 |
+| Long 128K | 284.3 | 299.2 | 300.6 | 285.4 | 308.8 |
+| Qwen Toolcall | 388.1 | 374.1 | 383.3 | 403.4 | 392.0 |
+| Qwen Patch | 328.4 | 325.0 | 342.7 | 348.6 | 336.0 |
+| Qwen Memory | 294.2 | 271.1 | 271.6 | 269.1 | 287.8 |
+
+### B7 draft acceptance
+
+| Workload | Accepted Draft Tokens | Proposed Draft Tokens | Acceptance Rate |
+|---|--:|--:|--:|
+| Copy | 1,843 | 1,916 | **96.2%** |
+| Long | 1,337 | 1,907 | **70.1%** |
+| Reason | 1,578 | 1,814 | **87.0%** |
+| Long 80K | 1,500 | 1,836 | **81.7%** |
+| Long 128K | 1,499 | 1,874 | **80.0%** |
+| Qwen Toolcall | 444 | 483 | **91.9%** |
+| Qwen Patch | 587 | 725 | **81.0%** |
+| Qwen Memory | 505 | 752 | **67.2%** |
+
+### B7 commands
+
+<details>
+<summary>Qwen Toolcall</summary>
+
+```bash
+target/release/bench-endpoint \
+  --url http://127.0.0.1:18090 \
+  --model amd-engine \
+  --prompts qwen-toolcall \
+  --seeds 5 \
+  --n 512 \
+  --temp 1.0 \
+  --label local-v1-spec2-toolcall \
+  --out bench-local-test.jsonl \
+  --no-warmup
+```
+</details>
+
+## Notes
+- Copy reaches the highest median decode speed at 456.0 tok/s — repetitive text, 96.2 % draft acceptance, ~3.8 tokens per round.
+- Long (20K) is the slowest prompt at 284.6 tok/s median: its draft acceptance is 70.1 %, the lowest of the prose workloads, and that is the gap to the 300 tok/s milestone (M4).
+- Round time is nearly prompt-independent (7.7–8.4 ms); the decode-rate spread between workloads is draft acceptance, not kernel speed.
+- Round profile (`round_profile`, 2026-12-11): climbing draft depth 410 → 19,715 on one 128K text costs only ~+250 µs per round (+3.8 %, 6.51 → 6.76 ms wall), and attention is the only stage that grows (+174 µs of KV reads) while the GDN / routed-expert matmuls stay flat — the ~6.5 ms round is fixed per-round work, which is why round time barely moves with prompt or depth.
+- Median prefill throughput is 4.3K–4.5K tok/s from 8K to 128K tokens (3.5K on the 410-token prompt, where fixed cost dominates).
+- Draft acceptance varies by workload, from 67.2 % (Qwen Memory) to 96.2 % (Copy).
+- Output lengths varied between seeds because generation stopped naturally (tool_calls or stop); --n 512 is the maximum output length, not a fixed generation length.
+- These numbers use the prompt set reconstructed on 2026-12-10; comparisons with earlier published numbers are invalid across that change.
+
+An inference engine for exactly one model on one GPU family:
+**Qwen4-35B-A3B** (Unsloth `UD-IQ4_XS` GGUF, arch `qwen4exp`) on the **Radeon RX 7900 XTX** (24 GB).
+Rust host, hand-written Vulkan compute kernels (GLSL, RADV), an OpenAI-compatible server.
+
+It exists because a single-purpose engine can be much faster than a general one:
+
+| | llama.cpp (Vulkan, same machine) | This engine |
+| --- | --- | --- |
+| Decode | 136–147 tok/s | about 300 tok/s |
+| Prefill | about 2,200 tok/s | about 5,000–5,250 tok/s |
+| Model load, warm / cold page cache | — | 1.5 s / 4.4 s |
+
+Development machine, 131072 context, Q8_0 K/V cache, MTP speculation depth 2, 5-seed medians.
+Time to first token: about 53 s for a cold 250K-token prompt, 45–60 ms for a new turn in a running
+conversation at any depth. A needle-in-a-haystack suite up to 250K tokens found every needle.
+Context sizes: 65536, 131072, or 262144 (the last keeps older K/V history in host memory).
+
+The K/V cache is Q8_0. An experimental 4-bit form is measured on the CPU reference only (TODO F22):
+the `logits` example of `crates/reference` takes `--kv-f16 | --kv-q8 | --kv-q4 | --kv-q4_0`; there is
+no server flag and no kernel until its error and VRAM numbers exist.
+
+## llama.cpp comparison and full-context measurements
+
+<details>
+<summary><b>Measurement details and speed with a full context</b></summary>
+
+**The table above**
+
+- Decode: 305 / 297 / 300 tok/s on three prompts, warm.
+- Prefill, cold, with 2,048-token chunks (`PF_MAX_TOK=2048`, as the Qwen Code route runs it): 5,240 tok/s
+  on a 1.3K prompt and 5,242 on 20K (medians of 20 seeds), 5,024–5,031 on 128K. The default 1,024-token
+  chunks are somewhat slower. With `--prefill split`, the more exact form, it was 2,500–2,750 (measured
+  before the latest prefill kernels).
+
+**Full context** (one prompt of that length, then 512 generated tokens; 2 seeds each)
+
+| Prompt length | Server context | Decode | Prefill | Time to first token | llama.cpp decode |
+| --- | --- | --- | --- | --- | --- |
+| 64K (65,288 tokens) | 131072 | 322 tok/s | 2,654 tok/s | 25 s | 131 tok/s |
+| 128K (127,998 tokens) | 131072 | 300 tok/s | 2,460 tok/s | 52 s | not measured |
+| 128K (127,998 tokens) | 262144 | 279 tok/s | 2,483 tok/s | 52 s | not measured |
+| 256K (249,978 tokens) | 262144 | 260 tok/s | 1,926 tok/s | 130 s | not measured |
+
+The prefill and time-to-first-token columns were measured with `--prefill split`. With the default
+(`--prefill f16`) and the current kernels (2,048-token chunks, cold):
+
+| Prompt | Server context | Prefill | Time to first token |
+| --- | --- | --- | --- |
+| 20K (19,505 tokens) | 131072 | 5,199–5,244 tok/s | about 3.7 s |
+| 128K (127,998 tokens) | 131072 | 5,024–5,031 tok/s | about 25 s |
+| 256K (249,978 tokens) | 262144 | 4,710–4,712 tok/s | 53 s |
+
+**Time to first token in a running conversation** (`--ctx 262144`, prompt cache on, which is the default)
+
+Only a cold prompt is read in full. A conversation that goes on reads its new tokens:
+
+| Request | Time to first token |
+| --- | --- |
+| A new turn of 15–62 tokens behind 65K tokens of conversation | 44–55 ms |
+| The same behind 250K tokens | 48–59 ms |
+| The last turn sent again, at 250K | about 10 ms |
+| Back to a conversation that another one had displaced, 128K–247K | 81–169 ms |
+| A new conversation on a system prompt already seen (8.2K of 9.8K tokens shared) | 343 ms (about 2 s cold) |
+| First request of the process, 466-token prompt, model already loaded | 139 ms |
+
+The model load (about 1.5 s warm) falls on the first request, or on the server's start with `--preload`.
+
+Decode speed depends on the text, because it sets how many speculated tokens are accepted: that is
+why the 64K prompt decodes faster than the short ones. A 262144 server is as fast as a 131072 one
+while the conversation is short, and slower past about 120K tokens, where it starts reading old K/V
+history from host memory.
+
+</details>
 
 ## Vision
 
