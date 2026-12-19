@@ -100,6 +100,44 @@ pub fn write_heat(p: &Path, h: &engine::decode::Heat) {
     }
 }
 
+/// The per-window expert samples of [`Options::expert_windows`] (TODO O2 companion), appended at
+/// the end of every request that sampled one: one JSON line per window the expert log recorded —
+/// its position, columns, taken tokens, the distinct routed experts of every layer, and the wall
+/// times of the window and the round. This is the per-window log O2's question needs (unique
+/// experts per window per layer against the window's wait), serialized from the samples
+/// [`spec::Stats::experts`] already carries; it changes no generation.
+pub fn write_experts(p: &Path, prompt_n: usize, seed: u32, g: &spec::Generated) {
+    if g.stats.experts.is_empty() {
+        return;
+    }
+    let t = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64());
+    // wall seconds -> milliseconds, rounded to microseconds
+    let ms = |x: f32| (x as f64 * 1e6).round() / 1e3;
+    let mut f = match append(p, 0o600) {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("engine: expert windows {}: {e}", p.display());
+            return;
+        }
+    };
+    use std::io::Write;
+    let mut r = Ok(());
+    for e in &g.stats.experts {
+        let line = serde_json::json!({
+            "t": (t * 1e3).round() / 1e3, "prompt_n": prompt_n, "seed": seed,
+            "pos": e.pos, "cols": e.cols, "taken": e.taken,
+            "distinct": e.distinct.iter().map(|&d| d as u32).collect::<Vec<_>>(),
+            "trunk_ms": ms(e.trunk_s), "round_ms": ms(e.round_s),
+        });
+        r = r.and_then(|_| writeln!(f, "{line}"));
+    }
+    if let Err(e) = r.and_then(|_| f.flush()) {
+        eprintln!("engine: expert windows: {e}");
+    }
+}
+
 /// One JSON line per round of `g`: request time (Unix seconds), prompt length, seed, then the
 /// fields of [`spec::RoundLog`]. Write errors are reported once per request and otherwise ignored.
 pub fn write_rounds(f: &mut impl std::io::Write, prompt: &[u32], seed: u32, g: &spec::Generated) {
@@ -143,6 +181,58 @@ fn round_log_refuses_weights_even_under_an_alias() {
     assert_eq!(fs::read(&log).unwrap(), b"{}\n{}\n");
     assert_eq!(fs::read(&model).unwrap(), b"GGUF fixture");
     fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn expert_windows_append_one_line_per_sampled_window() {
+    use std::fs;
+    let path = std::env::temp_dir().join(format!("expert-windows-test-{}", std::process::id()));
+    let _ = fs::remove_file(&path);
+    let sample = |pos: u32, cols: u8| spec::ExpertRound {
+        pos,
+        cols,
+        taken: cols,
+        distinct: [3; engine::decode::N_LAYER],
+        trunk_s: 0.0081,
+        round_s: 0.0084,
+    };
+    let g = spec::Generated {
+        tokens: vec![],
+        eog: false,
+        stats: spec::Stats {
+            experts: vec![sample(7, 3), sample(10, 2)],
+            ..Default::default()
+        },
+        drafts: vec![],
+        first_logits: None,
+        cancelled: false,
+    };
+    write_experts(&path, 128, 1, &g);
+    // a request without samples writes nothing (and does not create the file)
+    let empty = spec::Generated {
+        tokens: vec![],
+        eog: false,
+        stats: spec::Stats::default(),
+        drafts: vec![],
+        first_logits: None,
+        cancelled: false,
+    };
+    write_experts(&path, 128, 2, &empty);
+    let lines: Vec<serde_json::Value> = fs::read_to_string(&path)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(lines.len(), 2);
+    assert_eq!(lines[0]["pos"], 7);
+    assert_eq!(lines[0]["cols"], 3);
+    assert_eq!(lines[0]["trunk_ms"], 8.1);
+    assert_eq!(
+        lines[0]["distinct"].as_array().unwrap().len(),
+        engine::decode::N_LAYER
+    );
+    assert_eq!(lines[1]["pos"], 10);
+    fs::remove_file(path).unwrap();
 }
 
 #[cfg(unix)]

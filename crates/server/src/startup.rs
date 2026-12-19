@@ -254,6 +254,7 @@ fn start_app(
             "idle_unload_s": opt.idle.map(|d| d.as_secs()),
             "round_log": opt.round_log.as_ref().map(|_| true),
             "expert_heat": opt.expert_heat.as_ref().map(|_| true),
+            "expert_windows": opt.expert_windows.as_ref().map(|_| true),
             "alias": app.model_id,
             "binary": exe.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy()),
         });

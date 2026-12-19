@@ -156,6 +156,7 @@ impl Flags<'_> {
         opt.preload = self.flag("--preload");
         opt.round_log = self.arg("--round-log").map(std::path::PathBuf::from);
         opt.expert_heat = self.arg("--expert-heat").map(std::path::PathBuf::from);
+        opt.expert_windows = self.arg("--expert-windows").map(std::path::PathBuf::from);
         opt.lora = self.arg("--lora").map(std::path::PathBuf::from);
         if let Some(c) = self.arg("--prefill-chunk") {
             let n: u32 = c

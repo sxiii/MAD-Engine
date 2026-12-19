@@ -73,6 +73,7 @@ impl Resolved {
             "round_log": opt.round_log.as_ref().map(|_| true),
             "test_token_log": opt.token_log.as_ref().map(|_| true),
             "expert_heat": opt.expert_heat.as_ref().map(|_| true),
+            "expert_windows": opt.expert_windows.as_ref().map(|_| true),
             "spec_adaptive": opt.depth.is_adaptive(),
             "binary": exe.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy()),
             "binary_mtime": exe

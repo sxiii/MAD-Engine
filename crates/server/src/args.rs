@@ -133,77 +133,15 @@ Environment
   --expert-heat FILE   write the expert-heat profile at shutdown: per layer and expert, how often
                        the router picked it (every 8th window is sampled) — for expert caches and
                        the choice of --host-expert-layers
+  --expert-windows FILE
+                       append one JSON line per sampled window: position, distinct routed experts
+                       per layer, window and round times (TODO O2's per-window log) — implies the
+                       every-8th-window expert sampling of --expert-heat
 
 The model is opened at start and loaded into VRAM by the first chat request (--preload: at start).
 ";
 
-/// Options that take a value.
-const VALUES: [&str; 43] = [
-    "--fwsp",
-    "--fwsp-journal",
-    "--fwsp-max-rows",
-    "--heap-snapshot",
-    "--spill-order",
-    "--vram-cap-mib",
-    "--ngram",
-    "--lora",
-    "--park",
-    "--park-budget",
-    "--host-cache-budget",
-    "--host-expert-layers",
-    "--seqs",
-    "--reasoning-budget",
-    "--model",
-    "--model-id",
-    "--host",
-    "--port",
-    "--ctx",
-    "--kv",
-    "--kv-hot",
-    "--spec",
-    "--margins",
-    "--call-margins",
-    "--shortlist",
-    "--idle-unload",
-    "--unload-timeout",
-    "--round-log",
-    "--test-token-log",
-    "--expert-heat",
-    "--suffix",
-    "--prefill",
-    "--prefill-chunk",
-    "--mmproj",
-    "--image-min-tokens",
-    "--image-max-tokens",
-    "--vision-reserve",
-    "--device",
-    "--alias",
-    "--temp",
-    "--top-p",
-    "--top-k",
-    "--presence-penalty",
-];
-/// Options without one.
-const FLAGS: [&str; 18] = [
-    "--stream-whole",
-    "--offline",
-    "--diagnostics",
-    "--auto-host-experts",
-    "--print-plan",
-    "--hash-weights",
-    "--print-config",
-    "--image-strict-max",
-    "--no-tools-note",
-    "--no-margins",
-    "--no-suffix",
-    "--preload",
-    "--no-call-margins",
-    "--list-devices",
-    "--hud",
-    "--no-hud",
-    "--spec-adaptive",
-    "--mtp-q4k",
-];
+use crate::known_options::{FLAGS, VALUES};
 
 /// Iterate over checked options without mistaking a value such as an alias for a flag.
 pub fn options(a: &[String]) -> impl Iterator<Item = (&str, Option<&str>)> {

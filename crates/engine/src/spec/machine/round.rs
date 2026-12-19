@@ -318,6 +318,7 @@ impl<'a> Gen<'a> {
         }
         if let Some(e) = experts {
             self.st.experts.push(ExpertRound {
+                pos: (self.pos0 - n_cols) as u32,
                 cols: e.cols as u8,
                 taken: n_cols as u8,
                 distinct: e.distinct(),

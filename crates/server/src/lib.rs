@@ -20,6 +20,7 @@ pub mod engine_worker;
 /// MAD-FWSP (E5): server-side FWSP mode + `/fwsp/*` control plane.
 pub mod fwsp;
 pub mod hud;
+mod known_options;
 pub mod ngram;
 mod profile;
 /// qwen35moe serving options (QM4): the flags the minimal q35 worker forces or refuses.

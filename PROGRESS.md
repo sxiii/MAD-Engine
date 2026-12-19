@@ -596,3 +596,56 @@ The order in `IDEAS.md`: per-window expert log (few lines beside
 - The pre-existing working-tree changes (`heat.json` modified, the untracked
   `tools/run-qwen4-*` scripts and `tools/tensor-dump/tensor-dump-rdna3`) were again
   left as they were and are not part of this pass's commit.
+## Addendum, 2026-12-19 (fifteenth pass — the post-read sinference decode delta, and the O2 per-window log writer: the first engine-side change of this series)
+
+- **What was done**: a web pass (the arXiv API returned empty feeds on every query this pass —
+  recorded as a source failure, as passes eight through fourteen recorded their DDG flakiness;
+  no paper verdicts claimed for today) over the stew675 release log, the sinference commit log
+  and PR bodies #59–#62 (merged 16:32–17:22 UTC, after the fourteenth pass read), a commit
+  search over the baseline engine's `qwen4exp` history, and a repo search over `qwen4exp` by
+  push date.
+- **Recorded in `IDEAS.md` §"Fifteenth pass"** (items 89–93): stew675 r571 (the audit campaign's
+  infrastructure tail, one line); sinference PR #59 — the first exactness-verified decode-attention
+  kernel from a sibling engine this week (12:1 GQA-grouped Split-KV QSA, cooperative one-load-per-
+  KV-head-group into LDS, 0-ULP, `Spill=0`, 4.90× at T=1 on their R9700) — recorded as a reading
+  rule for any future `attn_topk*`/`attn_sparse` retune (the shape is an audit question for MAD's
+  8:1 GQA sparse decode, priced with the fourteenth pass's selection-overlap metric, not a lever);
+  PRs #60–#62 swept (tier/long-context, prefill/offload, correctness classes); the baseline's own
+  `qwen4exp` delta (#34647 Hadamard-folded GGUF loader acceptance — baseline loader class, n/a;
+  #34896 warnings) keeps the item-86 direction confirmation standing; the repo search is quiet
+  (hawk-llm's later push is the recorded repo; the new hits are wrong-silicon/wrong-engine class).
+- **Built — the safe half of the O2 item** (the first engine-side change since the series began;
+  eight passes had gone by without one): `--expert-windows FILE`. The engine already sampled every
+  8th window's routed experts (the `--expert-heat` machinery) and already counted the unique
+  experts per layer of each sampled window (`ExpertIds::distinct`, booked into `Stats::experts`
+  as `ExpertRound { cols, taken, distinct, trunk_s, round_s }`) — but nothing serialized the
+  per-window samples; only the aggregate profile left the process. The writer adds:
+  - `crates/server/src/rounds.rs::write_experts` — one JSON line per sampled window (`pos`,
+    `cols`, `taken`, `distinct[40]`, `trunk_ms`, `round_ms`), appended per request, errors
+    reported not fatal; unit test covers the append semantics, the field shape and the
+    empty-sample no-op (and caught a units bug in the ms helper on the way).
+  - `crates/engine/src/spec/stats.rs` / `machine/round.rs` — `ExpertRound.pos`, the window's
+    first-column position, the join key with `RoundLog::pos`; the one engine-crate field, on the
+    telemetry struct only, no arithmetic or kernel path touched.
+  - `crates/server/src/{args.rs,known_options.rs,lib.rs,engine_worker.rs,engine_worker/options.rs,
+    startup.rs,startup/options.rs,startup/report.rs}` — the flag, its parsing, the startup report
+    lines, and the sampling enablement (`--expert-windows` alone turns on the every-8th-window
+    recording; `--expert-heat` keeps its profile behaviour; both together run side by side).
+    With both flags off: nothing allocated, sampled or written; no generation change.
+  - The line-count lint forced the option lists out of `args.rs` (446 lines) into the new
+    `known_options.rs` (baseline files may shrink, never grow): `args.rs` is now 384 lines and
+    off the baseline; `tools/lint-server-flags.py` reads the lists from their new home; the
+    baseline entry for `engine_worker.rs` moves 473 → 474 for the one added line.
+- **The card was not touched, no model was run** (the rules and the VRAM state). The O2
+  measurement half still needs the card session; what this pass removed is the code half of its
+  blocker — when it runs, `--expert-windows` beside `--expert-heat` produces exactly the
+  per-window log O2's bar and R3's gate were written to need. The 600 plan is unchanged:
+  O2 per-window run → GDN fusion set → R3 tree → I2/S5(c).
+- **Build verified**: `cargo check --workspace --all-targets`, `cargo clippy -p server -p engine
+  --all-targets -- -D warnings`, `cargo fmt --all --check`, the three repo lints and the
+  `rounds`/`args` unit tests all green.
+- **Working-tree note**: a concurrent crimson → mad-engine rename WIP (not part of this session,
+  uncommitted, ~400 files) landed in the tree mid-pass, overlapping six of the files above. This
+  pass's commit was separated from it (HEAD + only this pass's changes); the rename WIP was
+  preserved uncommitted in the tree, and the pre-existing `heat.json` / `tools/run-qwen4-*` /
+  `tools/tensor-dump` changes were again left as they were.

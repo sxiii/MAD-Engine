@@ -27,12 +27,15 @@ impl<'w> Run<'w> {
             std::mem::swap(&mut g.stats.cache_events, &mut cold.cache_events);
             g.stats.append_cache(&mut cold);
         }
-        if req.side().is_none()
-            && let Some(f) = shop.round_log.as_mut()
-        {
-            write_rounds(f, &req.prompt, self.seed, &g);
-            if let Some(path) = &shop.opt.token_log {
-                crate::rounds::write_tokens(path, req.prompt.len(), self.seed, &g.tokens);
+        if req.side().is_none() {
+            if let Some(f) = shop.round_log.as_mut() {
+                write_rounds(f, &req.prompt, self.seed, &g);
+                if let Some(path) = &shop.opt.token_log {
+                    crate::rounds::write_tokens(path, req.prompt.len(), self.seed, &g.tokens);
+                }
+            }
+            if let Some(path) = &shop.opt.expert_windows {
+                crate::rounds::write_experts(path, req.prompt.len(), self.seed, &g);
             }
         }
         #[cfg(feature = "transfer-profile")]

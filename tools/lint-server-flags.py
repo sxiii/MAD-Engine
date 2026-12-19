@@ -28,9 +28,11 @@ SERVER_BIN = "crimson-server"
 
 
 def known_options() -> set[str]:
-    """Every `--option` of the usage text: VALUES, FLAGS and the two handled inline."""
-    src = ARGS_RS.read_text()
-    opts = set(re.findall(r'"(--[a-z0-9][a-z0-9-]*)"', src))
+    """Every `--option` of the usage text: VALUES, FLAGS and the two handled inline.
+    The two lists live in known_options.rs (split out of args.rs for the line lint)."""
+    opts = set()
+    for p in (ARGS_RS, ROOT / "crates" / "server" / "src" / "known_options.rs"):
+        opts |= set(re.findall(r'"(--[a-z0-9][a-z0-9-]*)"', p.read_text()))
     return {o for o in opts if o not in ("--help",)}
 
 

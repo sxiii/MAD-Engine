@@ -682,3 +682,71 @@ I2/S5(c)**.
   exact-by-default audit campaign with its lossy catalogue as a published artefact). It
   stays absolute: no router-side or eligibility-side shortcut ships without the KL gate,
   at any speed.
+
+## Fifteenth pass, 2026-12-19 (the post-read sinference decode delta, and the first engine-side artefact of the series: the O2 per-window log writer)
+
+Sources this pass: the stew675 release log (r571, after the fourteenth pass's r570 read), the
+sinference commit log and PR bodies #59–#62 (merged 16:32–17:22 UTC, after the fourteenth pass's
+read of #58 at 16:23), a GitHub commit search over the baseline engine's `qwen4exp` history, a
+GitHub repo search over `qwen4exp` by push date, and the arXiv API — **the arXiv API returned
+empty feeds on every query this pass** (a source failure, recorded as passes eight through
+fourteen recorded their DDG flakiness; no paper verdicts are claimed for today).
+
+| # | Idea (source) | Records / rules say | Verdict |
+| --- | --- | --- | --- |
+| 89 | **stew675 r571** (released 12-19 16:36 UTC, after the fourteenth pass read): issue #571 — hub-header placement and warning cleanup, release/container infrastructure | The fourteenth pass swept r569 (the exact F32 seqpar gather wire default) and r570 (RDNA2 staging); r571 is the same audit campaign's infrastructure tail — no kernel, no switch, the HIGH-SPEED.md lossy catalogue unchanged | **swept in one line**; nothing transfers |
+| 90 | **sinference PR #59** (merged 12-19 16:32 UTC): a 12:1 GQA-grouped Split-KV QSA decode attention kernel for their R9700 — two-stage SPIR-V, `local_size_x=384` (one wave per Q head), all 12 waves of a KV head's group cooperatively load the KV tokens **once** into bank-conflict-free LDS (cutting KV bandwidth, page-lookup and GTT-miss traffic by the GQA ratio), FP32 Q math 0-ULP against their batch kernel, `Spill=0`; T=1 microbench 215.3 → 43.9 µs (4.90×), the 960K profile's `QSA_Attn` 11.85 → 3.25 ms | The first **exactness-verified decode-attention kernel** from a sibling engine this week, and the class MAD's own decode attention already carries (the `attn_topk*`/`attn_sparse` family, audited in `research/2026-12-11-decode-attention.md` and under item 85's selection-overlap rule). The transferable shape is the question it raises, not a number: MAD runs GQA 8:1 (16 Q heads / 2 KV heads, `attn.rs`) with the sparse top-2048 row-list form — whether MAD's workgroups already share one cooperative KV load across a KV head's Q-head group is an **audit question for a future attention retune**, priced with item 85's top-K-overlap metric, not an assumption. Their instruction class differs again (RDNA4 + FP32 Q; MAD's decode path is the audited Q8_0-key geometry), so the RDNA4 rule (item 85) keeps it out of the default path | **recorded as a reading rule**; no lever without card + audit |
+| 91 | **sinference PRs #60–#62** (merged 16:37–17:22 UTC): #60 decimates/throttles the 960K async KV promotion (kills the CPU/Queue-2 overhead); #61 prefill head-start chunking + contiguous spill restore + an off-heap direct-mapped hot PLE row cache (cold-start class, 0-ULP); #62 spill-adapt safety + prefill overlap | #60 is tier/long-context class — MAD's tests, gates and benchmarks stay at 131072 and the tiered cache (T2) is shipped; #61 is prefill/offload class (item 12's lever-3 story; their PLE cache serves NVMe-backed prompts of a different model); #62 is correctness/startup class | **swept in one line each**; none decode-relevant for 600 |
+| 92 | **The baseline engine's `qwen4exp` delta since the fourteenth pass read**: #34647 (12-15) enables loading Hadamard-folded-weight Qwen4-Exp GGUFs (the loader previously rejected them); #34896 (12-17) cuda compiler warnings; nothing else | #34647 is a baseline **loader-compatibility** fix for GGUF *variants* MAD does not serve — MAD loads its own verified UD-IQ4_XS file; no decode-path contact. The direction confirmation of item 86 stands: the baseline keeps converging on shapes and fixes MAD does not need from it | **swept**; no lever |
+| 93 | **Repo search over `qwen4exp` by push date**: nothing new since the fourteenth pass — `Virathamere/hawk-llm` pushed 16:41 UTC is the same repo already recorded (item 87); `urakozz/intel-arc-inference-server` is Intel Arc silicon (wrong instruction set class); `drwolfen/radiance-vllm-qwen4exp` is a vLLM-class engine, last pushed 12-09 | — | **swept in one line** |
+
+### The one artefact this pass: `--expert-windows`, the O2 per-window log (built, safe)
+
+The 600 plan's first step (O2) has always needed a **per-window expert log**: the aggregate
+profile (`--expert-heat`, item 8) says concentration is real but unpredictable across layers,
+and the open question — how many unique experts a *window* activates per layer, against that
+window's wait — was answerable only from a server run. The fourteenth pass and the ones before
+left it as the first card-session item.
+
+Reading the code this pass showed the measurement half already exists and was never serialized:
+`Decoder::set_expert_log(8)` (the sampling `--expert-heat` turns on) records every sampled
+window's routed experts, `ExpertIds::distinct()` already counts the **unique experts per layer**
+of a window, and `round_end` already pushes an `ExpertRound { cols, taken, distinct, trunk_s,
+round_s }` into `Stats::experts` — but the server only ever wrote the *aggregate* heat profile
+(`write_heat`) and the round log; `Stats::experts` died in memory at the end of every request.
+
+This pass adds the writer — the safe half of the O2 item:
+
+- **`--expert-windows FILE`** (server): appends one JSON line per sampled window — `pos`
+  (joinable with the round log's positions), `cols`, `taken`, `distinct[40]` (unique routed
+  experts per layer), `trunk_ms`, `round_ms`. It implies the every-8th-window sampling of
+  `--expert-heat` but needs neither that flag nor its profile; the two can run together.
+- **`ExpertRound.pos`** (engine): the window's first-column position, the one field the sample
+  lacked to join with `RoundLog`; the round log and the expert log then read against the same
+  positions, so the O2 question (unique experts vs the window's wait vs what the round committed)
+  is one `paste` away.
+- **No generation changes**: the samples ride the recording path that already exists; with both
+  flags off nothing is allocated, sampled or written. `cargo check --workspace --all-targets`,
+  `clippy -D warnings` and the `rounds`/`args` unit tests are green (the writer has a unit test:
+  append semantics, field shape, the empty-sample no-op).
+- The line-count lint (`tools/lint-lines.sh`: baseline files may shrink, never grow) forced the
+  option lists out of `args.rs` (446 lines) into the new `known_options.rs`, leaving `args.rs`
+  at 384 — the repo's own rule that new code goes into new files, applied; `lint-server-flags.py`
+  reads the lists from their new home.
+
+What this does **not** do: it cannot answer O2 by itself — the measurement still needs the card
+session the rules reserve for it (and the card was not touched this pass, no model run). What it
+does is remove the code half of the blocker: when the card session runs, `--expert-windows`
+beside `--expert-heat` produces exactly the per-window log O2's bar (≥ 1 ms of routed load waits
+per window at 131072) and R3's gate (unique experts per window per layer) were written to need.
+
+### Card-session list, amended (twelfth time)
+
+- The O2 run now has its consumer half built: run the server with `--expert-windows` (and
+  `--expert-heat` for the aggregate side-by-side), and the per-window unique-expert counts land
+  in one JSONL file beside the round log — the join key is `pos`.
+- Any future attention retune (the `attn_topk*`/`attn_sparse` family) reads item 90 first: the
+  cooperative-KV-load shape is a question to audit in MAD's own kernels, priced with item 85's
+  selection-overlap metric, before any kernel work.
+- The 600 plan is unchanged: **O2 per-window run → GDN fusion set → R3 tree → I2/S5(c)**. This
+  pass moved the plan's first step from "needs a code change too" to "needs only the card".

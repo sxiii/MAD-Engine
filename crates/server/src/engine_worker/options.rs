@@ -54,6 +54,9 @@ pub struct Options {
     /// Write the expert-heat profile (pick counts per layer and expert, sampled every 8th window)
     /// to this file at shutdown; `None` = off.
     pub expert_heat: Option<std::path::PathBuf>,
+    /// Append one JSON line per expert-sampled window (position, distinct experts per layer,
+    /// window and round times) to this file — the per-window log of TODO O2; `None` = off.
+    pub expert_windows: Option<std::path::PathBuf>,
     /// Image input (TODO V7): the mmproj file; `None` = text only, nothing of vision is built.
     pub vision: Option<VisionOptions>,
     /// `<|im_start|>` and the token of the role `system` behind it: where a prompt's system part ends,
@@ -102,6 +105,7 @@ impl Options {
             round_log: None,
             token_log: None,
             expert_heat: None,
+            expert_windows: None,
             vision: None,
             turn_start: None,
             system_role: None,

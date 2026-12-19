@@ -384,9 +384,10 @@ fn session(
         }));
     }
     if result.is_ok() {
-        // expert heat (TODO B5 companion): sample every 8th window, write the profile at shutdown
-        if opt.expert_heat.is_some() && dec.set_expert_log(8).is_ok() {
-            dec.set_expert_heat(true);
+        let heat = opt.expert_heat.is_some();
+        // expert sampling (TODO B5/O2): every 8th window; heat counts only with --expert-heat
+        if (heat || opt.expert_windows.is_some()) && dec.set_expert_log(8).is_ok() {
+            dec.set_expert_heat(heat);
         }
         let mut shop = run::Shop {
             g,

@@ -170,6 +170,8 @@ pub struct RoundLog {
 /// One round sampled by the expert log (TODO B5).
 #[derive(Clone, Debug)]
 pub struct ExpertRound {
+    /// Position of the window's first column, joinable with [`RoundLog::pos`].
+    pub pos: u32,
     /// Window columns and how many of them became part of the sequence.
     pub cols: u8,
     pub taken: u8,
