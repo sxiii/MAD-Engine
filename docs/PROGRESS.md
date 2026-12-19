@@ -674,3 +674,67 @@ The order in `IDEAS.md`: per-window expert log (few lines beside
     message at startup instead of tripping the `attn/room.rs` ring assertion inside the worker.
 - **Verified**: `cargo test -p engine --test budget` (10 passed, including the large-ctx sizes),
   `cargo fmt`, `./check.sh --quick` ALL OK. No GPU workload, no model run.
+
+## Addendum, 2026-12-19 (card session — group 1 of the ideas plan ran: O2, the MVR_DEDUP re-pair, I2)
+
+Results in `~/card-20261219/` (owner's run, `tools/card-20261219/step{1,2,3}-*.sh`; build =
+current master after the upstream merge, XTX, clocks pinned, `binaries.sha256` recorded).
+
+### Step 2 — the MVR_DEDUP re-pair: no win, the box closes where K6 left it
+
+`window_ab AB_SET=k6` on the current stack (wave64 defaults + router-parity fix): `shared`
+(`MVR_DEDUP=1`) vs base — 1 col +3 µs, 2 col −41 µs (−0.65 %), 3 col +41 µs (+0.6 %), 4 col −5 µs.
+All inside the round-to-round noise band; the 2026-12-08 K6 verdict (dedup loses at 3–4 columns)
+stands on the new stack. `mv_shapes` passes: the dedup kernel's bits are base's. Dedup stays off;
+no endpoint A/B needed. The run's ablation also fed O2 (below): routed family cost is 990–2071 µs
+of a 5031–7986 µs window, gdn+attn+mixers ≈ 2.5–3.8K µs — the fusion set's mass, not the router's.
+
+### Step 1 — O2: sized, and the warming dispatch is not worth building
+
+287 sampled windows over long / long80k / qwen-patch at 131072 (spec-2 serving config).
+
+- `heat-report.py`: mean effective experts 99.7 of 256 per layer (the 2694-window profile said
+  135.8 — these workloads concentrate more); resident top-32 covers 59.1 % of picks;
+  neighbour-layer Jaccard 0.016–0.143 — cross-layer warming targets are not predictable from the
+  previous layer's router at this concentration.
+- `expert-bytes.py` fit on the per-window log (`windows.jsonl`, converted to the bench
+  `per_window` shape): bytes/round 865–1194 MB → 0.9–1.24 ms at the 960 GB/s ceiling, but the
+  byte term explains only 6.8–15.1 % of the round (fit r 0.46–0.75, implied BW above ceiling on
+  the weak series): the round is a ~6.4–7.0 ms fixed term (GDN/attention/mixers) with ~1 ms of
+  expert load riding on it. O2's bar (≥ 1 ms of routed load waits per window) is met at the edge —
+  but hiding that ~1 ms entirely is worth ≤ ~12–15 % of a round, F25's `PF_EXP_AHEAD` already
+  takes the in-kernel share, and the neighbour-Jaccard says a dispatch cannot name its targets.
+  **Verdict: close O2 without a warming dispatch**; the plan's next step (the GDN fusion set)
+  targets the mass that actually dominates. Per-window distinct counts are stable between
+  neighbours (Jaccard on counts 0.64–0.81); ID-level cross-round reuse is not in the log shape —
+  recorded in case a future log wants it.
+- The run doubled as the current build's spec-2 reference on long / long80k / qwen-patch.
+
+### Step 3 — I2: depth 3 wins the long code prose, loses the patch replies; margins are moot
+
+`--spec 3` with and without margins on long80k / long128k / qwen-patch, rounds logged; the two
+runs are identical within noise (acceptance equal to the token) — **the static margin family adds
+nothing on these workloads**, the s5_replay margin sweep has nothing to sweep.
+
+Same-build comparison (the step-1 run is the spec-2 reference on the same build):
+
+| workload | spec 2 (current build) | spec 3 | Δ |
+| --- | --- | --- | --- |
+| long80k | 325.0 | 343.3 | **+5.6 %** (acceptance 81.7→79.2 %, more tokens/round) |
+| qwen-patch | 329.7 | 316.0 | **−4.1 %** (acceptance 81.0→66.1 %) |
+| long128k | not run on this build | 303.3 | unknown — needs the same-build spec-2 filler run |
+
+Against the 12-10 baseline the pooled code number reads +6.3 %, but that decomposes: the merge
+itself moved spec-2 long80k from 308.7 to 325.0 (**+5.3 % build delta — the upstream merge's
+engine work is measurable on decode**), and depth 3 adds +5.6 % on top. I2's bar (≥ +2 % pooled
+on the code workloads) is met on long80k same-build; the pooled verdict needs the long128k
+filler run. Direction that the data supports: **per-request-class depth** — long-form code prose
+at depth 3, the short patch/tool-call replies at depth 2 (−4.1 % there is the acceptance
+collapse at width 3, the same regime S2 closed). One small run closes it: the current build at
+`--spec 2` on long128k (and `long` for the prose side).
+
+### Housekeeping
+
+- The step scripts (`tools/card-20261219/`) export `MAD_ENGINE_MODEL` and passed their own
+  card checks; the session ran clean on the first try after that fix.
+- No engine code changed this session; the merge-rule gate list ran green earlier the same day.
