@@ -10,7 +10,7 @@ use crate::engine_worker;
 use std::sync::{Arc, atomic::AtomicBool};
 
 pub fn die(msg: String) -> ! {
-    eprintln!("crimson-server: {msg}");
+    eprintln!("mad-engine-server: {msg}");
     std::process::exit(2)
 }
 
@@ -36,7 +36,7 @@ fn serving(a: &[String]) -> bool {
             return false;
         }
         args::Early::Version => {
-            println!("crimson-server {}", env!("ENGINE_VERSION"));
+            println!("mad-engine-server {}", env!("ENGINE_VERSION"));
             return false;
         }
         args::Early::ListDevices => {
@@ -154,14 +154,16 @@ fn start_app(
         crate::fwsp::Options::from_args(&arg).unwrap_or_else(|e| die(format!("--fwsp: {e}")))
     {
         eprintln!(
-            "crimson-server: FWSP {} ({} → {}), max rows {}",
+            "mad-engine-server: FWSP {} ({} → {}), max rows {}",
             o.mode.name(),
             o.plegg.display(),
             o.journal.display(),
             o.max_rows
         );
         if crate::fwsp::kill_switch_active() {
-            eprintln!("crimson-server: FWSP_AUTO_APPLY=0 — kill-switch активен (apply → dry-run)");
+            eprintln!(
+                "mad-engine-server: FWSP_AUTO_APPLY=0 — kill-switch активен (apply → dry-run)"
+            );
         }
         app.fwsp = Some(o);
     }
@@ -198,7 +200,7 @@ fn start_app(
             .unwrap_or_else(|e| die(format!("--shortlist {shortlist} failed validation. {e}")))
         };
         if effective != opt.shortlist {
-            eprintln!("crimson-server: --shortlist {shortlist} uses {effective} static tokens");
+            eprintln!("mad-engine-server: --shortlist {shortlist} uses {effective} static tokens");
         }
         let persist = checkpoint.is_some() && engine_worker::snapshot::supported(&opt);
         let report = report::Resolved {

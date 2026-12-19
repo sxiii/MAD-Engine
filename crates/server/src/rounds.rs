@@ -66,7 +66,7 @@ pub fn token_log(
         if opt.round_log.is_none() {
             return Err("--test-token-log needs --round-log".into());
         }
-        eprintln!("crimson-server: --test-token-log keeps the content of every answer on disk");
+        eprintln!("mad-engine-server: --test-token-log keeps the content of every answer on disk");
     }
     Ok(path.map(Into::into))
 }

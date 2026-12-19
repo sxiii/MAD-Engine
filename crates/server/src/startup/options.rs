@@ -75,7 +75,7 @@ impl Flags<'_> {
             (opt.ctx, opt.hot) = engine::decode::seq_room(ctx_class, opt.kv_q8, opt.seqs);
         }
         eprintln!(
-            "crimson-server: --ctx {ctx_class}, KV {} ({}), {} sequence(s), {} tokens each, {} on GPU per sequence",
+            "mad-engine-server: --ctx {ctx_class}, KV {} ({}), {} sequence(s), {} tokens each, {} on GPU per sequence",
             if opt.kv_q8 { "q8" } else { "f16" },
             if kv.is_some() { "explicit" } else { "auto" },
             opt.seqs,
@@ -194,7 +194,7 @@ impl Flags<'_> {
         // than --image-max-tokens, which an upscaled image can pass (see `VisionApi::cap`).
         let p = self.arg("--mmproj")?;
         if gpu::window_prefill() {
-            die("AMD_ENGINE_NO_WMMA=1 supports text only".to_string())
+            die("MAD_ENGINE_NO_WMMA=1 supports text only".to_string())
         }
         let m = model::gguf::Model::open(&p).unwrap_or_else(|e| die(e.to_string()));
         let cfg = vision::Config::from_gguf(&m).unwrap_or_else(|e| die(e.to_string()));
