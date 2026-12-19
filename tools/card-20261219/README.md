@@ -16,6 +16,7 @@ cd ~/ai-models/MAD-Engine
 bash tools/card-20261219/step1-o2.sh      # O2: per-window expert log (the one everything else feeds)
 bash tools/card-20261219/step2-dedup.sh   # MVR_DEDUP re-pair: kernel A/B + bit-identity gate
 bash tools/card-20261219/step3-i2.sh      # I2: depth 3 on long80k / long128k / qwen-patch
+bash tools/card-20261219/step4-fill.sh    # I2 filler: serving depth 2 on long128k / long (same-build reference)
 ```
 
 Each step ends by printing the exact files to send back; the whole directory
