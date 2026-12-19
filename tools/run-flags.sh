@@ -27,7 +27,7 @@ MTP_Q4K="${MTP_Q4K:-1}"
 SPEC_ADAPTIVE="${SPEC_ADAPTIVE:-1}"
 PREFILL_CHUNK="${PREFILL_CHUNK:-2048}"
 EXPERT_HEAT="${EXPERT_HEAT-${HOME}/ai-models/qwen4/expert-heat.json}"
-ENGINE="${REPO_ROOT}/target/release/amd-engine-server"
+ENGINE="${REPO_ROOT}/target/release/crimson-server"
 
 EXTRA=()
 [[ "$MTP_Q4K" == "1" ]] && EXTRA+=(--mtp-q4k)

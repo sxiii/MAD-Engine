@@ -18,7 +18,7 @@ CTX="${CTX:-1048576}"
 KV="${KV:-q8}"
 SPEC="${SPEC:-2}"
 MARGINS="${MARGINS:-0.5,1}"
-ENGINE="${REPO_ROOT}/target/release/amd-engine-server"
+ENGINE="${REPO_ROOT}/target/release/crimson-server"
 
 echo "================================================"
 echo " MAD Engine / Heretic v2"

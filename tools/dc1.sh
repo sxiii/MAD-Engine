@@ -54,10 +54,10 @@ out=bench/results/DC-$(date +%Y%m%d-%H%M%S)
 mkdir "$out"
 echo "Writing results to $out (desktop VRAM $vram_mib MiB, level $level_before before)"
 
-cargo build --offline --release -p server -p benchrun --bin amd-engine-server --bin bench-endpoint
+cargo build --offline --release -p server -p benchrun --bin crimson-server --bin bench-endpoint
 cargo build --offline --release -p engine --example round_profile
 target=${CARGO_TARGET_DIR:-target}
-server=$target/release/amd-engine-server
+server=$target/release/crimson-server
 runner=$target/release/bench-endpoint
 rp=$target/release/examples/round_profile
 sha256sum "$server" "$runner" "$rp" > "$out/binaries.sha256"

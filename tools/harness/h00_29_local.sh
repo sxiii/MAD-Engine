@@ -11,7 +11,7 @@ gpu=/sys/class/drm/card1/device
 rev=$(git rev-parse 'h00-c^{commit}')
 mode=${1:?choose prepare, h19, hot, quality, cpu, long, pins, base, probe, side, cost, replay, decode or switch}
 if [[ $mode == prepare ]]; then
-    ln -s ../../../AMD-Engine-h00-a/target/release/amd-engine "$r/before-cli"
+    ln -s ../../../AMD-Engine-h00-a/target/release/crimson "$r/before-cli"
     ln -s ../step17/b "$r/timed-cli"
     ln -s ../step26/verified "$cli"
     ln -s ../step27/bin/crimson-server "$server"

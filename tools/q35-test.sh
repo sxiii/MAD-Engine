@@ -81,7 +81,7 @@ serve() {
     cargo build -p server --release
     local port="${SERVE_PORT:-18099}"
     local log; log=$(mktemp)
-    ./target/release/amd-engine-server --model "$GGUF" --port "$port" --ctx 65536 --no-hud \
+    ./target/release/crimson-server --model "$GGUF" --port "$port" --ctx 65536 --no-hud \
         >"$log" 2>&1 &
     pid=$!   # global: the EXIT trap outlives this function, so 'local' would break it
     finish() {
@@ -163,7 +163,7 @@ qm5() {
     card_free
     echo "== QM5 card gates: KL parity vs the CPU reference, needle at 262144, serving bench"
     cargo build -p engine -p server -p benchrun --release \
-        --bin amd-engine-server --bin bench-endpoint
+        --bin crimson-server --bin bench-endpoint
     echo "-- gate 1: greedy vs the QM2 CPU reference (KL)"
     AMD_ENGINE_QWEN36="$GGUF" cargo test -p engine --release --test q35_e2e -- --ignored --nocapture
     echo "-- gate 2: needle retrieval at depth (262144 ctx, Q8_0 KV)"
@@ -181,7 +181,7 @@ qm5() {
         pid=
     }
     trap finish EXIT
-    ./target/release/amd-engine-server --model "$GGUF" --port "$port" \
+    ./target/release/crimson-server --model "$GGUF" --port "$port" \
         --ctx 65536 --kv q8 --no-hud >"$log" 2>&1 &
     pid=$!
     local i ok=0

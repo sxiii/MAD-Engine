@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 r"""Shell scripts must not pass the server an option it does not know.
 
-`amd-engine-server` refuses every unknown argument at start (`crates/server/src/args.rs::check`),
+`crimson-server` refuses every unknown argument at start (`crates/server/src/args.rs::check`),
 which is right for a server and wrong for a script that was written against an older build: on
 2026-12-12 the upstream merge dropped `--mtp-tail` and left it in `runserver.sh`, `tools/dc1.sh` and
 `tools/bench-mtp-tail.sh`, so all three died at start-up with "unknown argument" and nothing in
@@ -24,7 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BASE = ROOT / "tools" / "lint-server-flags.baseline"
 ARGS_RS = ROOT / "crates" / "server" / "src" / "args.rs"
-SERVER_BIN = "amd-engine-server"
+SERVER_BIN = "crimson-server"
 
 
 def known_options() -> set[str]:
@@ -55,7 +55,7 @@ def commands(text: str):
 
 
 def server_vars(cmds) -> set[str]:
-    """Variables a script assigns the server binary to (`server=target/release/amd-engine-server`)."""
+    """Variables a script assigns the server binary to (`server=target/release/crimson-server`)."""
     v = set()
     for c in cmds:
         m = re.match(r"\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(\S*)", c)
