@@ -812,3 +812,26 @@ weights are read once per column (≈ 0.4 µs of extra traffic at four columns �
 - Side observation from `mv_cols` (unchanged by this): the dense-rows kernels (`mvd_q5_k`,
   `mvd_q8_0`) beat the skeleton at every column count on the GDN shapes (qkvz 27.3 vs 70.5 µs at
   4 columns) — the skeleton is the right fallback, the rows kernels carry the serving path.
+
+### Step 5b verdict: piece 1 closes as measured-no-lever; the gated switch stays in the tree, off
+
+The row-gated re-measurement: 20K 2 col 6768 → 6821 µs (+0.8 %, inside the run-to-run band — the
+two base runs of the day were 6777 and 6768), 3 col 8000 → 8000 (0.0 %); the gdn family itself
+stayed flat (1352 → 1394, 1376 → 1393 µs — the column grid did not even help ba). 240K with the
+switch on is back at step5's base (7823 / 9089 vs 7867 / 9221 µs): the regression is gone. The
+bit gates stayed green, and the gated `mv_cols` confirms the gate's shape — the LM head product is
+back at 479 µs (2 col) where the ungated grid had it at 930, and the Q5_K qkvz skeleton at 28.4
+where it had been 37.7.
+
+**Verdict: the 64-row beta/alpha's 32-workgroup grid was never the bottleneck** — MAD's ba product
+is ≈ 15 µs per layer and the round's mass is elsewhere (routed 22.7 %, gdn 20.0 %, attn 17.5 %,
+mixers 12.8 % of the wall at 18000/2col). Strata's 4.5× on their a/b did not transfer because
+their a/b was a real share of their window and ours is not. The piece closes the way O2 did:
+measured, no lever. `MV_COLZ` stays in the tree off by default, gated to ≤ 256-row products and
+bit-tested (`mv_cols`, `window_vs_steps`), the same standing as `MVR_DEDUP`.
+
+The fusion set's remaining pieces target the mass that is actually there: piece 2 (conv + a/b in
+one launch — one barrier and one device-memory round trip fewer per GDN layer), piece 3 (split-rec
+in `gdn_delta_win`, −2 barriers per token), piece 4 (128-thread out-norm). The gdn family is
+1352–1393 µs of a 6768 µs round at 18000 — the fusion set's whole ceiling is ≈ 20 % of the round,
+and pieces 2–3 attack its barrier and round-trip structure rather than its grids.
