@@ -805,3 +805,13 @@ project on the two mat-vec dispatch bodies, and its premise is already priced (s
 - **exp_down: a `test-window` winner outside the theme.** dedup wave64:wg256:rpg128
   (`mvr_q4_k`) +3.85 % — the routed-expert down path, the round's largest mass (≈ 23 % at 20K).
   Its own project, same gate-and-endpoint discipline; noted here so the sweep's output is not lost.
+
+### The retune shipped (2026-12-19, step 10 + step 11)
+
+Two independent endpoint pairs agreed in sign on every cell: `gdn_out` −0.7…−3.4 % in all eight,
+the pair with `mvd_q8_0` −5…−52 µs/round, the round wall never worse than +0.03 % (3-col cells
+≈ −0.6 %). The bit gates were green with the knobs (`mv_cols`, `window_vs_steps` F16 and Q8_0,
+0 differing positions). `Shapes::DEFAULT` now ships `mvd8: (8, 128)`, `mvd_wave[1]: Some(64)`;
+the old shape is one env line away (`MVD8_RPG=16 MVD8_WG=256 MVD8_WAVE=32`). PROGRESS.md carries
+the full record. The exp_down candidate (+3.85 %, `test-window`) remains the routed-expert
+theme's opening move.

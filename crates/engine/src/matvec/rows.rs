@@ -39,8 +39,12 @@ pub struct Shapes {
     pub mvd_rpg: u32,
     /// Rows per workgroup and threads per workgroup of `mvd_q8_0` (`MVD8_RPG`: 8, 16, 32 or 64, the
     /// kernel keeps the wave sums of at most 64 rows; `MVD8_WG`: 128 or 256 = one or two row streams).
-    /// 16 rows give 128 workgroups for the 2048 rows of `ssm_out`; in the window 8 / 128, 16 / 128 and
-    /// 16 / 256 are within 0.4 % of each other, 8 / 256 is 1.4 % slower.
+    /// 2026-12-19 retune: the shapes sweep's winner on the `ssm_out` + `attn_output` pair
+    /// (wave64:wg128:rpg8, +11.0 % warm at 3 columns, both processes) — at the endpoint the pair
+    /// (`gdn_out` + `mvd_q8_0`) ran −5…−52 µs per round in all eight cells of two independent
+    /// round_profile pairs, `gdn_out` alone −0.7…−3.4 %, the round wall never worse than +0.03 %;
+    /// the bit gates (mv_cols, window_vs_steps at F16 and Q8_0) were green with the knobs set.
+    /// The old default was 16 / 256.
     pub mvd8: (u32, u32),
     /// Wave size of every mat-vec pipeline (`MV_WAVE`: 32 or 64). The kernels reduce inside 32-lane
     /// halves either way.
@@ -147,9 +151,9 @@ impl Shapes {
         mvd_q5_k: true,
         mvd_q8_0: true,
         mvd_rpg: 64,
-        mvd8: (16, 256),
+        mvd8: (8, 128),
         wave: 32,
-        mvd_wave: [None; 2],
+        mvd_wave: [None, Some(64)],
         wave4: Some(64),
         wg: None,
         rules: [None; 8],

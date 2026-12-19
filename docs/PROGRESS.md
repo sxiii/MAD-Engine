@@ -928,3 +928,42 @@ geometry — 128 threads × 8 rows × grid `[4, 32, 1]` — is kept, and with th
 (qkvz 1380, out 1150, delta 1055, gnorm 570 µs per round at 18K/2col; ≈ 20 % of the round wall at
 ≤20K, ≈ 6 % at 240K) does not yield to launch fusion or workgroup geometry; what is left for it is
 kernel-body work with a different premise (e.g. the qkvz/out mat-vec shapes), not this theme.
+
+### The mvd8 retune ships: the shapes sweep's GDN-pair winner survives two endpoint pairs — the session's first measured win
+
+The GDN theme's close pointed at the two mat-vec bodies; the premise priced them (step 8): `gdn_out`
+(`mvd_q8_0`, 2048×4096 Q8_0) ran at 49–57 % of the round's effective read rate — half the rate —
+while `gdn_qkvz` (`mvd_q5_k`) was read-bound at 81–93 %. The shapes-family sweep answered the same
+evening (`bench/results/MVD-20261219`): **no eligible shape for qkvz** (verdict `keep`; the best
+available, wave64:rpg64 at +3.3 %, fails the pair rule — a read-bound kernel has no geometry left),
+and a **`test-window` winner for the `ssm_out` + `attn_output` pair**: `mvd_q8_0` at
+wave64:wg128:rpg8, +11.02 % warm at 3 columns in both processes. (`attn_q`'s +9.87 % was excluded
+by policy — `reduction-changed`, a q91b project; `exp_down`'s +3.85 % is a separate routed theme.)
+
+The gates: `mv_cols` with the knobs set — the rows kernel consistent across widths, `ssm_out` max
+|d| 3.58e-7 against the skeleton, same as the shipped shape's; `window_vs_steps` at F16 and Q8_0
+K/V — **0 positions differing from plain decoding**. wave64 does not move the per-row arithmetic,
+as the kernel's design says.
+
+The endpoint, two independent round_profile pairs (step 10, step 11 — the second written before
+either result was known, per the noise discipline):
+
+| cell | round wall (pair 1 / pair 2) | `gdn_out` | pair (`gdn_out`+`mvd_q8_0`) |
+| --- | --- | --- | --- |
+| 20K 2col | +0.03 / −0.01 % | −19.2 / −19.1 µs | −20.4 / −21.1 µs |
+| 20K 3col | −0.79 / −0.54 % | −40.3 / −37.1 µs | −52.4 / −49.7 µs |
+| 240K 2col | −0.52 / −0.11 % | −8.5 / −14.1 µs | −4.9 / −12.2 µs |
+| 240K 3col | −1.98 / −0.71 % | −38.8 / −38.7 µs | −51.6 / −46.3 µs |
+
+`gdn_out` improved in **all eight cells**, the pair in all eight, and the round wall never went
+worse than +0.03 % (seven of eight negative). The 2-col cells are flat because the mechanism's
+share (−20 µs ≈ −0.3 %) sits under the round's noise floor; the 3-col cells carry it (≈ −50 µs ≈
+−0.6 %). The warm-vs-cold gap step 8 flagged did not eat the gain: the cold-streaming kernel kept
+≈ half of the warm +11 %.
+
+**The retune ships**: `Shapes::DEFAULT` moves `mvd8` from (16, 256) to (8, 128) and
+`mvd_wave[1]` to `Some(64)` — a free change with no arithmetic movement, the same standing as the
+K6 historical joint decision it replaces; `tools/tune/metrics.py`'s ROWS baseline follows. This is
+the session's first candidate whose target kernel and endpoint both moved — against three measured
+negatives (MV_COLZ, GDN_CONV_BA, 256x2), which is what the endpoint referee is for. The knob
+remembers the old shape: `MVD8_RPG=16 MVD8_WG=256 MVD8_WAVE=32` restores it.
