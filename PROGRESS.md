@@ -320,3 +320,50 @@ The order in `IDEAS.md`: per-window expert log (few lines beside
 - The pre-existing working-tree changes (`heat.json` modified, the untracked
   `tools/run-qwen4-*` scripts and `tools/tensor-dump/tensor-dump-rdna3`) were
   again left as they were and are not part of this pass's commit.
+
+## Addendum, 2026-12-19 (tenth pass — the third Strata-lineage ledger and the occupancy prior art)
+
+- **What was done**: a fresh web pass after DDG flaked again (startpage/mojeek
+  timeouts) — ran via direct pulls: arXiv API over MoE-speculative and
+  GDN/linear-attention queries, and a GitHub search over gfx1100 inference
+  repos by push date. Found the third public Strata-lineage ledger on the same
+  model and chip (`abddba1313-art/qwen4-7900xt-strata-tuning`, RX 7900 XT,
+  updated 2026-12-19), two more bespoke same-model engines (`scoria`,
+  `seppia-hip`, both 7900 XTX), and six MoE-spec papers not in the records.
+  Read the ledger's README in full (its 20 sections, upstream-issue trail, and
+  the 2026-12-19 occupancy-scan doc summary).
+- **Recorded in `IDEAS.md` §"Tenth pass"** (items 56–64): the launch_bounds
+  occupancy-hint scan — default 108 VGPR / 0 spills is optimal, a forced-
+  occupancy arm wins only by spilling 18 registers (+1.61 %, not adopted) —
+  direct prior art on the verify-MoE session's occupancy retune, now carrying a
+  spill-first reading rule; the ATTN_LANECELL spill root-cause (a "+17–29 %"
+  that was a 584-spill build artifact) — confirmation of the shaderstats gate;
+  the hipBLASLt per-shape tuning table (+30–60 % prefill upstream) — n/a to
+  MAD's Vulkan hand-written-kernel hot path (verified against `crates/gpu`),
+  method-shape confirmation for lever 3; the DFlash2 content split and
+  Cyber-Frost retrained weights (+4–7 %) — DF stays closed at MAD's measured
+  ~40 % deficit, weights recorded as an exactness-safe drop-in should DF ever
+  reopen; the external verifier profile (verify 12.7 ms/window; trunk 5.2, hc
+  2.38, experts 2.26) with a +3–4 % whole-verify fusion remainder — the fusion
+  patch's third independent validation; the Q4_OPT negative (narrowed routing
+  0.47 ms/window *slower* on RDNA3) — standing warning against router
+  micro-optimisation before O2; the elastic-KV 5 tok/s cliff — offload class,
+  n/a, kept as a triage rule; `scoria`/`seppia-hip` at 93–209 tok/s — the
+  standing same-model confirmation, with scoria's 967 GB/s lm_head GEMV pinning
+  MAD's ceiling from another engine; and the six-paper sweep (AcceptMoE,
+  DraftExpert, CCAMoE, SpecFit, S2-MoE, SpecZip) — offload/exactness/training
+  classes, n/a, with the union-growth premise at its fifth citation.
+- **Patch doc**: `patches/gdn-fusion-strata-0007.md` gains the tenth-pass
+  evidence addendum (the external verifier profile and the +3–4 % remainder
+  estimate). Design and gates unchanged; nothing in `patches/` is referenced by
+  the engine.
+- **No engine code change this pass** — the same stop rule as the eighth and
+  ninth: the one concrete card-session refinement (spill-first reading for the
+  occupancy retune) is prior art, not code, and every remaining lever needs a
+  card measurement. The card was not touched, no model was run. The 600 plan is
+  unchanged: O2 per-window run → GDN fusion set → R3 tree → I2/S5(c).
+- **Build verified**: `cargo check --workspace` green this pass; no Rust source
+  was changed, so the engine binary is untouched.
+- The pre-existing working-tree changes (`heat.json` modified, the untracked
+  `tools/run-qwen4-*` scripts and `tools/tensor-dump/tensor-dump-rdna3`) were
+  again left as they were and are not part of this pass's commit.

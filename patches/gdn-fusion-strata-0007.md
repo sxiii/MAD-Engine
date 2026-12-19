@@ -223,3 +223,23 @@ shipped fusion campaigns on the same model class, one reproduced at +3.5 % and
 one not — which is exactly why this patch's measurement rule (endpoint, B7
 protocol, one piece per commit) stays, and why the expected payoff section
 above keeps its "up to" hedge.
+
+## Evidence addendum, 2026-12-19 (tenth web pass — an external verifier profile that matches the premise)
+
+`abddba1313-art/qwen4-7900xt-strata-tuning` (third Strata-lineage ledger on this
+chip, same model, RX 7900 XT) profiles its verify window at 47K, spec 4,
+~14.9 ms/window (`STRATA_VERIFY_PROFILE=1`): **verify 12.7 + draft 2.1 + commit
+0.07 ms**, and inside verify — trunk GEMM/recurrence/attention **5.2 ms**,
+hyper-connections (norm+down+up) **2.38**, expert compute **2.26**, output head
+0.87, routing 0.58. Their own conclusion after closing every knob-level switch:
+the verifier's remaining value is **kernel-level fusion, estimated +3–4 %**.
+
+Two readings for this patch. First, the shape matches: the trunk is the largest
+slice on the third engine too, which is what this patch's 38–42 %-of-`trunk_wait`
+premise (≤ 20K) claims from MAD's own B7 decomposition — the fusion target is
+not MAD-specific. Second, the magnitude brackets it: their whole-verify fusion
+estimate (+3–4 %) is the same order as MAD's GDN-slice share once the per-piece
+gates pass, and their hyper-connection share (2.38 ms, second largest) is what
+MAD's K5 fused mixers already absorbed — confirmation K5 was the right early
+pick, and a warning that any fusion piece which re-opens hc arithmetic is
+re-doing settled work. Design and gates unchanged; nothing built.
