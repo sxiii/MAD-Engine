@@ -83,3 +83,26 @@ the O1 conversion by the position that lost the round and reports the
 position-2 draft-margin proxy for the alternative-candidate question. Run it on
 the four-workload round logs as soon as the next card session writes them
 (`tools/bench-b7.sh` already passes `--round-log`).
+
+## Gate/cost addendum, 2026-12-19 (seventh web pass)
+
+Two external shapes for R3's cost model and gate, from the Dec 2026 MoE-spec
+literature:
+
+- **LoopSeer** (arXiv:2612.10513) locks a *hardware-matched expert-load budget*
+  on its draft forest: wide trees stall once expert loading outweighs accepted
+  tokens, so the tree width is bounded by measured expert-load cost, not by
+  drafter confidence. That is R3's gate shape in external form — the tree ships
+  only at a width whose unique-expert count keeps the verify inside the round
+  budget. With the sixth pass's batch-invariance note, R3's gate list now has
+  both halves: shape-invariance across column counts *and* an expert-budget
+  bound on the width.
+- **The expert-bytes model** (arXiv:2610.34440) derives the best draft length
+  as a monotone staircase in acceptance from bytes/bandwidth + fixed step time,
+  and warns that dedup's margin is thin exactly in the 5–8-token band
+  (measured bandwidth ratio r = 0.32–0.75 on other engines) — MAD's window is
+  in that band. Step 2 of the cost model should use the staircase shape, and
+  `tools/expert-bytes.py` (seventh pass) is its host-side reader: it fits the
+  fixed term and effective bandwidth from the bench `per_window` dump, which
+  are the two inputs the staircase needs. Run it on the O2 card session's
+  output before choosing R3's tree widths.

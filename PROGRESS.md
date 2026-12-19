@@ -195,3 +195,47 @@ The order in `IDEAS.md`: per-window expert log (few lines beside
   counterexample) — and points at the new tool for step 1.
 - **Build verified**: `cargo build --workspace` green; no Rust source changed
   this pass, so the engine binary is untouched.
+
+## Addendum, 2026-12-19 (seventh pass — the same-model RDNA3 repos, verify-length theory, the expert-bytes model)
+
+- **Seventh web sweep**: the two public same-model/same-card optimization
+  suites for Qwen4-35B-A3B on gfx1100 (Theblackcat98/rdna3-qwen4-opt — six-patch
+  llama.cpp Vulkan series + bespoke HIP engine, 136–194 tok/s; IdioticRemi/
+  qwen-rdna3-exp — 34-patch llama.cpp profiling workspace with a static-ISA
+  audit discipline), and the December 2026 MoE-spec theory papers (HybridSpec
+  arXiv:2611.04055, expert-bytes step-time model arXiv:2610.34440, LuckySpec
+  arXiv:2612.19204, RIVET arXiv:2612.01990, LoopSeer arXiv:2612.10513,
+  TableTune arXiv:2610.38968). All recorded in `IDEAS.md` §"Seventh pass"
+  (items 35–42). The two repos sit 2–3× below MAD's measured 285–456 tok/s —
+  they optimise llama.cpp's dispatch structure, which MAD never had — and serve
+  as external confirmation of the stack choice, the window shape, and the gate
+  discipline; no lever transfers from them.
+- **Safe code change (host-only tool, no engine code)**: `tools/expert-bytes.py`
+  — the arXiv:2610.34440 step-time model over the bench `per_window` dump (the
+  fourth pass's O2/R3 gate data): per cols series, least-squares fit of
+  `round_us = fixed + Σ distinct × MB/expert / BW`, reporting implied effective
+  bandwidth vs the 960 GB/s ceiling, the fixed per-round term, Pearson r and the
+  byte share. This answers O2's pre-question on the host before the card run
+  (expert-load-bound vs fixed-term-bound). Default expert size 1.704 MB from
+  `research/00` (17.448 GB / 40 / 256), `--mb-expert` override; clean error for
+  pre-fourth-pass logs. Verified on a synthetic log (recovers the injected
+  3000 µs fixed term and 480 GB/s within noise). One unit bug caught and fixed
+  during verification (MB/µs = 1000 GB/s, not 1). Touches no engine code; the
+  card was not touched, no model was run.
+- **Patch docs updated (design only)**: `patches/gdn-fusion-strata-0007.md`
+  gains the evidence addendum — HybridSpec's 71 % length-4→16 verify growth in
+  GDN+MoE as the external growth law behind the fusion premise, and the
+  qwen-rdna3-exp pre-op fusion (q/k norms + β sigmoid inside the scan) as a
+  piece-5 extension with the same redundancy-check-first rule;
+  `patches/draft-tree-r3.md` gains the LoopSeer expert-budget-lock precedent
+  (tree width bounded by measured expert-load cost) and the expert-bytes
+  staircase as the shape of R3's cost model step 2, read by the new tool.
+- **Rejections on the exactness rule**: LuckySpec (prune + renormalise +
+  relaxed acceptance moves the distribution; same class as MoE-Spec, router
+  bias, NuXS). RIVET/LoopSeer/TableTune recorded as non-applicable (self-
+  drafter / looped-model / batch-indexed classes MAD does not have).
+- **Build verified**: `cargo check --workspace` green on this tree; no Rust
+  source changed this pass, so the engine binary is untouched.
+- The pre-existing working-tree changes (`heat.json` modified, the untracked
+  `tools/run-qwen4-*` scripts and `tools/tensor-dump/tensor-dump-rdna3`) were
+  again left as they were and are not part of this pass's commit.

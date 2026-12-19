@@ -121,3 +121,30 @@ with no arithmetic movement (same threads, same order per row), and it must
 land *first* so the fusion pieces are measured against a non-spilling base.
 This is the GDN-specific instance of item 18's occupancy knob (verify-pass
 GEMV), sourced from IDEAS.md item 27.
+
+## Evidence addendum, 2026-12-19 (seventh web pass — external confirmation)
+
+Two independent sources found this pass confirm the patch's premise from the
+other side of the stack (llama.cpp class, both on/beside gfx1100, same model):
+
+- **HybridSpec** (arXiv:2611.04055) profiles a Qwen3.6-35B-A3B-class GDN-MoE
+  target and measures verify time growing **71 % from length 4→16, almost
+  entirely in GDN and MoE layers** (vs 4–6 % on a dense target) — the fusion
+  set's thesis (verify time lives in GDN+MoE, so fusing GDN is the right
+  target) with a measured external growth law. Their block-parallel accepted-
+  state reconstruction (1.54–4.04× vs per-token defaults at lengths 4–16) is
+  the shape MAD's window kernel + lazy commit already implement; the patch is
+  not chasing a shape MAD lacks.
+- **IdioticRemi/qwen-rdna3-exp** (llama.cpp profiling workspace, gfx1100) ships
+  a fused GDN pre-ops kernel — q/k L2-norm + β sigmoid + gate softplus-mul
+  *inside the scan launch* (−210 dispatches, 775 → 244 µs) — and a
+  `gdn_mega_step` split into branchless N=1 + register-resident N=2..4 (74
+  VGPRs, 0 spills). The mega-step split is MAD's window shape built elsewhere;
+  the pre-op fusion is **piece 5 extended**: not only hoisting the gate
+  transcendentals to one thread, but folding the q/k norms and the β sigmoid
+  into the same launch. Same redundancy-check-first rule applies (the fold is
+  only exact if every thread currently computes them identically — verify in
+  the GLSL ownership map before writing it), and `window_vs_steps` still
+  referees. Their standing `VGPR_SPILLS = 0` / `SCRATCH = 0` gate matches the
+  geometry addendum above: MAD's `shaderstats.sh` already extracts the same
+  numbers through RADV's null winsys, so run it on every fusion candidate.
