@@ -111,10 +111,15 @@ pub fn mv_colz() -> bool {
     })
 }
 
-/// Whether a skeleton call takes the column grid: the switch on, no unrolled form (its grid Z is the
-/// step pipeline's), one batched slot and more than one column.
-pub(super) fn col_grid(unroll: bool, slots: u32, cols: u32) -> bool {
-    !unroll && slots == 1 && cols > 1 && mv_colz()
+/// Small-rows products only (the 64-row beta/alpha and its neighbours): the column grid re-reads the
+/// weights once per column, which a large-rows shape (the Q6_K head product, hundreds of MB) cannot
+/// afford — the 2026-12-19 measurement showed exactly that regression (+5.7…+12.7 % of the round)
+/// before the gate. The switch on, no unrolled form (its grid Z is the step pipeline's), one batched
+/// slot and more than one column.
+pub(super) const COLZ_MAX_ROWS: u32 = 256;
+
+pub(super) fn col_grid(unroll: bool, slots: u32, cols: u32, rows: u32) -> bool {
+    !unroll && slots == 1 && cols > 1 && rows <= COLZ_MAX_ROWS && mv_colz()
 }
 
 /// Rows of a stream whose weights the routed mat-vecs (`mvr_*`) load together (`MVR_AHEAD` = 0, 2 or 4;
@@ -393,7 +398,7 @@ impl MatVec {
         );
         // the column grid (MV_COLZ): one (row block, column) pair per workgroup instead of one row
         // block for all columns — the same bits, a fuller card for the small-rows shapes
-        let colz = col_grid(unroll, bt.slots, bt.cols);
+        let colz = col_grid(unroll, bt.slots, bt.cols, rows);
         if colz {
             (ncol, groups_z) = (1, bt.cols);
         }
