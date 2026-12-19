@@ -72,3 +72,33 @@ The order in `IDEAS.md`: per-window expert log (few lines beside
   (O2 → GDN fusion → R3 → I2/S5(c)) is unchanged, with one added measurement
   column in the O2 log.
 - **Build re-verified**: `cargo check --workspace` exit 0 on this tree.
+
+## Addendum, 2026-12-19 (third pass — the technique-corpus harvest)
+
+- **Third web sweep** went past papers into the `lxe/inference-optimization`
+  technique corpus (~900 harvested engine techniques with measured deltas and
+  negative results). Five candidate ideas checked against the records and the
+  live kernels; all recorded in `IDEAS.md` §"Third pass":
+  - GDN decode micro-techniques (item 17): the engine already has wave-local
+    reductions (`subgroupAdd` in `gdn_delta_win.glsl`) and lazy commit (one
+    state read/write per layer-round — stronger than the corpus's snapshot
+    schemes). Two genuinely open pieces — the gate-scalar hoist (with a
+    redundancy check first) and a non-temporal state-store check — were
+    appended to `patches/gdn-fusion-strata-0007.md` as candidate pieces 5–6
+    with sources and gates. F16 state storage excluded (lossy → exactness
+    rule).
+  - Verify-pass expert GEMV tuning (item 18): `MVR_DEDUP` already covers the
+    grouping half; the two new knobs (zero-in-grouping fuse, one k-unit per
+    wave occupancy cap) are card-gated retunes, recorded for the card session,
+    no code.
+  - ReAnchor (item 19): reuse rejected-row projections to re-anchor extra
+    draft blocks — a new open box, R3-adjacent, exactness-preserving by
+    construction; not built, needs a code + card question answered first.
+  - Predictive expert prefetch + project-maya's negative result (item 20):
+    independent evidence for O2's measure-first bar; no code.
+  - Router bias / tail skip (item 21): change the output distribution →
+    rejected on the exactness rule, same class as MoE-Spec.
+- **No engine code change this pass** — as in the previous two passes, every
+  open lever needs a card measurement (repo stop rule; the card was not
+  touched, no model was run).
+- **Build re-verified**: `cargo check --workspace` on this tree (see commit).

@@ -94,3 +94,34 @@ Item 1 (O2) below now also feeds R3: when the per-window expert log is added,
 record **unique experts per window per layer** — the number that decides
 whether an R3 tree (more columns → more unique experts) pays on this card at
 all. The stop rule still applies after each step.
+
+## Third pass, 2026-12-19 (the technique-corpus harvest)
+
+A third sweep went past papers into an engine-harvest corpus — `lxe/
+inference-optimization` on GitHub, ~900 technique pages from real engines
+(DSX, q4x, pocket-engine, project-maya, switchyard…), each with hardware,
+measured deltas, negative results and confidence. Every candidate below was
+checked against the records and against the current kernels before a verdict.
+
+| # | Idea (corpus page) | Records / code say | Verdict |
+| --- | --- | --- | --- |
+| 17 | **GDN decode micro-technique set** (`gdn-decode-decay-hoist-barrier-cut`, `gdn-decode-transposed-zero-barrier`, `gdn-decode-amd-gfx942-layouts`, `gdn-decode-one-token-nontemporal-state`, `gdn-decode-register-resident-state`): hoist the per-token gate scalars to one thread + LDS broadcast; split reduction buffers to cut barriers; wide per-thread column groups so reductions stay wave-local; non-temporal / L2-bypass state stores; state in registers with the gated norm fused in | The engine already has the two biggest ones: `kernels/inc/gdn_delta_win.glsl` reduces with `subgroupAdd` (wave-local, the gfx942 lesson) and the lazy commit does one state read + write per layer and round — stronger than any per-token snapshot scheme (so "skip the last rollback snapshot" has no counterpart here). Still open: (a) hoisting the gate transcendentals (`gate()` runs per thread; q4x measured a win where 127 of 128 threads recomputed — needs a redundancy check in MAD's column ownership first); (b) non-temporal state stores (gfx906 evidence −15.8 % cold; gfx1100 ISA support to verify); (c) F16 state storage — lossy, violates the exactness rule, excluded like the WMMA variant | **harvested into `patches/gdn-fusion-strata-0007.md`** as candidate pieces 5–6 with sources; not built |
+| 18 | **Verify-pass expert GEMV tuning** (`verify-pass-expert-gemv-tuning`, DSX/MI325X: one k-unit in flight per wave for VGPR/occupancy; k-split output buffers zeroed inside the grouping kernel, removing a memset launch; batched LM head; router/activation-once prologue; 19.8 → 18.2 ms from the occupancy knob alone) | The engine's equivalent of the grouping is `MVR_DEDUP` (built, gated, TODO.md old-K rows); the batched LM head is inherent to the window verify. The two genuinely new knobs — the zero-in-grouping fuse and the k-units-per-wave occupancy cap — are kernel retunes with a card gate (the K9/N3 closures were about int8 activation, not occupancy) | recorded; a card-session candidate beside the fusion set; no code |
+| 19 | **ReAnchor** (`reanchor-drafts-from-rejected-rows`: after a rejection, reuse the target's argmax at the rejected row and the already-projected drafter K/V to run extra drafter blocks anchored there; +13.4 % speed, verifier unchanged so greedy output is unchanged) | The engine's drafter is the dense MTP block over a checkpoint cache; a rejection rolls back to the checkpoint and the next window starts fresh. Whether the rejected row's MTP-side projections exist to be reused is a code question; whether the extra blocks pay is a card question. Exactness is preserved by construction (verifier untouched) | **new open box**, R3-adjacent (it is another way to buy accepted tokens/round without a full tree); not built |
+| 20 | **Predictive expert prefetch** (`predictive-expert-prefetch`) plus project-maya's negative result: a GDN state prefetch across the MoE block cost +0.32 ms in 2/2 rounds, and its premise came from a microbenchmark that had omitted the state store | Independent negative evidence for O2-style warming without the per-window log, and a methodology warning the records already follow (premise from a measured in-engine number, not a copy) | supports O2's measure-first bar; no code |
+| 21 | **Router bias / tail skip** (`router-bias-toward-resident-experts`, `route-tail-skip-missed-experts`): nudge the router toward resident experts or skip the routing tail | Both change which experts run or how they are weighted → the output distribution moves. Same exactness violation as MoE-Spec (item 14) | rejected — recorded, not built |
+
+Net effect of the third pass: the corpus confirms the two open legs (GDN
+fusion, draft-side tokens/round) and adds two sourced candidate pieces to the
+GDN fusion design, one new occupancy knob for the card list, and one new
+speculative box (ReAnchor). The 600 plan is unchanged:
+**O2 per-window log → GDN fusion set → R3 tree → I2/S5(c)**, with ReAnchor
+slotting in wherever R3's tree turns out not to pay.
+
+### Card-session list, amended again
+
+- The GDN fusion session should also try, after piece 3 (split rec): the gate
+  hoist (piece 5 in the patch) and the non-temporal store check (piece 6) —
+  both bit-exact-or-better, both gated by `window_vs_steps` like the rest.
+- The verify-MoE session should measure `MVR_DEDUP`'s kernel with one k-unit
+  per wave and the zero-in-grouping fuse before any new GEMV work.

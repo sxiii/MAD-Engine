@@ -62,3 +62,40 @@ mechanisms transfer as shape, not code (HIP vs Vulkan GLSL).
 - Anything touching the state format or the commit rule (R1/R2 closed: state
   traffic is ≈ 4 % of a round).
 - Q35 paths beyond keeping `2c54b17`'s strides intact.
+## Harvest addendum, 2026-12-19 (third web pass — two candidate pieces, NOT BUILT)
+
+From the `lxe/inference-optimization` technique corpus (cross-checked in
+`IDEAS.md`, item 17). Both are bit-exact-or-nothing candidates for after
+piece 3; neither has been run on this card, and both keep the rules above.
+
+5. **Gate-scalar hoist** (corpus: `gdn-decode-decay-hoist-barrier-cut`,
+   q4x/RTX 3090, GDN 5.39 → 4.60 ms at T=8): compute each token's `beta` and
+   `decay` once per (head, column) in one thread and broadcast through LDS
+   instead of recomputing the transcendentals per lane. **Check first:**
+   MAD's `gate()` in `kernels/inc/gdn_delta_win.glsl` runs per thread over its
+   owned (column, j) — q4x's win came from 127 of 128 threads recomputing the
+   same scalar; if MAD's ownership already makes each `gate()` call unique,
+   this piece is dead and should be dropped before any code. If it lives:
+   same f32 `precise` arithmetic, same order, broadcast only — bits cannot
+   move. The corpus also cut barriers per token 5 → 3 by giving the two block
+   reductions separate buffers and skipping the trailing barrier on the last
+   token; MAD's `subgroupAdd` reductions have no block barriers to cut, but
+   the "skip the last token's work when no next token follows" shape may still
+   apply to the `o` store.
+
+6. **Non-temporal state store check** (corpus:
+   `gdn-decode-one-token-nontemporal-state`, project-maya/gfx906: state store
+   moved off L2 with glc/slc, 15.25 → 12.84 µs cold, −15.8 %, bit-exact):
+   verify whether gfx1100 exposes an equivalent L2-bypass / streaming store
+   hint for the GDN state write, and whether MAD's state footprint overruns
+   L2 the way maya's 113 MB working set did. **Gate:** bit-identity plus a
+   cold-run measurement; the corpus's own negative results (LDS staging +5.9 %,
+   store-behind-commit +41 %, prefetch premise from a store-less
+   microbenchmark) say every variant around the store must be measured, not
+   assumed. Same stop rule as the rest of the set: if the ≤ 20K round does not
+   move, the piece is dropped.
+
+Deliberately excluded from this addendum, for the record: F16 state storage
+(corpus `gdn-state-half-precision-storage-fp32-math`, error ≤ 1.1e-3 vs
+reference) — lossy, violates the exactness rule, same class as the WMMA
+attention variant above.
