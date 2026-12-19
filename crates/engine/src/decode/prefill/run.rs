@@ -215,6 +215,12 @@ impl<'g> Decoder<'g> {
             // SAFETY: the GPU is idle between steps (run waits for completion).
             let b = unsafe { pf.pstep.bytes_mut() };
             b[0..4].copy_from_slice(&pos.to_le_bytes());
+            // TODO R3: prefill is never the tree — the tree marker and the commit mode are off
+            // (the attention kernels and the fix-up workgroup read them from here).
+            let o = STEP_WIN_TREE as usize;
+            b[o..o + 4].copy_from_slice(&0u32.to_le_bytes());
+            let o = STEP_COMMIT_MODE as usize;
+            b[o..o + 4].copy_from_slice(&0u32.to_le_bytes());
             // padding: the last token again, with an all-zero PLE row
             let last = *toks.last().unwrap();
             for i in 0..n as usize {

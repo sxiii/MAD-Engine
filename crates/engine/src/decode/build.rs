@@ -76,7 +76,14 @@ impl<'g> Decoder<'g> {
             dense: crate::dense::Dense::new(gpu)?,
         };
         let k = Pending::new(k, |k| k.destroy(gpu));
-        let step = Pending::new(gpu.buffer(Heap::Bar, STEP_BYTES)?, free);
+        let mut step = Pending::new(gpu.buffer(Heap::Bar, STEP_BYTES)?, free);
+        // TODO R3: the tree words start clean — the conversion fix-up (attn_prep's 24th workgroup)
+        // and the tree position reads gate on them, and a fresh buffer is not zeroed.
+        unsafe {
+            let b = step.bytes_mut();
+            b[STEP_COMMIT_MODE as usize..][..4].copy_from_slice(&0u32.to_le_bytes());
+            b[STEP_WIN_TREE as usize..][..4].copy_from_slice(&0u32.to_le_bytes());
+        }
 
         let mut ab = AttnScratch::bytes(ctx);
         if w.q35 {

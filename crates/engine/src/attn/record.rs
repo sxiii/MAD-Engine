@@ -177,9 +177,8 @@ impl AttnKernels {
         })
     }
 
-    /// The indexer scores of `cols` columns (column c at position `step word 0 + c`, queries
-    /// `iq + c · 512` floats) over the pooled keys: `score + c · blocks` (f32). `win`: `attn_score_win`
-    /// (1 … 4 columns, one grid); otherwise `attn_score`, a grid row per column. The same bits.
+    /// The indexer scores of `cols` columns (column c at `step word 0 + c`, queries `iq + c · 512`)
+    /// over the pooled keys `score + c · blocks` (f32); `win` = one `attn_score_win` grid, else rows.
     #[allow(clippy::too_many_arguments)]
     pub fn record_score(
         &self,
@@ -191,12 +190,14 @@ impl AttnKernels {
         blocks: u32,
         cols: u32,
         win: bool,
+        pooled_x: u64, // TODO R3: tree scratch + 2048 (alt's pooled block); 0 for the chain
     ) {
-        self.record_score_grid(r, step, iq, pooled, score, blocks, blocks, cols, win)
+        self.record_score_grid(
+            r, step, iq, pooled, score, blocks, blocks, cols, win, pooled_x,
+        )
     }
 
-    /// [`Self::record_score`] with a grid over the first `scan` blocks only (the columns' score arrays
-    /// stay `blocks` apart).
+    /// [`Self::record_score`] over the first `scan` blocks only (score arrays `blocks` apart).
     #[allow(clippy::too_many_arguments)]
     pub fn record_score_grid(
         &self,
@@ -209,6 +210,7 @@ impl AttnKernels {
         scan: u32,
         cols: u32,
         win: bool,
+        pooled_x: u64,
     ) {
         let args = ScoreArgs {
             step,
@@ -217,6 +219,7 @@ impl AttnKernels {
             score,
             scale: 1.0 / (128f32).sqrt(),
             stride: blocks,
+            pooled_x,
         };
         if win {
             assert!((1..=4).contains(&cols), "attn_score_win: 1..=4 columns");

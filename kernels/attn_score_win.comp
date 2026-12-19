@@ -20,11 +20,19 @@ layout(push_constant, scalar) uniform P {
     F32Buf score;   // out f32 [col][stride]
     float scale;
     uint stride;    // blocks between the columns' score arrays
+    // TODO R3: the tree's scratch slot (0 for the chain): the alt's pooled block at byte 2048.
+    F16Buf pooled_x;
 } p;
 #include "ordered_sum.glsl"
 void main() {
     uint pos = p.step.v[0];
-    uint nvmax = (pos + COLS) / 4u;   // nv of the last column
+    // TODO R3: the tree window's columns sit at words 14..17 ([0, 1, 1, 2]); the offsets ascend,
+    // so the last column's sets the scan bound.
+    uint tree = p.step.v[13];
+    uint posmax = COLS - 1u;
+    if (tree != 0u) posmax = p.step.v[14u + COLS - 1u];
+    uint nvmax = (pos + posmax + 1u) / 4u;   // nv of the last column
+    uint bst = (pos + 1u) / 4u;              // the block the tree's alt position closes (TODO R3)
     uint base = gl_WorkGroupID.x * 64u;
     if (base >= nvmax) return;
     uint l = gl_SubgroupInvocationID;
@@ -47,13 +55,22 @@ void main() {
                        float(p.pooled.v[o + 3u]));
         [[unroll]] for (uint c = 0u; c < 4u; c++) {
             if (c < COLS) {
+                // TODO R3: the tree's alt (column 2) scores the block its position closes with its
+                // own pooled key; the other columns keep the shared load above.
+                vec4 kc = kv;
+                if (tree != 0u && c == 2u && b == bst) {
+                    kc = vec4(float(p.pooled_x.v[4u * l]), float(p.pooled_x.v[4u * l + 1u]),
+                              float(p.pooled_x.v[4u * l + 2u]), float(p.pooled_x.v[4u * l + 3u]));
+                }
+                uint pc = pos + c;
+                if (tree != 0u) pc = pos + p.step.v[14u + c];
                 float s = 0.0;
                 [[unroll]] for (uint hh = 0u; hh < 4u; hh++) {
-                    float d = subgroupAdd(dot(kv, q[c * 4u + hh]));
+                    float d = subgroupAdd(dot(kc, q[c * 4u + hh]));
                     s = ordered_sum(s, max(d, 0.0));
                 }
                 s *= p.scale;
-                if (l == 0u && b < (pos + c + 1u) / 4u) p.score.v[c * p.stride + b] = s > 0.0 ? s : 0.0;
+                if (l == 0u && b < (pc + 1u) / 4u) p.score.v[c * p.stride + b] = s > 0.0 ? s : 0.0;
             }
         }
     }

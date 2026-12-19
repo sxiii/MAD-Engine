@@ -43,6 +43,8 @@ void main() {
     uint sb = gl_WorkGroupID.y * SLICE;
     uint sco = col * p.stride + sb;
     uint pos = p.step.v[0] + col;
+    // TODO R3: the tree window's columns sit at words 14..17 (the tree is 4 columns).
+    if (p.step.v[13] != 0u && col < 4u) pos = p.step.v[0] + p.step.v[14u + col];
     uint nvt = (pos + 1u) / 4u;
     uint nv = nvt > sb ? min(nvt - sb, SLICE) : 0u;   // visible blocks of this slice
     uint lid = gl_LocalInvocationIndex;

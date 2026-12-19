@@ -67,6 +67,8 @@ pub(crate) struct PrepArgs {
     pub(crate) rope_scale: f32,
     /// M-RoPE positions per cell ([`AttnKernels::mpos`]), 0 for the text forms.
     pub(crate) mpos: u64,
+    /// TODO R3: the tree's scratch slot ([`AttnScratch::tkv`]); 0 but in a decode window.
+    pub(crate) tkv: u64,
 }
 unsafe impl Args for PrepArgs {}
 #[repr(C)]
@@ -78,6 +80,8 @@ pub(crate) struct ScoreArgs {
     pub(crate) score: u64,
     pub(crate) scale: f32,
     pub(crate) stride: u32,
+    /// TODO R3: the tree's scratch slot + 2048 — the alt's pooled block; 0 for the chain.
+    pub(crate) pooled_x: u64,
 }
 unsafe impl Args for ScoreArgs {}
 
@@ -174,6 +178,8 @@ pub(crate) struct SparseArgs {
     pub(crate) smap: u64,
     pub(crate) sk: u64,
     pub(crate) sv: u64,
+    /// TODO R3: the tree's scratch slot ([`AttnScratch::tkv`]); 0 but in a decode window.
+    pub(crate) tkv: u64,
 }
 unsafe impl Args for SparseArgs {}
 
@@ -286,20 +292,8 @@ pub struct AttnCache {
     pub slot: u64,
 }
 
-/// Whether decode windows score with `attn_score_win` (one read of the pooled keys for all columns, the
-/// same bits as `attn_score`; TODO Q6 / N6), as (at every depth, beyond the shallow limit of a tiered
-/// cache only). The default above 131072 is the second: the scan is long enough to pay there (+1.1 %
-/// at 128K, +1.5 % at 250K through the endpoint) and not on a short sequence (−0.6 % at 1.3K).
-/// `ATTN_SCORE_WIN=1` = at every depth, `0` = never.
-pub fn score_win(ctx: u32) -> (bool, bool) {
-    match std::env::var("ATTN_SCORE_WIN") {
-        Ok(v) => (v != "0", false),
-        Err(_) => (false, ctx > 131072),
-    }
-}
-
 mod room;
-pub use room::{HOT_MIN, kv_hot, seq_room, seq_slots};
+pub use room::{HOT_MIN, kv_hot, score_win, seq_room, seq_slots};
 
 /// Fixed decode lookahead in cells. Prefill extends it to cover the whole chunk.
 pub const HOT_AHEAD: u32 = 2048;
@@ -392,11 +386,14 @@ pub struct AttnScratch {
     pub part: u64,
     /// f32[4096] gated attention output
     pub o: u64,
+    /// TODO R3: the tree's scratch slot (4 KiB per window; only column 2 uses it): K/V planes, the
+    /// alt's pooled block at 2048, the alt's raw key at 3072. See `kernels/attn_prep.comp`.
+    pub tkv: u64,
 }
 
 impl AttnScratch {
     /// Sizes in the field order above, for a cache of `ctx` cells.
-    pub fn bytes(ctx: u32) -> [u64; 11] {
+    pub fn bytes(ctx: u32) -> [u64; 12] {
         [
             8192 * 4,
             512 * 4,
@@ -409,6 +406,7 @@ impl AttnScratch {
             TOP_BLOCKS as u64 * 4 + 16,
             16 * N_CHUNKS as u64 * PART_FLOATS * 4,
             4096 * 4,
+            4096,
         ]
     }
     pub fn nsel(&self) -> u64 {

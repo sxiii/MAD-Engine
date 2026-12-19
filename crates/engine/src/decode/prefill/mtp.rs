@@ -184,6 +184,8 @@ impl<'g> Decoder<'g> {
                 eps: self.eps,
                 rope_scale: self.rope_base.powf(-2.0 / 64.0),
                 mpos: self.k.attn.mpos,
+                // TODO R3: no tree scratch outside a decode window.
+                tkv: 0,
             },
         );
     }

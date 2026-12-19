@@ -134,3 +134,15 @@ impl<'g> Decoder<'g> {
             .collect())
     }
 }
+
+/// Around a plain run: `keep_mode` = before the run (tree marker off; word 3 kept as `flush`
+/// left it so a pending tree commit's attention fix-up fires in this run), `!keep_mode` = after
+/// the run (commit mode cleared so nothing fires it twice).
+pub(super) fn tree_words(b: &mut [u8], keep_mode: bool) {
+    let o = STEP_WIN_TREE as usize;
+    b[o..o + 4].copy_from_slice(&0u32.to_le_bytes());
+    if !keep_mode {
+        let o = STEP_COMMIT_MODE as usize;
+        b[o..o + 4].copy_from_slice(&0u32.to_le_bytes());
+    }
+}

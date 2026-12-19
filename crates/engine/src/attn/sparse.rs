@@ -4,10 +4,7 @@ use super::slots::SLOTS_MIN;
 use super::*;
 
 /// The highest end (position + cells written) of a submission whose kernels may be the plain forms on
-/// a tiered cache. Before the first wrap each cell's slot is its index.
-/// Tier::before refills the entire prefix and still mirrors the lookahead
-/// for a paired submission that needs the ring kernels. The single-pass
-/// top-k can cover at most 32,768 four-cell blocks.
+/// a tiered cache. Before the first wrap each cell's slot is its index; single-pass top-k: 32,768 max.
 pub fn shallow_limit(hot: u32) -> u32 {
     hot.min(131072)
 }
@@ -169,11 +166,12 @@ impl AttnKernels {
             (0, 0, 0),
             part,
             cols,
+            0, // tkv: no tree scratch outside a decode window (TODO R3)
         )
     }
 
     /// [`AttnKernels::record_sparse`] with the host planes `kh` / `vh` of a tiered cache (0, 0 otherwise)
-    /// and its slot map and planes ([`AttnCache::slot_args`]).
+    /// and its slot map and planes ([`AttnCache::slot_args`]). `tkv` (TODO R3): tree scratch, 0 elsewhere.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn record_sparse_at(
         &self,
@@ -187,6 +185,7 @@ impl AttnKernels {
         (smap, sk, sv): (u64, u64, u64),
         part: u64,
         cols: u32,
+        tkv: u64,
     ) {
         let kernel = self.sparse_k(q8);
         #[cfg(all(feature = "xtx-sparse", not(feature = "kernel-tuning")))]
@@ -225,6 +224,7 @@ impl AttnKernels {
                 smap,
                 sk,
                 sv,
+                tkv,
             },
         );
     }
@@ -312,6 +312,7 @@ impl AttnKernels {
                 eps,
                 rope_scale: rope_base.powf(-2.0 / 64.0),
                 mpos: self.mpos,
+                tkv: 0, // TODO R3: the ring form serves one token — no tree scratch
             },
         );
         r.barrier();

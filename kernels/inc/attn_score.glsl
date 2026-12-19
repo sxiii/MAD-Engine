@@ -19,12 +19,16 @@ layout(push_constant, scalar) uniform P {
     F32Buf score;   // out f32[block]
     float scale;
     uint stride;    // blocks between the columns' score arrays
+    // TODO R3: the tree's scratch slot (0 for the chain): the alt's pooled block at byte 2048.
+    F16Buf pooled_x;
 } p;
 shared float qs[512];
 #include "ordered_sum.glsl"
 void main() {
     uint col = gl_WorkGroupID.y;   // verify window: column col at position pos + col, iq [col][512]
+    uint tree = p.step.v[13];     // TODO R3: the tree window's columns sit at words 14..17
     uint pos = p.step.v[0] + col;
+    if (tree != 0u && col < 4u) pos = p.step.v[0] + p.step.v[14u + col];
     uint nv = (pos + 1u) / 4u;
     uint base = gl_WorkGroupID.x * TILE;
     if (base >= nv) return;
@@ -41,8 +45,17 @@ void main() {
         uint b = base + gl_SubgroupID * BLOCKS + k;
         if (b >= nv) break;
         uint o = b * 128u + 4u * l;
-        vec4 kv = vec4(float(p.pooled.v[o]), float(p.pooled.v[o + 1u]), float(p.pooled.v[o + 2u]),
+        // TODO R3: the tree's alt (column 2) scores the block its position closes — (pos0+1)/4,
+        // scored only when that position closes it — with its own pooled key, while d1 and d2
+        // keep the chain's pooled block (d1's raw key, pooled by column 1).
+        vec4 kv;
+        if (tree != 0u && col == 2u && b == (p.step.v[0] + 1u) / 4u) {
+            kv = vec4(float(p.pooled_x.v[4u * l]), float(p.pooled_x.v[4u * l + 1u]),
+                      float(p.pooled_x.v[4u * l + 2u]), float(p.pooled_x.v[4u * l + 3u]));
+        } else {
+            kv = vec4(float(p.pooled.v[o]), float(p.pooled.v[o + 1u]), float(p.pooled.v[o + 2u]),
                        float(p.pooled.v[o + 3u]));
+        }
         float s = 0.0;
         [[unroll]] for (uint hh = 0u; hh < 4u; hh++) {
             uint qo = hh * 128u + 4u * l;

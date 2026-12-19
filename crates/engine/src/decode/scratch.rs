@@ -17,7 +17,7 @@ impl Scratch {
     /// Keep the exact arena order. Only the resident decoder inserts the
     /// PLE window and MTP buffers between the candidates and HC scratch.
     pub(super) fn layout(
-        ab: [u64; 11],
+        ab: [u64; 12],
         resident: bool,
         a: &mut impl FnMut(u64) -> Result<u64>,
     ) -> Result<(Self, u64)> {
@@ -47,6 +47,8 @@ impl Scratch {
             sel: a(ab[8])?,
             part: a(ab[9])?,
             o: a(ab[10])?,
+            // TODO R3: the tree's scratch slot (one copy per window; only column 2 uses it).
+            tkv: a(ab[11])?,
         };
         let mb = MoeScratch::BYTES;
         let moe = MoeScratch {

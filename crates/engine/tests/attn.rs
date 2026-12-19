@@ -209,6 +209,8 @@ fn attn_vs_reference() {
         sel: a[8],
         part: a[9],
         o: a[10],
+        // TODO R3: the tree's scratch slot (unused by this test).
+        tkv: a[11],
     };
     let cache = AttnCache::plain(
         CTX,
@@ -855,7 +857,7 @@ fn attn_wide_same_bits() {
                 let mut rec = g.record(false).unwrap();
                 rec.fill(&ar.buffer, score - base, C * MAXB as u64 * 4, 0xFFFF_FFFF);
                 rec.barrier();
-                ak.record_score(&mut rec, step, iq, pooled, score, blocks, cols, win);
+                ak.record_score(&mut rec, step, iq, pooled, score, blocks, cols, win, 0);
                 rec.barrier_host();
                 g.run(&rec.finish().unwrap()).unwrap();
                 read(score, C as usize * blocks as usize)
@@ -1069,7 +1071,7 @@ fn attn_wide_same_bits() {
                 for cols in 1..=C as u32 {
                     let mut rec = g.record_span().unwrap();
                     for _ in 0..reps {
-                        ak.record_score(&mut rec, step, iq, pooled, score, blocks, cols, win);
+                        ak.record_score(&mut rec, step, iq, pooled, score, blocks, cols, win, 0);
                         rec.barrier();
                     }
                     let c = rec.finish().unwrap();

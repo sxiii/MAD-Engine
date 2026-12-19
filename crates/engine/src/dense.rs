@@ -141,6 +141,8 @@ impl Dense {
                 eps,
                 rope_scale,
                 mpos: ak.mpos,
+                // TODO R3: no tree scratch outside a decode window.
+                tkv: 0,
             },
         );
         r.barrier();

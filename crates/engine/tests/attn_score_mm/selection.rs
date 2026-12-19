@@ -111,10 +111,11 @@ fn prefill_decode_topk_at_depth() {
                         stride,
                         4,
                         true,
+                        0,
                     );
                 }
             } else {
-                kernels.record_score(&mut r, step, iq, pooled, scores, stride, COLS, false);
+                kernels.record_score(&mut r, step, iq, pooled, scores, stride, COLS, false, 0);
             }
             r.barrier_host();
             g.run(&r.finish().unwrap()).unwrap();

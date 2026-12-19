@@ -1,15 +1,14 @@
 445 crates/benchrun/src/bin/bench-endpoint/main.rs
-417 crates/engine/src/attn.rs
+415 crates/engine/src/attn.rs
 403 crates/engine/src/decode/prefill/attn.rs
 421 crates/engine/src/decode/prefill/build.rs
 408 crates/engine/src/decode/prefill/layout.rs
 412 crates/engine/src/decode/prefill/moe.rs
 402 crates/engine/src/decode/prefill.rs
-482 crates/engine/src/decode.rs
-406 crates/engine/src/decode/step.rs
-575 crates/engine/src/decode/window.rs
+478 crates/engine/src/decode.rs
+513 crates/engine/src/decode/window.rs
 464 crates/engine/src/matvec.rs
-413 crates/engine/src/spec/machine.rs
+409 crates/engine/src/spec/machine.rs
 441 crates/engine/src/weights.rs
 595 crates/fwsp-core/src/apply.rs
 572 crates/fwsp-core/src/bin/fwsp.rs
@@ -24,6 +23,6 @@
 409 crates/plegg/src/lib.rs
 492 crates/server/src/api.rs
 474 crates/server/src/engine_worker.rs
-432 crates/server/src/engine_worker/run.rs
+431 crates/server/src/engine_worker/run.rs
 1052 crates/server/src/hud.rs
 - crates/tokenizer/src/unicode_data.rs

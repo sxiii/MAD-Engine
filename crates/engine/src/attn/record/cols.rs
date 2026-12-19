@@ -112,9 +112,11 @@ impl AttnKernels {
         // the sequences' dispatches of one stage touch disjoint memory: no barrier between them
         for q in seqs {
             let (c0, cache) = (q.c0 as u64, q.cache);
+            // TODO R3: 24 workgroups — the 24th is the tree's conversion fix-up, which exits at
+            // once on every step but the one after a [0, 2] commit.
             r.dispatch(
                 self.prep_k(cache.q8),
-                [23, q.cols, 1],
+                [24, q.cols, 1],
                 &PrepArgs {
                     step: q.step + STEP_POS,
                     qf: s.qf + c0 * 8192 * 4,
@@ -135,6 +137,7 @@ impl AttnKernels {
                     eps,
                     rope_scale,
                     mpos: q.mpos,
+                    tkv: s.tkv,
                 },
             );
         }
@@ -159,6 +162,8 @@ impl AttnKernels {
                 scan,
                 q.cols,
                 self.win_score || (self.win_deep && self.hot != 0 && !self.shallow()),
+                // TODO R3: the tree's alt scores its closing block from the scratch slot.
+                s.tkv + 2048,
             );
         }
         r.barrier();
@@ -211,6 +216,8 @@ impl AttnKernels {
                 },
                 s.part + c0 * 16 * N_CHUNKS as u64 * PART_FLOATS * 4,
                 q.cols,
+                // TODO R3: the tree's alt reads its own K/V from the scratch slot.
+                s.tkv,
             );
         }
         r.barrier();

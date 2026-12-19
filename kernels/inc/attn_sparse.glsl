@@ -59,12 +59,22 @@ layout(push_constant, scalar) uniform P {
     U32Buf smap;   // slot map and slot planes, SLOTS != 0 only
     uint64_t sk;
     uint64_t sv;
+    // TODO R3: the tree's scratch slot (0 for the chain): the alt's K/V — K plane at `tkv`, V plane
+    // at `tkv` + 544 (Q8_0 cells) or + 1024 (f16 cells).
+    uint64_t tkv;
 } p;
 const uint NONE = 0xFFFFFFFFu;
+// TODO R3: the tree's alt (column 2) reads the cell at d1's position — its own K/V — from the
+// scratch slot: a cell index past every context (≤ 2^20) names the slot in `cell_at`.
+const uint SCRATCH_CELL = 0x40000000u;
 const float NINF = -1.0 / 0.0;
 // Address of (cell, kv head j) in a plane of `stride` bytes per kv head: `card` (ring when tiered), the
 // block's slot in `slot`, or `host`.
 uint64_t cell_at(uint64_t card, uint64_t host, uint64_t slot, uint cell, uint j, uint64_t stride) {
+    if (cell == SCRATCH_CELL) {
+        const uint OFF = KVQ8 != 0u ? 544u : 1024u;
+        return uint64_t(p.tkv) + (card == uint64_t(p.vc) ? OFF : 0u) + uint64_t(j) * stride;
+    }
     if (HOT != 0u) {
         if (cell + HOT < (p.ring_end == 0u ? p.step.v[0] + 2048u : p.ring_end)) {
             card = host;
@@ -88,6 +98,9 @@ void main() {
     uint col = gl_WorkGroupID.y >> 1, j = gl_WorkGroupID.y & 1u, c = gl_WorkGroupID.x;
     uint so = col * p.sel_stride;
     uint pos = p.step.v[0] + col;
+    // TODO R3: the tree window's columns sit at words 14..17 (the tree is 4 columns; a prefill
+    // round has more and word 13 = 0).
+    if (p.step.v[13] != 0u && col < 4u) pos = p.step.v[0] + p.step.v[14u + col];
     uint nv = (pos + 1u) / 4u;
     uint ns4 = p.nsel.v[so] * 4u;
     uint n = ns4 + (pos + 1u - nv * 4u);
@@ -110,6 +123,9 @@ void main() {
         uint slot = 32u * w + l, i = c * 64u + slot;
 #endif
         uint cell = i >= n ? NONE : i < ns4 ? p.sel.v[so + (i >> 2)] * 4u + (i & 3u) : nv * 4u + (i - ns4);
+        // TODO R3: the tree's alt reads the cell at d1's position from its scratch slot — cell
+        // pos0+1 holds d1's K/V, which stays there for d1 and d2's branches.
+        if (p.step.v[13] != 0u && col == 2u && cell == p.step.v[0] + 1u) cell = SCRATCH_CELL;
 #ifdef TUNE_SPARSE
         if (w < 2u) cells[slot] = cell;
 #else

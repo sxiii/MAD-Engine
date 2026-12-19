@@ -85,7 +85,7 @@ fn score_grid_cost() {
                     rec.fill(&ar.buffer, score - base, C * MAXB as u64 * 4, 0xFFFF_FFFF);
                     rec.barrier();
                     ak.record_score_grid(
-                        &mut rec, step, iq, pooled, score, blocks, scan, cols, false,
+                        &mut rec, step, iq, pooled, score, blocks, scan, cols, false, 0,
                     );
                     rec.barrier_host();
                     g.run(&rec.finish().unwrap()).unwrap();
@@ -96,7 +96,7 @@ fn score_grid_cost() {
                     "position {pos}, {cols} columns: the sized grid writes other scores"
                 );
                 let whole = time(&|r| {
-                    ak.record_score_grid(r, step, iq, pooled, score, blocks, blocks, cols, false)
+                    ak.record_score_grid(r, step, iq, pooled, score, blocks, blocks, cols, false, 0)
                 });
                 let sized = time(&|r| {
                     ak.record_score_grid(
@@ -109,6 +109,7 @@ fn score_grid_cost() {
                         scan.min(blocks),
                         cols,
                         false,
+                        0,
                     )
                 });
                 // the top-k overwrites the scores of a sliced context: score again in front of it and
@@ -124,6 +125,7 @@ fn score_grid_cost() {
                         scan.min(blocks),
                         cols,
                         false,
+                        0,
                     );
                     r.barrier();
                     ak.record_topk(

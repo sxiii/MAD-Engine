@@ -1,5 +1,6 @@
 //! The recorded decode step.
 
+use super::commit::tree_words;
 use super::*;
 
 impl<'g> Decoder<'g> {
@@ -49,7 +50,11 @@ impl<'g> Decoder<'g> {
     }
 
     // Some requests raw scores, None retains the normal sampling path.
-    fn record_step(&self, quiet: bool, scores: Option<[u32; 2]>) -> Result<Recorded<'g>> {
+    pub(super) fn record_step(
+        &self,
+        quiet: bool,
+        scores: Option<[u32; 2]>,
+    ) -> Result<Recorded<'g>> {
         let (k, s) = (&self.k, &self.s);
         let step = self.step.addr;
         let base = self.scratch.buffer.addr;
@@ -293,8 +298,10 @@ impl<'g> Decoder<'g> {
         }
         let o = STEP_PARAMS as usize;
         b[o..o + p.as_bytes().len()].copy_from_slice(p.as_bytes());
+        tree_words(b, true); // TODO R3: tree marker off; word 3 stays for a pending tree fix-up
         self.host.write_s += tw.elapsed().as_secs_f64();
         let t = self.gpu.run(self.cmd.as_ref().unwrap())?;
+        tree_words(b, false);
         self.h_src = HSrc::Plain { next: pos + 1 };
         let o = STEP_OUT as usize;
         let tr = std::time::Instant::now();
@@ -334,58 +341,11 @@ impl<'g> Decoder<'g> {
         for (i, v) in ple.iter().enumerate() {
             b[o + 4 * i..o + 4 * i + 4].copy_from_slice(&v.to_le_bytes());
         }
+        tree_words(b, true); // TODO R3: as in `step` — marker off, commit mode cleared after
         let t = self.gpu.run(self.cmd_quiet.as_ref().unwrap())?;
+        tree_words(b, false);
         self.h_src = HSrc::Plain { next: pos + 1 };
         Ok(t)
-    }
-
-    /// Execute the final prompt token exactly once, with the full target
-    /// head and no sampler. No token, history entry or random draw is produced.
-    #[cfg(feature = "probe4")]
-    pub(crate) fn score_step(
-        &mut self,
-        tok: u32,
-        pos: u32,
-        ple: &[f32],
-        labels: [u32; 2],
-        full: bool,
-    ) -> Result<[f32; 2]> {
-        if pos >= self.ctx
-            || tok >= N_VOCAB
-            || labels[0] == labels[1]
-            || labels.iter().any(|&v| v >= N_VOCAB)
-            || !self.records("head")
-            || self.awaiting != 0
-            || ple.len() != 2048
-        {
-            return Err(gpu::Error::Missing("invalid score step".into()));
-        }
-        self.flush()?;
-        self.tier_before(tier::TRUNK, pos, 1)?;
-        let (cmd, _, _) = self.record_step(false, Some(labels))?;
-        // SAFETY: all preceding work has completed. run waits for the
-        // host barrier and fence before the output words are read.
-        let b = unsafe { self.step.bytes_mut() };
-        b[..4].copy_from_slice(&pos.to_le_bytes());
-        b[4..8].copy_from_slice(&tok.to_le_bytes());
-        for (dst, v) in b[STEP_PLE as usize..].chunks_exact_mut(4).zip(ple) {
-            dst.copy_from_slice(&v.to_le_bytes());
-        }
-        self.gpu.run(&cmd)?;
-        self.h_src = HSrc::Plain { next: pos + 1 };
-        let pair = if full {
-            let all = self.logits()?;
-            labels.map(|id| all[id as usize])
-        } else {
-            std::array::from_fn(|i| {
-                let j = STEP_OUT as usize + 4 * i;
-                f32::from_le_bytes(b[j..j + 4].try_into().unwrap())
-            })
-        };
-        if !pair.into_iter().all(f32::is_finite) || !(pair[0] - pair[1]).is_finite() {
-            return Err(gpu::Error::Missing("non-finite scores".into()));
-        }
-        Ok(pair)
     }
 
     /// Reads the logits of the last step after in-place sampler penalties.

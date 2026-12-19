@@ -428,6 +428,11 @@ impl<'g> Decoder<'g> {
         tree: bool,
     ) -> Result<Option<gpu::Timings>> {
         assert!(!self.q35, "qwen35moe: no verify window (TODO QM3)");
+        // TODO R3: the tree needs the shipping attention forms — the XP variants are chain-only.
+        assert!(
+            !tree || !(self.k.attn.xp || self.k.attn.xp_sparse),
+            "the tree window needs the shipping attention forms (ATTN_XP / ATTN_SPARSE_XP off)"
+        );
         let cols = toks.len();
         assert!((1..=MAX_COLS).contains(&cols), "1..=4 columns");
         assert!(

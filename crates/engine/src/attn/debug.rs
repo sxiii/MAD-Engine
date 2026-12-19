@@ -82,6 +82,8 @@ fn attn3_vs_reference() {
         sel: sb[8].addr,
         part: sb[9].addr,
         o: sb[10].addr,
+        // TODO R3: the tree's scratch slot (unused by this diagnostic).
+        tkv: sb[11].addr,
     };
     let mut gpu_out: Vec<Vec<f32>> = Vec::new();
     let mut gpu_q: Vec<Vec<f32>> = Vec::new();

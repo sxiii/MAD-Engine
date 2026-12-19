@@ -131,6 +131,9 @@ impl<'g> Decoder<'g> {
             // SAFETY: the GPU is idle between steps (run waits for completion).
             let b = unsafe { pf.pstep.bytes_mut() };
             b[0..4].copy_from_slice(&pos.to_le_bytes());
+            // TODO R3: prefill is never the tree — the tree marker is off (as in `run`).
+            let o = STEP_WIN_TREE as usize;
+            b[o..o + 4].copy_from_slice(&0u32.to_le_bytes());
             // padding: the last token again
             let last = *toks.last().unwrap();
             for i in 0..n as usize {

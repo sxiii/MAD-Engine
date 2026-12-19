@@ -1,13 +1,23 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
 // Attention, per token, after the five projections: RMS norms, RoPE, KV append and the indexer's key path.
-// 23 workgroups × 256 threads:
+// 24 workgroups × 256 threads:
 //   0..15  q head h:   q[h] = rope(rms_norm(qf[512h .. +256]) · q_norm)
 //   16..17 kv head j:  K[pos][j] = f16(rope(rms_norm(kf[256j ..]) · k_norm)),  V[pos][j] = f16(vf[256j ..])
 //   18..21 indexer q:  iq[hh] = rope(rms_norm(iqf[128hh ..]) · iq_norm)
 //   22     indexer k:  ring[pos % 8] = f16(ikf); when pos closes a 4-token block b, pooled[b] =
 //                      f16(rope_{4b}(rms_norm(mean of the block's 4 raw keys) · ik_norm))  (4b = its first cell)
+//   23     TODO R3: the conversion fix-up — after a tree window's `[0, 2]` commit the cell pos0+1
+//                      must hold the alt's K/V, but the window wrote d1's there and the alt's went
+//                      to the scratch slot `tkv`; this workgroup copies it back. It reads the commit
+//                      words (2, 3, 8, 9) and exits at once on every other step.
 // The position comes from the step buffer (word 0), so the recorded commands replay for every token.
+// TODO R3: the tree window's columns are not at `pos + column` — word 13 marks the window as the
+// tree and words 14..17 carry the per-column position offsets [0, 1, 1, 2]. Column 2 (the alt)
+// shares column 1's position: its K/V goes to the scratch slot (the cell belongs to d1 until a
+// `[0, 2]` commit fixes it up), and its raw key never enters the ring (d1's stays for d2's branch);
+// the block the alt's position would close is pooled into `tkv`'s `pooled_x` slot instead, which
+// the score kernels read for column 2's block (pos0+1)/4.
 // Verify window (TODO 6.3): grid y = column c at position pos + c; qf [8192], kf / vf / iqf [512], ikf [128],
 // q [4096] and iq [512] hold the columns back to back. All columns append to the cache before anything is
 // scored; a column only ever reads cells and blocks up to its own position. The indexer key path (group 22)
@@ -35,6 +45,10 @@ layout(push_constant, scalar) uniform P {
     float eps;
     float rope_scale;
     U32Buf mpos;    // MROPE: u32 [cell][4] = (t, y, x, -) of every cell of the sequence
+    // TODO R3: the tree's scratch slot (0 for the chain): K plane [0, OFF), V plane [OFF, 2·OFF)
+    // (OFF = 544 B with Q8_0 cells, 1024 B otherwise), the alt's pooled block `pooled_x` at 2048
+    // (128 f16) and the alt's raw key, f16, at 3072. See the header.
+    F16Buf tkv;
 } p;
 #include "rope.glsl"
 #extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
@@ -54,6 +68,8 @@ void rope_at(uint cell) {
     else rope_table(cell, p.rope_scale);
 }
 layout(buffer_reference, scalar, buffer_reference_align = 2) writeonly buffer Q8S { uint16_t v[]; };
+// TODO R3: the fix-up copies Q8_0 cells word by word.
+layout(buffer_reference, scalar, buffer_reference_align = 4) buffer A32 { uint v[]; };
 void put_q8(uint64_t cell, uint i, float x) {
     float amax = subgroupMax(abs(x));
     float d = amax / 127.0;
@@ -97,7 +113,11 @@ void main() {
     uint i = gl_LocalInvocationIndex;
     if (NO_IDX != 0u && g >= 18u) return;
     uint pos0 = p.step.v[0];
+    uint tree = p.step.v[13];
+    // TODO R3: the tree's per-column position offsets (words 14..17); the tree window is 4 columns,
+    // and a chunked prefill (more columns, word 13 = 0) never reads them.
     uint pos = pos0 + col;
+    if (tree != 0u && col < 4u) pos = pos0 + p.step.v[14u + col];
     if (g < 16u) {
         rope_at(pos);
         float y = norm_rope(p.qf.v[8192u * col + 512u * g + i], p.qn.v[i], 256u, i);
@@ -107,6 +127,19 @@ void main() {
         rope_at(pos);
         float y = norm_rope(p.kf.v[512u * col + 256u * j + i], p.kn.v[i], 256u, i);
         float v = p.vf.v[512u * col + 256u * j + i];
+        // TODO R3: the alt (column 2) sits at d1's position — its K/V goes to the scratch slot;
+        // cell pos0+1 belongs to d1 until a [0, 2] commit fixes the cell up (workgroup 23).
+        // f16 scratch: K plane at element 0, V plane at element 512 (byte 1024); Q8_0: 272 B each.
+        if (tree != 0u && col == 2u) {
+            if (KVQ8 == 0u) {
+                p.tkv.v[j * 256u + i] = float16_t(y);
+                p.tkv.v[512u + j * 256u + i] = float16_t(v);
+            } else {
+                put_q8(uint64_t(p.tkv) + 272ul * j, i, y);
+                put_q8(uint64_t(p.tkv) + 544ul + 272ul * j, i, v);
+            }
+            return;
+        }
         uint wp = HOT != 0u ? pos % HOT : pos;
         if (KVQ8 == 0u) {
             uint o = (wp * 2u + j) * 256u + i;
@@ -126,6 +159,33 @@ void main() {
         float gm = i < 128u ? p.iqn.v[i] : 0.0;
         float y = norm_rope(x, gm, 128u, i);
         if (i < 128u) p.iq.v[512u * col + 128u * hh + i] = y;
+    } else if (g == 23u) {
+        // TODO R3: the conversion fix-up — the previous window committed the tree path [0, 2]
+        // (word 3 = 1, word 2 = 2, words 8, 9 = 0, 2): the cell pos0+1 of this step's sequence
+        // holds d1's K/V, but the token that joined the sequence there is the alt, whose K/V
+        // sits in the scratch slot. Copy it back before anything reads the cell. Every other
+        // step exits here without writing.
+        if (col != 0u) return;
+        if (p.step.v[3] != 1u || p.step.v[2] != 2u || p.step.v[8] != 0u || p.step.v[9] != 2u) return;
+        uint cell = p.step.v[0] - p.step.v[2] + 1u;
+        uint wp = HOT != 0u ? cell % HOT : cell;
+        if (KVQ8 == 0u) {
+            for (uint j = 0u; j < 2u; j++) {
+                p.kc.v[(wp * 2u + j) * 256u + i] = p.tkv.v[j * 256u + i];
+                p.vc.v[(wp * 2u + j) * 256u + i] = p.tkv.v[512u + j * 256u + i];
+            }
+        } else {
+            A32 sk = A32(uint64_t(p.tkv));
+            A32 sv = A32(uint64_t(p.tkv) + 544ul);
+            for (uint j = 0u; j < 2u; j++) {
+                A32 dk = A32(uint64_t(p.kc) + (wp * 2u + j) * 272ul);
+                A32 dv = A32(uint64_t(p.vc) + (wp * 2u + j) * 272ul);
+                for (uint t = i; t < 68u; t += 256u) {
+                    dk.v[t] = sk.v[j * 68u + t];
+                    dv.v[t] = sv.v[j * 68u + t];
+                }
+            }
+        }
     } else {
         if (col != 0u) return;
         uint nc = gl_NumWorkGroups.y;
@@ -138,6 +198,30 @@ void main() {
         F16Vol rv = F16Vol(uint64_t(p.ring));
         for (uint c = 0u; c < nc; c++) {
             uint pc = pos0 + c;
+            if (tree != 0u && c < 4u) pc = pos0 + p.step.v[14u + c];
+            // TODO R3: the alt (column 2) shares d1's position: d1's raw key stays in the ring —
+            // d2's branch pools with it — and the alt's key goes to a scratch slot instead. The
+            // block the alt's position closes is pooled from those into `pooled_x` (byte 2048),
+            // which the score kernels read for column 2's block (pos0+1)/4, so the alt scores
+            // with its own pooled key while d1 and d2 keep the chain's.
+            if (tree != 0u && c == 2u) {
+                if (((pc + 1u) & 3u) != 0u) continue;
+                F16Vol ax = F16Vol(uint64_t(p.tkv) + 3072ul);
+                if (i < 128u) ax.v[i] = float16_t(p.ikf.v[128u * c + i]);
+                memoryBarrierBuffer();
+                uint b2 = (pc + 1u) / 4u - 1u;
+                float m2 = 0.0;
+                if (i < 128u) {
+                    for (uint r = 0u; r < 3u; r++) m2 += float(rv.v[((pc - 3u + r) & 7u) * 128u + i]);
+                    m2 += float(ax.v[i]);
+                }
+                m2 /= 4.0;
+                rope_at(4u * b2);
+                float gm2 = i < 128u ? p.ikn.v[i] : 0.0;
+                float y2 = norm_rope(m2, gm2, 128u, i);
+                if (i < 128u) p.tkv.v[1024u + i] = float16_t(y2);
+                continue;
+            }
             if (i < 128u) p.ring.v[(pc & 7u) * 128u + i] = float16_t(p.ikf.v[128u * c + i]);
             if (((pc + 1u) & 3u) != 0u) continue;
             memoryBarrierBuffer();

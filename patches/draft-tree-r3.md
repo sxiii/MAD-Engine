@@ -21,6 +21,29 @@ comparison read the chain buffer at the tree's column index), fixed in 751f5d9.
 The tree path is dead code until P3, so flag-off stays bit-identical by
 construction. Two findings recorded below at P2/P3.
 
+**P3 built (2026-12-19, attention kernels)**: per-column attention is live —
+prep/score/topk/sparse read the tree marker (word 13) and the per-column
+positions from words 14–17 (`[0, 1, 1, 2]`), guarded `col < 4` (prefill has
+more columns; its own pstep never sets the marker, and its prep grid stays 23
+workgroups). The conversion fix-up is folded into `attn_prep` as workgroup 23
+(window dispatch `[24, cols]`): it fires iff the step stream carries a `[0, 2]`
+commit (word 3 = 1, word 2 = 2, path `[0, 2]`) and copies the alt's scratch K/V
+into cell pos0+1, respecting the HOT ring and Q8_0. Two findings from the
+kernel work: (1) **the pooled-block collision** — at pos0+1 ≡ 3 (mod 4)
+columns 1 and 2 close the same pooled block b\*, and column 1 must keep
+pooling it with d1's key (d2's branch scores against it) while column 2 must
+score it with the *alt's* key; the fix is the alt's K/V + pooled block + raw
+key in a 4 KiB scratch slot (`AttnScratch::tkv`), column 2 never writing the
+ring, and the score kernels overriding the pooled read for column 2 at that
+block (`pooled_x`). The alt's raw key goes through a volatile scratch reference
+to keep the compiler from folding f32→f16→f32. (2) **word hygiene** — the step
+buffer is not zeroed and prefill/pair/split use their own headers, so every
+plain run now clears the tree marker before and the commit mode after
+(`tree_words`), and the step buffer starts zeroed in both words; a plain step
+keeps flush's word 3 through the run so the pending fix-up fires exactly once.
+Sparse reads the alt's cell through a magic `SCRATCH_CELL` redirect. Gate: the
+tree-attention bit test + `window_vs_steps` (chain invariance) — pending.
+
 ## The number already in hand (O1, 2026-12-16)
 
 - 3,508 MTP rounds over copy / long / reason / qwen-patch, 5 seeds × 512:

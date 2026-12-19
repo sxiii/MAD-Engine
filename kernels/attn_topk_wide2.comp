@@ -45,7 +45,10 @@ void main() {
     uint col = gl_WorkGroupID.x;
     uint so = col * (p.k + 4u), sco = col * p.stride;
     uint lid = gl_LocalInvocationIndex;
-    uint nvt = (p.step.v[0] + col + 1u) / 4u;
+    // TODO R3: the tree window's columns sit at words 14..17 (the tree is 4 columns).
+    uint pos = p.step.v[0] + col;
+    if (p.step.v[13] != 0u && col < 4u) pos = p.step.v[0] + p.step.v[14u + col];
+    uint nvt = (pos + 1u) / 4u;
     if (nvt <= p.k) {
         // every block is taken, as in `attn_topk`
         for (uint b = lid; b < nvt; b += 1024u) p.sel.v[so + b] = b;

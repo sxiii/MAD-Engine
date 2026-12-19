@@ -139,7 +139,7 @@ fn pf_score_mm() {
         rec.fill(&ar.buffer, score - base, C * MAXB as u64 * 4, 0xFFFF_FFFF);
         rec.barrier();
         if form == 0 {
-            ak.record_score(&mut rec, step, iq, pooled, score, blocks, cols, false);
+            ak.record_score(&mut rec, step, iq, pooled, score, blocks, cols, false, 0);
         } else {
             ak.record_score_mm(
                 &mut rec,
@@ -297,8 +297,9 @@ fn pf_score_mm() {
                 }
                 min_of(&rec.finish().unwrap(), 9) / reps as f64
             };
-            let old =
-                time(&|r| ak.record_score_grid(r, step, iq, pooled, score, blocks, nv, 64, false));
+            let old = time(&|r| {
+                ak.record_score_grid(r, step, iq, pooled, score, blocks, nv, 64, false, 0)
+            });
             let mut line = format!(
                 "pass {pass} nv {nv:>5}: attn_score {old:.0} ({:.1})",
                 old * 160.0 / 1e3

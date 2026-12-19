@@ -32,6 +32,8 @@ pub use cache::{HostCacheMemory, resident_host_bytes};
 mod ckpt;
 mod commit;
 mod config;
+#[cfg(feature = "probe4")]
+mod score_step;
 mod scratch;
 mod seat;
 mod side;

@@ -3,9 +3,8 @@
 use super::*;
 
 impl<'g> Decoder<'g> {
-    /// Attention layer of a chunk: `mixed` → `out`; K/V cells, raw keys and pooled keys of the chunk's
-    /// positions are appended first, then every token attends up to its own position. `ia` = the
-    /// layer's index among the attention layers (0..10, for the selection dump).
+    /// Attention layer of a chunk: `mixed` → `out`; K/V cells, raw keys and pooled keys of the
+    /// chunk's positions appended first, then every token attends up to its own position. `ia` = index.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn pf_attn(
         &self,
@@ -78,8 +77,7 @@ impl<'g> Decoder<'g> {
             self.pf_mul(r, pf, p, n);
         }
         r.barrier();
-        // Input projections have consumed their weights. Decode the output projection
-        // into the same scratch while the attention input preparation runs.
+        // input projections consumed: decode the output projection into the same scratch meanwhile
         self.pf_dec(r, pf, &out);
         let step = pf.pstep.addr;
         let rope_scale = self.rope_base.powf(-2.0 / 64.0);
@@ -106,6 +104,7 @@ impl<'g> Decoder<'g> {
                 eps: self.eps,
                 rope_scale,
                 mpos: self.k.attn.mpos,
+                tkv: 0, // TODO R3: prefill never runs the tree; the prep grid keeps 23 workgroups
             },
         );
         r.barrier();
@@ -224,6 +223,7 @@ impl<'g> Decoder<'g> {
                     score: s.score,
                     scale: 1.0 / (128f32).sqrt(),
                     stride: blocks,
+                    pooled_x: 0, // TODO R3: no tree scratch outside a decode window
                 },
             );
         }
@@ -322,6 +322,7 @@ impl<'g> Decoder<'g> {
                     smap: slot.0,
                     sk: slot.1,
                     sv: slot.2,
+                    tkv: 0, // TODO R3: no tree scratch outside a decode window
                 },
             );
         }
@@ -345,8 +346,8 @@ impl<'g> Decoder<'g> {
         Ok(())
     }
 
-    /// Debug (TODO DC3): the stage's slots, and the blocks the last staged layer of the last chunk
-    /// claimed (more than the slots: the rest were read from host memory). `None` without a stage.
+    /// Debug (TODO DC3): the stage's slots and the blocks the last staged layer claimed (more than
+    /// the slots: the rest were read from host memory). `None` without a stage.
     pub fn pf_stage_count(&self) -> Result<Option<(u32, u32)>> {
         let Some(pf) = self.pf.as_ref() else {
             return Ok(None);
@@ -361,7 +362,6 @@ impl<'g> Decoder<'g> {
 
     /// Debug (TODO DC1): from now on every prefill chunk also copies each round's selected blocks of
     /// the 10 trunk attention layers into host memory ([`Decoder::pf_sel`]); `false` frees the buffer.
-    /// A copy and a barrier per round and layer: not for timing.
     pub fn set_pf_sel_dump(&mut self, on: bool) -> Result<()> {
         match (on, self.pf_sel.take()) {
             (true, None) => self.pf_sel = Some(self.gpu.buffer(Heap::Host, sel_dump_at(10, 0))?),
@@ -373,8 +373,8 @@ impl<'g> Decoder<'g> {
     }
 
     /// The selections of the last prefill chunk ([`Decoder::set_pf_sel_dump`] before it): per real
-    /// token, per trunk attention layer, the selected blocks as top-k left them (all visible blocks when
-    /// there are at most [`TOP_BLOCKS`]); the open block's tail cells are not in it.
+    /// token and trunk layer, the blocks top-k selected (all visible when there are at most
+    /// [`TOP_BLOCKS`]); the open block's tail cells are not in it.
     pub fn pf_sel(&self) -> Result<Vec<[Vec<u32>; 10]>> {
         let buf = self.pf_sel.as_ref().expect("selection dump not enabled");
         let mut b = vec![0u8; buf.size as usize];
