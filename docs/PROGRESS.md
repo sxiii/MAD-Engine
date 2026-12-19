@@ -1022,3 +1022,17 @@ long-form, **−4.1 % on patch replies** via acceptance collapse). The tree's `d
 shape that avoids the collapse — it converts without d2/d3 acceptance, at the same width.
 Decision shape: GO for a 4-column tree gated per class, long-form code first; TreeWY + per-branch
 GDN commit is the build, gated by `spec_equals_plain` + `window_vs_steps` at every shipped width.
+
+### R3 step 14: O1 reproduced to the unit, the wide tree priced out — the 4-column tree is the build
+
+The O1-shaped run on the `alt2` build (step 14, `~/card-20261219/r3.*`) reproduced O1's number
+exactly — 3508 rounds, 699 position-1 rejections (19.9 %), 303 conversions (43.3 %) → **+3.54 %**
+committed tokens/round — card-verifying the `alt1`/`rej1` fields and the log-only change (no hash
+mismatches, `check_log` green, tok/s inside the baseline band). The new `alt2`/`rej2` fields
+priced position 2 for the first time: 308 pos-2 rounds (8.8 %), 120 conversions (39.0 %) →
+**+1.40 %** more tokens/round for the wide `[id, d1, d1', d2, d2']` tree. The wide tree is
+**priced out** — +1.40 % of tokens does not buy one more column at the +0.7…+1.6 ms wall
+marginal. **The build target is the 4-column tree `[id, d1, d1', d2]`**, per-class gated (I2's
+depth-3 table prices the width: +5.6/+4.0 % long-form, −4.1 % patch replies), long-form code
+first; TreeWY + per-branch GDN commit behind `--spec-tree`, default off. Full record in
+`patches/draft-tree-r3.md`.

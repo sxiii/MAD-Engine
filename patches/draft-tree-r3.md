@@ -181,3 +181,28 @@ pass's batch-invariance rule), the expert-budget bound above, default off behind
 What remains before the mechanism: the pos-2 price (the `alt2` log, one card run) decides whether
 the shipped shape is the 4-column tree or the wide one; TreeWY + per-branch GDN commit is the
 build itself.
+
+## Step 14 ran (2026-12-19 night): O1 reproduced exactly, the wide tree priced — build the 4-column tree
+
+The O1-shaped run on the `alt2` build (four bar workloads, 5 seeds × 512, serving config,
+`~/card-20261219/r3.*`):
+
+- **O1 reproduced to the unit**: 3508 MTP rounds, 699 position-1 rejections (19.9 %), 303
+  conversions (43.3 %) → **+3.54 %** committed tokens/round. The `alt1`/`rej1` fields are
+  card-verified; the log-only change is safe (no hash mismatches, tok/s inside the baseline band,
+  `check_log` green on every round).
+- **The position-2 price, first time measurable**: 308 pos-2 rounds (8.8 % of MTP), 120 of them
+  (39.0 %) land on draft 2's second candidate → **+1.40 %** more committed tokens/round for the
+  wide `[id, d1, d1', d2, d2']` tree, on top of the pos-1 conversion (the two pools are disjoint
+  round sets).
+
+**Verdict: the build target is the 4-column tree `[id, d1, d1', d2]` (+3.54 %). The wide tree is
+priced out**: its extra +1.40 % of tokens would buy one more column at the measured wall marginal
+(+0.7…+1.6 ms ≈ +10…+20 % of the round) — a ratio no acceptance rate on these workloads repairs.
+The 4-column tree's own width price is I2's depth-3 endpoint table (+5.6 / +4.0 % long-form,
+−4.1 % patch replies), and the tree's conversion is the shape that does not depend on the
+acceptance the chain lost — hence the per-class gating, long-form code first.
+
+The mechanism (TreeWY + per-branch GDN commit, behind `--spec-tree`, default off) is the build;
+the gates are `spec_equals_plain` + `window_vs_steps` at the shipped width and the expert-budget
+bound (satisfied: 4-column unique experts ≈ 677–701, byte term ≈ 15 % of the round).
