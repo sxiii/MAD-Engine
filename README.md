@@ -13,11 +13,11 @@ Support for [other Radeon cards](docs/setup.md#smaller-rdna3-cards) is experimen
 
 ## Harness
 
-Most of the commits in this repo are made with this engine & qwen4 itself, while ideas for improvement came from original author, me, and also AI itself. Originally this is a fork of [AMD-XTX-Qwen4-Engine](https://github.com/Maggus407/AMD-XTX-Qwen4-Engine). This repo adds more interesting name, as well as TUI, and some extra things.
+Most of the commits in this repo are made with this engine & qwen4 itself, while ideas for improvement came from original author, me, and also AI itself. This engine is based on [Crimson](https://github.com/Maggus407/Crimson) (then called AMD-XTX-Qwen4-Engine) — the upstream that started it all and the original motivation for this fork; its engine work is merged in as it lands. On top of it this repo adds its own name, the coding harness/TUI, and a long tail of extra features.
 
 ## Improvements over upstream
 
-Compared to the original [AMD-XTX-Qwen4-Engine](https://github.com/Maggus407/AMD-XTX-Qwen4-Engine), this fork keeps merging upstream's engine work and adds on top of it:
+Compared to upstream [Crimson](https://github.com/Maggus407/Crimson), this fork keeps merging upstream's engine work and adds on top of it:
 
 - **LoRA support** — `--lora FILE` applies a GGUF adapter (`adapter.type = "lora"`) on top of the model: `attn_output`, `ssm_out` and both `ffn_down` products get the adapter's increment in decode, speculation, prefill and the MTP draft. No upstream equivalent.
 - **TUI / HUD** — `--hud` draws the server's control center in its own terminal: load progress, tokens per second, live requests, memory report, and a 3×2 history grid (GPU load, VRAM, card power, context fill, decode rate, junction temperature) on fixed scales with value grid lines and a time ruler (`--no-hud` for piped setups).
@@ -124,7 +124,7 @@ jq -n --rawfile doc rfc9110-18k.txt '{
   unverified.
 - Server, tools and tests no longer assume the development machine's paths; the scripts under
   `tools/` still do (see [Benchmark](#benchmark)).
-- The raw benchmark logs are not in this repository; the numbers are quoted in `TODO.md`.
+- The raw benchmark logs are not in this repository; the numbers are quoted in `docs/TODO.md`.
 
 </details>
 
@@ -506,15 +506,33 @@ python3 -I tools/needle.py --url http://127.0.0.1:8090 --out gate.jsonl --suite 
 python3 -I tools/needle-report.py gate.jsonl
 ```
 
-This is an occasional check, not part of `./check.sh`. Details: `TODO.md` section NR and
+This is an occasional check, not part of `./check.sh`. Details: `docs/TODO.md` section NR and
 `bench/PROTOCOL.md`.
 
 </details>
 
 ## Where things are
 
-<details>
-<summary>Repository layout</summary>
+The root carries only the files a visitor and the tooling need: this README, the
+agent rules (`CLAUDE.md`, `AGENTS.md`), the release files (`CHANGELOG.md`,
+`CONTRIBUTING.md`, `THIRD-PARTY-NOTICES.md`) and the build manifests. Everything
+else is in a folder.
+
+### Documentation map (all in `docs/`)
+
+| File | What is in it | Cite it when… |
+| --- | --- | --- |
+| `docs/TODO.md` | the live plan: every box, every measurement, what to do next | reporting a number or a decision; "next task" = first unchecked box |
+| `docs/TODO-history.md` | the frozen plan up to 2026-12-07: how each subsystem was built and what was dropped | touching an old subsystem (its "old N.N" boxes) |
+| `docs/IDEAS.md` | candidate improvements, each with its arithmetic | proposing or evaluating a new lever |
+| `docs/PROGRESS.md` | the latest working session: done, decided, not done | looking up what a session changed and why |
+| `docs/Report.md` | the audit report | checking a claim against the audit |
+| `docs/benchmarks.md` | every benchmark table: B7 speculative decoding, full context, llama.cpp comparison | quoting speeds (the README keeps only the headline) |
+| `docs/setup.md` | hardware, clocks, model files and hashes | setting the engine up on a machine |
+| `docs/server.md` | the server's options and behaviour in detail | a flag question |
+| `docs/harness/` | the coding harness's design and release notes | working on `mad-engine agent` |
+
+### Repository layout
 
 | Path | What |
 | --- | --- |
@@ -530,11 +548,14 @@ This is an occasional check, not part of `./check.sh`. Details: `TODO.md` sectio
 | `crates/benchrun` | `bench-endpoint`, the benchmark runner |
 | `crates/fwsp-core`, `oqe-conv`, `plegg`, `routing`, `decision`, `artifact`, `loopguard`, `stdio` | the workspace's support crates |
 | `bench/` | the benchmark protocol and its prompt files |
-| `tools/`, `docs/` | the development machine's scripts; benchmarks, setup and harness docs |
-| `TODO.md`, `TODO-history.md` | the plan, every measurement, and what was tried and dropped |
+| `tools/` | the development machine's scripts |
+| `docs/` | the map above: plan, history, ideas, reports, benchmarks, setup, harness |
+| `todo/` | private research queues (per-topic task files) |
 | `research/` | specifications, prior art and audits |
 
-</details>
+When another document points at the plan, the measurements or an idea, it means
+the file in `docs/` — the citations inside the old documents kept their wording;
+the links were updated.
 
 ## Licence
 

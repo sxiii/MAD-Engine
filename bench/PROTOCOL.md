@@ -212,10 +212,10 @@ Run `python3 -IB tools/test_needle.py` to check the client offline.
 Rule 4 needs the HTTP endpoint of old 8.1 (`TODO-history.md`). Until then, engine numbers come from an in-process runner with the same
 prompt files, chat template (thinking on, `high`), sampling, seeds, 512 generated tokens, warm-up and pinned clocks.
 It reports wall-clock decode tok/s, prefill tok/s, prompt/predicted counts, draft counts, and GPU time per kernel
-family. Those numbers are comparable with the baseline for planning; the official comparison (G4 in `TODO.md`, old 9.3) goes through
+family. Those numbers are comparable with the baseline for planning; the official comparison (G4 in `docs/TODO.md`, old 9.3) goes through
 the endpoint.
 
-## Targets (from `TODO.md`)
+## Targets (from `docs/TODO.md`)
 
 Decode ≥ 140 (M1) → ≥ 200 (M2) → ≥ 250 (M3) → **≥ 300 (M4)** tok/s; prefill ≥ 2,200 → 3,500 → 6,000 tok/s on `long.txt`.
 

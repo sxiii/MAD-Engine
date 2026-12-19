@@ -73,7 +73,7 @@ parts that matter are the ones a user can see, script, or **get different tokens
 
 - **MAJOR** — reserved. `1.0.0` means the caveats at the top of the README are gone: it has run on more
   than one card, distribution and Mesa version, the endpoint has been load-tested (today one request at
-  a time; parallelism is a phase plan, `TODO.md`'s 2026-12-12 row), and someone else reproduces the
+  a time; parallelism is a phase plan, `docs/TODO.md`'s 2026-12-12 row), and someone else reproduces the
   benchmark numbers. Until then no number is a promise of stability.
 - **MINOR (`0.x.0`)** — anything additive, and anything that changes what the engine computes by
   default:

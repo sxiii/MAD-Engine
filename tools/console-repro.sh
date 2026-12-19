@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs `spec_equals_plain` from a text console with the desktop logged out, to separate "our workload
-# hangs the card" from "the desktop's gfx job starves under our load" (GPU resets of 2026-12-05, TODO-history.md).
+# hangs the card" from "the desktop's gfx job starves under our load" (GPU resets of 2026-12-05, docs/TODO-history.md).
 #
 #   log out of the compositor, Ctrl+Alt+F3, log in, then:   ~/AMD-Engine/tools/console-repro.sh [runs=2]
 #

@@ -1,6 +1,6 @@
 # Supporting more Qwen4 models in AMD-Engine
 
-**Proposed work · 13 December 2026 · Outside the active [task queue](../TODO.md)**
+**Proposed work · 13 December 2026 · Outside the active [task queue](../docs/TODO.md)**
 
 **First deliverable.** Run a second quantization of Qwen4-35B-A3B from the same
 server binary, with the current UD-IQ4_XS path preserved. Then qualify one

@@ -1,6 +1,6 @@
 # Long-context quality on the RX 7900 XTX
 
-Requested 2026-12-12. The LQ numbers follow the proposed Q1–Q14 order. The older Q numbers in [TODO.md](../TODO.md) already refer to kernel work. This is a private research queue. Keep the existing serving defaults and the older NR checks comparable.
+Requested 2026-12-12. The LQ numbers follow the proposed Q1–Q14 order. The older Q numbers in [TODO.md](../docs/TODO.md) already refer to kernel work. This is a private research queue. Keep the existing serving defaults and the older NR checks comparable.
 
 ## Decision and targets
 

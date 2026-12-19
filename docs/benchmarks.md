@@ -342,7 +342,7 @@ python3 -I tools/needle.py --url http://127.0.0.1:8090 --out gate.jsonl --suite 
 python3 -I tools/needle-report.py gate.jsonl
 ```
 
-This is an occasional check, not part of `./check.sh`. Details: `TODO.md` section NR and
+This is an occasional check, not part of `./check.sh`. Details: `docs/TODO.md` section NR and
 `bench/PROTOCOL.md`.
 
 ## Earlier measurements
@@ -418,5 +418,5 @@ history from host memory.
 | `crates/gguf`, `model`, `tokenizer`, `template`, `quant` | file format, configuration, tokenizer, chat template, block formats |
 | `crates/reference` | CPU reference the kernels are checked against |
 | `bench/` | the benchmark protocol and its prompt files |
-| `TODO.md`, `TODO-history.md` | the plan, every measurement, and what was tried and dropped |
+| `docs/TODO.md`, `docs/TODO-history.md` | the plan, every measurement, and what was tried and dropped |
 | `research/` | specifications, prior art and audits |

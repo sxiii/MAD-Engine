@@ -17,21 +17,21 @@ uncommitted 8.2 work; what is already built is listed under "Already built" and 
 
 | File | What it gives you |
 | --- | --- |
-| [SWARM experiment](research/2026-12-13-swarm-xtx.md) | Local XTX replay, parent protection and fork checkpoints. Experimental only. Open SWARM gates are listed separately. |
-| [N-gram gather results](research/2026-12-13-ngram-gather.md) | Direct writes, bounded reuse and prefetch. R9700 host lookup fell to 4.6–4.8 µs per round with 30 matched generations. XTX release check pending. |
-| [N-gram loader validation](research/2026-12-13-ngram-validation.md) | BF16 row checks, prompt locality and the initial R9700 loader controls |
+| [SWARM experiment](../research/2026-12-13-swarm-xtx.md) | Local XTX replay, parent protection and fork checkpoints. Experimental only. Open SWARM gates are listed separately. |
+| [N-gram gather results](../research/2026-12-13-ngram-gather.md) | Direct writes, bounded reuse and prefetch. R9700 host lookup fell to 4.6–4.8 µs per round with 30 matched generations. XTX release check pending. |
+| [N-gram loader validation](../research/2026-12-13-ngram-validation.md) | BF16 row checks, prompt locality and the initial R9700 loader controls |
 | `research/00-context-and-targets.md` | model files, byte budget per token, ceiling, llama.cpp baseline, machine, standing constraints |
 | `TODO-history.md` | how each subsystem was built and measured; the decisions log up to 2026-12-07 |
 | `research/2026-12-07-implementation-guide.pdf` | the work packages behind sections B–G, their merge gates and references |
 | `bench/PROTOCOL.md` | benchmark conditions that make numbers comparable with the baseline |
-| [Radeon 7000 implementation plan](todo/2026-12-12-radeon-7000.md) | [Per-GPU specifications](research/2026-12-12-radeon-7000.md), [experimental host placement](docs/rdna3-placement.md), and the [XTX review results](todo/2026-12-12-radeon-7000.md#placement-review). General automatic configuration remains proposed. |
-| [N-gram implementation plan](todo/2026-12-12-ngram.md) | [PR #11 review and measurements](research/2026-12-12-pr11-ngram.md), portable table loading, CPU gathers, shared RAM budgets and likely follow-ups from issue #10. |
-| [Long-context quality · LQ1–LQ14](todo/2026-12-12-long-context-quality.md) | Reproducible retrieval, QSA diagnostics, evidence replay and verification on the XTX. [LQ4 numerical audit](research/2026-12-13-numerical-attribution.md) covers the six 80K regressions. Direct R9700 validation remains open. |
-| [Quality implementation · QI1–QI6](todo/2026-12-12-long-context-quality.md#quality-implementation) | Start with native Qwen4 tokenization. Test CPU evidence replay, selective QSA, mixed KV precision and adaptive verification before combining Fast and Quality profiles. |
-| [Harness follow-ups · H13–H33](todo/2026-12-15-harness.md) | Continues H00–H12 ([matrix](docs/harness/progress.md)). [H13](docs/harness/h13.md) counted 896 failures in 4,334 classified executions. [H14](docs/harness/h14.md) reduced six prompt sequences to one per task across both transports. [H15](docs/harness/h15.md) passed 5/5 same-build checks and detected both faults 5/5 each. **H16–H19 implemented and measured, failed quality review on 2026-12-16.** H16 resolved 16/20. H17 Gym tool failures rose from 95/490 to 101/504. H18 requests per resolution rose from 11.71 to 12.71. H16–H18 stay opt-in. With all three off, H19 spent 64.46% outside the model at 4K with 20,000 files in the final run (target ≤10%). [Recheck after refactoring and fix remaining issues](todo/2026-12-15-harness.md#deferred-quality-fixes-for-h16-to-h19). H20 remains opt-in. [Five open H20 findings](todo/2026-12-16-h20.md) cover Main slowdown, blocked-tool latency, routing validation, the paired benchmark matrix and missing follow-up actions in the default build. |
-| [Harness stabilisation and model independence · H00.06, H00.5](todo/2026-12-16-h00.md) | 30 steps in German, worked on branch `feat/h00-harness`. Steps 01 to 07 done 2026-12-16: build state A is `e57b2b8` (tag `h00-a`), [record](docs/harness/h00-06/state-a.md), [coverage](docs/harness/h00-06/coverage.md), [32 findings](docs/harness/h00-06/findings.md), [baseline](docs/harness/h00-06/baseline.md) with 49 of 50 GPU gates passing, [test environment](docs/harness/h00-06/test-environment.md) with an observer for files, processes and network. F12 (unstable CI test) and F23 (permit after an unload) fixed. [Step 05](docs/harness/h00-06/side-effects.md) found no download, model change or update, and fixed F24: a project could start a program through its Git configuration. [Step 06](docs/harness/h00-06/user-work.md) fixed F26: `agent apply` overwrote a change saved at the same moment. [Step 07](docs/harness/h00-06/session-store.md) fixed F29, a damaged session silently replaced by an empty one, and added a copy and a way back to every upgrade (history format 5). Next is step 08. [Three open points](todo/2026-12-16-h00.md#offene-punkte-aus-erledigten-schritten) from steps 06 and 07: power loss, F31 (long sessions get slower) and F32 (disk blocks on ext4). |
-| [Tool routing · TR00–TR18](todo/2026-12-15-tool-routing.md) | Tool registry, BM25 and Blink selection, native actions and cache strategies for the agent. Merged 2026-12-16, routing off by default. Showing all tools solved 24/24 tasks, five selected ones 22 to 23. [Report](docs/tool-routing-report.md), [contract](docs/tool-routing-contract.md). TR10 matched cold prefill batches for greedy tool requests. All 94 pairs agreed on text and calls with all 74 cache hits retained. [Open findings TR11–TR18](todo/2026-12-15-tool-routing.md#open-findings--tr11tr18) include unmeasured refusal handling (TR11) and missed searches for hidden tools (TR12). |
-| [Qwen4 model support · QM01–QM43](todo/2026-12-13-qwen4-models.md) | Proposed work outside the current queue. Protect UD-IQ4_XS, qualify a second quantization, then adapt the engine to another verified model size. |
+| [Radeon 7000 implementation plan](../todo/2026-12-12-radeon-7000.md) | [Per-GPU specifications](../research/2026-12-12-radeon-7000.md), [experimental host placement](rdna3-placement.md), and the [XTX review results](../todo/2026-12-12-radeon-7000.md#placement-review). General automatic configuration remains proposed. |
+| [N-gram implementation plan](../todo/2026-12-12-ngram.md) | [PR #11 review and measurements](../research/2026-12-12-pr11-ngram.md), portable table loading, CPU gathers, shared RAM budgets and likely follow-ups from issue #10. |
+| [Long-context quality · LQ1–LQ14](../todo/2026-12-12-long-context-quality.md) | Reproducible retrieval, QSA diagnostics, evidence replay and verification on the XTX. [LQ4 numerical audit](../research/2026-12-13-numerical-attribution.md) covers the six 80K regressions. Direct R9700 validation remains open. |
+| [Quality implementation · QI1–QI6](../todo/2026-12-12-long-context-quality.md#quality-implementation) | Start with native Qwen4 tokenization. Test CPU evidence replay, selective QSA, mixed KV precision and adaptive verification before combining Fast and Quality profiles. |
+| [Harness follow-ups · H13–H33](../todo/2026-12-15-harness.md) | Continues H00–H12 ([matrix](harness/progress.md)). [H13](harness/h13.md) counted 896 failures in 4,334 classified executions. [H14](harness/h14.md) reduced six prompt sequences to one per task across both transports. [H15](harness/h15.md) passed 5/5 same-build checks and detected both faults 5/5 each. **H16–H19 implemented and measured, failed quality review on 2026-12-16.** H16 resolved 16/20. H17 Gym tool failures rose from 95/490 to 101/504. H18 requests per resolution rose from 11.71 to 12.71. H16–H18 stay opt-in. With all three off, H19 spent 64.46% outside the model at 4K with 20,000 files in the final run (target ≤10%). [Recheck after refactoring and fix remaining issues](../todo/2026-12-15-harness.md#deferred-quality-fixes-for-h16-to-h19). H20 remains opt-in. [Five open H20 findings](../todo/2026-12-16-h20.md) cover Main slowdown, blocked-tool latency, routing validation, the paired benchmark matrix and missing follow-up actions in the default build. |
+| [Harness stabilisation and model independence · H00.06, H00.5](../todo/2026-12-16-h00.md) | 30 steps in German, worked on branch `feat/h00-harness`. Steps 01 to 07 done 2026-12-16: build state A is `e57b2b8` (tag `h00-a`), [record](harness/h00-06/state-a.md), [coverage](harness/h00-06/coverage.md), [32 findings](harness/h00-06/findings.md), [baseline](harness/h00-06/baseline.md) with 49 of 50 GPU gates passing, [test environment](harness/h00-06/test-environment.md) with an observer for files, processes and network. F12 (unstable CI test) and F23 (permit after an unload) fixed. [Step 05](harness/h00-06/side-effects.md) found no download, model change or update, and fixed F24: a project could start a program through its Git configuration. [Step 06](harness/h00-06/user-work.md) fixed F26: `agent apply` overwrote a change saved at the same moment. [Step 07](harness/h00-06/session-store.md) fixed F29, a damaged session silently replaced by an empty one, and added a copy and a way back to every upgrade (history format 5). Next is step 08. [Three open points](../todo/2026-12-16-h00.md#offene-punkte-aus-erledigten-schritten) from steps 06 and 07: power loss, F31 (long sessions get slower) and F32 (disk blocks on ext4). |
+| [Tool routing · TR00–TR18](../todo/2026-12-15-tool-routing.md) | Tool registry, BM25 and Blink selection, native actions and cache strategies for the agent. Merged 2026-12-16, routing off by default. Showing all tools solved 24/24 tasks, five selected ones 22 to 23. [Report](tool-routing-report.md), [contract](tool-routing-contract.md). TR10 matched cold prefill batches for greedy tool requests. All 94 pairs agreed on text and calls with all 74 cache hits retained. [Open findings TR11–TR18](../todo/2026-12-15-tool-routing.md#open-findings--tr11tr18) include unmeasured refusal handling (TR11) and missed searches for hidden tools (TR12). |
+| [Qwen4 model support · QM01–QM43](../todo/2026-12-13-qwen4-models.md) | Proposed work outside the current queue. Protect UD-IQ4_XS, qualify a second quantization, then adapt the engine to another verified model size. |
 | `research/01`–`05` | model spec, toolchain, prior art, memory plan (specs from reading; the parity tests are the truth) |
 
 ## Where the engine stands (2026-12-07)
@@ -609,7 +609,7 @@ against speed trade-off comes back as a table before a serving default changes.
   first choice and cost < 0.5 nats together, the first digit is among the 8 best). **Passed 2026-12-12** on the R9700 with 2,048-token
   chunks in 67.72 s. All five digits ranked first at 15,499, 63,498 and 121,971 tokens.
   The last four cost 0.0002, 0.0001 and 0.0001 nats respectively. See
-  [the test log](bench/results/KT-r9700-20261212/needle.log).
+  [the test log](../bench/results/KT-r9700-20261212/needle.log).
   **Decision 2026-12-11 (user): needle runs are an extra, run now and then — not after every change**
   (NR2 on both engines took 1.5 hours of card time). Neither goes into the checks of a kernel or prefill
   box; a run is offered after a batch of prefill / indexer / K/V changes or before a release.
@@ -966,18 +966,18 @@ Card work: one script and one ask per box that has `card`.
   multi-column kernel, C5) if a 6-column window is measured ≥ 15 % under two 3-column ones; a third
   resident sequence; the system part stored once (104 MB per sequence on Qwen Code's header) only when a
   third sequence does not fit otherwise. No build without the measurement that asks for it.
-  [R9700 probe, 2026-12-12](research/2026-12-12-ma4-r9700.md). The isolated 3+3 window cleared
+  [R9700 probe, 2026-12-12](../research/2026-12-12-ma4-r9700.md). The isolated 3+3 window cleared
   the 15% threshold and matched both solo token streams with the dense row kernels enabled.
   Overall throughput depended on draft acceptance.
-  [XTX equal-length follow-up, 2026-12-12](research/2026-12-12-ma4-xtx.md).
+  [XTX equal-length follow-up, 2026-12-12](../research/2026-12-12-ma4-xtx.md).
   **Closed, keep 2+2.** All 160 timed outputs matched solo at 384 tokens each.
   Six-column verification saved 18.1–20.0% against two solo windows, but including drafts
   and the solo finish, 3+3 took 4.61% longer on sampled reason/novel and 2.27% longer
   on sampled copy/long. Greedy changes were +4.78% and +0.20%. Both orders tested.
   A third resident slot and shared header storage remain conditional on a measured need.
 
-- [x] MA6 **Cache and request lifecycle checks.** See the [audit](research/2026-12-12-multi-agent-cache-audit.md)
-  and [release tests](tools/multiagent/README.md). On the local XTX a third request
+- [x] MA6 **Cache and request lifecycle checks.** See the [audit](../research/2026-12-12-multi-agent-cache-audit.md)
+  and [release tests](../tools/multiagent/README.md). On the local XTX a third request
   evicted a 249,978-token parent with one resident slot. With two slots both the
   parent and a 180,000-token child resumed with one token to decode. Live HTTP
   bursts drained after 28 disconnects and 18 expected overload responses.
@@ -985,7 +985,7 @@ Card work: one script and one ask per box that has `card`.
   **Passed on the remote RX 7900 XTX, 2026-12-12.** One process completed 7,200 s of
   active load after warmup. All 28,088 requests across 3,511 cycles passed, including
   warmup. The host cache peaked at 3,118.67 MiB under the 4 GiB cap. See the
-  [soak measurements](research/2026-12-12-multi-agent-cache-audit.md#repeated-traffic).
+  [soak measurements](../research/2026-12-12-multi-agent-cache-audit.md#repeated-traffic).
   Two slots remain opt-in.
 
 **Task B — the sweeps as one tuner**
@@ -1001,7 +1001,7 @@ Card work: one script and one ask per box that has `card`.
   window / chunk (Z1's ablation, K1's timestamps, the newest `prefill_profile`), its knobs, when it was
   last swept — sorted by what 10 % off it would give. Test: `tune.sh --dry` lists the runs; the report on
   K6's `shapes.txt` reproduces K6's picks.
-  Done 2026-12-11. [Tuner](tools/tune/README.md) and [cloud measurements](research/2026-12-11-kernel-tuning.md).
+  Done 2026-12-11. [Tuner](../tools/tune/README.md) and [cloud measurements](../research/2026-12-11-kernel-tuning.md).
   Dry plan, K6 replay, packaged run and restart checked. 401 shader specializations screened.
   Automatic clocks only. Of 16 window settings none qualified. Whole-chunk GEMM gained
   0.70% / 0.44%. Q8 paired attention failed irregular `prefill_pad` on the reference and candidate.
@@ -1011,11 +1011,11 @@ Card work: one script and one ask per box that has `card`.
   `high`. Bar, K6's rule: a shape replaces a default when the window is ≥ 0.5 % faster at 3 columns, not
   slower at 1, two processes agree and the bits are the same (`mv_cols`, `window_vs_steps`); prefill: ≥ 1 %
   of a 2,048-token chunk with the same bits (`prefill_pad`). "No default moved" is a result.
-  **R9700 sweep completed 2026-12-12** at automatic clocks. [Results](research/2026-12-12-r9700.md).
+  **R9700 sweep completed 2026-12-12** at automatic clocks. [Results](../research/2026-12-12-r9700.md).
   Of 44 jobs, 40 passed. Four paired Q8 padding checks failed. Five mixer rows, GDN 32×4 and
   sparse s128x4 together improved all 30 paired decode requests (+4.87–5.02% against the frozen
   R9700). Prefill was mixed. Keep this experimental.
-  **Fixed-clock XTX sweep completed 2026-12-12.** [Measurements](research/2026-12-12-kt-xtx.md).
+  **Fixed-clock XTX sweep completed 2026-12-12.** [Measurements](../research/2026-12-12-kt-xtx.md).
   All 13 exact window settings matched the reference at widths 1–4. None cleared the timing rule.
   With the opt-in dense Q8 correction, GEMM `1.0.2` saved 0.94% / 0.84% on full chunks and
   `1.1.4` saved less than 0.01% in both repeats. The default still fails the irregular split.
@@ -1029,12 +1029,12 @@ Card work: one script and one ask per box that has `card`.
   Partial 2026-12-11. The tuner now measures `pf_gdn_delta` at 32, 64, 256 and 512 threads
   against 128 in a full chunk. The best setting gained 0.04% across two cloud runs. No change.
   The experimental `independent-prefill` feature passed the Q8 padding cases at irregular
-  boundaries and at 2,149. See [measurements](research/2026-12-11-kernel-tuning.md).
+  boundaries and at 2,149. See [measurements](../research/2026-12-11-kernel-tuning.md).
   Q8 update 2026-12-12. A future query moved 78 selected blocks between partial sums
   at position 2,148. Pair only dense rounds. All nine full split checks passed on R9700.
   Investigate the increase in mean KL versus single steps (0.0115 → 0.0169 over 128
-  tokens) before release. See [boundary tests](bench/results/Q8-boundary-20261212/README.md).
-  [R9700 follow-up](research/2026-12-12-kt3-q8.md). The KL increase reproduced on the
+  tokens) before release. See [boundary tests](../bench/results/Q8-boundary-20261212/README.md).
+  [R9700 follow-up](../research/2026-12-12-kt3-q8.md). The KL increase reproduced on the
   first passage and reversed on a second. Q8 versus F16 steps alone exceeds the maximum
   KL limit (0.287 > 0.25). Three rounding trials did not resolve it. Keep the causal fix.
   All three gated RMS normalization grids matched the bits. The best saved 0.30% at
@@ -1042,25 +1042,25 @@ Card work: one script and one ask per box that has `card`.
   Decode update 2026-12-11. All 16 `gdn_delta_win` shapes matched the original.
   At 256×2 the three-column window took 1.68% less time. The cloud server gained
   0.94% on long prompts and lost 0.75% on reasoning. Keep 128×8 as the default.
-  See the [GDN decode report](research/2026-12-11-decode-gdn.md).
-  Attention update 2026-12-11. The [cloud attention sweep](research/2026-12-11-decode-attention.md)
+  See the [GDN decode report](../research/2026-12-11-decode-gdn.md).
+  Attention update 2026-12-11. The [cloud attention sweep](../research/2026-12-11-decode-attention.md)
   tested nine sparse and nine scoring layouts. Sparse `s128x4` won all 30 paired decode
   comparisons (+3.14% copy, +2.04% long, +2.53% reasoning). Retain for pre-merge
   checks. Score `i128x16` lost 0.56% on copy. Both production defaults remain unchanged.
-  Local update 2026-12-12. [Pinned XTX comparison](research/2026-12-12-local-decode.md).
+  Local update 2026-12-12. [Pinned XTX comparison](../research/2026-12-12-local-decode.md).
   Sparse `s256x4` won 30/30 paired decode runs (+2.68–3.21%). Copy prefill changed
   by −0.05% and by −0.04% in a focused recheck. Keep experimental. Neither the
   top-k load groups nor the two expert routing variants cleared the window rule.
-  [Tiered follow-up](research/2026-12-12-tier-and-submit.md) at 262,144. The tuning
+  [Tiered follow-up](../research/2026-12-12-tier-and-submit.md) at 262,144. The tuning
   selector now exercises plain and ring forms. All 380 slot-test logit rows matched.
   `s256x4` won 30/30 standard pairs (+2.51–2.94%) and 10/10 at 249,978 tokens
   (+2.21%). No production or service changes.
-  [Release check](research/2026-12-12-xtx-release.md) with all projector weights resident,
+  [Release check](../research/2026-12-12-xtx-release.md) with all projector weights resident,
   locked n-gram table and 2,048-token chunks. The opt-in `engine/xtx-sparse` release
   build won 40/40 matched 512-token decode pairs. Cold prefill lost 0.53% at 249,978
   tokens and 0.59% in the focused copy replay. Both losses repeated in reverse order.
   Keep the original default. The separate locked 131,072 copy check gained 0.08%.
-  [Prefill isolation](research/2026-12-12-prefill-isolation.md). The first decode
+  [Prefill isolation](../research/2026-12-12-prefill-isolation.md). The first decode
   interval improved in 32/32 same-process pairs. At depth the first token came
   115 ms later in one order and 87 ms earlier in reverse. Deferring the optional
   pipelines did not clear the release gate and was discarded. Added an offline
@@ -1069,9 +1069,9 @@ Card work: one script and one ask per box that has `card`.
   **R9700 sort trial 2026-12-12.** At 1,024 threads, the expert sort saved 2.09% and 1.82%
   on 2,048-token chunks. All 32 CPU cases per shape and complete residual bytes matched.
   Both sorts failed at 2,051 and 2,149 with paired attention and passed with independent
-  attention. Benchmark-only. [Measurements](research/2026-12-12-r9700.md).
+  attention. Benchmark-only. [Measurements](../research/2026-12-12-r9700.md).
 
-  **Fixed-clock XTX sweep completed 2026-12-12.** [Results](research/2026-12-12-kt-xtx.md).
+  **Fixed-clock XTX sweep completed 2026-12-12.** [Results](../research/2026-12-12-kt-xtx.md).
   GDN `64x2` and sparse `s256x4` saved 1.61% and 2.66% at three columns. Both passed
   `mv_cols` and all 2,400 positions of `window_vs_steps`. The 1,024-thread expert sort saved
   1.38% / 1.48% on full chunks and passed both split checks. The new fused IQ4_XS
@@ -1097,7 +1097,7 @@ Card work: one script and one ask per box that has `card`.
   interrupt's affinity moved to the pinned core's sibling; `/dev/cpu_dma_latency` held at 0 during a
   request. Bar: a round ≥ 0.5 % shorter with the same tokens → the pin becomes the default
   (`MAD_ENGINE_CPU=off` = before). Else closed with the table. Ceiling: 55 µs of ≈ 8,000.
-  **CPU placement closed 2026-12-12.** [Measurements](research/2026-12-12-tier-and-submit.md).
+  **CPU placement closed 2026-12-12.** [Measurements](../research/2026-12-12-tier-and-submit.md).
   The unpinned probe measured 21.99 µs empty and 1,063.65 µs for a stream submission.
   CPU 0 led the stream probe by 0.58 µs. With generation the pooled median round fell
   only 0.031% (7.747 → 7.745 ms), with matched token hashes on all 20 pairs. Keep
@@ -1110,7 +1110,7 @@ Card work: one script and one ask per box that has `card`.
   `handed_sessions`, `park_refused` unchanged, the parked bytes equal by checksum. Bar: a switch between
   two parked 64K sequences ≥ 20 % sooner, no swap use, `MemAvailable` never under the budget's reserve.
   Else closed.
-  **R9700, 2026-12-12.** [Measurements](research/2026-12-12-hs2-r9700.md).
+  **R9700, 2026-12-12.** [Measurements](../research/2026-12-12-hs2-r9700.md).
   Direct ring restoration and one reusable, budgeted payload reduced the median through the
   first draft and step from 369–372 to 192 ms across two runs of ten 64K switches (−48%).
   The first switch took 260–289 ms. Reuse needs an equal size and retains 792 MiB at 64K.
@@ -4655,7 +4655,7 @@ then p += max(nx, ny)). Defaults as the llama.cpp route: 1024 tokens per image. 
 
 ## F — Prefill toward 3,500 tok/s (research/09, 2026-12-09)
 
-2026-12-12 · [R9700 prefill experiments](research/2026-12-12-prefill-r9700.md).
+2026-12-12 · [R9700 prefill experiments](../research/2026-12-12-prefill-r9700.md).
 Long prefill measured 4,114 and 4,100 tok/s at 4,096 tokens per chunk against the
 1,024-token snapshot’s 3,480. All 30 generations and 14 cache replays matched.
 The 4,096-token benchmark matched all 4,352 residuals with the untiered cache

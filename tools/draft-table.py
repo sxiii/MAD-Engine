@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """What should the spec depth be? Measured and predicted draft-length tables, host-only.
 
-Two papers converged on the same operator discipline this week (IDEAS.md twelfth pass):
+Two papers converged on the same operator discipline this week (docs/IDEAS.md twelfth pass):
 HybridSpec (arXiv:2611.04055 — the GDN+MoE sibling, Qwen3.6-35B-A3B) makes the
 verification length the central speculative knob and warns that on GDN+MoE hybrids
 verify time grows much faster with length than on dense models (+71 % from length 4

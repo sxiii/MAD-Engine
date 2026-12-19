@@ -8,7 +8,7 @@ plus a fixed term, fits the bandwidth on one layer alone, and predicts the
 dedup saving and the best draft length from routing traces — predictions made
 after the measurements, inside the error bound. MAD's side of that input already
 exists: `bench --expert-every` dumps `per_window` (taken, trunk/round µs, the
-40-layer distinct-expert vector per sampled window, in round order; IDEAS.md
+40-layer distinct-expert vector per sampled window, in round order; docs/IDEAS.md
 fourth pass). This tool closes the loop on the host:
 
     tools/expert-bytes.py FILE.jsonl [...]
