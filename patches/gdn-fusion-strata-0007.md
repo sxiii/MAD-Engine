@@ -298,3 +298,22 @@ number-format experiment already; the trick stacks a second arithmetic change on
 it and is filed there with the f64-oracle-then-KL gate, one referee at a time.
 
 Design and gates unchanged; nothing built.
+
+## Evidence addendum, 2026-12-19 (fourteenth web pass — the spill-budget premise crosses kernel families)
+
+One fourteenth-pass finding (IDEAS.md item 85) touches this patch's evidence series;
+the design, the piece list and the gates are unchanged.
+
+1. **The register/spill budget at decode now gates kernels outside the GDN family
+   too.** sinference PR #58 (R9700, merged 12-19 16:23 UTC) ships its QSA
+   block-indexer decode scorer at a stated **VGPR=72, Spill=0, 0 LDS, 0 workgroup
+   barriers, W/SM=16** — the same census-before-and-after discipline (items 56, 57, 66)
+   that governs this patch's pieces, applied to a different kernel family (the sparse
+   indexer scorer, not the GDN window). With the thirteenth pass's three GDN citations
+   (items 78, 81) this is the fourth same-week statement of the premise and the first
+   from outside GDN: every decode-side kernel shipped this week on RDNA carries a
+   stated register/spill budget. Piece 3 (split rec) keeps its VGPR-headroom premise
+   unchanged; nothing ports literally (their scorer's instruction, `OpSDot`, is RDNA4-
+   only, and MAD's own indexer geometry is already audited — IDEAS item 85).
+
+Design and gates unchanged; nothing built.

@@ -488,3 +488,47 @@ The order in `IDEAS.md`: per-window expert log (few lines beside
 - The pre-existing working-tree changes (`heat.json` modified, the untracked
   `tools/run-qwen4-*` scripts and `tools/tensor-dump/tensor-dump-rdna3`) were again
   left as they were and are not part of this pass's commit.
+
+## Addendum, 2026-12-19 (fourteenth pass — the stew675 audit campaign past r568, the post-read sinference delta, and the baseline's own qwen4exp month)
+
+- **What was done**: a web pass (DDG flaked on two of three queries — startpage
+  timeouts, as in passes eight through thirteen — so the sweep ran via direct pulls:
+  the stew675 commit log r561–r570 and the r569 resolution commit in full, the new
+  HIGH-SPEED.md, the sinference commit log and PR #58's body (merged 16:23 UTC, after
+  the thirteenth pass's read), a GitHub repo search over `qwen4exp` by push date, a
+  commit search over the baseline engine's own `qwen4exp` history, and the arXiv API
+  over MoE-speculative queries by submission date).
+- **Recorded in `IDEAS.md` §"Fourteenth pass"** (items 83–88): the stew675
+  correctness-audit campaign past the eleventh pass's r566–r568 read — A5 resolved with
+  the exact F32 seqpar gather wire default ON on the Qwen4-35B-A3B matrix, the per-site
+  BF16 wire explored and declined at KLD 0.0127 against their 0.005 delivery limit, and
+  the new HIGH-SPEED.md lossy catalogue carrying the very switch families MAD already
+  reverted (`MOE_KQ_F16`, `MMB_HC16`) — the no-exactness-trade rule's fourth engine
+  citation, plus a gate-calibration pair (MAD's release mean-KL 2e-2 in `tests/kvq8.rs`
+  is looser than their delivery bar; recorded as a note, not changed); r570 (RDNA2
+  staging, one line); sinference PRs #57–58 post the thirteenth-pass read (#58's
+  OpSDot QSA scorer is RDNA4-only and MAD's indexer geometry is already audited with
+  Q8_0 keys — the selection-overlap ≥ 99.41 % acceptance metric joins the reading rules;
+  the VRAM-promotion half is tier class); the baseline engine's own post-pin `qwen4exp`
+  delta swept in one item (#33710 hc_post re-fusion, #34421 Vulkan top-k-rows, #33007
+  QSA row-list attention, #34164 PLE dw-conv, the #33695 Dflash2 fix landing on MAD's
+  closed door — direction confirmation, no lever); three new repos (hawk-llm — the first
+  Rust qwen4exp engine, offload-class 780M UMA, recorded as confirmation; an empty
+  scaffold; an RDNA4 patch set); and the arXiv/record one-liners (interconnect boundness
+  — cluster class; TableTune v2 checked against the twelfth pass's read,
+  `draft-table.py` unchanged; abddba record-keeping; Speedy quiet).
+- **Patch doc**: `patches/gdn-fusion-strata-0007.md` gains the fourteenth-pass evidence
+  addendum — the spill-budget premise's fourth same-week citation, now from a different
+  kernel family (the QSA decode scorer's stated VGPR=72/Spill=0/0-LDS/0-barrier budget).
+  Design, piece list and gates unchanged; nothing in `patches/` is referenced by the
+  engine.
+- **No engine code change this pass** — the eighth consecutive pass without one: every
+  surviving item was confirmation, offload/prefill/tier class, wrong-instruction-set
+  (RDNA4), or gate behaviour that gets its own box. The card was not touched, no model
+  was run. The 600 plan is unchanged: O2 per-window run → GDN fusion set → R3 tree →
+  I2/S5(c).
+- **Build verified**: `cargo check --workspace` green this pass; no Rust source was
+  changed, so the engine binary is untouched.
+- The pre-existing working-tree changes (`heat.json` modified, the untracked
+  `tools/run-qwen4-*` scripts and `tools/tensor-dump/tensor-dump-rdna3`) were again
+  left as they were and are not part of this pass's commit.
