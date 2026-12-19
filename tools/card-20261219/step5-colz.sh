@@ -15,16 +15,19 @@ MV_COLZ=1 cargo test -p engine --release --test matvec mv_cols -- --ignored --no
 MV_COLZ=1 cargo test -p engine --release --test window window_vs_steps -- --ignored --nocapture \
     2>&1 | tee "$OUT/colz-window-vs-steps.log"
 
+# The design's depths do not fit their prompts: round_profile needs depth + 647 tokens, `long`
+# renders 19483 (19000 + 647 > it) and `long250k` 249978 (262144 + 647 > it). The nearest depths
+# that fit: 18000 on long (the ≤20K prose target) and 240000 on long250k (the 240K regime).
 echo "=== round_profile at 20K, MV_COLZ off / on ==="
-cargo run -p engine --release --example round_profile -- --depths 19000 --prompt long \
+cargo run -p engine --release --example round_profile -- --depths 18000 --prompt long \
     --out "$OUT/profile-20k-base.jsonl" 2>&1 | tee "$OUT/colz-profile-20k-base.log"
-MV_COLZ=1 cargo run -p engine --release --example round_profile -- --depths 19000 --prompt long \
+MV_COLZ=1 cargo run -p engine --release --example round_profile -- --depths 18000 --prompt long \
     --out "$OUT/profile-20k-colz.jsonl" 2>&1 | tee "$OUT/colz-profile-20k-colz.log"
 
 echo "=== round_profile at the serving depth, MV_COLZ off / on ==="
-cargo run -p engine --release --example round_profile -- --depths 262144 --prompt long250k \
+cargo run -p engine --release --example round_profile -- --depths 240000 --prompt long250k --ctx 262144 \
     --out "$OUT/profile-240k-base.jsonl" 2>&1 | tee "$OUT/colz-profile-240k-base.log"
-MV_COLZ=1 cargo run -p engine --release --example round_profile -- --depths 262144 --prompt long250k \
+MV_COLZ=1 cargo run -p engine --release --example round_profile -- --depths 240000 --prompt long250k --ctx 262144 \
     --out "$OUT/profile-240k-colz.jsonl" 2>&1 | tee "$OUT/colz-profile-240k-colz.log"
 
 echo
