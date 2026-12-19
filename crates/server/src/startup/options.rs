@@ -108,6 +108,18 @@ impl Flags<'_> {
             opt.depth.margins()
         };
         opt.depth = engine::spec::Depth::from_parts(n, margins.as_deref());
+        if let Some(value) = self.arg("--depth-long") {
+            opt.depth_long = value
+                .parse()
+                .ok()
+                .filter(|&n| n <= 4_194_304)
+                .unwrap_or_else(|| {
+                    die("--depth-long: a number from 0 (off) to 4194304 tokens".into())
+                });
+            if opt.depth_long > 0 && opt.depth.drafts() == 0 {
+                die("--depth-long needs speculation on: --spec 1 to 3".into());
+            }
+        }
         // Resolve the automatic suffix policy once the tokenizer is ready.
         let suffix_arg = if self.flag("--no-suffix") {
             None
@@ -318,5 +330,25 @@ mod tests {
         Flags(&args).parking(&mut opt);
         assert_eq!(opt.park, test);
         assert_eq!(Options::serving().park, original);
+    }
+    #[test]
+    fn depth_long_promotes_only_the_long_class() {
+        let mut opt = Options::serving();
+        let args = ["--depth-long".into(), "65536".into()];
+        Flags(&args).speculation(&mut opt);
+        assert_eq!(opt.depth_long, 65536);
+        // the measured configuration: the long class runs at Fixed(3), everyone else at --spec 2
+        assert_eq!(opt.depth_for(65537), engine::spec::Depth::Fixed(3));
+        assert_eq!(opt.depth_for(65536), engine::spec::Depth::SERVING);
+        assert_eq!(opt.depth_for(100), engine::spec::Depth::SERVING);
+        // off by default: the serving options promote nothing
+        assert_eq!(
+            Options::serving().depth_for(1_000_000),
+            engine::spec::Depth::SERVING
+        );
+        // plain decoding is not overridden by the flag
+        let mut off = Options::serving();
+        off.depth = engine::spec::Depth::Off;
+        assert_eq!(off.depth_for(1_000_000), engine::spec::Depth::Off);
     }
 }

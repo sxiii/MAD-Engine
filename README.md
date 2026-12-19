@@ -339,6 +339,7 @@ most often needed:
 | `--host ADDR`, `--port N` | where to listen (127.0.0.1, 8090) |
 | `--device INDEX\|NAME`, `--list-devices` | which card to open, if the default (the RDNA3 card with the most VRAM) is not the right one |
 | `--spec 0…3` | speculation depth with the model's own MTP block (default 2) |
+| `--depth-long N` | prompts longer than N tokens run at depth 3 (default 0 = off). The 2026-12-19 same-build A/B measured +5.6 % / +4.0 % on the 80K/128K code workloads and −4.1 % on short patch replies, so only the long class is promoted; the produced tokens do not depend on the depth |
 | `--preload` | load the model into VRAM at start instead of with the first chat request |
 | `--hud \| --no-hud` | the control-center screen of the server's own terminal (auto when both stdin and stdout are a terminal, off in a piped route): live tok/s, the session's tokens, the card's telemetry, a 3×2 history grid with fixed scales and time rulers, hotkeys `d` / `g` / `h` / `q` / `x`. With the HUD up the server's log goes to `/tmp/mad-engine-server-hud.log`, so the screen never scrolls |
 | `--stream-whole` | a streaming answer carries the whole decode in one burst at the end instead of a delta per few tokens: the client's wall time over the completion tokens is then the outside generation speed |

@@ -3,7 +3,7 @@
 //! move with the usage text's contract — every entry must appear in `args::USAGE` and vice versa.
 
 /// Options that take a value.
-pub(crate) const VALUES: [&str; 44] = [
+pub(crate) const VALUES: [&str; 45] = [
     "--fwsp",
     "--fwsp-journal",
     "--fwsp-max-rows",
@@ -26,6 +26,7 @@ pub(crate) const VALUES: [&str; 44] = [
     "--kv",
     "--kv-hot",
     "--spec",
+    "--depth-long",
     "--margins",
     "--call-margins",
     "--shortlist",

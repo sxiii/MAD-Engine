@@ -275,7 +275,7 @@ impl<'w> Run<'w> {
             depth: if inp.req.side().is_some() {
                 spec::Depth::Off
             } else {
-                opt.depth
+                opt.depth_for(prompt.len())
             },
             params: self.params,
             eog: shop.eog,

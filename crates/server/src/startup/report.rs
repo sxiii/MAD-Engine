@@ -55,6 +55,7 @@ impl Resolved {
             "seq_ctx": opt.ctx,
             "kv_hot": opt.hot,
             "spec_depth": opt.depth.drafts(),
+            "depth_long": opt.depth_long,
             "margins": opt.depth.margins(),
             "suffix": opt.suffix.map(|p| p.min_k),
             "call_margins": opt.suffix.and_then(|p| p.call_depth).and_then(|d| d.margins()),

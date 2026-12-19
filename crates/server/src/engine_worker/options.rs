@@ -25,6 +25,11 @@ pub struct Options {
     pub kv_q8: bool,
     /// MTP drafts per round (0 = no speculation) and the margin gate of the second draft.
     pub depth: spec::Depth,
+    /// Promote prompts longer than this many tokens to depth 3 (TODO I2: the 2026-12-19 same-build
+    /// A/B measured +5.6 % / +4.0 % on long80k / long128k and −4.1 % on the short patch replies, so
+    /// only the long class is promoted); 0 = off, the serving default. The tokens cannot move — the
+    /// acceptance rule is depth-independent.
+    pub depth_long: usize,
     /// Suffix drafts (TODO C3 / C4); `None` = off.
     pub suffix: Option<spec::suffix::SuffixPolicy>,
     /// Static draft-head shortlist size (0 = full head) on top of a ring of 8,192 recent tokens.
@@ -69,6 +74,18 @@ pub struct Options {
 }
 
 impl Options {
+    /// The depth one request runs at (TODO I2): a prompt longer than `depth_long` tokens is promoted
+    /// to depth 3, every other prompt — and every server with `depth_long` 0 — keeps `depth`. Only
+    /// promotes when speculation is on: `--spec 0` means plain decoding, and the flag does not
+    /// override an explicit off.
+    pub(crate) fn depth_for(&self, prompt_tokens: usize) -> spec::Depth {
+        if self.depth_long > 0 && self.depth.drafts() > 0 && prompt_tokens > self.depth_long {
+            spec::Depth::Fixed(3)
+        } else {
+            self.depth
+        }
+    }
+
     pub(crate) fn side_enabled(&self) -> bool {
         self.seqs == 1
             && self.kv_q8
@@ -91,6 +108,7 @@ impl Options {
             seqs: 1,
             kv_q8: true,
             depth: spec::Depth::SERVING,
+            depth_long: 0,
             suffix: None,
             shortlist: 40960,
             idle: None,

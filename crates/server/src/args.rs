@@ -99,6 +99,9 @@ Generation (the defaults are the measured configuration)
   --kv-hot N           GPU ring tokens per sequence at --ctx 262144. Multiple of 1024
                        from 4096 to 261120. Larger rings require more VRAM.
   --spec N             draft tokens per round, 0 to 3 (2)
+  --depth-long N       prompts longer than N tokens run at depth 3 (0 = off; TODO I2's measured
+                       win on long-form code — the tokens cannot move, the acceptance rule is
+                       depth-independent)
   --spec-adaptive      cap the draft depth per position by its measured acceptance, probing to recover;
                        like every depth choice it cannot change the produced tokens, only the cost
   --margins A,B[,C]    finite values matching --spec 2 or 3 (default 0.5,1). --no-margins disables the gate
