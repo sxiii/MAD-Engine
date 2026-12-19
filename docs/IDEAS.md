@@ -750,3 +750,39 @@ per window at 131072) and R3's gate (unique experts per window per layer) were w
   selection-overlap metric, before any kernel work.
 - The 600 plan is unchanged: **O2 per-window run → GDN fusion set → R3 tree → I2/S5(c)**. This
   pass moved the plan's first step from "needs a code change too" to "needs only the card".
+
+## Plan update, 2026-12-19 evening — the GDN theme closes; the future kernel project is the two GDN mat-vec bodies
+
+The fusion set and the geometry sweep after it are closed by measurement: three measured negatives,
+each bit-exact, each rejected by the endpoint referee (MV_COLZ, GDN_CONV_BA, 256x2 — PROGRESS.md,
+patches/gdn-fusion-strata-0007.md). The 600 plan's GDN step is spent; the plan continues
+**O2 per-window run → R3 tree → I2/S5(c)**. What remains of the GDN mass is a future kernel
+project on the two mat-vec dispatch bodies, and its premise is already priced (step 8, cardless,
+`tools/card-20261219/step8-gdn-mv-census.sh`):
+
+| dispatch | kernel, shipped shape | µs/round 18K (2/3 col) | bytes/window | GB/s | share of the round's effective rate |
+| --- | --- | --- | --- | --- | --- |
+| gdn_qkvz | `mvd_q5_k`, 12288×2048 Q5_K, rpg 64, 256 threads | 1380 / 1387 | 519 MB | 376 / 374 | 81 % at 20K, **93 % at 240K — read-bound** |
+| gdn_out | `mvd_q8_0`, 2048×4096 Q8_0, rpg 16, wg 256 | 1153 / 1194 | 267 MB | 232 / 224 | **49–57 % — half the rate** |
+
+- **gdn_out is the project.** At half the effective read rate its bound is not raw bandwidth.
+  Candidates to settle on paper before any card time: the Q8_0 decode at wave32, the grid/tail
+  shape (2048 rows / rpg 16 = 128 workgroups per column), or the barrier-fed start after
+  `gdn_gnorm`. The census (step 8): no spills at any shape; occupancy drops only at 3–4 columns
+  (120–192 VGPRs → 8–12 waves/SIMD), 1–2 columns run at the 16-wave ceiling.
+- **The first question is not a kernel question.** `mv_cols` measures the same rows kernels
+  cache-warm on one tensor: qkvz 22.4 µs ×30 = 671 µs and out 13.2 µs ×30 = 396 µs per round —
+  the window's cold-streaming labels are 2× / 3× slower (1387 / 1194). The gap (memory-system
+  behaviour under full-window traffic, or dispatch-timestamp attribution under overlap) is part
+  of the premise: understand it before writing a single instruction of a new kernel.
+- **gdn_qkvz has little kernel-body headroom** — 81–93 % of the effective rate; the only large
+  lever left is reading fewer bytes (a format change), which moves numbers and belongs to the
+  q91b gate, not to this project.
+- Hard rules carried from the closed theme: bit-identity first (same arithmetic order per row);
+  premise-check on paper before card time; the endpoint is the referee ("piece-level µs are for
+  ordering, never for shipping"); one piece per commit, switch off by default.
+- Existing coverage the project starts from, not duplicates: the `tools/tune/` shapes family
+  (`MVD_RPG` / `MVD_WAVE` / `MVD8_RPG` / `MVD8_WG` / `MVD8_WAVE`), `mv_cols` per-shape timings,
+  and the K6 historical joint decision on MVD8. `step9-gdn-mv-sweep.sh` re-runs the shapes sweep
+  to answer "is the knob space exhausted?" before any new kernel body is written; a qualifying
+  shape is applied through env knobs only, a new kernel is a separate gated piece.
