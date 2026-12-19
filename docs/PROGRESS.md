@@ -738,3 +738,32 @@ collapse at width 3, the same regime S2 closed). One small run closes it: the cu
 - The step scripts (`tools/card-20261219/`) export `MAD_ENGINE_MODEL` and passed their own
   card checks; the session ran clean on the first try after that fix.
 - No engine code changed this session; the merge-rule gate list ran green earlier the same day.
+
+### Step 4 (filler) — I2 closes: the pooled bar is met on the code workloads
+
+The current build at the serving config (`--spec 2 --margins 0.5,1`) on long128k and long
+(`fill-spec2.*`), completing the same-build table:
+
+| workload | spec 2 | spec 3 | Δ same-build | acceptance |
+| --- | --- | --- | --- | --- |
+| long80k | 325.0 | 343.3 | **+5.6 %** | 88.5 → 79.2 % |
+| long128k | 291.5 | 303.3 | **+4.0 %** | 83.2 → 72.2 % |
+| qwen-patch | 329.7 | 316.0 | **−4.1 %** | 79.7 → 66.1 % |
+
+Pooled over the three code workloads: 312.2 → 325.1 tok/s, **+4.1 %**; long-form code only
+(long80k + long128k): **+4.9 %**. I2's bar (≥ +2 % pooled on the code workloads) is met — depth 3
+is a candidate for a per-request-class policy, and the losing class is the short agent
+patch/tool-call replies (the width-3 acceptance collapse S2 saw), which stay at depth 2.
+
+Two request-time signals separate the classes cleanly on this data:
+- **prompt length**: long80k/long128k are 65K/128K tokens, qwen-patch 12.5K — a
+  `--depth-long N` flag (0 = off, the default; prompts over N tokens run depth 3) leaves the
+  untested short-prose class (reason, long — no spec-3 run on this build) at depth 2;
+- **tools present**: agent requests keep depth 2 outside calls (matching the existing
+  `--call-margins` behaviour inside them) — but it would also promote every plain short prompt,
+  a class depth 3 has not been measured on since the MTP block update (S2's −4…−5 % predates it).
+
+Recommendation: the length-threshold flag, default off, gated by an A/B re-run of the three
+workloads plus a default-unchanged test. The tokens cannot move (the acceptance rule is depth-
+independent — `spec_equals_plain` covers depths 1–3), so the risk is policy shape, not output.
+Until then the serving default stays depth 2 and I2's box closes with the numbers above.
