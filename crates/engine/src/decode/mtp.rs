@@ -220,13 +220,15 @@ impl<'g> Decoder<'g> {
                 );
                 (self.res_final, 0)
             }
-            HSrc::Win { pos0, n } => {
+            HSrc::Win { pos0, n, last } => {
                 assert_eq!(
                     (pos, self.mtp_pos),
                     (pos0 + n, pos0 + 1),
                     "MTP cache behind the window"
                 );
-                (self.win_last.1 + (n as u64 - 1) * 8192 * 4, n - 1)
+                // the hidden row behind the last taken token: column `last` of the window residual
+                // (the chain's is `n - 1`; a tree's conversion sits behind column 2, TODO R3)
+                (self.win_last.1 + last as u64 * 8192 * 4, n - 1)
             }
             HSrc::Chunk { next } => {
                 assert_eq!(

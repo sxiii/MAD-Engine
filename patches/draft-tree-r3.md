@@ -4,6 +4,14 @@ Status: notes only, 2026-12-19. R3 is an open box in `TODO.md` (section R)
 reopened 2026-12-16 by O1's measurement; this file only records what a web pass
 (EAGLE-3-style trees) adds to it. The box itself owns the work.
 
+**Build progress (2026-12-19):** P0 landed (b922229 — `tree_verdict` + depth-mapped
+draws in `spec/tree.rs`, parity test green); P1 landed (host wiring behind
+`--spec-tree`, flag-off byte-identity gated by check.sh — `TreeVerdict` commit
+path + rej bookings, `HSrc::Win` last column, `accept_path` + the step-buffer
+commit mode/path/position words, `window_tree`, per-column PLE contexts and
+penalty histories, draws-by-depth params, round-log tree fields). Two findings
+recorded below at P2/P3.
+
 ## The number already in hand (O1, 2026-12-16)
 
 - 3,508 MTP rounds over copy / long / reason / qwen-patch, 5 seeds × 512:
@@ -248,7 +256,8 @@ can break the Rules, and it is provable on CPU before any kernel exists.
 
 ### The pieces (one per commit, each gated)
 
-- **P0 — host, no behaviour change**: `tree_verdict` + depth-mapped draws in `accept.rs`, with
+- **P0 — host, no behaviour change**: `tree_verdict` + depth-mapped draws in `spec/tree.rs`
+  (new file; `accept.rs` was at its line limit), with
   the parity unit tests (the synthetic-target harness extended to the tree: tree speculation
   equals plain sampling for every seed; conversions counted). Dead code until P1; the rule-
   critical logic proven first. Gate: `check.sh`.
@@ -267,7 +276,11 @@ can break the Rules, and it is provable on CPU before any kernel exists.
   rope; and the KV-cell collision — `d1` and `d1'` share position p+1. `d1'` appends its K/V to
   a private scratch slot and reads itself there; `d2`'s path keeps reading `d1`'s intact cell
   (position-based masking already excludes the p+2 cell from `d1'`). Per-column (pos, slot)
-  addressing through `attn_score_win` / `attn_topk*` / `attn_sparse` / promote. Gate:
+  addressing through `attn_score_win` / `attn_topk*` / `attn_sparse` / promote. P1 finding:
+  the conversion also needs a cell fix-up — after a `[0, 2]` commit, cell P+1 must hold `d1'`'s
+  K/V, but the window wrote `d1`'s there (`d1'` went to the private scratch slot) and nothing
+  rewrites it afterwards (the next window starts at P+2); the fix-up (copy scratch → cell P+1 at
+  commit/flush, possibly folded into `attn_promote`) belongs to P3. Gate:
   `window_vs_steps` at every width + the tree-attention bit test + the sixth pass's
   batch-invariance rule (per-row arithmetic invariant across column counts).
 - **P4 — endpoint (card)**: `round_profile` + bench A/B per class, long-form first. I2's table
@@ -278,7 +291,12 @@ can break the Rules, and it is provable on CPU before any kernel exists.
 ### What does not change
 
 MoE / router / expert kernels (columns are independent; the dedup grouping is column-agnostic),
-`sample_max2` (the alt is already per position), the draft head, prefill, the PLE host half.
+`sample_max2` (the alt is already per position), the draft head, prefill, the PLE host half —
+with one correction found in P1: PLE rows are content-hashed (token + the 2 previous tokens,
+`ple.rs::mix`), so the tree gather must key each column on its own context; `fill` reads only the
+last 2 history tokens, so the tree gather is done with history slices (`machine/gather.rs::
+window_tree`: col 0 `seq[..pos0]`, cols 1/2 `seq[..pos0+1]`, col 3 `[id, d1]`) — no model-crate
+change after all.
 The expert budget holds: 4-column unique experts ≈ 934 (O2's qwen-patch windows), ≈ 1.65 ms of
 bytes ≈ 20 % of the round — inside LoopSeer's lock at this width.
 

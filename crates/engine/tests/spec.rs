@@ -220,6 +220,7 @@ fn spec_equals_plain() {
                         on_tokens: None,
                         cancel: None,
                         round_log: true,
+                        tree: false,
                     },
                 )
                 .unwrap();
@@ -339,6 +340,7 @@ fn spec_equals_plain() {
                                     on_tokens: None,
                                     cancel: Some(&cancel),
                                     round_log: true,
+                                    tree: false,
                                 };
                                 let part = generate_in(
                                     &w,
@@ -519,6 +521,7 @@ fn two_turns() {
                         on_tokens: None,
                         cancel: None,
                         round_log: false,
+                        tree: false,
                     },
                 )
                 .unwrap()
@@ -695,6 +698,7 @@ fn slots() {
                 on_tokens: None,
                 cancel: Some(&cancel),
                 round_log: false,
+                tree: false,
             },
         )
         .unwrap()
@@ -1002,6 +1006,7 @@ fn cache_prompt_reset() {
                 on_tokens: None,
                 cancel: Some(&cancel),
                 round_log: false,
+                tree: false,
             },
         )
         .unwrap()

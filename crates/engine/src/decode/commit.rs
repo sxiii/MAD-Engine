@@ -14,13 +14,44 @@ impl<'g> Decoder<'g> {
             self.awaiting
         );
         self.commit = n;
+        self.commit_tree = false;
         self.awaiting = 0;
         if n > 0 {
             self.h_src = HSrc::Win {
                 pos0: self.win_pos,
                 n,
+                last: n - 1,
             };
         }
+    }
+
+    /// TODO R3: declares a tree window's accepted columns part of the sequence by their columns, not
+    /// by a prefix: `path` lists the window columns whose tokens joined the sequence, in order (the
+    /// conversion `[0, 2]` commits `id` and `d1'` and skips `d1`). Same rules as [`Decoder::accept`]:
+    /// the next window commits them, the other columns leave no trace.
+    pub fn accept_path(&mut self, path: &[u32]) {
+        assert!(
+            !path.is_empty() && path.len() <= MAX_COLS,
+            "a tree path of 1..=4 columns"
+        );
+        assert!(
+            path.windows(2).all(|w| w[0] < w[1]),
+            "the commit path ascends: {path:?}"
+        );
+        assert!(
+            (path.len() as u32) <= self.awaiting,
+            "accept_path({path:?}) of {} open columns",
+            self.awaiting
+        );
+        self.commit = path.len() as u32;
+        self.commit_tree = true;
+        self.commit_path = std::array::from_fn(|i| *path.get(i).unwrap_or(&0));
+        self.awaiting = 0;
+        self.h_src = HSrc::Win {
+            pos0: self.win_pos,
+            n: self.commit,
+            last: *path.last().unwrap(),
+        };
     }
 
     /// Commits the accepted columns of the last window into the recurrent state now (GDN states, conv
@@ -58,9 +89,20 @@ impl<'g> Decoder<'g> {
         let b = unsafe { self.step.bytes_mut() };
         let o = STEP_COMMIT_WORD as usize * 4;
         b[o..o + 4].copy_from_slice(&self.commit.to_le_bytes());
+        // TODO R3: the commit mode and, on a tree window, the path it walks (the chain commits the
+        // columns `0..word 2` and never reads these words).
+        let o = STEP_COMMIT_MODE as usize;
+        b[o..o + 4].copy_from_slice(&(self.commit_tree as u32).to_le_bytes());
+        if self.commit_tree {
+            for (i, &c) in self.commit_path.iter().enumerate() {
+                let o = (STEP_COMMIT_PATH + 4 * i as u64) as usize;
+                b[o..o + 4].copy_from_slice(&c.to_le_bytes());
+            }
+        }
         self.host.write_s += tw.elapsed().as_secs_f64();
         self.gpu.run(self.cmd_flush.as_ref().unwrap())?;
         self.commit = 0;
+        self.commit_tree = false;
         Ok(())
     }
 

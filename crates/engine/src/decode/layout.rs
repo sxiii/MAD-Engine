@@ -10,6 +10,15 @@ pub const STEP_NANCHK: u64 = 32768;
 /// Verify window (TODO 6.3): word 0 = position of column 0, word 2 = columns of the previous window to
 /// commit, words 4.. = the columns' token ids; per column a gathered PLE embedding (f32[2048]), a
 /// [`crate::sample::SampleParams`] and a [`crate::sample::SampleOut`].
+/// TODO R3 (tree window `[id, d1, d1', d2]`): the header words the chain never reads — word 3 is the
+/// lazy commit's mode (0: the chain commits columns `0..word 2`; 1: it walks the commit path at
+/// `STEP_COMMIT_PATH`, the columns of the tree window that joined the sequence, in order); word 13 is
+/// the current window's tree marker (1 = tree) and words 14..18 its per-column position offsets
+/// (`[0, 1, 1, 2]`; the chain's are `0..cols`). Free before [`STEP_PLE`].
+pub const STEP_COMMIT_MODE: u64 = 12;
+pub const STEP_COMMIT_PATH: u64 = 32;
+pub const STEP_WIN_TREE: u64 = 52;
+pub const STEP_WIN_POS: u64 = 56;
 pub const STEP_WIN_TOK: u64 = 16;
 pub const STEP_WIN_PLE: u64 = 65536;
 pub const STEP_WIN_PARAMS: u64 = STEP_WIN_PLE + 4 * 2048 * 4;

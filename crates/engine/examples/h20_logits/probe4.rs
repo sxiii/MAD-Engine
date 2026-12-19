@@ -25,6 +25,7 @@ pub(super) fn settings(penalize: bool) -> Settings<'static> {
         park: 0,
         cancel: None,
         round_log: false,
+        tree: false,
         suffix: None,
         images: &[],
     }

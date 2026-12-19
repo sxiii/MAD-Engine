@@ -18,6 +18,8 @@ pub struct Settings<'a> {
     pub park: usize,
     pub cancel: Option<&'a AtomicBool>,
     pub round_log: bool,
+    /// TODO R3: the tree window `[id, d1, d1', d2]` (see [`Config::tree`]).
+    pub tree: bool,
     pub suffix: Option<suffix::SuffixPolicy>,
     pub images: &'a [ImageCells<'a>],
 }
@@ -47,6 +49,7 @@ impl<'a> Config<'a> {
             park: self.park,
             cancel: self.cancel,
             round_log: self.round_log,
+            tree: self.tree,
             suffix: self.suffix,
             images: self.images,
         };

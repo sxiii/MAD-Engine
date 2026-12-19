@@ -242,7 +242,11 @@ impl<'g> Decoder<'g> {
         assert!(n <= s.awaiting, "pair_accept({n}) of {}", s.awaiting);
         (s.commit, s.awaiting) = (n, 0);
         if n > 0 {
-            s.h_src = HSrc::Win { pos0: s.win_pos, n };
+            s.h_src = HSrc::Win {
+                pos0: s.win_pos,
+                n,
+                last: n - 1,
+            };
         }
     }
 
@@ -263,13 +267,13 @@ impl<'g> Decoder<'g> {
             self.pair_keep();
             return Ok(());
         };
-        if let HSrc::Win { pos0, n } = h {
+        if let HSrc::Win { pos0, n, last } = h {
             assert_eq!(len, pos0 + n, "the sequence's end");
             if let Some(tok) = mtp_tok {
                 self.pair_draft(None, Some((tok, len, 0)))?;
             }
             let (ws, home) = (&self.wscratch.buffer, &self.homes[other]);
-            let src = self.win_last.1 + (c0 + n - 1) as u64 * 8192 * 4 - ws.addr;
+            let src = self.win_last.1 + (c0 + last) as u64 * 8192 * 4 - ws.addr;
             let dst = HOME[0].next_multiple_of(256);
             self.gpu.once(|r| r.copy(ws, src, home, dst, 8192 * 4))?;
             let s = self.seats[other].as_mut().unwrap();

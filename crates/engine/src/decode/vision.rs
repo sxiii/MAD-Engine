@@ -109,7 +109,11 @@ mod tests {
         assert!(chunk_row_in_scratch(&HSrc::Chunk { next: 7 }));
         assert!(!chunk_row_in_scratch(&HSrc::Zero));
         assert!(!chunk_row_in_scratch(&HSrc::Plain { next: 7 }));
-        assert!(!chunk_row_in_scratch(&HSrc::Win { pos0: 3, n: 2 }));
+        assert!(!chunk_row_in_scratch(&HSrc::Win {
+            pos0: 3,
+            n: 2,
+            last: 1,
+        }));
         assert!(!chunk_row_in_scratch(&HSrc::Lost));
     }
 }

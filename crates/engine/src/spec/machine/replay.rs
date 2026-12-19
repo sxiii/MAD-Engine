@@ -83,6 +83,7 @@ fn tool_cache_cuts() {
         park: 0,
         cancel: None,
         round_log: false,
+        tree: false,
         images: &[],
         suffix: Some(suffix::SuffixPolicy::auto(
             ["<think>", "</think>", "<tool_call>", "</tool_call>"].map(id),

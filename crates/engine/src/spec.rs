@@ -41,7 +41,7 @@ pub use depth::Depth;
 mod accept;
 pub use accept::{Verdict, column_draws, commit_draws, verdict};
 mod tree;
-pub use tree::{tree_column_draws, tree_verdict};
+pub use tree::{TreeVerdict, tree_column_draws, tree_verdict};
 mod session;
 mod side;
 #[cfg(feature = "probe4")]
@@ -176,6 +176,13 @@ pub struct Config<'a> {
     pub cancel: Option<&'a std::sync::atomic::AtomicBool>,
     /// Keep a [`RoundLog`] of every round in [`Stats::log`] (TODO B6).
     pub round_log: bool,
+    /// TODO R3: verify the MTP drafts as the tree window `[id, d1, d1', d2]` instead of the chain —
+    /// the head's second candidate of draft 1 (`Pick.alt`) joins the window at draft 1's position, so
+    /// a rejected draft 1 can still convert into two tokens (+3.54 % committed tokens per round,
+    /// step 14). Needs `--spec 2`; rounds the margin gate cuts, the tail of a generation and
+    /// position 2 rounds with no second candidate fall back to the chain. The produced tokens are
+    /// plain's token for token ([`tree::tree_verdict`] and the parity test are the box's gate).
+    pub tree: bool,
     /// Suffix drafts (TODO C3 / C4): when the sequence's last k tokens occurred earlier in it and k
     /// reaches the policy's minimum for the current region, a round verifies the tokens that followed (up
     /// to `MAX_COLS - 1`) instead of MTP drafts. Only with speculation on; `None` = off. Like any draft

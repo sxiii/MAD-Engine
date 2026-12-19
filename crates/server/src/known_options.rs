@@ -51,7 +51,8 @@ pub(crate) const VALUES: [&str; 45] = [
     "--presence-penalty",
 ];
 /// Options without one.
-pub(crate) const FLAGS: [&str; 18] = [
+pub(crate) const FLAGS: [&str; 19] = [
+    "--spec-tree",
     "--stream-whole",
     "--offline",
     "--diagnostics",

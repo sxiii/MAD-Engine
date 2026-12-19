@@ -136,14 +136,14 @@ impl<'g> Decoder<'g> {
                 self.gpu.once(|r| r.copy(&pf.buf, src, sc, dst, 8192 * 4))?;
                 self.h_src = HSrc::Plain { next };
             }
-            HSrc::Win { pos0, n } => {
+            HSrc::Win { pos0, n, last } => {
                 assert_eq!(len, pos0 + n, "checkpoint at the sequence end");
                 if let Some(tok) = mtp_tok {
                     self.draft(tok, len, 0)?;
                     self.mtp_pos = len;
                 }
                 let (sc, ws) = (&self.scratch.buffer, &self.wscratch.buffer);
-                let src = self.win_last.1 + (n as u64 - 1) * 8192 * 4 - ws.addr;
+                let src = self.win_last.1 + last as u64 * 8192 * 4 - ws.addr;
                 self.gpu.once(|r| r.copy(ws, src, sc, dst, 8192 * 4))?;
                 self.h_src = HSrc::Plain { next: len };
             }
@@ -253,6 +253,7 @@ impl<'g> Decoder<'g> {
             .expect("no checkpoint at this length");
         Self::restore_slot(self.gpu, &self.ckpt_parts(), s)?;
         self.commit = 0;
+        self.commit_tree = false;
         self.step_first = None;
         self.awaiting = 0;
         self.h_src = s.h_src;
@@ -289,6 +290,7 @@ impl<'g> Decoder<'g> {
         }
         Self::restore_slot(self.gpu, &self.ckpt_parts(), s)?;
         self.commit = 0;
+        self.commit_tree = false;
         self.step_first = None;
         self.awaiting = 0;
         self.h_src = s.h_src;

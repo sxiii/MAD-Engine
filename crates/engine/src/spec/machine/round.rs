@@ -26,6 +26,9 @@ pub struct Round {
     alt1: u32,
     /// MTP rounds: the head's second candidate at position 2 (TODO R3 step 1), 0 when it had none.
     alt2: u32,
+    /// TODO R3: the round verified the tree window `[id, d1, d1', d2]` (drafts 1 and 2 are the
+    /// window's columns 1 and 3, the head's second candidate of draft 1 is column 2).
+    pub(super) tree: bool,
     pub(super) draft_s: f64,
     pub(super) gpu_us: f64,
 }
@@ -91,6 +94,7 @@ impl<'a> Gen<'a> {
             margins: Vec::new(),
             alt1: 0,
             alt2: 0,
+            tree: false,
             draft_s: 0.0,
             gpu_us: 0.0,
         };
@@ -153,7 +157,6 @@ impl<'a> Gen<'a> {
                     .collect();
                 let d: &[crate::sample::Pick] = &d;
                 let drafts: Vec<u32> = d.iter().map(|o| o.token).collect();
-                self.drafts_log.push((r.pos0 as u32, drafts.clone()));
                 for (m, o) in mg.iter_mut().zip(d) {
                     *m = o.margin;
                 }
@@ -168,12 +171,17 @@ impl<'a> Gen<'a> {
                     _ => 0,
                 };
                 // a doubtful draft is not worth its window column
-                (
-                    drafts,
-                    r.cap,
-                    d.len(),
-                    r.dpol.verify(&mg[..d.len()]).min(r.cap),
-                )
+                let depth = r.dpol.verify(&mg[..d.len()]).min(r.cap);
+                // TODO R3: the tree window [id, d1, d1', d2] (tree.rs) — only the full depth-2
+                // round with a second candidate converts; every other round keeps the chain
+                if let Some(td) = tree::tree_drafts(cfg.tree && r.cap == 2 && depth == 2, d) {
+                    r.tree = true;
+                    self.drafts_log.push((r.pos0 as u32, td.to_vec()));
+                    (td.to_vec(), 3, 3, 3)
+                } else {
+                    self.drafts_log.push((r.pos0 as u32, drafts.clone()));
+                    (drafts, r.cap, d.len(), depth)
+                }
             }
         };
         drafts.truncate(depth);
@@ -188,20 +196,36 @@ impl<'a> Gen<'a> {
         let mut toks = vec![r.id_last];
         toks.extend(&drafts);
         let mut ples = std::mem::take(&mut self.window_ple);
-        gather::window(self.w, &self.seq[..r.pos0], &toks, &mut ples);
+        // TODO R3: the tree's columns key their PLE rows on the tokens before them in the sequence,
+        // not on the columns before them — d1' sits at d1's position, d2 follows d1
+        if r.tree {
+            gather::window_tree(self.w, &self.seq, r.pos0, &toks, &mut ples);
+        } else {
+            gather::window(self.w, &self.seq[..r.pos0], &toks, &mut ples);
+        }
         let dp = lap(&mut t);
         self.st.ple_s += dp;
         self.tl.ple_s += dp;
         // one random draw per column from a copy of the stream; only the taken ones are consumed
         // column c samples the token after toks[c]: its penalty history ends with the drafts before it
-        let params: Vec<SampleParams> = column_draws(hooks.rng.as_deref(), toks.len())
-            .into_iter()
-            .enumerate()
-            .map(|(c, rnd)| with_hist(cfg.params, rnd, &self.seq, &drafts[..c]))
-            .collect();
+        let params: Vec<SampleParams> = if r.tree {
+            // TODO R3: the draws by depth and the histories on the sequence's tokens (tree.rs)
+            self.tree_params(&drafts, hooks)
+        } else {
+            column_draws(hooks.rng.as_deref(), toks.len())
+                .into_iter()
+                .enumerate()
+                .map(|(c, rnd)| with_hist(cfg.params, rnd, &self.seq, &drafts[..c]))
+                .collect()
+        };
         self.tl.params_s += lap(&mut t);
         (r.drafts, r.drafted, r.depth) = (drafts, drafted, depth);
-        r.margins = mg[..n_margins].to_vec();
+        // the tree's margins repeat draft 1's for the column it shares its position with
+        r.margins = if r.tree {
+            vec![mg[0], mg[0], mg[1]]
+        } else {
+            mg[..n_margins].to_vec()
+        };
         Columns { toks, ples, params }
     }
 
@@ -239,23 +263,38 @@ impl<'a> Gen<'a> {
             (None, true) => DraftSource::None,
             (None, false) => DraftSource::Mtp,
         };
-        let v = verdict(drafts, samples, cfg.eog);
-        for n in &mut self.st.drafted_at[..v.taken.len().min(depth)] {
+        // TODO R3: the tree round walks its own accept rule; it brings the commit path (the window
+        // columns whose tokens joined the sequence) and its round-log rejections from the walk
+        let (taken, confirmed, rejected, eog_hit, path, rej1, rej2) = if r.tree {
+            let v = tree_verdict(drafts, samples, cfg.eog);
+            (
+                v.taken,
+                v.confirmed,
+                v.rejected,
+                v.eog,
+                Some(v.path),
+                v.rej1,
+                v.rej2,
+            )
+        } else {
+            let v = verdict(drafts, samples, cfg.eog);
+            let (rej1, rej2) = tree::chain_rej(&v, source);
+            (v.taken, v.confirmed, v.rejected, v.eog, None, rej1, rej2)
+        };
+        for n in &mut self.st.drafted_at[..taken.len().min(depth)] {
             *n += 1;
         }
-        for n in &mut self.st.accepted_at[..v.confirmed] {
+        for n in &mut self.st.accepted_at[..confirmed] {
             *n += 1;
         }
         // the online cap measures the same reached/confirmed counts, MTP rounds only
         if cfg.depth.is_adaptive() && source == DraftSource::Mtp {
-            self.st.adapt.observe(v.taken.len().min(depth), v.confirmed);
+            self.st.adapt.observe(taken.len().min(depth), confirmed);
         }
         // the shortlist is still the one the drafts came from: the ring takes new tokens below
         let short_miss = source == DraftSource::Mtp
-            && v.rejected
-                .is_some_and(|tk| dec.in_shortlist(tk) == Some(false));
+            && rejected.is_some_and(|tk| dec.in_shortlist(tk) == Some(false));
         self.st.short_miss += short_miss as usize;
-        let taken = v.taken;
         // MAD-FWSP: an out-of-vocabulary token here means the target sampler saw no candidate
         // (all logits NaN); fail cleanly instead of pushing it into the token stream.
         if let Some(&bad) = taken.iter().find(|&&t| t >= crate::sample::N_VOCAB) {
@@ -265,13 +304,18 @@ impl<'a> Gen<'a> {
             )));
         }
         self.tl.compare_s += lap(&mut t);
-        // columns that became part of the sequence: id_last and the confirmed drafts before the last sample
+        // columns that became part of the sequence: id_last and the confirmed drafts before the last
+        // sample — on a tree round they are the commit path's columns, not a prefix (TODO R3)
         let n_cols = taken.len();
+        assert!(!second || !r.tree, "a tree round does not share its window");
         if second {
             dec.pair_accept(n_cols as u32);
+        } else if let Some(path) = &path {
+            dec.accept_path(path);
         } else {
             dec.accept(n_cols as u32);
         }
+        // the produced tokens used plain's first `n_cols` uniforms (the tree's draws are by depth)
         commit_draws(hooks.rng.as_deref_mut(), n_cols);
         if source == DraftSource::None {
             self.st.plain_steps += 1;
@@ -283,7 +327,7 @@ impl<'a> Gen<'a> {
         if source == DraftSource::Suffix {
             self.st.suffix_accepted += n_cols - 1;
         }
-        self.eog = v.eog;
+        self.eog = eog_hit;
         for &t in &taken {
             dec.shortlist_add(t);
         }
@@ -296,20 +340,6 @@ impl<'a> Gen<'a> {
         self.tl.stream_s += lap(&mut t);
         let round_s = r.t_round.elapsed().as_secs_f32();
         self.st.round_s.push(round_s);
-        // TODO O1: the token the trunk sampled when draft 1 itself was rejected (the tree question:
-        // did it equal draft 1's own second candidate, r.alt1?); 0 on every other round
-        let rej1 = if source == DraftSource::Mtp && n_cols == 1 {
-            v.rejected.unwrap_or(0)
-        } else {
-            0
-        };
-        // R3 step 1: the trunk's token when draft 2 was the first rejection (accepted == 1);
-        // `rej2 == alt2` prices the wide tree's second conversion.
-        let rej2 = if source == DraftSource::Mtp && n_cols == 2 {
-            v.rejected.unwrap_or(0)
-        } else {
-            0
-        };
         if cfg.round_log {
             self.st.log.push(RoundLog {
                 pos: (self.pos0 - n_cols) as u32,
@@ -325,8 +355,10 @@ impl<'a> Gen<'a> {
                 short_miss,
                 alt1: r.alt1,
                 rej1,
-                alt2: r.alt2,
+                // the wide-tree pricing fields stay on the chain rounds (TODO R3)
+                alt2: if r.tree { 0 } else { r.alt2 },
                 rej2,
+                tree: r.tree,
                 draft_ms: (1e3 * r.draft_s) as f32,
                 verify_ms: (1e3 * trunk_s) as f32,
                 round_ms: 1e3 * round_s,
@@ -355,4 +387,13 @@ impl<'a> Gen<'a> {
     pub(super) fn timeline(&mut self) -> &mut Timeline {
         &mut self.tl
     }
+}
+
+/// The seconds since the last call, booking the new now (the round's timing helper; the machine's
+/// other parts reach it through [`super`]).
+pub(super) fn lap(t: &mut Instant) -> f64 {
+    let now = Instant::now();
+    let d = (now - *t).as_secs_f64();
+    *t = now;
+    d
 }

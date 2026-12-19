@@ -104,6 +104,9 @@ Generation (the defaults are the measured configuration)
                        depth-independent)
   --spec-adaptive      cap the draft depth per position by its measured acceptance, probing to recover;
                        like every depth choice it cannot change the produced tokens, only the cost
+  --spec-tree          verify the drafts as the tree window [id, d1, d1', d2] instead of the chain: a
+                       rejected draft 1 can still convert into two tokens (off; needs --spec 2, the
+                       produced tokens cannot move)
   --margins A,B[,C]    finite values matching --spec 2 or 3 (default 0.5,1). --no-margins disables the gate
   --call-margins A,B,C inside tool calls: 3 MTP drafts verified by these margins (0.5,1,2 with --suffix
                        auto); --no-call-margins: the --spec / --margins policy there too

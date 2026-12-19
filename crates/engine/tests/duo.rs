@@ -67,6 +67,7 @@ fn config<'a>(
         on_tokens: Some(on),
         cancel: None,
         round_log: false,
+        tree: false,
     }
 }
 

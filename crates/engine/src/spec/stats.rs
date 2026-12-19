@@ -167,6 +167,11 @@ pub struct RoundLog {
     /// MTP rounds only: the trunk's token when draft 2 was the first rejection (`rej2 == alt2`:
     /// the wide tree converts where the chain stopped), 0 on every other round.
     pub rej2: u32,
+    /// TODO R3: the round verified the tree window `[id, d1, d1', d2]` — `drafted` and `verified`
+    /// are 3, `alt1` is the tree's `d1'` (nonzero), `alt2` is 0, and `rej1`/`rej2` book the walk's
+    /// position-1 and position-2 rejections (the conversion has `rej1 != 0` with one token taken,
+    /// the chain continuation `rej2 != 0`).
+    pub tree: bool,
     /// Wall milliseconds of the draft call, of the window (or step) call and of the whole round.
     pub draft_ms: f32,
     pub verify_ms: f32,
@@ -221,8 +226,16 @@ pub fn check_log(g: &Generated, np: usize) -> std::result::Result<(), String> {
             || (r.short_miss && r.accepted == r.verified)
             || (r.source != DraftSource::Mtp
                 && (r.alt1 != 0 || r.rej1 != 0 || r.alt2 != 0 || r.rej2 != 0))
-            || (r.rej1 != 0 && r.accepted != 0)
+            // a tree round's rej1 may come with one taken token: the conversion (TODO R3)
+            || (r.rej1 != 0 && r.accepted > if r.tree { 1 } else { 0 })
             || (r.rej2 != 0 && r.accepted != 1)
+            || (r.tree
+                && (r.source != DraftSource::Mtp
+                    || r.drafted != 3
+                    || r.verified != 3
+                    || r.alt1 == 0
+                    || r.alt2 != 0
+                    || (r.rej1 != 0 && r.rej2 != 0)))
         {
             return Err(format!(
                 "round log: entry {i} {r:?} (expected position {pos})"

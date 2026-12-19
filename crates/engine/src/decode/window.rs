@@ -351,8 +351,35 @@ impl<'g> Decoder<'g> {
         ples: &[f32],
         params: &[SampleParams],
     ) -> Result<(Vec<Pick>, Option<gpu::Timings>)> {
+        self.window_common(toks, pos, ples, params, false)
+    }
+
+    /// TODO R3: [`Decoder::window`] for the tree window `[id, d1, d1', d2]`: columns 1 and 2 are the
+    /// head's two candidates of one position and column 3 sits behind `d1`, so the columns are not at
+    /// `word 0 + column` — the step buffer carries their position offsets ([`STEP_WIN_POS`]) and the
+    /// tree marker ([`STEP_WIN_TREE`]). Accept it with [`Decoder::accept_path`], whose path lists the
+    /// window columns that joined the sequence.
+    pub fn window_tree(
+        &mut self,
+        toks: &[u32],
+        pos: u32,
+        ples: &[f32],
+        params: &[SampleParams],
+    ) -> Result<(Vec<Pick>, Option<gpu::Timings>)> {
+        assert_eq!(toks.len(), MAX_COLS, "the tree window is [id, d1, d1', d2]");
+        self.window_common(toks, pos, ples, params, true)
+    }
+
+    fn window_common(
+        &mut self,
+        toks: &[u32],
+        pos: u32,
+        ples: &[f32],
+        params: &[SampleParams],
+        tree: bool,
+    ) -> Result<(Vec<Pick>, Option<gpu::Timings>)> {
         assert_eq!(params.len(), toks.len());
-        let t = self.window_run(toks, pos, ples, Some(params))?;
+        let t = self.window_run(toks, pos, ples, Some(params), tree)?;
         // SAFETY: the GPU is idle between steps (run waits for completion).
         let b = unsafe { self.step.bytes_mut() };
         let tr = std::time::Instant::now();
@@ -385,8 +412,12 @@ impl<'g> Decoder<'g> {
         pos: u32,
         ples: &[f32],
     ) -> Result<Option<gpu::Timings>> {
-        self.window_run(toks, pos, ples, None)
+        self.window_run(toks, pos, ples, None, false)
     }
+
+    /// The position offsets of the tree window's columns (TODO R3): `d1'` shares `d1`'s position,
+    /// `d2` sits behind `d1`.
+    const TREE_POS: [u32; MAX_COLS] = [0, 1, 1, 2];
 
     pub(super) fn window_run(
         &mut self,
@@ -394,6 +425,7 @@ impl<'g> Decoder<'g> {
         pos: u32,
         ples: &[f32],
         params: Option<&[SampleParams]>,
+        tree: bool,
     ) -> Result<Option<gpu::Timings>> {
         assert!(!self.q35, "qwen35moe: no verify window (TODO QM3)");
         let cols = toks.len();
@@ -421,6 +453,23 @@ impl<'g> Decoder<'g> {
         b[0..4].copy_from_slice(&pos.to_le_bytes());
         let o = STEP_COMMIT_WORD as usize * 4;
         b[o..o + 4].copy_from_slice(&self.commit.to_le_bytes());
+        // TODO R3: the lazy commit's mode and path (the previous window's) and this window's
+        // per-column position offsets — the chain kernels never read these words.
+        let o = STEP_COMMIT_MODE as usize;
+        b[o..o + 4].copy_from_slice(&(self.commit_tree as u32).to_le_bytes());
+        if self.commit_tree {
+            for (i, &c) in self.commit_path.iter().enumerate() {
+                let o = (STEP_COMMIT_PATH + 4 * i as u64) as usize;
+                b[o..o + 4].copy_from_slice(&c.to_le_bytes());
+            }
+        }
+        let o = STEP_WIN_TREE as usize;
+        b[o..o + 4].copy_from_slice(&(tree as u32).to_le_bytes());
+        for c in 0..toks.len() {
+            let off = if tree { Self::TREE_POS[c] } else { c as u32 };
+            let o = (STEP_WIN_POS + 4 * c as u64) as usize;
+            b[o..o + 4].copy_from_slice(&off.to_le_bytes());
+        }
         for (c, t) in toks.iter().enumerate() {
             let o = STEP_WIN_TOK as usize + 4 * c;
             b[o..o + 4].copy_from_slice(&t.to_le_bytes());
@@ -444,123 +493,7 @@ impl<'g> Decoder<'g> {
         let t = self.gpu.run(cmd)?;
         let res = *res;
         if ktrace() {
-            // MAD_KTRACE: per-buffer NaN flag (nan_check.comp): the lowest tag whose buffer held a
-            // NaN — the first checkpoint at which the poison showed up. Also covers the quiet
-            // prefill windows: if one of those is already NaN, the poison predates this window.
-            let flags = {
-                // SAFETY: the run completed; the GPU is idle here.
-                let b = unsafe { self.step.bytes_mut() };
-                let o = STEP_NANCHK as usize;
-                let mut f = [u32::MAX; 32];
-                for (i, w) in f.iter_mut().enumerate() {
-                    *w = u32::from_le_bytes(b[o + 4 * i..o + 4 * i + 4].try_into().unwrap());
-                }
-                f
-            };
-            // MAD-FWSP: the frozen heads of layer-0-side-0's xn and residual (see record_window)
-            {
-                // SAFETY: the run completed; the GPU is idle here.
-                let b = unsafe { self.step.bytes_mut() };
-                let dump = |name: &str, off: usize| {
-                    let xs: Vec<f32> = b[off..off + 4096]
-                        .chunks_exact(4)
-                        .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
-                        .collect();
-                    let run = xs.iter().take_while(|x| x.is_nan()).count();
-                    let fin = xs.iter().filter(|x| x.is_finite()).count();
-                    eprintln!(
-                        "nan_freeze {name}: leading_nan={run} finite={}/1024 first_nonfinite={:?} head={:?}",
-                        fin,
-                        xs.iter().position(|x| !x.is_finite()),
-                        &xs[..xs.len().min(8)],
-                    );
-                };
-                dump("hc_xn", STEP_NANCHK as usize + 128);
-                dump("res_in", STEP_NANCHK as usize + 128 + 4096);
-            }
-            let res_desc = |t: u32, head: u32| match t {
-                u32::MAX => "clean".to_string(),
-                x if x == head => "NaN after the HEAD mixer".to_string(),
-                x => format!("NaN after layer {} side {}", x / 2, x % 2),
-            };
-            let mixed = |t: u32| {
-                if t == u32::MAX {
-                    "clean".to_string()
-                } else {
-                    format!(
-                        "NaN in the mixer input of layer {} side {} (side 0: to gdn/attn, side 1: to moe)",
-                        t / 2,
-                        t % 2
-                    )
-                }
-            };
-            let out = |t: u32| {
-                if t == u32::MAX {
-                    "clean".to_string()
-                } else {
-                    format!("NaN in the mixer OUT of layer {} side {}", t / 2, t % 2)
-                }
-            };
-            let state = |t: u32| {
-                if t == u32::MAX {
-                    "clean".to_string()
-                } else {
-                    format!("NaN in the state of GDN layer {t} (pre-poisoned!)")
-                }
-            };
-            let chain = |t: u32, name: &str| {
-                if t == u32::MAX {
-                    "clean".to_string()
-                } else {
-                    format!("NaN in {name} of layer {} side {}", t / 2, t % 2)
-                }
-            };
-            let gamma = |t: u32, head: u32| match t {
-                u32::MAX => "clean".to_string(),
-                x if x == head => "NaN in a mixer gamma (hc-norm weight, HEAD)".to_string(),
-                x => format!(
-                    "NaN in the gamma (hc-norm weight) of layer {} side {}",
-                    x / 2,
-                    x % 2
-                ),
-            };
-            eprintln!(
-                "nan_first window cols={cols} pos={pos} quiet={quiet}: res={} | mixed={} | out={} | gdn_state={} | xn={} | li={} | lo={} | g={} | gamma={}",
-                res_desc(flags[0], 80),
-                mixed(flags[1]),
-                out(flags[2]),
-                state(flags[3]),
-                chain(flags[4], "hc xn (norm out)"),
-                chain(flags[5], "hc li (down out)"),
-                chain(flags[6], "hc lo (act out)"),
-                chain(flags[7], "hc g (up out)"),
-                gamma(flags[8], 80),
-            );
-            // MAD-FWSP: the first bad element index per slot (nan_check word slot+16)
-            let ix = |s: usize| {
-                if flags[16 + s] == u32::MAX {
-                    "-".to_string()
-                } else {
-                    flags[16 + s].to_string()
-                }
-            };
-            eprintln!(
-                "nan_idx window pos={pos}: res={} mixed={} out={} gdn={} xn={} li={} lo={} g={} gamma={}",
-                ix(0),
-                ix(1),
-                ix(2),
-                ix(3),
-                ix(4),
-                ix(5),
-                ix(6),
-                ix(7),
-                ix(8),
-            );
-            if !quiet {
-                // MAD_KTRACE: residual vs logits vs PLE statistics on the first sampled windows —
-                // the prefill's quiet windows must not consume the probe budget.
-                self.nan_probe("window", res, STEP_WIN_PLE);
-            }
+            self.ktrace_window(cols, pos, quiet, res);
         }
         if log {
             self.elog_read(cols);

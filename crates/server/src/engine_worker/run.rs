@@ -270,9 +270,11 @@ impl<'w> Run<'w> {
         if inp.req.match_prefill {
             sess.match_prefill();
         }
+        // the side seat (a private tool answer) runs plain: no drafts, no suffix proposals
+        let side = inp.req.side().is_some();
         let cfg = Settings {
             n,
-            depth: if inp.req.side().is_some() {
+            depth: if side {
                 spec::Depth::Off
             } else {
                 opt.depth_for(prompt.len())
@@ -287,11 +289,8 @@ impl<'w> Run<'w> {
             park: self.keep.2,
             cancel: Some(&*inp.cancel),
             round_log: shop.round_log.is_some(),
-            suffix: if inp.req.side().is_some() {
-                None
-            } else {
-                opt.suffix
-            },
+            tree: opt.tree,
+            suffix: if side { None } else { opt.suffix },
             images: cells,
         };
         let mut generation = match beside {

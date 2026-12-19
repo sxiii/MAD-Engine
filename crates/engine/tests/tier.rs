@@ -694,6 +694,7 @@ fn handed_sessions() {
                 on_tokens: None,
                 cancel: None,
                 round_log: false,
+                tree: false,
             },
         )
         .unwrap()

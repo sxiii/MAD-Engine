@@ -286,6 +286,7 @@ fn run_spec(
             on_tokens: None,
             cancel: None,
             round_log: std::env::args().any(|x| x == "--round-log"),
+            tree: false,
         },
     )
     .unwrap();
@@ -496,6 +497,7 @@ fn turn(
             on_tokens: None,
             cancel: None,
             round_log: false,
+            tree: false,
         },
     )
     .unwrap();

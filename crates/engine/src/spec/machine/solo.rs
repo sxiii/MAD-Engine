@@ -26,7 +26,12 @@ impl<'a> Gen<'a> {
         self.drafted(&mut r, wall, us(tm));
         let c = self.round_window(&mut r, &d, hooks);
         let pr = Probe::start(dec);
-        let (outs, tm) = dec.window(&c.toks, r.pos0 as u32, &c.ples, &c.params)?;
+        // TODO R3: the tree window [id, d1, d1', d2] — its columns are not at `word 0 + column`
+        let (outs, tm) = if r.tree {
+            dec.window_tree(&c.toks, r.pos0 as u32, &c.ples, &c.params)?
+        } else {
+            dec.window(&c.toks, r.pos0 as u32, &c.ples, &c.params)?
+        };
         self.window_ple = c.ples;
         let trunk_s = pr.end(dec, Side::Trunk, &mut self.tl);
         let samples: Vec<u32> = outs.iter().map(|o| o.token).collect();
@@ -104,6 +109,7 @@ impl<'a> Gen<'a> {
                 rej1: 0,
                 alt2: 0,
                 rej2: 0,
+                tree: false,
                 draft_ms: (1e3 * r.draft_s) as f32,
                 verify_ms: (1e3 * trunk_s) as f32,
                 round_ms: 1e3 * round_s,

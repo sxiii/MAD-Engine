@@ -33,6 +33,7 @@ fn ask(
             cancel: None,
             tamper: None,
             round_log: false,
+            tree: false,
             suffix: None,
             images: &[],
         },

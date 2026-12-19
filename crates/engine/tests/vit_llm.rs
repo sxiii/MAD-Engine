@@ -77,6 +77,7 @@ fn config<'a>(n: usize, depth: usize, eog: &'a [u32], images: &'a [ImageCells<'a
         on_tokens: None,
         cancel: None,
         round_log: false,
+        tree: false,
     }
 }
 

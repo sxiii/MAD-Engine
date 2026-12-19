@@ -57,10 +57,13 @@ mod record35;
 mod shortlist;
 mod split;
 pub use split::STEP_SEQ_B;
+mod hs;
 mod step;
 mod tier;
 pub mod trace;
+pub(crate) use hs::HSrc;
 mod vision;
+mod win_ktrace;
 mod window;
 
 pub const N_LAYER: usize = 40;
@@ -251,6 +254,12 @@ pub struct Decoder<'g> {
     cmd_winq: [Option<(Commands<'g>, u64)>; MAX_COLS],
     /// Columns of the last window still to be committed into the recurrent state (by the next window).
     commit: u32,
+    /// TODO R3: the commit of the last window walks [`commit_path`] instead of the columns `0..commit`
+    /// (the tree window's accepted columns are not a prefix); [`Decoder::accept_path`].
+    commit_tree: bool,
+    /// The window columns of the last window to commit, in order (TODO R3); only read when
+    /// `commit_tree`.
+    commit_path: [u32; MAX_COLS],
     /// Columns of the last window whose acceptance is still open ([`Decoder::accept`]).
     awaiting: u32,
     /// (columns, h_nextn buffer) of the last window.
@@ -325,21 +334,6 @@ pub struct HostTimes {
     /// Reading the sampler outputs ([`SampleOut`]) back from the step buffer after a step, window or
     /// draft (host-mapped device memory: uncached reads).
     pub readback_s: f64,
-}
-
-/// Where `h_nextn` of the last position of the sequence is, i.e. the hidden input of the next MTP step.
-#[derive(Clone, Copy, PartialEq, Debug)]
-enum HSrc {
-    /// Empty sequence: zeros.
-    Zero,
-    /// After a plain step at position `next - 1`: the step's final residual.
-    Plain { next: u32 },
-    /// After a window at `pos0` with `n` ≥ 1 accepted columns: column `n - 1` of the window residual.
-    Win { pos0: u32, n: u32 },
-    /// After a prefill chunk that ended at position `next - 1`: the last token of the chunk residual.
-    Chunk { next: u32 },
-    /// Unknown (window not accepted yet, or rejected whole).
-    Lost,
 }
 
 /// How far one MTP step runs.

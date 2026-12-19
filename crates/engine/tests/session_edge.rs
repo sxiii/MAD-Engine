@@ -154,6 +154,7 @@ impl Rig {
                 on_tokens: Some(&mut on),
                 cancel: Some(&self.cancel),
                 round_log: false,
+                tree: false,
             },
         )
         .unwrap()

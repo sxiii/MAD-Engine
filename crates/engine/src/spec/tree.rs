@@ -19,6 +19,30 @@ pub fn tree_column_draws(rng: Option<&Mt19937>) -> [f64; 3] {
     [u(&mut ahead), u(&mut ahead), u(&mut ahead)]
 }
 
+/// The outcome of a tree round (TODO R3): the [`Verdict`] fields of the walk, plus its commit path
+/// and the round-log bookings.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TreeVerdict {
+    /// The produced tokens.
+    pub taken: Vec<u32>,
+    /// The drafts the walk confirmed (`alt` included).
+    pub confirmed: usize,
+    /// The sample that differed from `d1`, when it differed.
+    pub rejected: Option<u32>,
+    /// The last produced token ends the generation.
+    pub eog: bool,
+    /// The window columns that produced `taken`, in order — the commit path: `[0]`, `[0, 1]` (the
+    /// chain continues, column 2 idles), `[0, 2]` (the conversion: `d1'` confirmed, `d1` skipped) or
+    /// `[0, 1, 3]` (the whole chain). Its length is `taken.len()`.
+    pub path: Vec<u32>,
+    /// The round-log booking of [`crate::spec::RoundLog::rej1`]: the token that differed from `d1`
+    /// when it differed, 0 when position 1 confirmed.
+    pub rej1: u32,
+    /// The round-log booking of [`crate::spec::RoundLog::rej2`]: the trunk's token when `d2` was the
+    /// first rejection (the chain branch stopped there), 0 on every other round.
+    pub rej2: u32,
+}
+
 /// The accept rule of the tree window `[id, d1, d1', d2]` (TODO R3): `drafts` are the three drafted
 /// tokens (`d1`, the head's second candidate `alt` at the same position, `d2` behind `d1`),
 /// `samples[c]` the sample after column c (four of them, each with its [`tree_column_draws`] value).
@@ -27,7 +51,7 @@ pub fn tree_column_draws(rng: Option<&Mt19937>) -> [f64; 3] {
 /// pays the tree), or neither and `t1` alone is committed. `d2`'s branch dies with `d1`. The
 /// produced tokens are the plain ones token for token; `confirmed` counts the drafts the walk
 /// confirmed (`alt` included), `rejected` the sample that differed from `d1` when it differed.
-pub fn tree_verdict(drafts: &[u32], samples: &[u32], eog: &[u32]) -> Verdict {
+pub fn tree_verdict(drafts: &[u32], samples: &[u32], eog: &[u32]) -> TreeVerdict {
     assert_eq!(drafts.len(), 3, "the tree drafts d1, alt, d2");
     assert_eq!(
         samples.len(),
@@ -38,55 +62,70 @@ pub fn tree_verdict(drafts: &[u32], samples: &[u32], eog: &[u32]) -> Verdict {
     let (t1, s1, s2, s3) = (samples[0], samples[1], samples[2], samples[3]);
     let e = |t: u32| eog.contains(&t);
     if t1 == d1 {
-        let mut taken = vec![t1];
+        // position 1 confirmed: the chain continues on d2, column 2 (alt) idles
         if e(t1) {
-            return Verdict {
-                taken,
+            return TreeVerdict {
+                taken: vec![t1],
                 confirmed: 1,
                 rejected: None,
                 eog: true,
+                path: vec![0],
+                rej1: 0,
+                rej2: 0,
             };
         }
-        taken.push(s1);
         if s1 != d2 || e(s1) {
-            return Verdict {
-                taken,
+            return TreeVerdict {
+                taken: vec![t1, s1],
                 confirmed: 1 + (s1 == d2) as usize,
                 rejected: (s1 != d2).then_some(s1),
                 eog: e(s1),
+                path: vec![0, 1],
+                rej1: 0,
+                rej2: if s1 != d2 { s1 } else { 0 },
             };
         }
-        taken.push(s3);
-        Verdict {
-            taken,
+        TreeVerdict {
+            taken: vec![t1, s1, s3],
             confirmed: 2,
             rejected: None,
             eog: e(s3),
+            path: vec![0, 1, 3],
+            rej1: 0,
+            rej2: 0,
         }
     } else {
-        let mut taken = vec![t1];
+        // position 1 rejected: t1 alone, or the conversion when alt == t1
         if e(t1) {
-            return Verdict {
-                taken,
+            return TreeVerdict {
+                taken: vec![t1],
                 confirmed: 0,
                 rejected: Some(t1),
                 eog: true,
+                path: vec![0],
+                rej1: t1,
+                rej2: 0,
             };
         }
         if alt == t1 {
-            taken.push(s2);
-            return Verdict {
-                taken,
+            return TreeVerdict {
+                taken: vec![t1, s2],
                 confirmed: 1,
                 rejected: Some(t1),
                 eog: e(s2),
+                path: vec![0, 2],
+                rej1: t1,
+                rej2: 0,
             };
         }
-        Verdict {
-            taken,
+        TreeVerdict {
+            taken: vec![t1],
             confirmed: 0,
             rejected: Some(t1),
             eog: false,
+            path: vec![0],
+            rej1: t1,
+            rej2: 0,
         }
     }
 }
@@ -140,6 +179,8 @@ mod tests {
                     sample(&target(&c3), draws[2]),
                 ];
                 let v = tree_verdict(&[d1, alt, d2], &samples, &[7]);
+                assert_eq!(v.path.len(), v.taken.len(), "seed {seed}");
+                assert!(v.path.windows(2).all(|w| w[0] < w[1]));
                 // a conversion: d1 rejected, alt confirmed, column 2's sample became a token
                 if v.taken.len() == 2
                     && v.confirmed == 1
@@ -196,5 +237,94 @@ mod tests {
         }
         assert!(conv > rounds / 20, "{conv} conversions in {rounds} rounds");
         assert!(produced > rounds, "{produced} tokens in {rounds} rounds");
+    }
+
+    /// TODO R3 P1: every branch of the walk books its commit path and its round-log rejections —
+    /// the conversion `[0, 2]` skips `d1`'s column, the chain branches never touch column 2's.
+    #[test]
+    fn tree_verdict_paths_and_bookings() {
+        let eog = [99u32];
+        // the whole chain: d1 and d2 confirmed, the free token taken
+        let v = tree_verdict(&[5, 6, 7], &[5, 7, 8, 9], &eog);
+        assert_eq!(
+            (
+                v.taken.as_slice(),
+                v.path.as_slice(),
+                v.confirmed,
+                v.rej1,
+                v.rej2
+            ),
+            (&[5, 7, 9][..], &[0, 1, 3][..], 2, 0, 0)
+        );
+        // the chain stops at d2: position 2's rejection is booked on rej2
+        let v = tree_verdict(&[5, 6, 7], &[5, 8, 0, 0], &eog);
+        assert_eq!(
+            (
+                v.taken.as_slice(),
+                v.path.as_slice(),
+                v.confirmed,
+                v.rejected,
+                v.rej1,
+                v.rej2
+            ),
+            (&[5, 8][..], &[0, 1][..], 1, Some(8), 0, 8)
+        );
+        // d2 is the end of generation and the drafter proposed it: confirmed, no rejection, nothing
+        // after it (the chain stops on the confirmed EOG draft)
+        let v = tree_verdict(&[5, 6, 99], &[5, 99, 0, 0], &eog);
+        assert_eq!(
+            (
+                v.taken.as_slice(),
+                v.path.as_slice(),
+                v.confirmed,
+                v.rejected,
+                v.rej2,
+                v.eog
+            ),
+            (&[5, 99][..], &[0, 1][..], 2, None, 0, true)
+        );
+        // d1 itself is the end of generation: confirmed, rejected, no second token
+        let v = tree_verdict(&[99, 6, 7], &[99, 0, 0, 0], &eog);
+        assert_eq!(
+            (
+                v.taken.as_slice(),
+                v.path.as_slice(),
+                v.confirmed,
+                v.rej1,
+                v.eog
+            ),
+            (&[99][..], &[0][..], 1, 0, true)
+        );
+        // the conversion: d1 rejected, alt == t1 confirmed, column 2's sample joins
+        let v = tree_verdict(&[5, 6, 7], &[6, 0, 8, 0], &eog);
+        assert_eq!(
+            (
+                v.taken.as_slice(),
+                v.path.as_slice(),
+                v.confirmed,
+                v.rejected,
+                v.rej1,
+                v.rej2
+            ),
+            (&[6, 8][..], &[0, 2][..], 1, Some(6), 6, 0)
+        );
+        // the conversion that ends the generation
+        let v = tree_verdict(&[5, 6, 7], &[6, 0, 99, 0], &eog);
+        assert_eq!(
+            (v.taken.as_slice(), v.path.as_slice(), v.rej1, v.eog),
+            (&[6, 99][..], &[0, 2][..], 6, true)
+        );
+        // both candidates wrong (t1 == 6 differs from d1 == 5 and from alt == 7): t1 alone
+        let v = tree_verdict(&[5, 7, 8], &[6, 0, 0, 0], &eog);
+        assert_eq!(
+            (
+                v.taken.as_slice(),
+                v.path.as_slice(),
+                v.confirmed,
+                v.rejected,
+                v.rej1
+            ),
+            (&[6][..], &[0][..], 0, Some(6), 6)
+        );
     }
 }

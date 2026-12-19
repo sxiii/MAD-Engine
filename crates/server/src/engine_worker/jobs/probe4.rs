@@ -18,6 +18,7 @@ pub(super) fn serve(shop: &mut Shop, job: Box<Job>) -> Result<(), Failure> {
         park: 0,
         cancel: None,
         round_log: false,
+        tree: false,
         suffix: None,
         images: &[],
     };

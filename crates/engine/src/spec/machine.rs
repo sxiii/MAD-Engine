@@ -22,6 +22,7 @@ mod round;
 mod score;
 mod settings;
 mod solo;
+mod tree;
 pub use round::{Columns, Round};
 pub use settings::{Hooks, Settings};
 pub use solo::generate_in;
@@ -84,12 +85,7 @@ pub struct Gen<'a> {
     tl: Timeline,
 }
 
-fn lap(t: &mut Instant) -> f64 {
-    let now = Instant::now();
-    let d = (now - *t).as_secs_f64();
-    *t = now;
-    d
-}
+use round::lap;
 
 impl<'a> Gen<'a> {
     /// Starts a generation on `prompt`: picks the resident sequence ([`Session`]), brings the decoder

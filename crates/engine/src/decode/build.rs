@@ -260,6 +260,8 @@ impl<'g> Decoder<'g> {
             cmd_win: [None, None, None, None],
             cmd_winq: [None, None, None, None],
             commit: 0,
+            commit_tree: false,
+            commit_path: [0; MAX_COLS],
             awaiting: 0,
             host: HostTimes::default(),
             elog: None,

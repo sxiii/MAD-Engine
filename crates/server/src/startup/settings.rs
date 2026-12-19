@@ -48,6 +48,7 @@ pub(super) fn sources(flag: impl Fn(&str) -> bool, depth: usize) -> Value {
         "kv":source(&["--kv"],"auto by ctx"),
         "kv_hot":source(&["--kv-hot","KV_HOT"],"auto"),
         "spec_depth":source(&["--spec"],"default"),
+        "spec_tree":source(&["--spec-tree"],"default"),
         "margins":source(&["--margins","--no-margins","--spec"],"default"),
         "suffix":if depth==0 {"--spec"}else{source(&["--suffix","--no-suffix"],"auto")},
         "call_margins":if depth==0 {"--spec"}else{source(&["--call-margins","--no-call-margins","--suffix","--no-suffix"],"default")},

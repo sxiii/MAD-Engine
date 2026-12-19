@@ -267,6 +267,7 @@ impl<'g> Decoder<'g> {
             sp.h_src = HSrc::Win {
                 pos0: sp.win_pos,
                 n,
+                last: n - 1,
             };
         }
     }
@@ -286,9 +287,9 @@ impl<'g> Decoder<'g> {
         assert_eq!(sp.awaiting, 0, "accept_split() the last window first");
         // per sequence: (first hidden row, catch-up columns, its first column in the window)
         let src = |h: HSrc, c0: u32, pos: u32, mtp_pos: u32| match h {
-            HSrc::Win { pos0, n } => {
+            HSrc::Win { pos0, n, last } => {
                 assert_eq!((pos, mtp_pos), (pos0 + n, pos0 + 1), "MTP cache behind");
-                (self.win_last.1 + (c0 + n - 1) as u64 * 8192 * 4, n - 1, c0)
+                (self.win_last.1 + (c0 + last) as u64 * 8192 * 4, n - 1, c0)
             }
             h => panic!("draft_pair after a window with accepted columns only ({h:?})"),
         };

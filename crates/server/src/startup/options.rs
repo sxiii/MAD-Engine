@@ -120,6 +120,14 @@ impl Flags<'_> {
                 die("--depth-long needs speculation on: --spec 1 to 3".into());
             }
         }
+        if self.flag("--spec-tree") {
+            // TODO R3: the tree window [id, d1, d1', d2] verifies both drafts of a depth-2 round;
+            // any other depth (or a --depth-long promotion) keeps the chain
+            if n != 2 {
+                die("--spec-tree needs --spec 2: the tree window verifies both drafts".into());
+            }
+            opt.tree = true;
+        }
         // Resolve the automatic suffix policy once the tokenizer is ready.
         let suffix_arg = if self.flag("--no-suffix") {
             None

@@ -67,6 +67,7 @@ fn greedy_depths() {
                     on_tokens: None,
                     cancel: None,
                     round_log: true,
+                    tree: false,
                 },
             )
             .unwrap();
@@ -232,6 +233,7 @@ fn compare([control, first, second]: [&str; 3]) {
                         on_tokens: None,
                         cancel: None,
                         round_log: false,
+                        tree: false,
                     },
                 )
                 .unwrap();

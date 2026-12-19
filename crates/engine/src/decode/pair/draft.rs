@@ -32,13 +32,13 @@ impl<'g> Decoder<'g> {
                     assert_eq!((pos, self.mtp_pos), (next, next), "MTP cache behind");
                     (self.res_final, 0, 0)
                 }
-                HSrc::Win { pos0, n } => {
+                HSrc::Win { pos0, n, last } => {
                     assert_eq!(
                         (pos, self.mtp_pos),
                         (pos0 + n, pos0 + 1),
                         "MTP cache behind"
                     );
-                    (self.win_last.1 + (n as u64 - 1) * row, n - 1, 0)
+                    (self.win_last.1 + last as u64 * row, n - 1, 0)
                 }
                 HSrc::Chunk { next } => {
                     assert_eq!((pos, self.mtp_pos), (next, next), "MTP cache behind");
@@ -65,9 +65,9 @@ impl<'g> Decoder<'g> {
                     let home = self.homes[other].addr + HOME[0].next_multiple_of(256);
                     (home, 0, 0)
                 }
-                HSrc::Win { pos0, n } => {
+                HSrc::Win { pos0, n, last } => {
                     assert_eq!((pos, mtp_pos), (pos0 + n, pos0 + 1), "MTP cache behind");
-                    (self.win_last.1 + (c0 + n - 1) as u64 * row, n - 1, c0)
+                    (self.win_last.1 + (c0 + last) as u64 * row, n - 1, c0)
                 }
                 h => panic!("the waiting sequence has no hidden row ({h:?})"),
             });

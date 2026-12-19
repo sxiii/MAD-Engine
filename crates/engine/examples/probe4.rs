@@ -29,6 +29,7 @@ fn settings(depth: Depth) -> Settings<'static> {
         park: 0,
         cancel: None,
         round_log: true,
+        tree: false,
         suffix: None,
         images: &[],
     }

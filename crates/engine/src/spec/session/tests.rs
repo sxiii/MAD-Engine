@@ -131,6 +131,7 @@ fn run_prompt(
             on_tokens: None,
             cancel: None,
             round_log: false,
+            tree: false,
             suffix: None,
             images: &[],
         },

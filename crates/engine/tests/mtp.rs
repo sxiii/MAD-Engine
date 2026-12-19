@@ -172,6 +172,7 @@ fn cache_append_equals_full() {
                 on_tokens: None,
                 cancel: None,
                 round_log: false,
+                tree: false,
             },
         )
         .unwrap();

@@ -37,6 +37,27 @@ pub(super) fn window(w: &Weights, history: &[u32], ids: &[u32], dst: &mut Vec<f3
     ple::window_into(w, history, ids, dst);
 }
 
+/// PLE rows for the tree window `[id, d1, d1', d2]` (TODO R3): each column keys its row on the
+/// tokens before it in the sequence, not on the columns before it — `d1'` sits at `d1`'s position
+/// and keys on `d1`'s context, `d2` follows `d1`. [`ple::window_into`] reads only the two tokens at
+/// the end of `history`, so the contexts are slices, not copies.
+pub(super) fn window_tree(w: &Weights, seq: &[u32], pos0: usize, toks: &[u32], dst: &mut Vec<f32>) {
+    assert_eq!(toks.len(), MAX_COLS, "the tree window is [id, d1, d1', d2]");
+    let width = ple::WIDTH;
+    if dst.capacity() == 0 {
+        dst.reserve_exact(MAX_COLS * width);
+    }
+    dst.resize(MAX_COLS * width, 0.0);
+    let (id, d1, alt, d2) = (toks[0], toks[1], toks[2], toks[3]);
+    // column 0 (id): the history ends before it; columns 1 and 2 (d1 and d1', one position): the
+    // history ends with id; column 3 (d2): behind d1
+    ple::window_into(w, &seq[..pos0], &[id], &mut dst[0..width]);
+    ple::window_into(w, &seq[..pos0 + 1], &[d1], &mut dst[width..2 * width]);
+    ple::window_into(w, &seq[..pos0 + 1], &[alt], &mut dst[2 * width..3 * width]);
+    let tail = [id, d1];
+    ple::window_into(w, &tail, &[d2], &mut dst[3 * width..4 * width]);
+}
+
 #[test]
 fn parallel_tiles_resumes_and_rejected_drafts_match_original_gathers() {
     let Some(path) = model::gguf::locate::model() else {
@@ -88,4 +109,58 @@ fn parallel_tiles_resumes_and_rejected_drafts_match_original_gathers() {
                     .copied())
         );
     }
+}
+
+/// TODO R3 P1: the tree window's PLE rows — `d1'` keys on `d1`'s context (its own position), `d2`
+/// follows `d1`, and neither keys on the column before it; the chain-prefix columns match the
+/// chain gather bit for bit.
+#[test]
+fn tree_window_keys_each_column_on_its_own_context() {
+    let Some(path) = model::gguf::locate::model() else {
+        return;
+    };
+    let w = Weights::open(path).unwrap();
+    let mut ids: Vec<u32> = (0..600).map(|i| (i * i + 3 * i) % 41).collect();
+    ids[137] = 5; // a position whose context differs from the drafts behind it
+    let pos = 137;
+    let (id, d1, alt, d2) = (ids[pos], 6, 7, 8);
+    let toks = [id, d1, alt, d2];
+    let mut buf = Vec::new();
+    window_tree(&w, &ids, pos, &toks, &mut buf);
+    // columns 0 and 1: the chain gather of the same prefix
+    let mut chain = Vec::new();
+    window(&w, &ids[..pos], &[id, d1], &mut chain);
+    assert!(
+        buf[..2 * ple::WIDTH]
+            .iter()
+            .zip(&chain[..])
+            .all(|(a, b)| a.to_bits() == b.to_bits())
+    );
+    // column 2 (d1'): the row of `alt` behind `id` — its own position's context
+    let mut alt_row = Vec::new();
+    window(&w, &ids[..pos + 1], &[alt], &mut alt_row);
+    assert!(
+        buf[2 * ple::WIDTH..3 * ple::WIDTH]
+            .iter()
+            .zip(&alt_row[..])
+            .all(|(a, b)| a.to_bits() == b.to_bits())
+    );
+    // column 3 (d2): behind `d1`, which is not in the sequence yet
+    let mut d2_row = Vec::new();
+    window(&w, &[id, d1], &[d2], &mut d2_row);
+    assert!(
+        buf[3 * ple::WIDTH..]
+            .iter()
+            .zip(&d2_row[..])
+            .all(|(a, b)| a.to_bits() == b.to_bits())
+    );
+    // and d1' does not key on the column before it: the sequential row differs
+    let mut seq_row = Vec::new();
+    window(&w, &ids[..pos], &[id, d1, alt], &mut seq_row);
+    assert!(
+        buf[2 * ple::WIDTH..3 * ple::WIDTH]
+            .iter()
+            .zip(&seq_row[2 * ple::WIDTH..])
+            .any(|(a, b)| a.to_bits() != b.to_bits())
+    );
 }

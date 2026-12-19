@@ -30,6 +30,11 @@ pub struct Options {
     /// only the long class is promoted); 0 = off, the serving default. The tokens cannot move — the
     /// acceptance rule is depth-independent.
     pub depth_long: usize,
+    /// TODO R3: verify the MTP drafts as the tree window `[id, d1, d1', d2]` (`--spec-tree`, off by
+    /// default — the tree kernels land with P2/P3): a rejected draft 1 converts into two tokens
+    /// (+3.54 % committed tokens per round, step 14). Needs `--spec 2`; the produced tokens are
+    /// plain's token for token.
+    pub tree: bool,
     /// Suffix drafts (TODO C3 / C4); `None` = off.
     pub suffix: Option<spec::suffix::SuffixPolicy>,
     /// Static draft-head shortlist size (0 = full head) on top of a ring of 8,192 recent tokens.
@@ -109,6 +114,7 @@ impl Options {
             kv_q8: true,
             depth: spec::Depth::SERVING,
             depth_long: 0,
+            tree: false,
             suffix: None,
             shortlist: 40960,
             idle: None,

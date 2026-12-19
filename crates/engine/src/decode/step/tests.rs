@@ -40,6 +40,7 @@ fn park_live_propagates_recording_failure() {
         on_tokens: None,
         cancel: None,
         round_log: false,
+        tree: false,
         suffix: None,
         images: &[],
     };

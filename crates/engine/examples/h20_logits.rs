@@ -53,6 +53,7 @@ fn start_depth<'a>(
         park: 0,
         cancel: None,
         round_log: depth != Depth::Off,
+        tree: false,
         suffix: None,
         images: &[],
     };
