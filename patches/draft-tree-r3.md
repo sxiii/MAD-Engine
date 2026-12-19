@@ -206,3 +206,87 @@ acceptance the chain lost — hence the per-class gating, long-form code first.
 The mechanism (TreeWY + per-branch GDN commit, behind `--spec-tree`, default off) is the build;
 the gates are `spec_equals_plain` + `window_vs_steps` at the shipped width and the expert-budget
 bound (satisfied: 4-column unique experts ≈ 677–701, byte term ≈ 15 % of the round).
+
+## Build decomposition, 2026-12-19 night — the 4-column tree, piece by piece
+
+Read against the code, not the papers: `spec/accept.rs` (the accept rule and its draws),
+`decode/window.rs` + `decode/commit.rs` (the window and the lazy commit), `gdn/record.rs` +
+`kernels/inc/gdn_delta_win.glsl` (the state scan), `attn/record/cols.rs` (the column contract),
+`decode/layout.rs` (the step buffer).
+
+### The mechanism, from the code
+
+- The window is `[id, d1..dn]`, `MAX_COLS = 4`, and 4-column windows already exist end to end
+  (`window_vs_steps` covers 1..4 with forced rejections). Column c sits at position `word0 + c`
+  — the whole pipeline assumes contiguous positions.
+- GDN: `gdn_delta_win.glsl` carries the state row in registers (`vec4 s` per lane) and walks the
+  columns in order — column i's update reads column i−1's `s`. The lazy commit re-derives the
+  accepted prefix from the per-column conv outputs (`st_qkv`/`st_ba` stores, step word 2 = count).
+  Per-column update arithmetic is identical to `gdn_delta.comp` — that is the bit-identity.
+- Attention: "column c scores only the blocks complete at its position and attends only cells up
+  to it, so each column is bit-identical to decoding the tokens one by one"; rejected columns'
+  cells are rewritten before anything reads them.
+- Accept: every column samples with its own draw; the generator moves on by the produced tokens
+  only, rejected columns' draws handed back — the produced tokens use **the same draws, in the
+  same order, as plain decoding** (`sampled_speculation_equals_plain_sampling` proves it on CPU).
+
+The tree `[id, d1, d1', d2]` (column 2 = `Pick.alt`, already computed per position):
+`t1 = samples[0]`; `d1 == t1` → the chain continues on columns 1 and 3 (`d2` vs `samples[1]`,
+free token `samples[3]`) — column 2 idles; `d1 != t1` and `d1' == t1` → commit `t1` **and**
+`samples[2]` (the distribution after `d1'` — the conversion, the +3.54 %); both wrong → commit
+`t1` only. `d2`'s branch dies with `d1`. The committed token sequence equals the chain's token
+by token — the tree converts rejections into tokens, it does not change the distribution.
+
+**The decisive subtlety — draws by depth, not by column.** For the produced tokens to equal
+plain's, produced token k must use plain's draw k. On the conversion branch the produced tokens
+are `t1` (column 0's sample) and `samples[2]` — the second produced token must be sampled with
+plain's *second* uniform. Column-indexed draws would give it uniform #2 (the third) and the stream
+diverges: `spec_equals_plain` dies silently. The fix is host-side and pure: assign each column's
+draw by its depth in the tree (column 0 → draw 0; columns 1 and 2 → draw 1; column 3 → draw 2);
+`commit_draws(taken.len())` then returns exactly the unused ones. This is the one place the tree
+can break the Rules, and it is provable on CPU before any kernel exists.
+
+### The pieces (one per commit, each gated)
+
+- **P0 — host, no behaviour change**: `tree_verdict` + depth-mapped draws in `accept.rs`, with
+  the parity unit tests (the synthetic-target harness extended to the tree: tree speculation
+  equals plain sampling for every seed; conversions counted). Dead code until P1; the rule-
+  critical logic proven first. Gate: `check.sh`.
+- **P1 — host wiring**: `--spec-tree` (Config + server arg, default off); tree draft assembly in
+  `round.rs` (insert `alt1` between `d1` and `d2`); step-buffer words for per-column position
+  offsets `[0, 1, 1, 2]` and the commit path (words 3–15 are free before `STEP_PLE = 256`);
+  `accept(path)` in `commit.rs`; tree fields in the round log. Flag off → behaviour byte-
+  identical. Gate: `check.sh` + the spec tests with the flag off.
+- **P2 — GDN kernels (card)**: the parent map in `gdn_delta_win.glsl` — keep per-column `s`
+  snapshots (`vec4`, register-cheap), column i's update reads `s_post[parent[i]]`; the chain's
+  parent is `i−1`, so the chain's arithmetic order is untouched → bit-identical by construction.
+  The commit phase walks the path list instead of `0..n`. Same parent map for `gdn_conv_win` and
+  `ple_mix_win`. Gate: `window_vs_steps` + `mv_cols` (chain unchanged) + a new tree-window test
+  (each column's `o` bit-identical to plain decoding along its branch).
+- **P3 — attention kernels (card, the hard piece)**: per-column positions in score/topk/sparse/
+  rope; and the KV-cell collision — `d1` and `d1'` share position p+1. `d1'` appends its K/V to
+  a private scratch slot and reads itself there; `d2`'s path keeps reading `d1`'s intact cell
+  (position-based masking already excludes the p+2 cell from `d1'`). Per-column (pos, slot)
+  addressing through `attn_score_win` / `attn_topk*` / `attn_sparse` / promote. Gate:
+  `window_vs_steps` at every width + the tree-attention bit test + the sixth pass's
+  batch-invariance rule (per-row arithmetic invariant across column counts).
+- **P4 — endpoint (card)**: `round_profile` + bench A/B per class, long-form first. I2's table
+  prices the 4-column width (+5.6 / +4.0 % long-form, −4.1 % patch replies for the depth-3
+  chain); the tree's token profile is depth-2's plus the conversion, so the per-class verdict is
+  an endpoint question, not a model question. Ship decision: default off, class-gated, or close.
+
+### What does not change
+
+MoE / router / expert kernels (columns are independent; the dedup grouping is column-agnostic),
+`sample_max2` (the alt is already per position), the draft head, prefill, the PLE host half.
+The expert budget holds: 4-column unique experts ≈ 934 (O2's qwen-patch windows), ≈ 1.65 ms of
+bytes ≈ 20 % of the round — inside LoopSeer's lock at this width.
+
+### Risks and the fallback
+
+- P3 touches the most kernels; if the private-slot addressing cannot be made bit-clean, the tree
+  cannot ship at all (the conversion needs `d1'` at p+1) — the fallback is closing the box with
+  the measurement, Sequoia's way: the +3.54 % stays on the books as headroom, unreclaimed.
+- The 4th column's wall marginal is compute, not bytes (step 2) — the endpoint may reject the
+  patch class like I2 did; the answer is class gating, not a rebuild.
+- The draw-by-depth rule is the silent-failure candidate; P0's parity tests are its gate.
