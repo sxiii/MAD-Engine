@@ -239,3 +239,43 @@ The order in `IDEAS.md`: per-window expert log (few lines beside
 - The pre-existing working-tree changes (`heat.json` modified, the untracked
   `tools/run-qwen4-*` scripts and `tools/tensor-dump/tensor-dump-rdna3`) were
   again left as they were and are not part of this pass's commit.
+
+## Addendum, 2026-12-19 (eighth pass — the two Strata-lineage RDNA3 ledgers, the speculation-bound theory)
+
+- **Eighth web sweep** (DDG flaked again; finished via direct arXiv-API and
+  GitHub raw pulls): the two public optimization ledgers on the exact same GPU
+  and engine lineage as MAD — xyzzing/qwen-rdna3-optimization-ledger (~129
+  experiments on an RX 7900 XTX, Strata HIP fork; ~85 paired negatives) and
+  ddk103/strata-ddkRDNA3 (Strata 0.1.49.1 gfx1100 fork with a measured switch
+  record) — plus arXiv:2609.22156 (speculation bounds in MoE), arXiv:
+  2609.22471 (expert coactivation), arXiv:2612.28739 (FastRebase), arXiv:
+  2612.19754 (TRIDENT), PreGate, arXiv:2612.29156, arXiv:2612.24012. All
+  recorded in `IDEAS.md` §"Eighth pass" (items 43–50).
+- **Findings**: no new decode-side lever — the second consecutive empty
+  hands-down column, this time including the two engines closest to MAD in the
+  world. The ledger's biggest decode win (ROUTE_TAIL_SKIP, +14–19 %) is
+  **premise-absent in MAD by construction** (verified in code: the router picks
+  8 distinct experts per column, `crates/engine/src/decode/experts.rs`, and the
+  window reads exactly the routed set — there is no superset to prune). Their
+  Sequoia tree closure (rescue 0/10, all topologies 1.0000× linear) is the
+  external counterweight to R3's optimism; their stacking lesson ("re-pair
+  every old knob against the new stack") produces the one concrete action: the
+  `MVR_DEDUP` A/B (K6, 2026-12-08) predates wave64-in-4-column-windows
+  (`8e79e2a`) and the router-parity fix (`33151a4`), so the knob gets re-paired
+  first in the verify-MoE card session — it is one env var, no code change.
+- **Safe work done (documentation only — no engine code, no host tool this
+  pass, following the fifth pass's precedent when nothing was shippable)**:
+  `IDEAS.md` eighth-pass section + fifth card-session amendment;
+  `patches/draft-tree-r3.md` gains the marginal-cost/progress theory reference
+  (arXiv:2609.22156) and the Sequoia counterweight with the decision-procedure
+  rule; `patches/gdn-fusion-strata-0007.md` gains the isolated-vs-endpoint rule,
+  the phantom-writes costing rule, and the FastRebase exactness reject.
+- **Rejections on the exactness/model-change rule**: expert coactivation
+  (training-time router change), FastRebase (lossy state compression, "closely
+  matching" is not bit-identical). Recorded, not built.
+- **Build verified**: `cargo check --workspace` green on this tree; no Rust
+  source changed this pass, so the engine binary is untouched. The card was
+  not touched, no model was run.
+- The pre-existing working-tree changes (`heat.json` modified, the untracked
+  `tools/run-qwen4-*` scripts and `tools/tensor-dump/tensor-dump-rdna3`) were
+  again left as they were and are not part of this pass's commit.

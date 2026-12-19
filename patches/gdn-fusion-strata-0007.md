@@ -148,3 +148,29 @@ other side of the stack (llama.cpp class, both on/beside gfx1100, same model):
   referees. Their standing `VGPR_SPILLS = 0` / `SCRATCH = 0` gate matches the
   geometry addendum above: MAD's `shaderstats.sh` already extracts the same
   numbers through RADV's null winsys, so run it on every fusion candidate.
+
+## Evidence addendum, 2026-12-19 (eighth web pass)
+
+Two more external rows for the patch's gate discipline, from the xyzzing
+qwen-rdna3-optimization-ledger (same card, Strata lineage, ~85 paired
+negatives):
+
+- **"Kernel that wins in isolation measured −1.75 to −3.34 % end-to-end"** —
+  their standing rule is that a component win against a baseline nobody runs is
+  not a win; the fusion pieces must be judged at the endpoint, which is what
+  this patch's B7/endpoint gates already require. The piece-level µs numbers
+  are for ordering, never for shipping.
+- **The phantom-writes trap**: their byte ledger "cleared" a fused-boundary bar
+  only by pricing 30,720 B/entry of writes that never reach global memory on
+  that deployment. Before any fusion piece is costed, its byte table must be
+  checked against what the kernel actually moves on this stack (an intermediate
+  that stays on-chip is not a global-memory byte). `tools/expert-bytes.py` is
+  immune by construction (it prices routed reads only); the fusion pieces get
+  the same rule by hand.
+
+And one exactness reject recorded beside the parked F16-state variant:
+**FastRebase** (arXiv:2612.28739) compresses the recurrent state to a hybrid
+low-rank form online (67–87 % less state traffic) — "closely matching" is the
+paper's own word; any state compression moves bits, so it cannot pass
+`window_vs_steps` and joins the KL-gate-or-nothing class with item 22's
+pre-scale form.

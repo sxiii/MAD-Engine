@@ -295,3 +295,65 @@ I2/S5(c)**.
   gains the HybridSpec growth number and the pre-op-fusion extension (item 42);
   `draft-tree-r3.md` gains the LoopSeer budget-lock precedent and the
   expert-bytes staircase as the cost model's external shape (items 36, 39).
+
+## Eighth pass, 2026-12-19 (the two Strata-lineage RDNA3 ledgers on the same card, the speculation-bound theory)
+
+An eighth sweep went where the seven before it had not: the two public
+optimization ledgers on the **exact same GPU (RX 7900 XTX) and the exact same
+engine lineage (Strata, of which MAD-Engine is a fork)** — xyzzing/
+qwen-rdna3-optimization-ledger (~129 experiments, ~20 adopted, ~85 rejected
+with paired measurements) and ddk103/strata-ddkRDNA3 (14-file fork of Strata
+0.1.49.1 with a measured switch record) — plus the December/September 2026
+papers on the *physics* of MoE speculation (arXiv API; DDG flaked again,
+finished via direct pulls). The headline: the ledgers' biggest decode win is
+**premise-absent in MAD by construction**, their tree-verification result is
+negative where MAD's O1 is positive (and their own guide says the decision
+procedure, not the numbers, transfers), and their stacking lessons produce one
+concrete card-session action: **re-pair `MVR_DEDUP` against the current
+stack**. The 600 plan is unchanged.
+
+| # | Idea (source) | Records / code say | Verdict |
+| --- | --- | --- | --- |
+| 43 | **ROUTE_TAIL_SKIP — "skip loading experts that no token in the window routed to"** (xyzzing ledger, +14–19 % decode, their biggest single decode win; Qwen3.8-Flash-Next, Strata HIP fork, same card): an engine whose verify path loads a *superset* of the routed experts (hot-cache candidates, wider router output) reclaims the difference by skipping the never-picked ones — output-identical, since an expert no column routed to contributes nothing | The premise does not exist in MAD's verify path: the router picks 8 distinct experts per column (`crates/engine/src/decode/experts.rs`, "anything else means the copy read the …"), and the window reads exactly that routed set (K6 card run 2026-12-08 made every column read its own experts; `mv_cols`/`moe_cols` are the standing proof the read set is the routed set). There is no superset to prune, so the +14–19 % has no counterpart here — but its *shape* matters: on the same card, the single biggest decode win ever measured was cutting expert-load traffic, which is O2's question and the fusion set's premise stated by the closest external engine | **closed premise-absent, recorded**; the number reinforces the plan's ordering (O2 measures whether the round is expert-load-bound before anything else touches it) |
+| 44 | **The ledger's stacking lessons** (same repo): `--lookup-chain 2` measured **−5.6 % until ROUTE_TAIL_SKIP landed, then +6.3 % @1K / +19.9 % @128K**; the prefill knobs were +5.43 % and +9.08 % individually but +13.82 % combined; their rule: **"optimization stacking is not additive — re-pair every old knob against the new stack"** | MAD has one knob whose last A/B demonstrably predates the current stack: `MVR_DEDUP` was paired once (K6, 2026-12-08 00:25 — every column reads its own experts won at 3–4 columns), and since then the stack moved: wave64 in 4-column windows by default (`8e79e2a`, 2026-12-10) and the router-parity fix (`33151a4`). The 2026-12-08 record itself notes ≈ 70 % of the shared-read workgroups served one column — the regime dedup exists for — and the wave geometry that A/B measured is not the wave geometry that ships. The knob is already an env var (`Shapes::from_env`); no code change is needed or wanted — the re-pair is a card run (`MVR_DEDUP=1` against the default through `--test mv_shapes` + endpoint) | **card-session action, recorded**; joins the verify-MoE session's list (k-unit occupancy, zero-in-grouping, and now the dedup re-pair first, since it is the cheapest and the stack moved under it) |
+| 45 | **The ledger's rejected corpus** (~85 paired negatives on this exact card): Sequoia tree verification **closed without building** (hedge-rescue 0/10, every topology 1.0000× linear at S=8); DFlash2 drafter a wash (median −5 %, 3× variance); launch-ahead/megakernel — decode is serialization-floor-bound, the "unfused seams" do not exist; AdaEDL entropy gate — drafter entropy > 8 nats on every step despite 94 % top-1 acceptance, no operating point; "kernel that wins in isolation measured −1.75…−3.34 % end-to-end"; NVIDIA's Q8_0 multi-column layout −17…−22 % on RDNA3; a 22.7 %-fewer-bytes KV format −24 % on prefill; the phantom-writes trap (a byte ledger "cleared" a bar only by pricing 30,720 B/entry of writes that never reach global memory) | Every row lands on a door MAD already measured shut or gated: trees → R3's gate (below); DFlash2 → MAD's DF section lost at 158–207 against 246–268; megakernel → P (dispatch 0.52–0.80 µs, serialization floor); entropy gate → S3 (oracle headroom not predictable from decision-time signals) — a third independent statement; isolated-kernel-vs-endpoint → MAD's endpoint rule and the B7 protocol; Q8_0 layout → the `mv_cols` gate class; fewer-bytes KV → the parked int8-KV class (X); phantom writes → `tools/expert-bytes.py` is immune by construction (it prices routed expert *reads* only, from the router's own distinct counts) | **recorded as confirmation**; the corpus is a checklist of what not to re-try, and it is ~85 rows long on MAD's own card |
+| 46 | **strata-ddkRDNA3's gfx1100 findings** (same card, Strata 0.1.49.1 fork): `STRATA_TSUM=1` −0.9 % decode, bitwise-equal (their own adoption bar was 2 %, so documented-not-deployed — same verdict as their ledger's TSUM row); `STRATA_SELECT_WMMA` is **not** bit-identical (cell flips past ~5K context, per upstream's own statement); the conversation cache in *host* RAM was their biggest single win (evictions 142 → 0); the iGPU-display move (+9 % decode) is machine-level, not engine-level | TSUM: MAD's reductions are already `subgroupAdd`-based and −0.9 % is under MAD's noise bar too — same verdict, no action. WMMA: external confirmation of MAD's parity stance — any tensor-core-class change on the verify path moves bits and needs the KL gate, which is why the WMMA prefill work is prefill-only (lever 3). Conversation cache: MAD's tiered K/V cache already keeps history in host RAM (T2); their number is a second data point for the same design. iGPU display: the 7900 XTX's ~1.4 GiB desktop is the reason loads are refused past ≈ 0.4 GiB more desktop (TODO K-load record) — a machine-configuration idea for the *user*, noted, out of engine scope | **recorded; no code** |
+| 47 | **"The Limits of Speculation: Bounding Speculative Decoding in Mixture-of-Experts"** (arXiv:2609.22156): speculation-budget selection as an offline stochastic-shortest-path problem; on Qwen3-Coder + EAGLE-3, rejected candidates form a **strict linear boundary** in marginal-delta space, and the global optimum is locally governed by the ratio ΔE[Cost]/ΔE[a] — marginal expert-load cost per unit of expected acceptance | This is the theory shape of R3's cost-model step 2, after LoopSeer's budget lock (item 39) and the expert-bytes staircase (item 36): the third independent statement that a tree's width is decided by marginal cost/progress, not by drafter confidence. MAD need not build the Oracle — the round log + `per_window` dump already carry both axes (round µs, accepted tokens per position via `tools/tree-position.py`) | **recorded**; joins the R3 cost-model note in `patches/draft-tree-r3.md` as the external reference point |
+| 48 | **Expert Coactivation** (arXiv:2609.22471): train the router for higher coactivation (balance loss + shared experts + consistency loss + autoregressive selection) so verify windows activate fewer unique experts; +21 % throughput over the MoE base | A training-time router change → model change → the distribution moves. Same exactness/model-change class as MoE-Spec (14), router bias (21), NuXS (34). Its diagnostic — coactivation up → unique experts per verify window down → wide trees get cheaper — is the **fourth** independent statement of R3/O2's gate premise (after MoE-Spec, LuckySpec, ExpertFetch) | **rejected on model-change grounds**; the diagnostic keeps O2's per-window unique-expert column mandatory |
+| 49 | **FastRebase — online low-rank GDN state compression** (arXiv:2612.28739): decay-aware head selection + hybrid low-rank/residual state, 67–87 % less recurrent-state traffic, "closely matching" dense baselines on accuracy and perplexity | Lossy by design — "closely matching" is the paper's own word, and any state compression moves the bits. The `window_vs_steps` bit-identity referee cannot pass it; it is the same class as F16 state storage (item 17c) and the pre-scale form (item 22) — KL-gate-or-nothing. Its traffic-share premise (state reads are a real decode cost) is already priced into the fusion set's trunk-wait analysis | **rejected on exactness**; recorded beside item 17c |
+| 50 | **TRIDENT — "When Step-Level Gains Vanish"** (arXiv:2612.19754, v2): on a hybrid block-diffusion GDN+GQA MoE, teacher-forced and microbenchmark gains **fail to transfer** to free-running outcomes (accepted length ~6.4 invariant; wall-time cut tracked trajectory conciseness, not the local gain) | A methodological confirmation, not a lever: MAD's stop rule (measure the endpoint after each change, B7 protocol) and S3 (decision-time signals cannot see the oracle headroom) are the same lesson measured independently on a different hybrid model class. Their block-diffusion machinery is out of scope (MAD is autoregressive with an exact verifier) | **recorded; no code** |
+
+Also swept and closed in one line each: **PreGate** (makkaraayush/PreGate, RTX 5080,
+predictive lookahead expert *offloading* with hidden-state routers) — the
+offload class MAD does not have (the model is VRAM-resident; no PCIe stall to
+pacing); another candidate consumer of O2's per-window log if one ever exists.
+**Gated Delta Hyper-Connections** (arXiv:2612.29156) — a training-time
+architecture change on a fixed GGUF; n/a. **Where the Interconnect Time Goes
+in MoE Decode** (arXiv:2612.24012) — multi-GPU interconnect; single-card
+engine, n/a.
+
+### What the eighth pass did not find
+
+No new decode-side lever that survives the records — the second consecutive
+pass with an empty hands-down column, and this time the sweep included the two
+engines closest to MAD in the world (same card, same lineage). What it added
+instead: one concrete card-session action (the `MVR_DEDUP` re-pair, item 44),
+one theory reference for R3's cost model (item 47), one external negative for
+R3's optimism (the Sequoia row inside item 45, filed in the patch doc), and a
+lengthening list of exactness rejects. The 600 plan is unchanged:
+**O2 per-window run → GDN fusion set → R3 tree → I2/S5(c)**, with the
+verify-MoE session's list now headed by the dedup re-pair.
+
+### Card-session list, amended (fifth time)
+
+- The verify-MoE session **starts** with the `MVR_DEDUP=1` re-pair (item 44):
+  the knob's only A/B (K6, 2026-12-08) predates wave64-in-4-column-windows
+  (`8e79e2a`) and the router-parity fix (`33151a4`); the stacking lesson says
+  re-pair it before the occupancy and zero-in-grouping retunes, since it is
+  one env var against the current default.
+- The R3 leg's first move stays `tools/tree-position.py` — and now carries an
+  external counterweight: the xyzzing ledger's Sequoia closure (rescue 0/10,
+  all topologies 1.0000× linear) is what happens when the drafter's runner-up
+  never matches the target. MAD's O1 +3.5 % is measured, not modeled, so the
+  counterweight does not close R3 — but the positional split must be read
+  before any width is chosen.

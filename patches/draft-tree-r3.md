@@ -106,3 +106,30 @@ literature:
   fixed term and effective bandwidth from the bench `per_window` dump, which
   are the two inputs the staircase needs. Run it on the O2 card session's
   output before choosing R3's tree widths.
+
+## Cost-model addendum, 2026-12-19 (eighth web pass)
+
+Two external pieces for step 2's cost model and for the width decision, from
+the eighth sweep (IDEAS.md items 45, 47):
+
+- **The speculation-bound theory** (arXiv:2609.22156, "The Limits of
+  Speculation"): on a Qwen3-Coder + EAGLE-3 pairing, rejected candidates form
+  a strict linear boundary in marginal-delta space, and the optimal budget is
+  locally governed by ΔE[Cost]/ΔE[a] — marginal expert-load cost per unit of
+  expected acceptance. With LoopSeer's budget lock and the expert-bytes
+  staircase, that is the third independent shape for the same rule: the tree
+  width is decided by measured marginal cost/progress, never by drafter
+  confidence alone. MAD does not need the paper's Oracle — the round log
+  (`tools/tree-position.py`) and the `per_window` dump (`tools/expert-bytes.py`)
+  already carry both axes.
+- **The Sequoia counterweight** (xyzzing/qwen-rdna3-optimization-ledger, same
+  card, Strata lineage): tree verification was closed *without building* —
+  hedge-rescue rate 0/10 (the drafter's runner-up never matched the target),
+  and every topology measured 1.0000× linear at S=8, i.e. wider verify bought
+  nothing and cost linearly. Their own guide's rule applies: the percentages
+  do not transfer across drafters, the decision procedure does. MAD's O1 +3.5 %
+  is measured on this drafter, so the counterweight does not close R3 — but it
+  says exactly what the failure mode looks like, and step 1
+  (`tools/tree-position.py`) is the measurement that tells which side of it MAD
+  is on. Read the positional split before choosing any width, and let the
+  unique-experts-per-width column (the R3 gate, above) price the linear part.
