@@ -65,7 +65,7 @@ for tag in ("20k", "240k"):
         line = f"{tag} cols {key[1]}: round {bw:.0f} us"
         for n, w in arms.items():
             ww = w[key]["wall_us"]["round"]
-            tw = {lab: us for lab, us, _ in w["timed_us"]}
+            tw = {lab: us for lab, us, _ in w[key]["timed_us"]}
             fam = " ".join(f"{lab.split(':')[1]} {tw.get(lab, 0) - tb.get(lab, 0):+.0f}"
                            for lab in LABELS)
             line += f"\n     {n}: round {100 * (ww - bw) / bw:+.2f} % | {fam}"
