@@ -824,5 +824,27 @@ candidate as swept is worse in all four cells (the global wave64 ride-along cost
 `mv_q8_0` family +109…+132 µs/round), and the pure dedup+rpg probe is mixed-signed with no lever.
 Warm +3.85 % did not survive cold streaming. exp_down closes as a measured negative; the
 routed-family knob space is exhausted at this depth (PROGRESS.md carries the table). What remains
-for the routed mass (≈ 23 % of the round at 20K) is structural, not knobs: per-window expert runs
-(O2, `--expert-windows` is built) or the tree (R3).
+for the routed mass (≈ 23 % of the round at 20K) is structural, not knobs: O2's warming dispatch
+(closed the same day — see below) or the tree (R3).
+
+### Plan state, 2026-12-19 evening — the 600 plan's card list, after the day ran
+
+The roadmap above ("O2 → GDN fusion → R3 → I2/S5(c)") is stale from here; the day closed four of
+its five legs and shipped one win:
+
+- **O2 closed** (card session group 1, step 1; PROGRESS.md): 287 per-window samples at 131072 —
+  expert bytes explain 6.8–15.1 % of the round, the ~1 ms of routed load rides a ~7 ms fixed term,
+  neighbour-layer Jaccard 0.016–0.143. No warming dispatch. The per-window log also feeds R3's gate
+  (unique experts per window per layer at each width).
+- **GDN fusion set closed** (pieces 1–4: two measured negatives, two premise failures; the geometry
+  sweep that followed was flat at the endpoint — the GDN theme ends with three measured negatives).
+- **I2 closed** (depth 3 pools +4.1 % on the code workloads same-build; the candidate is a
+  length-threshold per-class depth flag, default off, gated by an A/B re-run before any default move).
+- **MVR_DEDUP closed** (the re-pair on the new stack wins nothing; K6's verdict stands) and
+  **exp_down closed** (measured negative at the endpoint, above).
+- **The mvd8 retune shipped** — the session's first measured win, two agreeing endpoint pairs.
+
+What remains of the plan: **R3, the tree** — the only open project-scale box, carrying O1's +3.5 %
+committed-tokens headroom, the expert-bytes staircase as its cost model (step 2 of
+`patches/draft-tree-r3.md`), and the per-window unique-expert counts as its gate — and **S5(c)**
+(the per-kernel `trunk_wait` profile on long vs reason, a measurement run, not a project).

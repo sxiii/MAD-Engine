@@ -5513,7 +5513,7 @@ without a new measurement.
   drift (0.3 %) below its gate run, and ≥ +1 % pooled on at least one workload to move the default;
   otherwise the flag stays opt-in and the numbers go here. Read with S5's causal verdict in mind: the
   likely outcome is "keep as a flag", and that is a result.
-- [ ] I2 `card` **Depth 3 on code prose outside tool calls.** No depth run has covered the code workloads:
+- [x] I2 `card` **Depth 3 on code prose outside tool calls.** No depth run has covered the code workloads:
   the ablations (B7-20261210-051932, `s5-ts`) ran copy / long / reason only, and qwen-patch's non-call
   replies (the patches themselves) run the request's depth 2 — `--call-margins` touches only the rounds
   inside a call. Run the B7 spec runs (`--spec 3` with and without margins, which log their rounds since
@@ -5523,6 +5523,15 @@ without a new measurement.
   from a signal known at request time, behind a flag, default unchanged; the tokens cannot move — the
   Rules). If no depth wins on code prose, the box closes here and the proposal's first direction is fully
   answered by I1 plus this.
+
+  Closed 2026-12-19 on the filled same-build table (PROGRESS.md, card session group 1, steps 3–4):
+  depth 3 pools **+4.1 %** on the code workloads (long80k +5.6, long128k +4.0, qwen-patch −4.1;
+  long-form code only +4.9 %) — the ≥ +2 % pooled bar is met, and the two runs (with / without
+  margins) are identical within noise, so the static margin family adds nothing here. The candidate is
+  a length-threshold per-request-class depth flag (`--depth-long N`, 0 = off, default), gated by an A/B
+  re-run of the three workloads plus a default-unchanged test before any default move; the tokens
+  cannot move (`spec_equals_plain` covers depths 1–3). The serving default stays depth 2; the losing
+  class (short agent patch replies, the width-3 acceptance collapse S2 saw) stays at depth 2.
 
 ---
 
@@ -5544,7 +5553,7 @@ marked built or closed without a new measurement.
 | B1 int8 activations with integer dots (`v_dot4_i32_iu8`) | Closed by measurement twice: K9 — the row body 98 → 37 ops but the whole kernel 287 → 386 (the quantisation prologue per workgroup dominates), nothing entered the engine and q91b was not run; N3 — the s8 cooperative product runs at the f16 rate (1.05×), no faster | K9, N3 closed |
 | B2 The IQ4_XS codebook in registers via permute | Explored: K10 shipped the shared-memory codebook (+1.0…+1.9 % through the endpoint); the 256-byte-pair LDS table (`MVR_LUT=2`) was dropped as slower; `research/08` measured the permute / direct-FP16 lookup as a driver patch: the kernel −2.96 %, the end-to-end −0.28 % within the block order | covered |
 | B3 Lane-major repack of the expert weights at load | Built: K7, the lossless repack at load (expert-major, aligned, scales apart) wherever a micro-benchmark asked for it | built |
-| B4 Prefetch the next layer's experts into the Infinity Cache; routing locality across rounds | The in-kernel form shipped and won: F24 (the expert GEMMs wait 46–73 % of a wave slot's time on the pair tiles' global loads) → F25 (`PF_EXP_AHEAD`, the default; prefill 4.4–4.6K tok/s). The cross-layer warming dispatch and the cross-round reuse are not on record; the routing profile tooling shipped 2026-12-14 (`--expert-heat`, `4ff3397`) | → O2 |
+| B4 Prefetch the next layer's experts into the Infinity Cache; routing locality across rounds | The in-kernel form shipped and won: F24 (the expert GEMMs wait 46–73 % of a wave slot's time on the pair tiles' global loads) → F25 (`PF_EXP_AHEAD`, the default; prefill 4.4–4.6K tok/s). The cross-layer warming dispatch and the cross-round reuse were measured 2026-12-19 (O2's per-window log): expert bytes are 6.8–15.1 % of the round, the ~1 ms of routed load rides a ~7 ms fixed term, and neighbour-layer Jaccard 0.016–0.143 says a dispatch cannot name its targets | O2 closed 2026-12-19, no warming dispatch |
 | C1 A WY / Householder parallel delta scan over the window | Parked twice: E (Bole / TreeWY, closed-form GDN — not pursued) and R3; the bit-identity of step against window the list itself flags is the project's hard rule. The GDN project that survived — the bit-exact Strata fusion recipe (`research/12` §3c, the 2026-12-14 session's open lever 1) — is now closed by measurement (2026-12-19: fusion set flat on premise, geometry sweep flat at the endpoint) | parked |
 | C2 f16 / bf16 recurrent state | Closed by measurement: R1 — the state traffic and commit are ≈ 4 % of a round, flat with depth ("no share to build R2 for"); R2 (ReplaySSM) void on that number; NR keeps the state f32 with no box unless NR3 points there | R1 / R2 closed |
 | C3 GDN state residency in the Infinity Cache, by policy | The open piece of this family is the session's open lever 2 (the slot-cache frequency A/B, `KV_SLOTS=16384` at the serving length); the ring policy measured minor (`research/12` §2.4) | lever 2 |
@@ -5591,7 +5600,7 @@ marked built or closed without a new measurement.
   suffix on / off / forced-rejection, on `reason` and `copy`) passed on the card in 341 s — the new
   round-log fields go through `check_log` on every round of every configuration, and the speculation
   still produces exactly the plain tokens, so the `pad1` write changed nothing else.
-- [ ] O2 `card` **Size the routed experts' remaining load waits, then decide on a warming dispatch**
+- [x] O2 `card` **Size the routed experts' remaining load waits, then decide on a warming dispatch**
   (the list's B4). F24 measured the expert GEMMs waiting on the pair tiles' global loads at 46–73 % of a
   wave slot's time; F25 shipped the in-kernel fix (`PF_EXP_AHEAD`, the default). What is not on record:
   how much of that wait survives at the serving length and window widths, and whether routing repeats
@@ -5599,6 +5608,23 @@ marked built or closed without a new measurement.
   Infinity Cache while the GDN / attention compute runs — to pay. `--expert-heat` (`4ff3397`) gives the
   routing profile, `round_profile`'s ablations the wait. Bar: ≥ 1 ms of routed load waits per window at
   131072, or a cross-round expert reuse the dispatch could exploit, to build one; otherwise close.
+
+  Closed 2026-12-19 by measurement (PROGRESS.md, card session group 1, step 1; `~/card-20261219/`):
+  287 sampled windows on long / long80k / qwen-patch at 131072, spec-2 serving config.
+  - `heat-report.py`: mean 99.7 effective experts of 256 per layer, resident top-32 covers 59.1 % of
+    picks, but neighbour-layer hot-set Jaccard 0.016–0.143 — a warming dispatch cannot name its targets
+    from the previous layer's router at this concentration.
+  - `expert-bytes.py` on the per-window log (`--expert-windows`, 287 rows): expert bytes 865–1194 MB/round
+    explain only 6.8–15.1 % of it (fit r 0.46–0.75, implied BW at or above the 960 GB/s ceiling on the
+    weak series) — the round is a ~6.4–7.0 ms fixed term (GDN / attention / mixers) with ~1 ms of expert
+    load riding on it. The bar (≥ 1 ms of routed load waits per window) is met at the edge, but hiding
+    that ~1 ms entirely is worth ≤ ~12–15 % of a round, F25 already takes the in-kernel share, and the
+    neighbour-Jaccard says the dispatch could not pick its targets.
+  - Verdict: **close O2 without a warming dispatch**; the mass that dominates is the GDN / attention /
+    mixer fixed term (the fusion set's target, closed separately the same day). Per-window distinct
+    counts are stable between neighbouring windows (count-Jaccard 0.64–0.81); ID-level cross-round
+    reuse is not in the log shape — recorded in case a future log wants it. The run also feeds R3's
+    gate: unique experts per window per layer at each column width.
 
 ---
 
