@@ -54,3 +54,21 @@ The order in `IDEAS.md`: per-window expert log (few lines beside
 `decode/experts.rs`'s heat booking) → O2's card run → the GDN fusion set
 (`patches/gdn-fusion-strata-0007.md`) → R3's log analysis
 (`patches/draft-tree-r3.md`).
+## Addendum, 2026-12-19 (re-check pass)
+
+- **Second web sweep** (DuckDuckGo; Yahoo/DDG endpoints flaked, retried):
+  found three items the first pass missed — MoE-Spec (arXiv:2602.16052),
+  MoE-SpAc (NeurIPS 2026), self-speculative on-device MoE (ACM 2026-04).
+  All three recorded in `IDEAS.md` §"Re-check pass":
+  - MoE-Spec drops the expert tail → changes the target distribution →
+    violates the engine's exactness rule; not built. Its diagnostic (trees
+    raise unique-expert count) is folded into R3's gate and O2's per-window
+    log, which must now record **unique experts per window per layer**.
+  - MoE-SpAc is the router-reading warming variant item 8 implied; same data
+    gap as O2, no code change possible yet.
+  - Self-speculative on-device MoE is already absorbed (MTP dense drafter +
+    `--spec-adaptive`, closed by S3).
+- **No engine code change this pass** — nothing shippable found; the 600 plan
+  (O2 → GDN fusion → R3 → I2/S5(c)) is unchanged, with one added measurement
+  column in the O2 log.
+- **Build re-verified**: `cargo check --workspace` exit 0 on this tree.

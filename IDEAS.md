@@ -71,3 +71,26 @@ From `research/00` and B7 (`bench/results/B7-20261210-051932/`):
 None of these alone reaches 600; 2 + 3 together are the plausible path to
 ≈ 550–650 at the current round shape, and the records' own stop rule
 (`TODO.md`, guide p.11) applies: measure the next bottleneck after each.
+## Re-check pass, 2026-12-19 (second web sweep)
+
+A second DuckDuckGo pass over "MoE speculative decoding 2026", "on-device MoE
+self-speculation" and "MoE expert prefetching". Three items the first pass
+did not have; all were checked against the rules in `TODO.md` before any
+verdict:
+
+| # | Idea (source) | Records / rules say | Verdict |
+| --- | --- | --- | --- |
+| 14 | **MoE-Spec — verification-time expert budgeting** (arXiv:2602.16052): cap the unique experts loaded per layer during tree verify, drop the long tail; +10–30 % over EAGLE-3 baselines | The paper's own abstract: it *drops* experts and "trades accuracy for further latency" — the output distribution changes. The engine rule is exact: "Speculation never changes the target distribution" (`TODO.md`, Rules). Unusable as-is. But its diagnostic premise — a bigger draft tree activates many more unique experts, and expert bandwidth is what eats the tree's speedup — is precisely the open question R3 and O2 need measured (unique experts per window). It raises O2's per-window-log item from "nice to have" to the measurement R3 must gate on | **not built**; folded into the R3/O2 row of the card-session list below |
+| 15 | **MoE-SpAc — speculative utility estimator for expert demand** (NeurIPS 2026): track which experts will be needed, prefetch/partition workload accordingly | This is the router-reading variant that item 8's Jaccard result implied a warming dispatch would have to become. Same host-side data gap as O2 (needs per-window routing to evaluate); no engine change possible without it | **not built**; a candidate consumer of the same per-window expert log |
+| 16 | **Self-speculative decoding for on-device MoE** (ACM, 2026-04): draft from fewer routed experts, confidence-gated verify depth | Both halves already exist here in stronger form: the drafter is the dense MTP block (draft step ≈ 0.5 ms, not expert-bound), and confidence-gated depth is `--spec-adaptive` (I1), closed by measurement (S3: oracle headroom is not predictable from decision-time signals) | closed — nothing to add |
+
+Net effect of the re-check: no new shippable lever. The 600 plan is unchanged
+(O2 per-window log → GDN fusion → R3 tree → I2/S5(c)); MoE-Spec adds a reason
+R3's gate must count unique experts per window, not just tokens/round.
+
+### Card-session list, amended
+
+Item 1 (O2) below now also feeds R3: when the per-window expert log is added,
+record **unique experts per window per layer** — the number that decides
+whether an R3 tree (more columns → more unique experts) pays on this card at
+all. The stop rule still applies after each step.
