@@ -13,6 +13,7 @@ publish = false
 memmap2 = "0.9"
 anyhow = "1"
 serde_json = "1"
+tower = { version = "0.5", features = ["util"] }
 
 [profile.release]
 debug = 1

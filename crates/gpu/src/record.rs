@@ -105,6 +105,8 @@ pub struct Recorder<'g> {
     pub(crate) marks: Vec<usize>,
     pub(crate) timed: bool,
     pub(crate) bound: vk::Pipeline,
+    #[cfg(feature = "transfer-profile")]
+    pub(crate) copies: transfer::Copies,
     pub(crate) n_dispatch: usize,
     pub(crate) n_barrier: usize,
     pub(crate) span: bool,
@@ -280,6 +282,8 @@ impl<'g> Recorder<'g> {
                 .device
                 .cmd_copy_buffer(self.cb, src.buf, dst.buf, &[region])
         };
+        #[cfg(feature = "transfer-profile")]
+        self.copies.add(src.heap, dst.heap, size);
         self.after("copy");
     }
 
@@ -317,6 +321,8 @@ impl<'g> Recorder<'g> {
             labels: self.labels,
             marks: self.marks,
             timed: self.timed,
+            #[cfg(feature = "transfer-profile")]
+            copies: self.copies,
             n_dispatch: self.n_dispatch,
             n_barrier: self.n_barrier,
         })
@@ -330,6 +336,8 @@ pub struct Commands<'g> {
     pub(crate) labels: Vec<&'static str>,
     pub(crate) marks: Vec<usize>,
     pub(crate) timed: bool,
+    #[cfg(feature = "transfer-profile")]
+    pub(crate) copies: transfer::Copies,
     pub(crate) n_dispatch: usize,
     pub(crate) n_barrier: usize,
 }

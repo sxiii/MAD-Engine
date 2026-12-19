@@ -17,9 +17,9 @@ use std::time::Instant;
 pub const HOST_ONLY: &[&str] = &["per_layer_token_embd.weight"];
 /// Tensors placed in the BAR heap.
 pub const BAR: &[&str] = &["token_embd.weight"];
-const STAGING: u64 = 64 << 20;
+pub const STAGING: u64 = 64 << 20;
 /// BAR bytes that must stay free after the weights for [`load`] to use that heap.
-const BAR_KEEP: u64 = 64 << 20;
+pub const BAR_KEEP: u64 = 64 << 20;
 
 mod plan;
 pub use plan::*;
@@ -48,6 +48,7 @@ pub struct DeviceWeights {
     /// GDN qkv / gate / alpha / beta tensors, the attention layers have no indexer and the model
     /// has no hyper-connections, no PLE and no MTP block.
     pub q35: bool,
+    _warm: Option<gguf::Prefetch>,
 }
 
 impl DeviceWeights {
@@ -102,73 +103,37 @@ pub fn load_experts(
     reserve: u64,
     layers: usize,
 ) -> Result<(DeviceWeights, LoadReport)> {
-    let mut p = plan_experts(model, true, layers);
-    if gpu
-        .check_budget(Heap::Bar, p.bytes(Heap::Bar), BAR_KEEP)
-        .is_err()
-    {
-        p = plan_experts(model, false, layers);
-    }
-    // With full ReBAR the embedding and device weights can share a physical heap.
-    let mut need = p.bytes(Heap::Device);
-    let device = gpu.heap_index(Heap::Device)?;
-    if gpu.heap_index(Heap::Bar)? == device {
-        need += p.bytes(Heap::Bar);
-    }
-    gpu.check_budget(Heap::Device, need, reserve)?;
-    if layers > 0 {
-        let host = gpu.heap_index(Heap::Host)?;
-        if host == device || host == gpu.heap_index(Heap::Bar)? {
-            return Err(gpu::Error::Missing(
-                "host experts need a separate system memory heap".into(),
-            ));
-        }
-        // Double-buffered staging plus headroom for other host allocations.
-        gpu.check_budget(Heap::Host, p.bytes(Heap::Host), (2 * STAGING) + reserve)?;
-    }
+    load_serving(gpu, model, reserve, layers, true, &|| false)
+}
+
+mod serving;
+pub use serving::{load_reserved, load_serving};
+
+/// Consume an admitted placement without picking BAR or layer IDs a second time.
+pub(crate) fn upload_plan(
+    gpu: &Gpu,
+    model: &Model,
+    p: Plan,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<(DeviceWeights, LoadReport)> {
     // The n-gram table is read by row on the host for every token; from a cold page cache that is one
     // disk read per row (0.4–0.7 ms per token measured 2026-12-06 with 1.7 of 10.7 GiB cached, against
     // 0.02 ms warm). Read the whole table into the page cache in the background.
-    for t in model.tensors() {
-        if HOST_ONLY.contains(&t.name.as_str()) {
-            model.prefetch(t);
-        }
-    }
-    load_planned(gpu, model, p)
-}
-
-/// Fills `out` with a tensor's bytes from `at` by file reads on [`gguf::READ_LANES`] parallel streams
-/// (not through the mmap: see [`Model::read_at`]).
-fn read(model: &Model, t: &gguf::TensorInfo, at: u64, out: &mut [u8]) -> Result<()> {
-    let part = out.len().div_ceil(gguf::READ_LANES).max(1 << 20);
-    out.par_chunks_mut(part)
-        .enumerate()
-        .try_for_each(|(k, c)| model.read_at(t, at + (k * part) as u64, c, k))
-        .map_err(|e| gpu::Error::Io(format!("{}: {e}", t.name)))
-}
-
-fn load_planned(gpu: &Gpu, model: &Model, p: Plan) -> Result<(DeviceWeights, LoadReport)> {
+    check_live(cancelled)?;
+    let warm = model.tensor(HOST_ONLY[0]).and_then(|t| model.prefetch(t));
     let t0 = Instant::now();
-    let mut arenas = Vec::with_capacity(p.arenas.len());
-    let result = (|| {
-        for &(heap, size) in &p.arenas {
-            arenas.push(gpu.arena(heap, size)?);
-        }
-        let mut st = Staging::new(gpu, STAGING)?;
-        let result = upload(gpu, model, &p, &mut arenas, &mut st);
-        // Wait for earlier uploads even if a later file read failed.
-        st.destroy(gpu);
-        result
-    })();
-    let tensors = match result {
-        Ok(tensors) => tensors,
-        Err(e) => {
-            for a in arenas {
-                gpu.free(a.buffer);
-            }
-            return Err(e);
-        }
-    };
+    let (arenas, tensors) = allocate_and_upload(
+        &p.arenas,
+        |&(heap, size)| gpu.arena(heap, size),
+        |a| gpu.free(a.buffer),
+        |arenas| {
+            let mut st = Staging::new(gpu, STAGING)?;
+            let result = upload(gpu, model, &p, arenas, &mut st, cancelled);
+            // Drain earlier transfers even when a later file read failed.
+            st.destroy(gpu);
+            result
+        },
+    )?;
     let index = tensors
         .iter()
         .enumerate()
@@ -198,9 +163,44 @@ fn load_planned(gpu: &Gpu, model: &Model, p: Plan) -> Result<(DeviceWeights, Loa
             index,
             lora_alpha: 0.0,
             q35,
+            _warm: warm,
         },
         report,
     ))
+}
+
+/// Fills `out` with a tensor's bytes from `at` by file reads on [`gguf::READ_LANES`] parallel streams
+/// (not through the mmap: see [`Model::read_at`]).
+fn read(model: &Model, t: &gguf::TensorInfo, at: u64, out: &mut [u8]) -> Result<()> {
+    let part = out.len().div_ceil(gguf::READ_LANES).max(1 << 20);
+    out.par_chunks_mut(part)
+        .enumerate()
+        .try_for_each(|(k, c)| model.read_at(t, at + (k * part) as u64, c, k))
+        .map_err(|e| gpu::Error::Io(format!("{}: {e}", t.name)))
+}
+
+fn check_live(cancelled: &dyn Fn() -> bool) -> Result<()> {
+    if cancelled() {
+        return Err(gpu::Error::Cancelled);
+    }
+    Ok(())
+}
+
+fn allocate_and_upload<A, T>(
+    sizes: &[(Heap, u64)],
+    mut allocate: impl FnMut(&(Heap, u64)) -> Result<A>,
+    release: impl FnMut(A),
+    upload: impl FnOnce(&mut [A]) -> Result<T>,
+) -> Result<(Vec<A>, T)> {
+    let mut arenas = Vec::with_capacity(sizes.len());
+    let result = (|| {
+        for size in sizes {
+            arenas.push(allocate(size)?);
+        }
+        upload(&mut arenas)
+    })();
+    let out = result.inspect_err(|_| arenas.drain(..).for_each(release))?;
+    Ok((arenas, out))
 }
 
 /// Loads a LoRA adapter GGUF (`adapter.type = "lora"`) into device arenas for [`DeviceWeights::merge`].
@@ -220,7 +220,7 @@ pub fn load_adapter(gpu: &Gpu, model: &Model) -> Result<DeviceWeights> {
         need += p.bytes(Heap::Bar);
     }
     gpu.check_budget(Heap::Device, need, 0)?;
-    let (mut dw, _) = load_planned(gpu, model, p)?;
+    let (mut dw, _) = upload_plan(gpu, model, p, &|| false)?;
     dw.lora_alpha = model.kv_f64("adapter.lora.alpha").unwrap_or(1.0) as f32;
     // a LoRA adapter is always a qwen4exp file; the merge keeps the base model's discriminator
     Ok(dw)
@@ -232,6 +232,7 @@ fn upload(
     p: &Plan,
     arenas: &mut [Arena],
     st: &mut Staging,
+    cancelled: &dyn Fn() -> bool,
 ) -> Result<Vec<DeviceTensor>> {
     // `LOAD_MMAP=1`: copy from the mapping as before 2026-12-08, for the A/B of the two paths.
     let mmap = std::env::var_os("LOAD_MMAP").is_some();
@@ -240,13 +241,18 @@ fn upload(
     for pl in &p.placements {
         let t = &ts[pl.tensor];
         let a = &mut arenas[pl.arena];
-        if mmap {
-            st.upload(gpu, &a.buffer, pl.offset, model.data(t))?;
-        } else {
-            st.upload_with(gpu, &a.buffer, pl.offset, t.n_bytes(), |at, out| {
+        st.upload_with(gpu, &a.buffer, pl.offset, t.n_bytes(), |at, out| {
+            // Bound cancellation to one outstanding staging read. Always
+            // drain previous transfers before freeing either buffer.
+            check_live(cancelled)?;
+            if mmap {
+                let start = at as usize;
+                out.copy_from_slice(&model.data(t)[start..start + out.len()]);
+                Ok(())
+            } else {
                 read(model, t, at, out)
-            })?;
-        }
+            }
+        })?;
         a.used = a.used.max(pl.offset + pl.bytes);
         // MAD-FWSP: у AQ-тензоров на устройстве нет MFAQ-заголовка —
         // addr указывает сразу на weight||scales||biases, bytes без 32 B.
@@ -382,6 +388,42 @@ pub fn verify(gpu: &Gpu, model: &Model, w: &DeviceWeights) -> Result<VerifyRepor
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_arena_staging_and_upload_release_allocations() {
+        for fail in 1..=4 {
+            let mut released = Vec::new();
+            let sizes = [(Heap::Device, 1), (Heap::Host, 2)];
+            let result = allocate_and_upload(
+                &sizes,
+                |&(heap, n)| {
+                    if fail == n {
+                        Err(gpu::Error::OutOfBudget {
+                            heap,
+                            need: n,
+                            free: n - 1,
+                        })
+                    } else {
+                        Ok(n)
+                    }
+                },
+                |a| released.push(a),
+                |_| -> Result<()> {
+                    if fail == 3 {
+                        Err(gpu::Error::OutOfBudget {
+                            heap: Heap::Host,
+                            need: STAGING,
+                            free: 0,
+                        })
+                    } else {
+                        Err(gpu::Error::Io("short read".into()))
+                    }
+                },
+            );
+            assert!(result.is_err());
+            assert_eq!(released, (1..fail.min(3)).collect::<Vec<_>>());
+        }
+    }
 
     #[test]
     fn hash_tail_and_order() {

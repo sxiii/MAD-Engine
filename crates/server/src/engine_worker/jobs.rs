@@ -2,9 +2,12 @@
 //! resident sequences (TODO MA3) — the second starts while the first runs, they share every
 //! window while both produce tokens, and a third waits.
 
+#[cfg(feature = "probe4")]
+mod probe4;
+mod side;
 use super::failure;
-use super::run::{Run, Shop, Start, exclusive, nothing};
-use crate::worker::{Command, Failure};
+use super::run::{Run, Shop, Start, exclusive};
+use crate::worker::{Command, Failure, GenStats};
 use engine::spec::{Duo, Phase};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
@@ -21,13 +24,16 @@ pub(super) fn serve_jobs(
 ) -> Result<(), Failure> {
     let mut runs: [Option<Box<Run>>; 2] = [None, None];
     let mut duo = Duo::default();
+    let mut owner: Option<String> = None;
+    let live = std::env::var("AMD_H20_SIDE").as_deref() == Ok("1");
     // test switches (TODO MA3): the cap of a prompt chunk beside a running generation, and from how
     // many tokens on a generation shares the card with the prompt behind it
     let var = |k: &str| std::env::var(k).ok().and_then(|v| v.parse().ok());
     if let Some(n) = var("DUO_CHUNK") {
         duo.chunk = n;
     }
-    if let Some(n) = var("DUO_LONG") {
+    let override_long = var("DUO_LONG");
+    if let Some(n) = override_long {
         duo.long = n;
     }
     let fatal = |runs: &mut [Option<Box<Run>>; 2], f: Failure| {
@@ -79,9 +85,27 @@ pub(super) fn serve_jobs(
                         Err(_) => return Ok(()),
                     },
                 },
-                1 if shop.dec.seq_count() >= 2 => rx.try_recv().ok(),
+                1 if live || shop.dec.seq_count() >= 2 => rx.try_recv().ok(),
                 _ => None,
             };
+        }
+        #[cfg(feature = "probe4")]
+        if matches!(next, Some(Command::Probe4(_))) {
+            let Some(Command::Probe4(job)) = next.take() else {
+                unreachable!()
+            };
+            if active != 0
+                || !live
+                || !shop.opt.side_enabled()
+                || Some(job.owner.as_str()) != owner.as_deref()
+            {
+                job.finish(Err(Failure::Unavailable(
+                    "busy or stale private owner".into(),
+                )));
+            } else {
+                probe4::serve(shop, job)?;
+            }
+            continue;
         }
         let running = runs.iter().flatten().next();
         // Keep an unload at the head of the queue until all runs have drained.
@@ -98,9 +122,12 @@ pub(super) fn serve_jobs(
                     || running.is_none_or(|r| {
                         // Let the first prompt create its checkpoints before starting a second one.
                         active == 1
-                            && shop.dec.seq_count() >= 2
+                            && (job.req.side().is_some() || shop.dec.seq_count() >= 2)
                             && !r.exclusive()
-                            && r.gen_.as_ref().is_some_and(|g| g.phase() != Phase::Prompt)
+                            && r.gen_.as_ref().is_some_and(|g| {
+                                g.phase() != Phase::Prompt
+                                    || (job.req.side().is_some() && g.side_ready())
+                            })
                             && !exclusive(&job.req)
                     })
             }
@@ -108,24 +135,76 @@ pub(super) fn serve_jobs(
         };
         if ready && let Some(Command::Gen(job)) = next.take() {
             if job.cancel.load(Ordering::Relaxed) {
-                nothing(job);
+                job.sink.finish(Ok(GenStats::default()));
                 continue;
             }
+            if let Some(limit) = job.req.side() {
+                if owner.is_none() {
+                    job.sink.finish(Err(Failure::SideCheckpoint(
+                        "no resident side snapshot".into(),
+                    )));
+                    continue;
+                }
+                if owner.as_ref() != job.req.scope.as_ref().map(|s| &s.owner) {
+                    job.sink.finish(Err(Failure::Unavailable(
+                        "side snapshot belongs to another session or expired".into(),
+                    )));
+                    continue;
+                }
+                let main = runs.iter_mut().flatten().next().map(Box::as_mut);
+                if let Err(e) = side::serve(shop, job, limit, main) {
+                    return fatal(&mut runs, e);
+                }
+                // A main round may have completed while Side was running.
+                for slot in &mut runs {
+                    if let Some(r) = slot
+                        && r.done()
+                    {
+                        match r.stage_done(shop, &mut duo, None) {
+                            Ok(true) => *slot = None,
+                            Ok(false) => {}
+                            Err(e) => return fatal(&mut runs, failure(e)),
+                        }
+                    }
+                }
+                continue;
+            }
+            let scope = job.req.scope.as_ref().map(|s| s.owner.clone());
             let beside = running.and_then(|r| r.gen_.as_ref());
             match Run::start(shop, job, beside) {
                 Start::Run(r) => {
+                    owner = scope;
                     let free = runs.iter().position(Option::is_none).unwrap();
                     runs[free] = Some(r);
                 }
-                Start::Refused => {}
+                Start::Refused => owner = None,
                 Start::Fatal(f) => return fatal(&mut runs, f),
             }
         }
         let [a, b] = &mut runs;
         let stepped = match (a.as_mut(), b.as_mut()) {
-            (Some(x), Some(y)) => x.with(|gx, hx, _| {
-                y.with(|gy, hy, _| duo.step(shop.dec, shop.sess, (gx, hx), (gy, hy)))
-            }),
+            (Some(x), Some(y)) => {
+                let siblings = x
+                    .swarm_pair
+                    .zip(y.swarm_pair)
+                    .is_some_and(|(a, b)| a.siblings(b));
+                let paired = x.with(|gx, hx, _| {
+                    y.with(|gy, hy, _| {
+                        duo.step_scheduled(
+                            shop.dec,
+                            shop.sess,
+                            (gx, hx),
+                            (gy, hy),
+                            siblings && override_long.is_none(),
+                        )
+                    })
+                });
+                if siblings && matches!(paired, Ok(true)) {
+                    x.sibling_rounds += 1;
+                    y.sibling_rounds += 1;
+                }
+                paired.map(|_| ())
+            }
             (Some(x), None) | (None, Some(x)) => {
                 x.with(|g, h, cold| duo.step_one(shop.dec, cold.unwrap_or(&mut *shop.sess), g, h))
             }

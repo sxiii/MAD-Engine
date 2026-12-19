@@ -1,15 +1,18 @@
 //! One job on the engine thread: its generation (two of them when the thinking budget closes the
 //! think block), its stream, its statistics.
 
-use super::{Options, failure, held::Held, marks::header_marks, request::gen_stats};
+mod progress;
+mod report;
+use super::{Options, failure, held::Held, marks::header_marks, request::gen_stats, snapshot};
 use crate::budget::Track;
 use crate::rounds::write_rounds;
 use crate::tower::{self, Rows, Tower};
-use crate::worker::{Failure, GenRequest, GenStats, Job, SessionTimes, Sink};
+use crate::worker::{Failure, GenRequest, Job, SessionTimes, Sink};
 use engine::decode::Decoder;
 use engine::sample::{Mt19937, SampleParams};
 use engine::spec::{self, Duo, Gen, Generated, Hooks, ImageCells, Phase, Session, Settings};
 use gpu::Gpu;
+use progress::Prefill;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Instant;
@@ -23,6 +26,7 @@ pub(super) struct Shop<'w, 'g, 'd> {
     /// engine thread); see the borrow rationale in `jobs.rs`.
     pub(super) w_arc: &'w std::sync::Arc<model::Weights>,
     pub(super) eog: &'w [u32],
+    pub(super) park: usize,
     pub(super) opt: &'w Options,
     pub(super) dec: &'d mut Decoder<'g>,
     pub(super) sess: &'d mut Session,
@@ -43,12 +47,17 @@ struct Inputs {
 
 /// A job that is being served. (The generation is declared before what it borrows.)
 pub(super) struct Run<'w> {
+    pub(super) h20: Option<serde_json::Value>,
+    checkpoint: Option<serde_json::Value>,
+    pub(super) swarm_pair: Option<crate::worker::SwarmPair>,
+    pub(super) sibling_rounds: usize,
     pub(super) gen_: Option<Gen<'w>>,
     cells: Held<Vec<ImageCells<'w>>>,
     /// The prompt of the second generation: the first one's, the thinking, the forced close.
     second: Option<Held<Vec<u32>>>,
     inputs: Held<Inputs>,
     sink: Option<Box<dyn Sink>>,
+    prefill: Option<Prefill>,
     rng: Mt19937,
     seed: u32,
     params: SampleParams,
@@ -127,16 +136,14 @@ impl<'w> Run<'w> {
         // A cold request takes over the decoder. Older parked conversations
         // still own their host buffers and can be resumed by later requests.
         let (mut cold, mut cold_park) = (None, None);
-        let mut keep = (
-            spec::Config::CKPT_EVERY,
-            spec::Config::CKPT_GEN,
-            shop.opt.park,
-        );
-        if !req.cache_prompt {
+        let mut keep = (spec::Config::CKPT_EVERY, spec::Config::CKPT_GEN, shop.park);
+        if req.side().is_some() {
+            keep = (0, 0, 0);
+        } else if !req.cache_prompt {
             let mut stats = Box::<spec::Stats>::default();
             if let Err(e) = shop
                 .sess
-                .park_live_with_stats(shop.dec, shop.opt.park, &mut stats)
+                .park_live_with_stats(shop.dec, shop.park, &mut stats)
             {
                 return Start::fatal(sink, Failure::Internal(format!("parking: {e}")));
             }
@@ -180,15 +187,24 @@ impl<'w> Run<'w> {
             s.prompt_total += req.prompt.len() as u64;
         });
         let hud = shop.opt.hud.clone();
+        let checkpoint = match snapshot::restore(shop, &req) {
+            Ok(status) => status,
+            Err(e) => return Start::fatal(sink, failure(e)),
+        };
         let inputs = Held::new(Inputs { req, cancel, rows });
         // SAFETY: `inputs` goes into the `Run` below, behind everything that borrows from it
         let inp: &'w Inputs = unsafe { inputs.get() };
         let mut run = Box::new(Run {
+            h20: None,
+            checkpoint,
+            swarm_pair: inp.req.swarm_pair.as_deref().copied(),
+            sibling_rounds: 0,
             gen_: None,
             cells: Held::new(tower::cells(&inp.req.images, &inp.rows)),
             second: None,
             inputs,
             sink: Some(sink),
+            prefill: None,
             rng: Mt19937::new(seed),
             seed,
             params,
@@ -224,12 +240,43 @@ impl<'w> Run<'w> {
         let (inp, cells): (&'w Inputs, &'w Vec<ImageCells<'w>>) =
             unsafe { (self.inputs.get(), self.cells.get()) };
         let sess = self.cold.as_mut().unwrap_or(&mut *shop.sess);
+        if self.first.is_some() {
+            // the forced close of a spent thinking budget: the same request, not a new one
+            sess.continue_swarm();
+        } else {
+            sess.set_swarm(inp.req.swarm.as_deref().cloned());
+        }
         if let Some(t) = opt.turn_start {
             sess.set_headers(&header_marks(prompt, t, opt.system_role));
+            if inp.req.scope.is_some() {
+                // A cold replay must split at the same fork as the resident
+                // prompt. Keep the final header split on both paths. Neither
+                // cold nor private requests publish intermediate checkpoints.
+                // Leave room for a short edit to the end of the user turn.
+                // A fork too close to the header misses such rewrites and
+                // forces a restore from a distant periodic checkpoint.
+                const TAIL: usize = 32;
+                let mut turns = prompt.iter().enumerate().rev().filter(|&(_, &id)| id == t);
+                if let Some((at, _)) = turns.next() {
+                    if !inp.req.cache_prompt
+                        && let Some((prior, _)) = turns.next()
+                    {
+                        sess.side_boundary(prior.saturating_sub(TAIL));
+                    }
+                    sess.side_boundary(at.saturating_sub(TAIL));
+                }
+            }
+        }
+        if inp.req.match_prefill {
+            sess.match_prefill();
         }
         let cfg = Settings {
             n,
-            depth: opt.depth,
+            depth: if inp.req.side().is_some() {
+                spec::Depth::Off
+            } else {
+                opt.depth
+            },
             params: self.params,
             eog: shop.eog,
             first_logits: false,
@@ -240,13 +287,25 @@ impl<'w> Run<'w> {
             park: self.keep.2,
             cancel: Some(&*inp.cancel),
             round_log: shop.round_log.is_some(),
-            suffix: opt.suffix,
+            suffix: if inp.req.side().is_some() {
+                None
+            } else {
+                opt.suffix
+            },
             images: cells,
         };
-        self.gen_ = Some(match beside {
+        let mut generation = match beside {
             Some(o) => Gen::start_beside(shop.w, shop.dec, sess, o, prompt, cfg)?,
             None => Gen::start(shop.w, shop.dec, sess, prompt, cfg)?,
-        });
+        };
+        if let Some(token) = inp.req.scope.as_ref().and_then(|s| s.tool_start) {
+            generation.exclude_side_tool(token);
+        }
+        if self.first.is_none() {
+            let sink = self.sink.as_deref_mut().unwrap();
+            self.prefill = Some(Prefill::start(&generation, prompt.len(), sink));
+        }
+        self.gen_ = Some(generation);
         Ok(())
     }
 
@@ -258,12 +317,13 @@ impl<'w> Run<'w> {
     /// its own session, if it has one.
     pub(super) fn with<R>(
         &mut self,
-        f: impl FnOnce(&mut Gen<'w>, &mut Hooks<'_>, Option<&mut Session>) -> R,
-    ) -> R {
+        f: impl FnOnce(&mut Gen<'w>, &mut Hooks<'_>, Option<&mut Session>) -> gpu::Result<R>,
+    ) -> gpu::Result<R> {
         let Run {
             gen_,
             rng,
             sink,
+            prefill,
             track,
             think,
             sink_stopped,
@@ -272,9 +332,12 @@ impl<'w> Run<'w> {
             hud,
             ..
         } = self;
-        let sink = sink.as_mut().unwrap();
+        let sink = sink.as_deref_mut().unwrap();
         let thinking = first.is_none();
         let mut on = |t: &[u32]| {
+            if let Some(p) = prefill.take() {
+                p.finish(sink);
+            }
             // the HUD's decode counter (TODO U1): every token group the engine hands out
             crate::hud::update(hud, |s| {
                 s.phase = crate::hud::Phase::Decode;
@@ -296,7 +359,12 @@ impl<'w> Run<'w> {
             tamper: None,
             on_tokens: Some(&mut on),
         };
-        f(gen_.as_mut().unwrap(), &mut h, cold.as_mut())
+        let g = gen_.as_mut().unwrap();
+        let result = f(g, &mut h, cold.as_mut())?;
+        if let Some(p) = prefill {
+            p.advance(g, sink);
+        }
+        Ok(result)
     }
 
     /// The generation is over: `true` = the job is answered; `false` = its second generation has
@@ -339,79 +407,11 @@ impl<'w> Run<'w> {
             }
             _ => {}
         }
+        if !cancelled() && !g.cancelled && !self.sink_stopped && self.second.is_none() {
+            snapshot::save(shop, &inp.req, &mut self.checkpoint)?;
+        }
         self.report(shop, g, other.is_some());
         Ok(true)
-    }
-
-    /// Answers the job with `g`'s statistics.
-    fn report(&mut self, shop: &mut Shop<'w, '_, '_>, mut g: Generated, shared: bool) {
-        // SAFETY: `self.inputs` is alive
-        let req = &unsafe { self.inputs.get() }.req;
-        let dec = &mut *shop.dec;
-        // blocks promoted into the slot cache during this request (a failed read leaves it unknown)
-        let promoted = match (dec.kv_hot().is_some(), dec.slot_promotions()) {
-            (true, Ok(p)) => {
-                let d = [0, 1].map(|g| p[g].saturating_sub(shop.promoted_last[g]));
-                shop.promoted_last = p;
-                Some(d)
-            }
-            _ => None,
-        };
-        let (tier, tier0) = (dec.tier_acc(), self.tier0);
-        if let Some(mut cold) = self.cold_park.take() {
-            // The cold reset preceded both stages of generation.
-            std::mem::swap(&mut g.stats.cache_events, &mut cold.cache_events);
-            g.stats.append_cache(&mut cold);
-        }
-        if let Some(f) = shop.round_log.as_mut() {
-            write_rounds(f, &req.prompt, self.seed, &g);
-        }
-        let s = &mut g.stats;
-        let session = SessionTimes {
-            resume: s.resume.as_str(),
-            ckpt_n: s.ckpts,
-            ckpt_s: s.ckpt_s,
-            flip_n: tier.flips - tier0.flips,
-            flip_s: tier.flip_s - tier0.flip_s,
-            tier_s: tier.tier_s - tier0.tier_s,
-            pre_resume_s: s.pre_resume_s,
-            pre_short_s: s.pre_short_s,
-            pre_join_s: s.pre_join_s,
-            park_refused: s.park_refused,
-            cache_events: std::mem::take(&mut s.cache_events),
-            cache_memory: Some(shop.sess.cache_memory(dec)),
-            evicted_n: s.evicted,
-            thinned_n: s.thinned,
-            // the counters are the sequence's: no difference across a switch or beside a second job
-            slot_promotions: promoted.filter(|_| !s.switched && !shared),
-            seq: s.seq,
-            switched: s.switched,
-            switch_s: s.switch_s,
-        };
-        if session.park_refused || s.evicted > 0 {
-            eprintln!(
-                "engine: sessions: the live sequence {}, {} parked released, {} checkpoints thinned",
-                if session.park_refused {
-                    "found no room and is lost"
-                } else {
-                    "was parked"
-                },
-                s.evicted,
-                s.thinned
-            );
-        }
-        let mut st = gen_stats(&g, req, shop.load_s, self.t_req, self.image, session);
-        st.queue_s = self.queue_s;
-        crate::hud::update(&self.hud, |s| {
-            s.phase = crate::hud::Phase::Idle;
-            s.req_max = 0;
-            s.req_tokens = 0;
-            s.req_prompt = 0;
-            s.requests_done += 1;
-            s.last_request = Some(st.clone());
-        });
-        self.sink.take().unwrap().finish(Ok(st));
-        shop.load_s = 0.0;
     }
 
     /// Answers the job with a failure of the engine.
@@ -419,7 +419,9 @@ impl<'w> Run<'w> {
         crate::hud::update(&self.hud, |s| {
             s.phase = crate::hud::Phase::Error;
             s.error = Some(match f {
-                Failure::Internal(m) | Failure::Unavailable(m) => m.clone(),
+                Failure::Internal(m) | Failure::Unavailable(m) | Failure::SideCheckpoint(m) => {
+                    m.clone()
+                }
             });
             s.requests_failed += 1;
         });
@@ -427,9 +429,4 @@ impl<'w> Run<'w> {
             s.finish(Err(f.clone()));
         }
     }
-}
-
-/// What a finished job without a generation reports.
-pub(super) fn nothing(job: Job) {
-    job.sink.finish(Ok(GenStats::default()));
 }

@@ -14,7 +14,7 @@ workload in its JSONL block (`run.workloads`). Sampling is always the protocol's
 
 ## Populated depth (one user message, thinking at the template default `high`)
 
-Rendered prompt tokens, from `amd-engine render` and the server's own count (`--test http bench_workloads`):
+Rendered prompt tokens, from `crimson render` and the server's own count (`--test http bench_workloads`):
 
 | Name | Tokens | Source |
 | --- | ---: | --- |

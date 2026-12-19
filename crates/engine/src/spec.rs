@@ -41,8 +41,13 @@ pub use depth::Depth;
 mod accept;
 pub use accept::{Verdict, column_draws, commit_draws, verdict};
 mod session;
+mod side;
+#[cfg(feature = "probe4")]
+pub use side::GroupTrace;
+pub use side::{SideError, SideStart};
 mod shelf;
 pub mod suffix;
+pub mod swarm;
 pub use session::{ParkOutcome, Session};
 use session::{SWAP_MIN, checkpoint};
 use timeline::{Probe, Side};

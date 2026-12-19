@@ -34,10 +34,15 @@ mod commit;
 mod config;
 mod scratch;
 mod seat;
+mod side;
 pub use ckpt::*;
 pub use config::seq_room;
+pub use side::SideLease;
 mod build;
+pub use build::text_buffers;
 mod debug;
+#[cfg(feature = "qsa-trace")]
+pub mod qsa_trace;
 pub use debug::Snapshots;
 use debug::{SNAP_IQ, SNAP_IQ_BYTES, SNAP_SEL, SNAP_SEL_BYTES};
 mod experts;
@@ -154,9 +159,13 @@ struct Scratch {
 
 /// Device addresses of the MTP block (`blk.40` + `nextn.*`) and its own attention cache.
 struct Mtp {
-    /// False on the `qwen35moe` path (no `blk.40` in the file): every address below is 0 and the
-    /// draft entry points refuse ([`Decoder::draft`], `mtp_debug`).
+    /// False on the `qwen35moe` path (no `blk.40` in the file): the draft entry points refuse
+    /// ([`Decoder::draft`], `mtp_debug`).
     present: bool,
+    weights: Option<MtpWeights>,
+    cache: AttnCache,
+}
+struct MtpWeights {
     eh_ty: GgmlType,
     eh: u64,
     eh_rb: u64,
@@ -167,7 +176,6 @@ struct Mtp {
     attn: AttnW,
     moe: MoeW,
     head: MixerW,
-    cache: AttnCache,
 }
 
 pub struct Decoder<'g> {
@@ -220,6 +228,8 @@ pub struct Decoder<'g> {
     skip: String,
     /// Debug: per-layer residual and indexer selection copies ([`Decoder::enable_snapshots`]).
     snap: Option<Buffer>,
+    #[cfg(feature = "qsa-trace")]
+    qsa: Option<qsa_trace::Dump>,
     /// (kernel family, first dispatch index) in recording order.
     sections: Vec<(&'static str, usize)>,
     /// The residual buffer that holds `h_nextn` after a step.
@@ -366,17 +376,12 @@ impl<'g> Decoder<'g> {
         self.pair_idle.clear();
         self.seats_free();
         self.elog_destroy();
+        self.free_debug_buffers();
         g.free(self.step);
         if let Some(b) = self.mpos.take() {
             g.free(b);
         }
         g.free(self.wscratch.buffer);
-        if let Some(b) = self.snap.take() {
-            g.free(b);
-        }
-        if let Some(b) = self.pf_sel.take() {
-            g.free(b);
-        }
         for s in self.slots.drain(..) {
             g.free(s.buf);
         }
@@ -402,20 +407,7 @@ impl<'g> Decoder<'g> {
         {
             g.free(b);
         }
-        let k = self.k;
-        k.mv.destroy(g);
-        k.hc.destroy(g);
-        k.hcf.destroy(g);
-
-        k.gdn.destroy(g);
-        k.moe.destroy(g);
-        k.attn.destroy(g);
-        k.smp.destroy(g);
-        k.ple.destroy(g);
-        k.plain.destroy(g);
-        k.dense.destroy(g);
-        g.destroy_kernel(k.mtp_in);
-        g.destroy_kernel(k.gather);
+        self.k.destroy(g);
     }
 }
 

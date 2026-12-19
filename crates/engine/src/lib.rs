@@ -7,7 +7,12 @@
 //! - a CPU reference function in plain f64/f32 built on the bit-exact `quant` dequantisers,
 //! - an `#[ignore]`d GPU test that compares both on real model weights with a stated tolerance.
 
+#[cfg(not(test))]
+#[macro_use(eprintln)]
+extern crate stdio;
+
 pub mod attn;
+pub mod budget;
 pub mod decode;
 pub mod dense;
 pub mod gdn;
@@ -16,6 +21,7 @@ pub mod hc;
 pub mod lora;
 pub mod matvec;
 pub mod moe;
+mod pending;
 pub mod plain;
 pub mod ple;
 mod ple_embed;

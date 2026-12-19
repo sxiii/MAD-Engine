@@ -12,11 +12,11 @@ Every token file has one more token than positions are scored (the last one is o
 Sets (refs/q91b/sets.txt): name corpus first count mode; mode steps = the engine feeds 0..first by single
 steps, prefill = by prefill chunks (as a prompt is served).
 """
-import json, os, subprocess, sys
+import json, os, subprocess
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, "refs/q91b")
-CLI = os.path.join(ROOT, "target/release/amd-engine")
+CLI = os.path.join(ROOT, "target/release/crimson")
 # The corpora were first cut at be1d63d (2026-12-07, TODO 9.1b); that history is gone — the public
 # repo starts at 9eec06a (2026-12-08). The closest fixed snapshot of the same day, so the rebuild is
 # byte-identical to the 9.1b corpora unless decode.rs or the agent's files moved in between.

@@ -6,6 +6,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 pub struct Options {
+    /// Last load hit the device or host budget. Cleared on the next successful load.
+    pub(crate) load_refused: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    pub(crate) shutdown: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    pub(crate) snapshot: Option<super::snapshot::Snapshot>,
+    pub resources: crate::engine_worker::resources::Shared,
+    pub worker_epoch: std::sync::Arc<std::sync::atomic::AtomicU64>,
     pub chunk: std::sync::Arc<std::sync::atomic::AtomicU32>,
     /// Cells of a sequence: up to 131072 on the card or 262144 (tiered K/V cache) — with several resident
     /// sequences what each of them has (`engine::decode::seq_room`).
@@ -40,8 +46,11 @@ pub struct Options {
     pub host_expert_layers: usize,
     /// LoRA adapter GGUF applied on top of the model (`--lora`); `None` = the plain model.
     pub lora: Option<std::path::PathBuf>,
+    pub placement: super::placement::Placement,
     /// Append one JSON line per generation round to this file (TODO B6); `None` = off.
     pub round_log: Option<std::path::PathBuf>,
+    /// Parity tests only: the token IDs of every answer, which are its text.
+    pub token_log: Option<std::path::PathBuf>,
     /// Write the expert-heat profile (pick counts per layer and expert, sampled every 8th window)
     /// to this file at shutdown; `None` = off.
     pub expert_heat: Option<std::path::PathBuf>,
@@ -57,11 +66,23 @@ pub struct Options {
 }
 
 impl Options {
+    pub(crate) fn side_enabled(&self) -> bool {
+        self.seqs == 1
+            && self.kv_q8
+            && self.vision.is_none()
+            && std::env::var("AMD_H20_SIDE").as_deref() == Ok("1")
+    }
+
     /// The measured serving configuration (TODO 6.6 / 7.7): 131072 cells in Q8_0, depth 2 with the
     /// margin gate 0.5 / 1, shortlist 40,960.
     pub fn serving() -> Options {
         Options {
+            snapshot: None,
+            shutdown: Default::default(),
             chunk: Default::default(),
+            resources: Default::default(),
+            worker_epoch: Default::default(),
+            load_refused: Default::default(),
             ctx: 131072,
             hot: engine::attn::kv_hot(131072, true),
             seqs: 1,
@@ -77,7 +98,9 @@ impl Options {
             host_cache_budget: None,
             host_expert_layers: 0,
             lora: None,
+            placement: Default::default(),
             round_log: None,
+            token_log: None,
             expert_heat: None,
             vision: None,
             turn_start: None,

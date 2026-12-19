@@ -19,16 +19,7 @@ impl<'g> Decoder<'g> {
     pub(super) fn mtp_absent(ctx: u32) -> Mtp {
         Mtp {
             present: false,
-            eh_ty: GgmlType::F32,
-            eh: 0,
-            eh_rb: 0,
-            enorm: 0,
-            hnorm: 0,
-            hc_attn: MixerW::absent(),
-            hc_ffn: MixerW::absent(),
-            attn: AttnW::absent(),
-            moe: MoeW::absent(),
-            head: MixerW::absent(),
+            weights: None,
             cache: AttnCache::plain(ctx, 0, false),
         }
     }

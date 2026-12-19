@@ -7,10 +7,11 @@ Tested on 3 models - "Normal" Qwen4-35B-A3B-UD (Unsloth), as well as Obliterated
 
 Number close to ~475 tok/s peak (!) and ~270-370 tok/s stable on tests and actual use (depending on the use-case, context window and settings). My local Qwen4 model is continuing on work and improvement on itself at this pace. Crazy! The latest versions include a lot of changes from "normal" Qwen4-35B-A3B model as well as Qwen4-35B-A3B-ABLITERATED-IQ4_XS and heretic versions. It works well with both "normal" Qwen4 (Unsloth) and Abliterated one. Tried the same quants. Context windows up to 1M tokens tested. On contexts of 300K and above you got results close to 300 tokens/s instead of 400; however I've seen highest peak speeds at 1M context.
 
-RX 7900 XTX · F16 prefill with 2,048-token chunks · December 12, 2026 · [Benchmark settings and results](docs/benchmarks.md)
+**332 tokens/s** median decode on a 19,505-token prompt with the default build on a
+24 GB RX 7900 XTX. [See the setup, cold timings and vision results](docs/benchmarks.md).
+Support for [other Radeon cards](docs/setup.md#smaller-rdna3-cards) is experimental.
 
-The server selects 2,048 tokens on this card when F16 prefill fits in memory.
-Otherwise it uses 1,024 unless you set `PF_MAX_TOK`.
+## Harness
 
 Most of the commits in this repo are made with this engine & qwen4 itself, while ideas for improvement came from original author, me, and also AI itself. Originally this is a fork of [AMD-XTX-Qwen4-Engine](https://github.com/Maggus407/AMD-XTX-Qwen4-Engine). This repo adds more interesting name, as well as TUI, and some extra things.
 
@@ -355,10 +356,13 @@ For any other folder, or to choose between multiple copies, set `AMD_ENGINE_MODE
 before running the quick start. Replace `/path/to` with your directory.
 
 ```sh
-export AMD_ENGINE_MODEL="/path/to/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf"
+git clone https://github.com/Maggus407/Crimson.git
+cd Crimson
+cargo build --release --locked -p server -p cli
+cd target/release
 ```
 
-For one command, `--model FILE` takes priority over `AMD_ENGINE_MODEL`. Either setting skips the automatic search.
+</details>
 
 ## Quick start
 

@@ -26,10 +26,10 @@ pub fn dispatch(
 ) -> Result<Opened, String> {
     // the table resolves before the model, as it always did
     model::ngram::resolve(ngram_table.clone().map(Into::into)).map_err(|e| e.to_string())?;
-    let path = match model {
-        Some(p) => p,
-        None => model::gguf::locate::find_model().map(|p| p.display().to_string())?,
-    };
+    // directory discovery as the q4 path always had it: a scanned pair beats a missing exact name
+    let path = model::resolve_model(model.map(Into::into))?
+        .display()
+        .to_string();
     let head = model::gguf::Model::open(&path).map_err(|e| format!("cannot open {path}: {e}"))?;
     if head.kv_str("general.architecture").ok() != Some("qwen35moe") {
         let (w, m) = crate::ngram::load(Some(path.clone()), ngram_table, mtp_q4k)?;

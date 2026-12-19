@@ -19,6 +19,8 @@ pub mod ple;
 
 mod config;
 pub use config::*;
+mod discover;
+pub use discover::{default_model, model_source, resolve_model};
 pub mod draft;
 mod load;
 pub mod qwen35;

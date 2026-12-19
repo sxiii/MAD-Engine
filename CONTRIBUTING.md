@@ -7,8 +7,8 @@ cards are useful, especially when testing experimental host expert placement.
 
 Please include:
 
-- the output of `amd-engine-server --list-devices` and `amd-engine info`,
-- the commit from `amd-engine-server --version`, kernel and distribution,
+- the output of `crimson-server --list-devices` and `crimson info`,
+- the commit from `crimson-server --version`, kernel and distribution,
 - the GPU load line with the Vulkan driver, Mesa and build-time glslang versions,
 - the command and the complete message; for a failed load, the VRAM in use before it
   (`cat /sys/class/drm/card*/device/mem_info_vram_used`),
@@ -34,6 +34,9 @@ against individual steps, including rejected drafts. Expect zero differences.
 Report the first failing check and the environment above. Stop after a GPU reset.
 
 ## Changes
+
+- [Offline Radeon checks](tools/ci/README.md) validate SPIR-V and compile the tuning grid
+  on simulated Navi 31 and Navi 33 profiles. CI also reports experimental GFX1201 results.
 
 - `./check.sh` must pass: file length (`tools/lint-lines.sh`), module reachability
   (`tools/lint-mods.sh`), the server's options in the shell scripts (`tools/lint-server-flags.py`),

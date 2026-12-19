@@ -1,0 +1,296 @@
+mod options;
+use options::Flags;
+mod report;
+use std::sync::atomic::Ordering;
+mod settings;
+use crate::{args, profile};
+
+use crate::api::{App, router};
+use crate::engine_worker;
+use std::sync::{Arc, atomic::AtomicBool};
+
+pub fn die(msg: String) -> ! {
+    eprintln!("crimson-server: {msg}");
+    std::process::exit(2)
+}
+
+/// Shared CLI bootstrap. As in the standalone server, invalid options
+/// terminate the command. No listener is created here.
+pub fn start(a: Vec<String>) -> Option<(String, axum::Router, std::thread::JoinHandle<()>)> {
+    start_native(a, None)
+}
+
+/// The optional directory comes from the leased local session, never a request.
+pub fn start_native(
+    a: Vec<String>,
+    checkpoint: Option<(std::path::PathBuf, std::fs::File)>,
+) -> Option<(String, axum::Router, std::thread::JoinHandle<()>)> {
+    let (addr, router, worker, _) = start_interruptible(a, checkpoint, Arc::default())?;
+    Some((addr, router, worker))
+}
+
+fn serving(a: &[String]) -> bool {
+    match args::check(a).unwrap_or_else(|e| die(e)) {
+        args::Early::Help => {
+            print!("{}", args::USAGE);
+            return false;
+        }
+        args::Early::Version => {
+            println!("crimson-server {}", env!("ENGINE_VERSION"));
+            return false;
+        }
+        args::Early::ListDevices => {
+            let all = gpu::devices().unwrap_or_else(|e| die(e.to_string()));
+            all.iter().for_each(|d| println!("{d}"));
+            return false;
+        }
+        args::Early::Serve => {}
+    }
+
+    true
+}
+type Worker = std::thread::JoinHandle<()>;
+/// The HUD screen's state, when the process owns a terminal for it.
+type Hud = Option<Arc<std::sync::Mutex<crate::hud::HudState>>>;
+
+pub fn start_interruptible(
+    a: Vec<String>,
+    checkpoint: Option<(std::path::PathBuf, std::fs::File)>,
+    shutdown: Arc<AtomicBool>,
+) -> Option<(String, axum::Router, Worker, Hud)> {
+    let (addr, app, worker, hud) = start_app(a, checkpoint, shutdown)?;
+    Some((addr, router(app), worker, hud))
+}
+
+#[cfg(feature = "probe4")]
+pub fn start_probe_lab(a: Vec<String>) -> Option<(Arc<App>, std::thread::JoinHandle<()>)> {
+    let (_, mut app, worker, _) = start_app(a, None, Arc::default())?;
+    if app.private_scores() {
+        let config = &mut Arc::get_mut(&mut app)?.config;
+        for cap in ["private_group", "raw_pair"] {
+            config["capabilities"][cap] = serde_json::json!(true);
+        }
+    }
+    Some((app, worker))
+}
+
+fn start_app(
+    a: Vec<String>,
+    checkpoint: Option<(std::path::PathBuf, std::fs::File)>,
+    shutdown: Arc<AtomicBool>,
+) -> Option<(String, Arc<App>, Worker, Hud)> {
+    if !serving(&a) || shutdown.load(Ordering::Acquire) {
+        return None;
+    }
+    args::check_prefill_chunk().unwrap_or_else(|e| die(e));
+    let flags = Flags(&a);
+    let arg = |k: &str| flags.arg(k);
+    let flag = |k: &str| flags.flag(k);
+    let addr = flags.address();
+    let mut opt = engine_worker::Options::serving();
+    if let Some(d) = arg("--device") {
+        gpu::select_device(&d);
+    }
+    engine_worker::placement::configure(&mut opt, arg, flag).unwrap_or_else(|e| die(e));
+    let ctx_class = flags.cache(&mut opt);
+    let spec = flags.speculation(&mut opt);
+    opt.shutdown = shutdown.clone();
+    let resident = flags.resources(&mut opt);
+    if shutdown.load(Ordering::Acquire) {
+        return None;
+    }
+    let vision = flags.images(&mut opt);
+    if shutdown.load(Ordering::Acquire) {
+        return None;
+    }
+    // The control center (TODO U1): a redrawn screen in a terminal; a piped route never sees it.
+    let hud_on = if flag("--no-hud") {
+        false
+    } else if flag("--hud") {
+        true
+    } else {
+        use std::io::IsTerminal;
+        std::io::stdin().is_terminal() && std::io::stdout().is_terminal()
+    };
+    let hud_state = hud_on.then(|| {
+        let config = format!(
+            "ctx {} · kv {} · spec {} · prefill {} · port {}",
+            opt.ctx,
+            if opt.kv_q8 { "q8" } else { "f16" },
+            opt.depth.drafts(),
+            engine::decode::prefill_format().name(),
+            addr.rsplit(':').next().unwrap_or("?"),
+        );
+        Arc::new(std::sync::Mutex::new(crate::hud::HudState {
+            config,
+            ctx: opt.ctx as u64,
+            ..Default::default()
+        }))
+    });
+    opt.hud = hud_state.clone();
+    // qwen35moe (TODO QM3) and qwen4exp in one dispatch: the guard sees the parsed options.
+    let (model_path, head, w, mtp) = crate::q35::dispatch(
+        arg("--model"),
+        arg("--ngram"),
+        flag("--mtp-q4k"),
+        &a,
+        &mut opt,
+    )
+    .unwrap_or_else(|e| die(e));
+    let (tx, rx) = std::sync::mpsc::channel();
+    let loaded = Arc::new(AtomicBool::new(false));
+    let mut app = App::new(&head, opt.ctx as usize, tx, loaded.clone()).unwrap_or_else(|e| die(e));
+    flags.tokenizer(&mut opt, &mut app, &spec);
+    flags.sampling(&mut app);
+    // the online depth cap: every margin policy of this run gains it together
+    if flag("--spec-adaptive") {
+        opt.depth = opt.depth.adaptive(true);
+        if let Some(p) = opt.suffix.as_mut() {
+            p.call_depth = p.call_depth.map(|d| d.adaptive(true));
+        }
+    }
+    // MAD-FWSP (E5): --fwsp off|dry-run|apply + журнал + потолок строк
+    if let Some(o) =
+        crate::fwsp::Options::from_args(&arg).unwrap_or_else(|e| die(format!("--fwsp: {e}")))
+    {
+        eprintln!(
+            "crimson-server: FWSP {} ({} → {}), max rows {}",
+            o.mode.name(),
+            o.plegg.display(),
+            o.journal.display(),
+            o.max_rows
+        );
+        if crate::fwsp::kill_switch_active() {
+            eprintln!("crimson-server: FWSP_AUTO_APPLY=0 — kill-switch активен (apply → dry-run)");
+        }
+        app.fwsp = Some(o);
+    }
+    let (n, shortlist) = (spec.n, spec.shortlist);
+    app.vision = vision;
+    // the control center shows the model it reports and whether the vision projector is on
+    if let Some(state) = &hud_state {
+        let vision_txt = app
+            .vision
+            .as_ref()
+            .map(|_| "mmproj on".to_string())
+            .unwrap_or_else(|| "off".into());
+        crate::hud::update(&Some(state.clone()), |s| {
+            s.model = app.model_id.clone();
+            s.vision = vision_txt;
+        });
+    }
+    let special = app.tok.special_ids();
+    let mut config_w = None;
+    if let Some(w) = &w {
+        if flag("--print-plan") {
+            engine_worker::placement::print(w, &opt, &special, arg("--heap-snapshot"))
+                .unwrap_or_else(|e| die(e));
+            return None;
+        }
+        app.placement = opt.placement.report.clone();
+        let effective = if opt.shortlist == 0 {
+            0
+        } else {
+            engine::decode::Decoder::shortlist_static_len(
+                &engine::spec::shortlist_ids(&special, opt.shortlist),
+                engine::spec::SHORTLIST_RING,
+            )
+            .unwrap_or_else(|e| die(format!("--shortlist {shortlist} failed validation. {e}")))
+        };
+        if effective != opt.shortlist {
+            eprintln!("crimson-server: --shortlist {shortlist} uses {effective} static tokens");
+        }
+        let persist = checkpoint.is_some() && engine_worker::snapshot::supported(&opt);
+        let report = report::Resolved {
+            n,
+            ctx_class,
+            resident,
+            effective,
+            mtp: mtp.unwrap_or(model::verify::MtpRevision::Unknown),
+        };
+        if !report.configure(&flags, &addr, w, &opt, &mut app) {
+            return None;
+        }
+        if shutdown.load(Ordering::Acquire) {
+            return None;
+        }
+        if let Some((dir, lease)) = checkpoint {
+            if persist {
+                match engine_worker::snapshot::Snapshot::new(dir, lease, &app.config, w) {
+                    Ok(snapshot) => opt.snapshot = Some(snapshot),
+                    Err(e) => eprintln!("engine: cannot identify checkpoint build: {e}"),
+                }
+            }
+            app.config["native_checkpoint"] = serde_json::json!(opt.snapshot.is_some());
+        }
+        config_w = Some(w.clone());
+    } else {
+        // qwen35moe: no placement, no shortlist, no MTP block; the config reports what runs.
+        let exe = std::env::current_exe().ok();
+        app.config = serde_json::json!({
+            "profile": "qwen35moe",
+            "ngram": serde_json::Value::Null,
+            "mtp_block": serde_json::Value::Null,
+            "mtp_active": false,
+            "mmproj": false,
+            "reasoning_budget": app.reasoning_budget,
+            "no_tools_note": app.no_tools_note,
+            "stream_whole": app.stream_whole,
+            "kv": if opt.kv_q8 { "q8_0" } else { "f16" },
+            "seqs": opt.seqs,
+            "host_expert_layers": 0,
+            "ctx": ctx_class,
+            "seq_ctx": opt.ctx,
+            "kv_hot": opt.hot,
+            "spec_depth": 0,
+            "spec_adaptive": opt.depth.is_adaptive(),
+            "shortlist": 0,
+            "prefill_chunk_tokens": engine::decode::pf_max(),
+            "prefill_format": engine::decode::prefill_format().name(),
+            "park": opt.park,
+            "park_budget_bytes": opt.park_budget,
+            "host_cache_budget_bytes": opt.host_cache_budget,
+            "resident_host_kv_bytes": resident,
+            "idle_unload_s": opt.idle.map(|d| d.as_secs()),
+            "round_log": opt.round_log.as_ref().map(|_| true),
+            "expert_heat": opt.expert_heat.as_ref().map(|_| true),
+            "alias": app.model_id,
+            "binary": exe.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy()),
+        });
+        if flag("--print-config") {
+            println!("{}", serde_json::to_string_pretty(&app.config).unwrap());
+            return None;
+        }
+    }
+    if shutdown.load(Ordering::Acquire) {
+        return None;
+    }
+    gpu::validate_device().unwrap_or_else(|e| die(e.to_string()));
+    let stopped = app.stopped.clone();
+    let eog = app.eog.clone();
+    opt.turn_start = app.tok.token_id("<think>");
+    opt.system_role = match app.tok.encode("system", false)[..] {
+        [id] => Some(id),
+        _ => None,
+    };
+    let worker = std::thread::Builder::new()
+        .name("engine".into())
+        .spawn(move || {
+            crate::q35::spawn(config_w, rx, model_path, eog, special, opt, loaded, stopped)
+        })
+        .unwrap_or_else(|e| die(format!("cannot start engine worker: {e}")));
+
+    Some((addr, Arc::new(app), worker, hud_state))
+}
+
+#[test]
+fn cancelled_before_model_lookup() {
+    assert!(
+        start_interruptible(
+            vec!["--model".into(), "missing".into()],
+            None,
+            Arc::new(AtomicBool::new(true))
+        )
+        .is_none()
+    );
+}

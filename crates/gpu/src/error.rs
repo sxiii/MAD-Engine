@@ -33,6 +33,8 @@ pub enum Error {
     Shader(String),
     /// Reading the data of an upload failed.
     Io(String),
+    /// A caller abandoned a staged upload. Earlier copies have been drained.
+    Cancelled,
     /// The card is lost to this process ([`lost`], with the reason): nothing more is submitted from it.
     DeviceLost(String),
 }
@@ -91,14 +93,16 @@ impl fmt::Display for Error {
             Error::NoMemoryType(h) => write!(f, "no memory type for heap {h:?}"),
             Error::OutOfBudget { heap, need, free } => write!(
                 f,
-                "heap {heap:?}: need {:.3} GiB, only {:.3} GiB free in the budget",
+                "heap {heap:?}: need {:.3} GiB, only {:.3} GiB free in the budget, short {} bytes",
                 gib(*need),
-                gib(*free)
+                gib(*free),
+                need.saturating_sub(*free)
             ),
             Error::ArenaFull { need, left } => {
                 write!(f, "arena full: need {need} B, {left} B left")
             }
             Error::Shader(e) => write!(f, "bad shader: {e}"),
+            Error::Cancelled => write!(f, "upload cancelled"),
             Error::Io(e) => write!(f, "io: {e}"),
             Error::DeviceLost(why) => write!(f, "device lost: {why}"),
         }

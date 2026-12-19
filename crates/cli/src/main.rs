@@ -1,27 +1,58 @@
-//! amd-engine developer CLI: what the model file says, without the GPU (`USAGE`).
-use std::io::Read;
+//! crimson developer CLI: what the model file says, without the GPU (`USAGE`).
+#[macro_use]
+extern crate stdio;
+
+use std::io::{IsTerminal, Read};
+mod companion;
+mod storage;
 
 const USAGE: &str = "\
-amd-engine: look at the model file (no GPU involved)
+Crimson local inference and coding agent
 
-  amd-engine [--model FILE] [--ngram FILE] quant-check   check the model and host table
-  amd-engine [--model FILE] [--ngram FILE] info          the model's configuration
-  amd-engine [--model FILE] tokenize [--special] TEXT token ids of TEXT (TEXT - reads stdin)
-  amd-engine [--model FILE] render < request.json     an OpenAI chat request as the rendered prompt
+  crimson                                             open this folder in the TUI and start or reuse the local engine
+  crimson server [--help]                             run the local inference server only
+  crimson bench-env                                     benchmark environment (optional)
+  crimson bench-endpoint --help                         endpoint benchmark (optional)
+
+  crimson --offline COMMAND                          same result: these commands use no network.
+                                                          Before `agent` it limits the agent to status
+  crimson agent --help                                isolated coding sessions
+  crimson [--model FILE|DIR] [--ngram FILE] quant-check   check the model and host table
+  crimson [--model FILE|DIR] [--ngram FILE] info          the model's configuration
+  crimson [--model FILE|DIR] tokenize [--special] TEXT token ids of TEXT (TEXT - reads stdin)
+  crimson [--model FILE|DIR] render < request.json     an OpenAI chat request as the rendered prompt
                                                           and its token ids
-  amd-engine --help | --version
+  crimson [--model FILE|DIR] storage|doctor|cache list [--json]
+  crimson cache clean [--dry-run|--apply] [--json]     preview unless --apply
+  crimson --help | --version
 
---model FILE      first shard of the model. Defaults to AMD_ENGINE_MODEL or the standard locations.
+--model FILE|DIR  first shard or directory. Default: AMD_ENGINE_MODEL, else look for a compatible
+                  pair in ./models/, the checkout's models/ or ~/.local/share/amd-engine/,
+                  then the original name in ~/Downloads/
 --ngram FILE      host table for info or quant-check (IQ4_NL or BF16). Overrides AMD_ENGINE_NGRAM.
 ";
 
 fn fail(msg: &str) -> ! {
-    eprintln!("amd-engine: {msg}");
+    eprintln!("crimson: {msg}");
     std::process::exit(2)
 }
 
 fn main() {
+    companion::run();
     let mut args: Vec<String> = std::env::args().skip(1).collect();
+    if args.is_empty() && std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
+        return agent::interactive().unwrap_or_else(|e| fail(&format!("{e:#}")));
+    }
+    let offline = args.first().is_some_and(|s| s == "--offline");
+    if offline {
+        args.remove(0);
+    }
+    if args.first().is_some_and(|x| x == "agent") {
+        if offline {
+            args.insert(2.min(args.len()), "--offline".into());
+        }
+        return agent::main(&args[1..]).unwrap_or_else(|e| fail(&format!("{e:#}")));
+    }
     let mut model_arg = None;
     let mut ngram_arg = None;
     while matches!(
@@ -43,12 +74,15 @@ fn main() {
         *slot = Some(std::path::PathBuf::from(args.remove(0)));
     }
     match args.first().map(String::as_str) {
+        Some("storage" | "doctor" | "cache") => {
+            return storage::run(&args, model_arg, ngram_arg).unwrap_or_else(|e| fail(&e));
+        }
         Some("info" | "tokenize" | "render" | "quant-check") => {}
-        Some("--help" | "-h") => return print!("{USAGE}"),
-        Some("--version") => return println!("amd-engine {}", env!("ENGINE_VERSION")),
+        Some("--help" | "-h") => return println!("{}", USAGE.trim_end()),
+        Some("--version") => return println!("crimson {}", env!("ENGINE_VERSION")),
         Some(other) => fail(&format!("unknown command {other:?}; --help lists them")),
         None => {
-            eprint!("{USAGE}");
+            eprintln!("{}", USAGE.trim_end());
             std::process::exit(2)
         }
     }
@@ -63,76 +97,80 @@ fn main() {
         }
         None
     };
-    let model_path = model_arg.unwrap_or_else(|| {
-        model::gguf::locate::find_model().unwrap_or_else(|e| {
-            eprintln!("amd-engine: {e}");
-            std::process::exit(1)
-        })
-    });
-    let cannot = |what: String| -> ! {
-        eprintln!("cannot {what}");
+    let source = model::model_source(model_arg.is_some());
+    let model_path = model::resolve_model(model_arg).unwrap_or_else(|e| {
+        eprintln!("crimson: {e}");
         std::process::exit(1)
+    });
+    eprintln!("crimson: {} via {source}", model_path.display());
+    // qwen35moe (TODO QM3): `model::Weights` cannot describe that architecture, but `info`
+    // still reports its configuration from the GGUF header.
+    if args[0] == "info"
+        && let Ok(m) = model::gguf::Model::open(&model_path)
+        && let Ok(c) = model::Config::from_gguf(&m)
+        && c.arch != model::Arch::Qwen4Exp
+    {
+        {
+            println!("model    {}", model_path.display());
+            println!("arch     {}", c.arch.prefix());
+            println!("name     {}", m.kv_str("general.name").unwrap_or_default());
+            println!("context  trained {}", c.context_train);
+            println!(
+                "layers   {} trunk ({} GDN, {} attention){}",
+                c.n_layer,
+                c.recurrent.iter().filter(|&&r| r).count(),
+                c.recurrent.iter().filter(|&&r| !r).count(),
+                if c.has_mtp() { " + MTP" } else { "" }
+            );
+            println!(
+                "embd     {}  heads {}/{} x {}  experts {} top-{} ff {}",
+                c.n_embd,
+                c.n_head,
+                c.n_head_kv,
+                c.head_dim,
+                c.n_expert,
+                c.n_expert_used,
+                c.expert_ff
+            );
+            println!(
+                "subs     hc:{} ple:{} indexer:{} mtp:{}",
+                c.has_hc(),
+                c.has_ple(),
+                c.has_indexer(),
+                c.has_mtp()
+            );
+            println!("tensors  {}  vocab {}", m.tensors().len(), c.vocab);
+            std::process::exit(0);
+        }
+    }
+    let weights = if args[0] == "quant-check" {
+        let m = model::gguf::Model::open(&model_path).unwrap_or_else(|e| fail(&e.to_string()));
+        let mut count = 0;
+        for diff in m.tensors().iter().filter_map(model::verify::mismatch) {
+            println!("{diff}");
+            count += 1;
+        }
+        println!(
+            "base model: {} tensors, {count} layout mismatches",
+            m.tensors().len()
+        );
+        model::Weights::from_gguf(m, ngram.as_deref(), false)
+    } else {
+        model::Weights::open_with_ngram(&model_path, ngram.as_deref(), false)
     };
-    let open = |p: &std::path::Path| -> model::gguf::Model {
-        model::gguf::Model::open(p).unwrap_or_else(|e| cannot(format!("open model: {e}")))
-    };
+    let w = weights.unwrap_or_else(|e| {
+        eprintln!("cannot open model: {e}");
+        std::process::exit(1)
+    });
+    let model_path = model_path.display();
     match args.first().map(String::as_str) {
         Some("quant-check") => {
-            let m = open(&model_path);
-            let mut count = 0;
-            for diff in m.tensors().iter().filter_map(model::verify::mismatch) {
-                println!("{diff}");
-                count += 1;
-            }
-            println!(
-                "base model: {} tensors, {count} layout mismatches",
-                m.tensors().len()
-            );
-            let w = model::Weights::from_gguf(m, ngram.as_deref(), false)
-                .unwrap_or_else(|e| cannot(format!("open model: {e}")));
             println!("ngram    {}", w.ngram);
             println!("UD-IQ4_XS layout matches. Weight contents and inference were not tested.");
         }
         Some("info") => {
-            let m = open(&model_path);
-            let c = model::Config::from_gguf(&m)
-                .unwrap_or_else(|e| cannot(format!("read config: {e}")));
-            if c.arch != model::Arch::Qwen4Exp {
-                println!("model    {}", model_path.display());
-                println!("arch     {}", c.arch.prefix());
-                println!("name     {}", m.kv_str("general.name").unwrap_or_default());
-                println!("context  trained {}", c.context_train);
-                println!(
-                    "layers   {} trunk ({} GDN, {} attention){}",
-                    c.n_layer,
-                    c.recurrent.iter().filter(|&&r| r).count(),
-                    c.recurrent.iter().filter(|&&r| !r).count(),
-                    if c.has_mtp() { " + MTP" } else { "" }
-                );
-                println!(
-                    "embd     {}  heads {}/{} x {}  experts {} top-{} ff {}",
-                    c.n_embd,
-                    c.n_head,
-                    c.n_head_kv,
-                    c.head_dim,
-                    c.n_expert,
-                    c.n_expert_used,
-                    c.expert_ff
-                );
-                println!(
-                    "subs     hc:{} ple:{} indexer:{} mtp:{}",
-                    c.has_hc(),
-                    c.has_ple(),
-                    c.has_indexer(),
-                    c.has_mtp()
-                );
-                println!("tensors  {}  vocab {}", m.tensors().len(), c.vocab);
-                return;
-            }
-            let w = model::Weights::from_gguf(m, ngram.as_deref(), false)
-                .unwrap_or_else(|e| cannot(format!("open model: {e}")));
             let c = &w.cfg;
-            println!("model    {}", model_path.display());
+            println!("model    {model_path}");
             println!("profile  {}", w.layout.name());
             println!("ngram    {}", w.ngram);
             let census: Vec<String> = model::verify::census(&w.model)
@@ -177,12 +215,10 @@ fn main() {
             } else {
                 text
             };
-            let m = open(&model_path);
-            let tok = tokenizer::Tokenizer::from_gguf(&m).unwrap();
+            let tok = tokenizer::Tokenizer::from_gguf(&w.model).unwrap();
             println!("{:?}", tok.encode(&text, special));
         }
         Some("render") => {
-            let m = open(&model_path);
             let mut s = String::new();
             std::io::stdin().read_to_string(&mut s).unwrap();
             let req: serde_json::Value = serde_json::from_str(&s).expect("request JSON");
@@ -195,7 +231,7 @@ fn main() {
                         std::process::exit(2)
                     })
                 });
-            let t = template::ChatTemplate::from_gguf(&m).unwrap();
+            let t = template::ChatTemplate::from_gguf(&w.model).unwrap();
             let tools = req.get("tools").map(template::normalize_tools);
             let prompt = t
                 .render(
@@ -208,7 +244,7 @@ fn main() {
                     eprintln!("template error: {e}");
                     std::process::exit(2)
                 });
-            let tok = tokenizer::Tokenizer::from_gguf(&m).unwrap();
+            let tok = tokenizer::Tokenizer::from_gguf(&w.model).unwrap();
             let ids = tok.encode(&prompt, true);
             println!("{prompt}\n---\n{} tokens: {ids:?}", ids.len());
         }

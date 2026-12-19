@@ -2,10 +2,11 @@
 //! is one the server knows. The values themselves are read in `main`.
 
 pub const USAGE: &str = "\
-amd-engine-server: Qwen4-35B-A3B (UD-IQ4_XS) on a Radeon RX 7900 XTX behind an OpenAI-compatible endpoint
+crimson server: Qwen4-35B-A3B (UD-IQ4_XS) on a Radeon RX 7900 XTX behind an OpenAI-compatible endpoint
 
-  amd-engine-server [--model FILE] [--model-id NAME] [--host 127.0.0.1] [--port 8090] [--ctx 131072]
+  crimson-server [--model FILE] [--model-id NAME] [--host 127.0.0.1] [--port 8090] [--ctx 131072]
       [--device INDEX|NAME] [--list-devices] [--seqs 1] [--kv-hot N] [--ngram FILE] [--lora FILE]
+      [--host-expert-layers N] [--vram-cap-mib MIB] [--print-config] [--hash-weights]
       [--mmproj FILE [--image-min-tokens 1024] [--image-max-tokens 1024] [--image-strict-max]
       [--vision-reserve 256]]
       [--preload] [--idle-unload SECONDS] [--kv q8|f16] [--spec 2] [--margins 0.5,1[,m3] | --no-margins] [--call-margins 0.5,1,2 | --no-call-margins]
@@ -17,9 +18,10 @@ amd-engine-server: Qwen4-35B-A3B (UD-IQ4_XS) on a Radeon RX 7900 XTX behind an O
       [--fwsp off|dry-run|apply] [--fwsp-journal FILE] [--fwsp-max-rows N]
 
 Model and endpoint
-  --model FILE         first shard of the model (…-00001-of-00002.gguf; the second lies beside it).
-                       Default: AMD_ENGINE_MODEL, else ./models/, the checkout's models/,
-                       ~/.local/share/amd-engine/ or ~/Downloads/
+  --model FILE|DIR     first shard or directory containing one compatible pair. Default:
+                       AMD_ENGINE_MODEL, then ./models/, the checkout's models/,
+                       ~/.local/share/amd-engine/,
+                       then the original filename in ~/Downloads/
   --ngram FILE         replace the host table (IQ4_NL or experimental BF16). Requires both base shards.
   --lora FILE          LoRA adapter GGUF (adapter.type = lora) applied on top of the model: the
                        engine adds scale · B (Aᵀ x) after the attn_output, ssm_out and ffn_down
@@ -54,6 +56,11 @@ Model and endpoint
                        opened as asked and is unverified
   --host-expert-layers N  experimental, store routed experts of the first N trunk layers in RAM
                           (0 to 40, default 0). GPU reads over PCIe can be much slower.
+  --auto-host-experts  choose once on successful load, keep the count across reloads
+  --spill-order IDS    measured permutation of all 40 layer IDs, comma separated
+  --vram-cap-mib MIB   testing only, lower each physical local heap budget
+  --print-plan         print admission JSON, no model upload
+  --heap-snapshot FILE use a saved heap snapshot with --print-plan, no Vulkan access
   --list-devices       print the cards the Vulkan loader offers, and exit
   --mmproj FILE        vision projector: accept images in requests
   --image-min-tokens N, --image-max-tokens N
@@ -67,11 +74,14 @@ Model and endpoint
                        planes, 1 to 1024 GiB. By default only heap headroom limits these buffers.
                        Model pages, token IDs and other process memory are separate.
   --preload            load the model into VRAM at start instead of with the first chat request
+  --offline            refuse to listen on anything but a numeric loopback address. Inference works as
+                       usual. The server never connects to another machine, with or without this
+  --diagnostics        emit per-request JSON counters on stderr (no request content)
   --idle-unload SEC    free the card after SEC seconds without a request (0 disables)
-  --unload-timeout SEC maximum wait for POST /unload (0 or omitted waits indefinitely)
+  --unload-timeout SEC maximum wait for /unload and /sleep (defaults: unlimited and 60 s)
   --alias NAME         the model name in responses (amd-engine)
 
-Sampling defaults, for requests that leave the field out (else the model card's values)
+Sampling defaults, for requests that leave the field out (override the model profile)
   --temp N, --top-p N, --top-k N, --presence-penalty N
 
 Requests (both off by default)
@@ -91,7 +101,7 @@ Generation (the defaults are the measured configuration)
   --spec N             draft tokens per round, 0 to 3 (2)
   --spec-adaptive      cap the draft depth per position by its measured acceptance, probing to recover;
                        like every depth choice it cannot change the produced tokens, only the cost
-  --margins A,B[,C]    acceptance margins of the drafts (0.5,1); --no-margins: none
+  --margins A,B[,C]    finite values matching --spec 2 or 3 (default 0.5,1). --no-margins disables the gate
   --call-margins A,B,C inside tool calls: 3 MTP drafts verified by these margins (0.5,1,2 with --suffix
                        auto); --no-call-margins: the --spec / --margins policy there too
   --suffix auto|K      draft from an earlier occurrence of the last K tokens (auto); --no-suffix: never
@@ -99,6 +109,8 @@ Generation (the defaults are the measured configuration)
                        0 for full vocabulary, otherwise at least 4096. Ignored with --spec 0
   --prefill FORMAT     number format of the prompt pass: f16, dense or split (f16)
   --round-log FILE     append one JSON line per generation round to FILE
+  --test-token-log FILE  parity tests only: append the token IDs of each answer, which can be turned
+                       back into its text. Needs --round-log
   --hud | --no-hud     the control-center screen of the server's own terminal (auto when both stdin
                        and stdout are a terminal, off in a piped route): live tok/s, the session's
                        tokens, the card's telemetry, hotkeys d / g / h / q / x
@@ -107,11 +119,14 @@ Generation (the defaults are the measured configuration)
   --version            the version
 
 Environment
-  AMD_ENGINE_MODEL     path of the model's first shard (see --model)
+  AMD_ENGINE_MODEL     path of the model's first shard or directory (see --model)
   AMD_ENGINE_NGRAM     optional host table, overridden by --ngram
   AMD_ENGINE_DEVICE    the card to open (see --device)
   AMD_ENGINE_BODY_LIMIT_MB   request body limit in MiB (default 128); a large file posts
                        directly, not in client chunks
+  AMD_ENGINE_VRAM_CAP_MIB  test ceiling in MiB, overridden by --vram-cap-mib
+  AMD_ENGINE_DEVICE_KEEP_MIB  allocator headroom in MiB (default 256, minimum 64)
+  PF_F16               prefill format when --prefill is omitted
   PF_MAX_TOK           prompt tokens per prefill chunk, a multiple of 64 up to 2048.
                        Default 2048 on RX 7900 XTX with f16 and enough VRAM, otherwise 1024.
   --prefill-chunk N    PF_MAX_TOK as a command line option; both with different values is an error
@@ -123,10 +138,13 @@ The model is opened at start and loaded into VRAM by the first chat request (--p
 ";
 
 /// Options that take a value.
-const VALUES: [&str; 39] = [
+const VALUES: [&str; 43] = [
     "--fwsp",
     "--fwsp-journal",
     "--fwsp-max-rows",
+    "--heap-snapshot",
+    "--spill-order",
+    "--vram-cap-mib",
     "--ngram",
     "--lora",
     "--park",
@@ -149,6 +167,7 @@ const VALUES: [&str; 39] = [
     "--idle-unload",
     "--unload-timeout",
     "--round-log",
+    "--test-token-log",
     "--expert-heat",
     "--suffix",
     "--prefill",
@@ -165,10 +184,14 @@ const VALUES: [&str; 39] = [
     "--presence-penalty",
 ];
 /// Options without one.
-const FLAGS: [&str; 14] = [
+const FLAGS: [&str; 18] = [
     "--stream-whole",
-    "--print-config",
+    "--offline",
+    "--diagnostics",
+    "--auto-host-experts",
+    "--print-plan",
     "--hash-weights",
+    "--print-config",
     "--image-strict-max",
     "--no-tools-note",
     "--no-margins",
@@ -265,9 +288,23 @@ pub fn address(host: &str, port: &str) -> String {
     }
 }
 
-/// `PF_MAX_TOK` as the engine will read it, checked here so that a wrong value is a message at
+/// Check the prefill and cache overrides before decoder construction to report errors at
 /// start and not a panic at the first request.
 pub fn check_prefill_chunk() -> Result<(), String> {
+    if let Ok(v) = std::env::var("KV_HOT")
+        && !matches!(v.parse::<u32>(),Ok(n) if (engine::attn::HOT_MIN..=262144).contains(&n) && n.is_multiple_of(1024))
+    {
+        return Err(format!(
+            "KV_HOT = {v}: expected a multiple of 1024 from 4096 to 262144"
+        ));
+    }
+    if let Ok(v) = std::env::var("KV_SLOTS")
+        && !matches!(v.parse::<u32>(),Ok(n) if n==0 || (n.is_power_of_two() && (engine::attn::SLOTS_MIN..=131072).contains(&n)))
+    {
+        return Err(format!(
+            "KV_SLOTS = {v}: zero or a power of two from 2048 to 131072"
+        ));
+    }
     let Ok(v) = std::env::var("PF_MAX_TOK") else {
         return Ok(());
     };
@@ -278,6 +315,18 @@ pub fn check_prefill_chunk() -> Result<(), String> {
             "PF_MAX_TOK = {v}: a multiple of 64 from 64 to {max}"
         )),
     }
+}
+
+pub fn check_ring(ctx: u32, q8: bool, explicit: bool) -> Result<(), String> {
+    use engine::attn::AttnCache;
+    if ctx > 131072 && !explicit && std::env::var_os("KV_HOT").is_none() {
+        let n = engine::attn::kv_slots(ctx, 0);
+        let ring = AttnCache::bytes_hot(ctx, q8, engine::attn::HOT_MIN);
+        if ring + AttnCache::slot_bytes(ctx, q8, n) > AttnCache::bytes(131072, true) {
+            return Err(format!("KV_SLOTS = {n}: no room for an automatic hot ring"));
+        }
+    }
+    Ok(())
 }
 
 pub fn kv_format(ctx: u32, explicit: Option<&str>) -> Result<bool, String> {
@@ -300,7 +349,7 @@ pub fn kv_hot(ctx: u32, value: &str) -> Result<u32, String> {
         .ok_or_else(|| format!("--kv-hot {value}: expected a multiple of 1024 from 4096 to 261120"))
 }
 
-/// Validate against the mandatory resident planes before opening the model or device.
+/// Validate against the mandatory resident planes before opening the device.
 pub fn host_cache_budget(gib: &str, resident: u64) -> Result<u64, String> {
     let n = gib
         .parse::<u64>()
@@ -367,6 +416,7 @@ mod tests {
 
     #[test]
     fn known_and_unknown() {
+        assert!(check(&args("--print-config --list-devices")).is_err());
         for bad in [
             "--alias --preload",
             "--port 1 --port 2",

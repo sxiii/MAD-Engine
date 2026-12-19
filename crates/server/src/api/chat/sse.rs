@@ -18,7 +18,8 @@ pub(super) struct StreamOut {
     pub prompt_len: usize,
     pub image_tokens: usize,
     pub include_usage: bool,
-    pub include_timings: bool,
+    /// Merge the content head: off for the private Side protocol, which reads increments.
+    pub head_content: bool,
     /// JSON mode: the content passes through [`json_mode::JsonStream`].
     pub json: bool,
     /// `--stream-whole`.
@@ -36,7 +37,6 @@ pub(super) fn response(o: StreamOut) -> Response {
         started: bool,
         done: bool,
         include_usage: bool,
-        include_timings: bool,
         image_tokens: usize,
         n_calls: usize,
         /// JSON mode: the content passes through this ([`json_mode::JsonStream`]).
@@ -93,11 +93,12 @@ pub(super) fn response(o: StreamOut) -> Response {
         started: false,
         done: false,
         include_usage: o.include_usage,
-        include_timings: o.include_timings,
         image_tokens: o.image_tokens,
         n_calls: 0,
         json: o.json.then(json_mode::JsonStream::new),
-        head: [Some(String::new()), Some(String::new())],
+        // Only the private Side protocol has a known incremental reader; the content head of an
+        // ordinary stream is merged up to `MERGE` characters (the `whole` path).
+        head: [Some(String::new()), o.head_content.then(String::new)],
         whole: o.whole,
         pending: Vec::new(),
         role_sent: false,
@@ -127,6 +128,11 @@ pub(super) fn response(o: StreamOut) -> Response {
             }
         }
         match msg {
+            Some(Msg::Progress(p)) => {
+                let mut chunk = st.delta(json!({}));
+                chunk["prompt_progress"] = prompt_progress(p);
+                out.push(chunk.to_string());
+            }
             Some(Msg::Delta(d)) => {
                 // a later part ends the ones before it
                 let content = !d.content.is_empty();
@@ -167,11 +173,7 @@ pub(super) fn response(o: StreamOut) -> Response {
                 let mut last = st.chunk(json!([{
                     "index": 0, "delta": {}, "finish_reason": finish_reason(&stats, stopped, calls)
                 }]));
-                // the timings blob is ≈ 1.2 KB and some SSE handlers drop a chunk that size:
-                // off unless the stream asks for it (`stream_options.include_timings`)
-                if st.include_timings {
-                    last["timings"] = timings(&stats);
-                }
+                last["timings"] = timings(&stats);
                 out.push(last.to_string());
                 if st.include_usage {
                     let mut u = st.chunk(json!([]));

@@ -39,7 +39,6 @@ declared() {
             dir = f; sub(/\/[^/]*$/, "", dir)
             b = f; sub(/^.*\//, "", b); sub(/\.rs$/, "", b)
             if (b == "lib" || b == "main" || b == "mod") child = dir; else child = dir "/" b
-            next
         }
         match($0, /^[ \t]*(pub(\([^)]*\))?[ \t]+)?mod[ \t]+[A-Za-z0-9_]+[ \t]*[;{]/) {
             # a bare regex rule would not set RSTART / RLENGTH
