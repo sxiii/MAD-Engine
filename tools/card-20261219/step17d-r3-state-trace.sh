@@ -135,52 +135,84 @@ ct = segments(parse("tree"))
 pt = paths("tree")
 print(f"segments: chain {len(ca)} ({[len(s) for s in ca]}), tree {len(ct)} ({[len(s) for s in ct]})")
 for k in range(min(len(ca), len(ct))):
-    A, B = ca[k], ct[k]
+    # join on committed: the arms advance by different amounts per round, so only the
+    # rows that reached the same sequence position are comparable
+    da = {r["committed"]: r for r in ca[k]}
+    db = {r["committed"]: r for r in ct[k]}
+    common = sorted(set(da) & set(db))
+    skipped_a = sorted(set(da) - set(db))
+    skipped_b = sorted(set(db) - set(da))
     first = None
-    for ra, rb in zip(A, B):
-        if ra["committed"] != rb["committed"]:
-            print(f"segment {k}: committed grids misaligned at {ra['committed']} vs {rb['committed']}")
-            break
-        d, cells = diff(ra, rb)
+    for c in common:
+        d, cells = diff(da[c], db[c])
         if d:
-            first = (ra, rb, d, cells)
+            first = (c, da[c], db[c], d, cells)
             break
+    if skipped_a or skipped_b:
+        print(f"segment {k}: {len(skipped_a)} chain-only + {len(skipped_b)} tree-only committed rows "
+              f"(tree-only: {skipped_b[:12]}{'…' if len(skipped_b) > 12 else ''})")
     if first is None:
-        print(f"segment {k}: identical through {A[-1]['committed']} ({len(A)} rounds) — no state divergence")
+        print(f"segment {k}: identical at all {len(common)} common positions through "
+              f"{common[-1] if common else '?'} — no state divergence")
         continue
-    ra, rb, d, cells = first
-    pos = ra["committed"]
-    print(f"segment {k}: FIRST DIVERGENCE at committed {pos} (pos {ra['pos']}, "
-          f"this round tree={ra['tree']}/{rb['tree']}): {', '.join(d)}")
+    c, ra, rb, d, cells = first
+    print(f"segment {k}: FIRST DIVERGENCE at committed {c} (chain round pos {ra['pos']} tree={ra['tree']}, "
+          f"tree round pos {rb['pos']} tree={rb['tree']}): {', '.join(d)}")
     if cells:
         print(f"  differing cells/blocks: {', '.join(cells)}")
-    # boundary-cell raw bytes of the first cache whose plane diverged, both arms
     for i, (x, y) in enumerate(zip(ra["caches"], rb["caches"])):
         if x.get("k") != y.get("k") or x.get("v") != y.get("v"):
             tag = "mtp" if i == len(ra["caches"]) - 1 else f"c{i}"
             for f in ("kraw", "vraw", "rraw"):
-                print(f"  {tag}.{f} chain {x.get(f, '')[:32]}…  tree {y.get(f, '')[:32]}…")
-            break
-    # step words + tkv slots at the divergence round
+                print(f"  {tag}.{f} chain {x.get(f, '')[:48]}  tree {y.get(f, '')[:48]}")
     if ra.get("sw") != rb.get("sw"):
         print(f"  sw    chain {ra['sw']}")
         print(f"  sw    tree  {rb['sw']}")
     else:
         print(f"  sw (both) {rb.get('sw')}")
-    if ra.get("tkv") != rb.get("tkv"):
-        print(f"  tkv0  chain {ra['tkv'][0][:32]}…  tree {rb['tkv'][0][:32]}…")
-        print(f"  tkv1  chain {ra['tkv'][1][:32]}…  tree {rb['tkv'][1][:32]}…")
+    # stash-vs-cell: does the diverging tree arm's cell content equal one of the window-arena
+    # stash slots? offsets within a 4 KiB slot: 0=K head, 544=Q8 V head, 1024=F16 K,
+    # 2048=pooled_x, 3072=raw key; the fix-up reads slot = step word 18 (tree parity)
+    tk = rb.get("tkv") or {}
+    wstash, rstash = (tk.get("w", []), tk.get("r", [])) if isinstance(tk, dict) else ([], [])
+    if wstash:
+        offs = {0: "K0", 544: "Q8V", 1024: "F16K", 2048: "px", 3072: "kraw"}
+        par = int(rb["sw"][18], 16) if len(rb.get("sw", [])) > 18 else 0
+        print(f"  tree host parity v18={par}; window-arena stash:")
+        for sl in (0, 1):
+            shown = " ".join(f"@{o}{offs[o]}:{wstash[sl * 5 + i][:24]}…"
+                             for i, o in enumerate((0, 544, 1024, 2048, 3072)))
+            print(f"    slot{sl}: {shown}")
+        print(f"  resident-arena tkv @0: {rstash[0][:32] if rstash else '?'}… "
+              f"(nonzero => resident aliases window arena)")
+        # automatic match: for each cache whose boundary-cell bytes differ, does the tree arm's
+        # kraw/vraw appear anywhere in the window stash?
+        for i, (x, y) in enumerate(zip(ra["caches"], rb["caches"])):
+            tag = "mtp" if i == len(ra["caches"]) - 1 else f"c{i}"
+            for f in ("kraw", "vraw", "rraw"):
+                if x.get(f) and x[f] != y.get(f):
+                    hits = [f"slot{j // 5}/@{list(offs)[j % 5]}"
+                            for j in range(len(wstash))
+                            if wstash[j] and y.get(f, "").startswith(wstash[j][:24])]
+                    print(f"  {tag}.{f} tree {y.get(f, '')[:48]}  "
+                          f"{'IN STASH: ' + ','.join(hits) if hits else 'not in stash'}")
+    elif ra.get("tkv") != rb.get("tkv"):
+        print(f"  tkv0  chain {ra['tkv'][0][:48]}…  tree {rb['tkv'][0][:48]}…")
+        print(f"  tkv1  chain {ra['tkv'][1][:48]}…  tree {rb['tkv'][1][:48]}…")
     else:
-        print(f"  tkv (both) slot0 {rb['tkv'][0][:32]}… slot1 {rb['tkv'][1][:32]}…")
+        print(f"  tkv (both) slot0 {rb['tkv'][0][:48]}… slot1 {rb['tkv'][1][:48]}…")
+    if rb.get("host"):
+        print(f"  tree host: {rb['host']}")
+        print(f"  chain host: {ra.get('host')}")
     ctx = []
     for (seed, np_), found in sorted(pt.items()):
-        near = {q: v for q, v in sorted(found.items()) if pos - 40 <= q <= pos + 2}
+        near = {q: v for q, v in sorted(found.items()) if c - 40 <= q <= c + 2}
         if near:
             ctx.append(f"seed{seed}/np{np_}: " + " ".join(f"{q}:{v}" for q, v in near.items()))
     for line in ctx:
         print(f"  {line}")
 
-# every [0, 2] in the tree rounds log, with the trace row that first shows divergence after it
+# the rounds leading up to each first divergence: verdicts around the committed boundary
 conv = []
 for (seed, np_), found in sorted(pt.items()):
     conv += [f"seed{seed}/np{np_}@{q}" for q, v in sorted(found.items()) if v == "[0,2]"]

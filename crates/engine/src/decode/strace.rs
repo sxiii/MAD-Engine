@@ -80,13 +80,13 @@ impl<'g> Decoder<'g> {
         let t0 = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_millis());
-        let mut s = format!(r#"{{"t":{t0},"pos":{pos},"committed":{committed},"tree":{tree}}}"#);
+        let mut s = format!(r#"{{"t":{t0},"pos":{pos},"committed":{committed},"tree":{tree}"#);
 
         // the GDN states + conv windows, per layer
         let st = &self.states.buffer;
         let stride = GdnState::BYTES.next_multiple_of(256);
         let n = st.size / stride;
-        s.push_str(r#""states":["#);
+        s.push_str(r#","states":["#);
         for i in 0..n {
             if i > 0 {
                 s.push(',');
@@ -185,18 +185,21 @@ impl<'g> Decoder<'g> {
                     dl(self.gpu, b, c.pooled() + bi * 256, 256, &mut hbuf)?
                 ));
             }
-            // the raw leading bytes of the boundary cell's K/V planes and of its ring slot:
-            // whether the fix-up wrote anything into cell committed-1, and what cell holds
+            // close the pooled blocks, then the raw leading bytes of the boundary cell's K/V
+            // planes and of its ring slot: whether the fix-up wrote anything into cell
+            // committed-1, and what cell holds
+            s.push(']');
             if cells > 0 {
                 let c1 = cells - 1;
+                s.push(',');
                 s.push_str(&format!(
-                    r#"],"kraw":"{}","vraw":"{}","rraw":"{}","#,
+                    r#""kraw":"{}","vraw":"{}","rraw":"{}","#,
                     dl_hex(self.gpu, b, c.k() + c1 * cell, 64, &mut hbuf)?,
                     dl_hex(self.gpu, b, c.v() + c1 * cell, 64, &mut hbuf)?,
                     dl_hex(self.gpu, b, c.ring() + (c1 % 8) * 256, 64, &mut hbuf)?
                 ));
             }
-            s.push_str(r#"],"r":["#);
+            s.push_str(r#""r":["#);
             for j in 0..8u64 {
                 if j > 0 {
                     s.push(',');
@@ -227,20 +230,52 @@ impl<'g> Decoder<'g> {
             ));
         }
 
-        // both 4 KiB tkv slots' leading bytes: whether this round's column 2 stashed the alt
-        // K/V / raw key / pooled block, i.e. whether the fix-up will have anything to read
-        let tkv = self.s.attn.tkv - self.scratch.buffer.addr;
-        s.push_str(r#","tkv":["#);
+        // the tree scratch slots of BOTH arenas: tree windows stash the alt's K/V / raw key /
+        // pooled block into the WINDOW arena (`ws`), while a plain step's fix-up reads the
+        // resident one (`s`) — r2 dumped only the resident one and saw zeros, which the
+        // resident arena never writes. Both arenas now dump both 4 KiB parity slots at the
+        // stash offsets the kernel writes (0 = K plane head, 544 = Q8 V head, 1024 = F16 K,
+        // 2048 = pooled_x, 3072 = raw key) so the analyzer can compare the stash bytes against
+        // the repaired cell offline.
+        s.push_str(r#"],"tkv":{"w":["#);
+        let wtkv = self.ws.attn.tkv - self.wscratch.buffer.addr;
         for slot in 0..2u64 {
-            if slot > 0 {
-                s.push(',');
+            for off in [0u64, 544, 1024, 2048, 3072] {
+                s.push_str(&format!(
+                    "\"{}\",",
+                    dl_hex(self.gpu, &self.wscratch.buffer, wtkv + slot * 4096 + off, 64, &mut hbuf)?
+                ));
             }
-            s.push_str(&format!(
-                "\"{}\"",
-                dl_hex(self.gpu, &self.scratch.buffer, tkv + slot * 4096, 64, &mut hbuf)?
-            ));
         }
-        s.push_str("]}\n");
+        s.pop();
+        s.push_str(r#"],"r":["#);
+        let rtkv = self.s.attn.tkv - self.scratch.buffer.addr;
+        for slot in 0..2u64 {
+            for off in [0u64, 544, 1024, 2048, 3072] {
+                s.push_str(&format!(
+                    "\"{}\",",
+                    dl_hex(self.gpu, &self.scratch.buffer, rtkv + slot * 4096 + off, 64, &mut hbuf)?
+                ));
+            }
+        }
+        // trailing comma trimmed below
+        s.pop();
+        // the host's lazy-commit state at trace time: the round's verdict lands after the trace
+        // (round_end -> accept_path), so this shows the previous round's leftovers — commit is
+        // 0 after a window ran, `awaiting` the columns it left open, `tree_slot` the parity the
+        // next tree window will write. Closes: r array, tkv object, then the host object and root.
+        s.push_str(&format!(
+            r#"]}},"host":{{"commit":{},"commit_tree":{},"commit_path":[{}],"tree_slot":{},"awaiting":{}}}}}\n"#,
+            self.commit,
+            self.commit_tree,
+            self.commit_path
+                .iter()
+                .map(|c| c.to_string())
+                .collect::<Vec<_>>()
+                .join(","),
+            self.tree_slot,
+            self.awaiting
+        ));
 
         std::fs::OpenOptions::new()
             .create(true)
