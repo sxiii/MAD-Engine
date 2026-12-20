@@ -1,6 +1,10 @@
 //! `tool_search`: the way out when the first choice missed. Bounded, and never a loop.
 use super::*;
 
+/// One wider host-side pass (TR12) doubles the tool count up to here when the ranking is
+/// `unclear`. The same bound `Setup` enforces on `--tool-k`.
+const WIDE_K: usize = 64;
+
 impl Router {
     pub(super) fn find(&mut self, scope: &str, a: &Value) -> Result<(Value, Value)> {
         let query = a["query"].as_str().context("missing query")?;
@@ -120,5 +124,69 @@ impl Router {
             out["not_permitted"] = json!(blocked);
         }
         Ok((out, event))
+    }
+    /// The `tool_search` description, and with it a line of the tool block (TR12). When the
+    /// request shows only a selection of the catalog, it says so and names the sources: a
+    /// model that does not know tools are hidden answers that a missing capability does not
+    /// exist. Deterministic, like the rest of the block: counts and source names only, never
+    /// a score, a revision or a clock.
+    pub(super) fn catalog_note(&mut self) -> String {
+        let snap = self.registry.snapshot();
+        let mut count = BTreeMap::<&str, usize>::new();
+        for e in snap.entries.values().filter(|e| !e.native() && !e.manual) {
+            *count.entry(&e.namespace).or_default() += 1;
+        }
+        let list: Vec<_> = count.iter().map(|(k, n)| format!("{k} ({n})")).collect();
+        let sources = list[..list.len().min(24)].join(", ");
+        if sources.is_empty() {
+            return "Find a further tool by what it should do.".into();
+        }
+        if matches!(self.show, Show::Core | Show::Ranked(_)) {
+            let total: usize = count.values().sum();
+            return format!(
+                "Find a further tool by what it should do. The catalog holds {total} tools ({sources}); not all of them are shown here. Search before you conclude that a tool is missing."
+            );
+        }
+        format!("Find a further tool by what it should do. Sources: {sources}.")
+    }
+
+    pub(super) fn ranked(
+        &mut self,
+        snap: &Snapshot,
+        query: &str,
+        mode: Mode,
+        widen: bool,
+    ) -> (Selection, Mode, Option<String>, bool) {
+        let mut access = self.access.clone();
+        // A withdrawn source is gone before ranking. Single tools are filtered below.
+        access
+            .sources
+            .retain(|s| !self.revoked.contains(s) && !self.revoked.contains("*"));
+        let mut ranking = self.ranker.rank(snap, &access, query, mode);
+        ranking.tools.retain(|r| !self.revoked.contains(&r.id));
+        let threshold = (ranking.used == Mode::Adaptive)
+            .then(|| self.ranker.head().map(|h| h.threshold))
+            .flatten();
+        let mut limits = self.limits;
+        if let (Some(_), Some(h)) = (threshold, self.ranker.head()) {
+            limits.k = limits.k.max(h.max_k);
+        }
+        let core = native::core(snap, &self.fixed);
+        let cost = |id: &str| snap.get(id).map_or(0, |e| e.estimate());
+        let mut chosen = select(&ranking, &core, &self.pinned, limits, threshold, cost);
+        // TR12: a ranking that cannot decide gets one more host-side pass, twice as wide,
+        // inside the same budget. Deterministic, and the event records that it happened.
+        // The shadow observer keeps the candidate's own unchanged behaviour.
+        let mut widened = false;
+        if widen && chosen.unclear && limits.k < WIDE_K {
+            let mut wide = limits;
+            wide.k = (limits.k * 2).min(WIDE_K);
+            let alt = select(&ranking, &core, &self.pinned, wide, threshold, cost);
+            if alt.ids.len() > chosen.ids.len() {
+                chosen = alt;
+                widened = true;
+            }
+        }
+        (chosen, ranking.used, ranking.fallback, widened)
     }
 }
