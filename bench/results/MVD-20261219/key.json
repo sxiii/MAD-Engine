@@ -1,0 +1,23 @@
+{
+  "index": "0",
+  "family": "navi31",
+  "pci": "0000:0d:00.0",
+  "device": "AMD Radeon RX 7900 XTX (RADV NAVI31)",
+  "driver": "26.99.99 (109457507)",
+  "mesa": "Mesa 27.0.0-devel (git-a2dd41eb6f)",
+  "uuid": "2627497d-e24b-3556-3dfc-e1f9c11ada87",
+  "power": "high",
+  "model": "9ac1d6d207656af457571f7acd06896f0af1a71c40cd14ea1c99d2c1d2bd1832",
+  "ple": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4",
+  "prompt": "05fefa51a00f3b24b3e379217d7964fc5ad9d7434cc6a6b2946d70c96e631054",
+  "kernels": "bf89e77e5d4986df1c4e82244b90c4bdc4148acdb4f889411c1ff59eb9c2ce04",
+  "build": "a950accfe3a24f6cae395e2ecd1632c67d126598a7bc5815829434b26dff0b3e",
+  "wait": "poll",
+  "attention": "dense-pairs",
+  "manifest": "14af7bf32212ed30203560d79f58a21b8d439c0a3305d7de10cc87aeac8626cb",
+  "screen": "af4ab7c622cd5bf3ce0b880ca357c1c0c095ebe8ffd4f195829c591959c57e33",
+  "runner": "2f5e3befc087724dffb5ccf85e9f896cc5ab4ab4859f1828278a45d1a765de23",
+  "gates": "d3f6e2484aeb145d950073a895dd0b1d1057b39048f43a015821f38d1dec8c78",
+  "metrics": "a8c554f568bddbdfda402953c2fb1142d243b64eb8f4120f77df2aecfcb6d013",
+  "rayon": null
+}

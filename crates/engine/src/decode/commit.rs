@@ -52,6 +52,23 @@ impl<'g> Decoder<'g> {
             n: self.commit,
             last: *path.last().unwrap(),
         };
+        // TODO R3: the head's catch-up steps read the window's token word `k` (the token the head
+        // conditions on at position pos0 + k), which is only the right token on a chain. On a tree
+        // the committed tokens sit at other columns — the conversion commits the alt of column 2,
+        // a full path commits d2 of column 3 — so copy each accepted token onto the word its
+        // catch-up step reads (word k takes column `path[k]`; the words only ever move down, the
+        // path ascends and starts at 0). The next window overwrites every word before it runs,
+        // and no kernel reads them in between.
+        if self.commit > 1 {
+            // SAFETY: the GPU is idle between steps (run waits for completion).
+            let b = unsafe { self.step.bytes_mut() };
+            for k in 1..self.commit as usize {
+                let src = (STEP_WIN_TOK + 4 * self.commit_path[k] as u64) as usize;
+                let dst = (STEP_WIN_TOK + 4 * k as u64) as usize;
+                let tok = u32::from_le_bytes(b[src..src + 4].try_into().unwrap());
+                b[dst..dst + 4].copy_from_slice(&tok.to_le_bytes());
+            }
+        }
     }
 
     /// Commits the accepted columns of the last window into the recurrent state now (GDN states, conv

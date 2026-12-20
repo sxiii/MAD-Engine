@@ -198,6 +198,33 @@ void main() {
         // and the mean of 4 nearly cancelling keys amplified that to ~1e-3 after the norm (measured in the
         // attn test). Each thread reads only entries it wrote itself (this dispatch or earlier steps).
         F16Vol rv = F16Vol(uint64_t(p.ring));
+        // TODO R3: the previous window's conversion commit [0, 2] left d1's raw key in the ring
+        // slot pos0 - 1 (the token that joined the sequence there is the alt). No later column
+        // lands on that slot again — the next window starts at pos0 — so a block pooling it would
+        // keep d1's key forever. This workgroup runs before every column reads or writes the
+        // ring, and the head's dispatch between the windows never touches the scratch: repair
+        // the slot from the alt's stashed key, and re-pool the block the conversion closed
+        // in-window (the alt's position closing one) — pooled[b] is never rewritten once closed.
+        // When the alt's position is one short of a block end, the next window's column 0 closes
+        // that block again and re-pools from the repaired slot on its own.
+        if (p.step.v[3] == 1u && p.step.v[2] == 2u && p.step.v[8] == 0u && p.step.v[9] == 2u) {
+            uint cell = pos0 - p.step.v[2] + 1u;
+            F16Vol ax = F16Vol(uint64_t(p.tkv) + 3072ul);
+            if (i < 128u) p.ring.v[(cell & 7u) * 128u + i] = ax.v[i];
+            memoryBarrierBuffer();
+            if (((cell + 1u) & 3u) == 0u) {
+                uint b2 = (cell + 1u) / 4u - 1u;
+                float m2 = 0.0;
+                if (i < 128u) {
+                    for (uint r = 0u; r < 4u; r++) m2 += float(rv.v[((cell - 3u + r) & 7u) * 128u + i]);
+                    m2 /= 4.0;
+                }
+                rope_at(4u * b2);
+                float gm2 = i < 128u ? p.ikn.v[i] : 0.0;
+                float y2 = norm_rope(m2, gm2, 128u, i);
+                if (i < 128u) p.pooled.v[b2 * 128u + i] = float16_t(y2);
+            }
+        }
         for (uint c = 0u; c < nc; c++) {
             uint pc = pos0 + c;
             if (tree != 0u && c < 4u) pc = pos0 + p.step.v[14u + c];
@@ -207,9 +234,12 @@ void main() {
             // which the score kernels read for column 2's block (pos0+1)/4, so the alt scores
             // with its own pooled key while d1 and d2 keep the chain's.
             if (tree != 0u && c == 2u) {
-                if (((pc + 1u) & 3u) != 0u) continue;
+                // TODO R3: stash the alt's raw key on every tree window, not just the one that
+                // closes a block — a [0, 2] conversion commit needs it in the next window to
+                // repair the ring slot the alt's token took over (see the fix-up below).
                 F16Vol ax = F16Vol(uint64_t(p.tkv) + 3072ul);
                 if (i < 128u) ax.v[i] = float16_t(p.ikf.v[128u * c + i]);
+                if (((pc + 1u) & 3u) != 0u) continue;
                 memoryBarrierBuffer();
                 uint b2 = (pc + 1u) / 4u - 1u;
                 float m2 = 0.0;

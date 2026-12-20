@@ -1,0 +1,50 @@
+
+running 1 test
+test window_ab ... mad-engine: AMD Radeon RX 7900 XTX (RADV NAVI31), radv Mesa 27.0.0-devel (git-a2dd41eb6f) (driver 0x6863063), glslang Glslang Version: 11:16.6.0
+mad-engine: OS=linux Vulkan driver=MESA_RADV prefill=cooperative
+DELTA_BITS 32x2 4873728
+DELTA_BITS 32x4 4873728
+DELTA_BITS 32x8 4873728
+DELTA_BITS 32x16 4873728
+DELTA_BITS 64x2 4873728
+DELTA_BITS 64x4 4873728
+DELTA_BITS 64x8 4873728
+DELTA_BITS 64x16 4873728
+DELTA_BITS 128x2 4873728
+DELTA_BITS 128x4 4873728
+DELTA_BITS 128x8 4873728
+DELTA_BITS 128x16 4873728
+DELTA_BITS 256x2 4873728
+DELTA_BITS 256x4 4873728
+DELTA_BITS 256x8 4873728
+DELTA_BITS 256x16 4873728
+DELTA_BITS norm256 4873728
+DELTA_BITS norm512 4873728
+DELTA_BITS norm1024 4873728
+A/B, GPU µs per window: median of 40 windows; (median over 8 rounds of the difference to base in the same round)
+config        1 col            2 col            3 col            4 col            4th column
+AB base         5285 (   +0)     6278 (   +0)     7141 (   +0)     8230 (   +0)     1089
+AB 32x2         5273 (  -11)     6280 (  +18)     7065 (  -42)     8155 (  -56)     1091
+AB 32x4         5311 (  +28)     6311 (  +39)     7114 (  -48)     8257 (   -9)     1142
+AB 32x8         5266 (  -18)     6287 (  +12)     7131 (  -40)     8219 (  +30)     1088
+AB 32x16        5340 (  +56)     6367 ( +121)     7255 ( +120)     8477 ( +255)     1223
+AB 64x2         5291 (   +4)     6295 (  +34)     7023 ( -106)     8138 ( -110)     1115
+AB 64x4         5306 (  +23)     6314 (  +50)     7077 (  -29)     8223 (  -25)     1146
+AB 64x8         5289 (   +7)     6322 (  +52)     7105 (  -50)     8243 (  +11)     1138
+AB 64x16        5340 (  +55)     6415 ( +153)     7340 ( +167)     8512 ( +288)     1172
+AB 128x2        5264 (  -21)     6293 (   +4)     7081 (  -47)     8189 (  -23)     1108
+AB 128x4        5331 (  +43)     6375 ( +105)     7132 (  +17)     8275 (  +91)     1143
+AB 128x8        5305 (  +20)     6340 (  +80)     7117 (  +20)     8285 (  +51)     1168
+AB 128x16       5349 (  +62)     6391 ( +144)     7258 (  +98)     8538 ( +294)     1279
+AB 256x2        5261 (  -25)     6269 (  +21)     7049 (  -90)     8202 (  -67)     1153
+AB 256x4        5305 (  +18)     6327 (  +41)     7129 (  +30)     8194 (   +2)     1065
+AB 256x8        5287 (   +1)     6298 (  +49)     7103 (  -13)     8321 (  +79)     1218
+AB 256x16       5334 (  +48)     6414 ( +142)     7244 ( +133)     8452 ( +235)     1208
+AB norm256      5293 (   +7)     6268 (  +18)     7083 (  -29)     8230 (  -54)     1147
+AB norm512      5288 (   +3)     6285 (  +28)     7102 (  -50)     8243 (  +32)     1140
+AB norm1024     5291 (   +7)     6319 (  +41)     7087 (  -48)     8213 (  +13)     1126
+context at the end of the A/B: 11200 tokens
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 33.82s
+
