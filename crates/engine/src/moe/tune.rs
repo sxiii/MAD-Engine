@@ -112,6 +112,7 @@ fn route_bits() {
                 logits: input.addr,
                 ids: output.addr,
                 wts: output.addr + len / 2,
+                k: crate::moe::moe_k(),
             },
         );
         r.barrier_host();

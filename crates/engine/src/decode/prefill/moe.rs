@@ -94,6 +94,7 @@ impl<'g> Decoder<'g> {
                 logits: s.logits,
                 ids: s.ids,
                 wts: s.wts,
+                k: crate::moe::moe_k(),
             },
         );
         let swiglu = |r: &mut Recorder<'g>, g: u64, u: u64, h: u64, cnt: u32| {

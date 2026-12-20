@@ -50,7 +50,9 @@ impl Heat {
         let per = 8 * ids.cols as usize;
         for (il, row) in self.counts.iter_mut().enumerate() {
             for &e in &ids.ids[il * per..(il + 1) * per] {
-                row[e as usize] += 1;
+                if e < crate::moe::N_EXPERT as u32 {
+                    row[e as usize] += 1;
+                } // MAD_MOE_K sentinel ranks are not experts
             }
         }
     }
@@ -90,7 +92,9 @@ impl ExpertIds {
         for (il, n) in d.iter_mut().enumerate() {
             let mut seen = [0u64; 4];
             for &e in &self.ids[il * per..(il + 1) * per] {
-                seen[(e / 64) as usize] |= 1 << (e % 64);
+                if e < crate::moe::N_EXPERT as u32 {
+                    seen[(e / 64) as usize] |= 1 << (e % 64);
+                } // MAD_MOE_K sentinel ranks are not experts
             }
             *n = seen.iter().map(|w| w.count_ones()).sum::<u32>() as u8;
         }
