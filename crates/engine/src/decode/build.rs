@@ -93,7 +93,7 @@ impl<'g> Decoder<'g> {
         let total = step_scratch(ab);
         let mut scratch = arena(total)?;
         let mut a = |n: u64| scratch.alloc(n).map(|s| s.addr);
-        let (s, ple_win) = Scratch::layout(ab, true, &mut a)?;
+        let (mut s, ple_win) = Scratch::layout(ab, true, &mut a)?;
 
         let n_gdn = (0..N_LAYER).filter(|&i| !is_attn(i)).count() as u64;
         let mut states = arena(n_gdn * GdnState::BYTES.next_multiple_of(256))?;
@@ -203,6 +203,13 @@ impl<'g> Decoder<'g> {
         let ws = Scratch::alloc(ctx, MAX_COLS as u64, &mut |n| {
             wscratch.alloc(n).map(|s| s.addr)
         })?;
+        // TODO R3: the tree scratch must be ONE arena. The tree windows stash their column-2 K/V
+        // into the window scratch (`ws`), but the `[0, 2]` fix-up can also land on a plain step,
+        // which records against the resident scratch (`s`) — whose `tkv` the arena allocated and
+        // nothing ever writes, so the repair would read zeros. Point the resident slot at the
+        // window one (the resident 8 KiB block goes unused); both record paths then read the
+        // same double-buffered slots the `STEP_WIN_SLOT` parity indexes.
+        s.attn.tkv = ws.attn.tkv;
         let mut gdn_stores = Vec::with_capacity(N_LAYER);
         for il in 0..N_LAYER {
             gdn_stores.push(if is_attn(il) {
