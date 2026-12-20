@@ -877,3 +877,32 @@ Sources: stew675 release API + WORKLOG at r576/r577/r578; llama.cpp issues #3418
 #34959, #34015 (API + raw bodies); GitHub repo search `qwen4exp` by push date; DDG sweeps
 ("Vulkan RDNA3 gfx1100 MoE kernel optimization decode speed", "Qwen4-35B-A3B tok/s December
 2026", "arXiv December 2026 MoE decode bandwidth speculative drafting").
+
+## Sixteenth pass, 2026-12-20 evening (the quiet window: no release or PR delta, two llama.cpp issue updates)
+
+The sweep window is everything after the fifteenth pass's read (~2026-12-20 11:39 UTC): the
+stew675 release list (still topped by r578, 12-19 23:39 UTC — item 94 stands, no delta), the
+sinference PR list (nothing merged after #62, 17:22 UTC — items 91/93 stand), a GitHub repo search
+over `qwen4exp` by push date (same eight repos, no new push since item 94's urakozz read), two
+llama.cpp issue updates inside the window, and the 2026-12-20 infrastructure digests
+(duanyytop/agents-radar #4822, HuggerHustle/ai-radar #534) as a cross-check. The arXiv API
+answered empty for both `Qwen4-35B-A3B` and MoE-speculative queries this pass. Four items:
+
+| # | Idea (source) | Records / rules say | Verdict |
+| --- | --- | --- | --- |
+| 99 | **llama.cpp #33673** (open, updated 12-20 16:17): CUDA illegal memory access with `--spec-type draft-mtp` at depth ≥ 2 **and two active slots**; the reporter's own bisect ties it to `rs_replay` on `qwen4exp` — the only arch in the replay list with a PLE conv state, so the replay rows of the recurrent/conv caches at `n_pend = n_max + 1` are the suspect; three Xid-13 coredumps in the thread, one non-repro on sm_120/sm_87 | CUDA backend only; MAD is Vulkan, and its decoder works on one sequence at a time, so the two-slot trigger has no MAD analog. The class is not foreign, though: this is depth-≥2 speculation replaying recurrent state, exactly R3's territory — MAD's own history (b062546's window-arena stash overflow, f6ebadc's long-class tree parity failures at nv > 512) prices how expensive that replay path gets when written wrong. External confirmation that the R3 gates (`spec_equals_plain`, the long-class A/B) are the right gate and not ceremony; the note joins `patches/draft-tree-r3.md`'s risks section as an outside data point | **recorded; evidence line appended to the R3 patch**; no code |
+| 100 | **llama.cpp #34753** (open, 12-20 00:34): #34421's `dequant_cache` (FA reads a quantized KV cache through an f16 copy) was enabled unconditionally instead of gated to `coopmat2`; on RDNA1 (gfx1013, scalar FA path) it regresses Qwen4 prefill −4.1…−9.4 % across 16k–128k and grows `prealloc_x` ~256 MiB at 128k | RDNA1-only, and the mechanism (an f16 dequant copy doubling KV read bytes on a non-coopmat path) has no MAD analog — MAD's prefill and window kernels read the quantized KV directly and every path is gated per shape class (`Shapes::DEFAULT` + env overrides, the K6/mvd8 discipline). The transferable line is the rule, not the bug: a path tuned on one ISA is enabled on all of them — MAD already obeys this (items 53/70's "a path over the limits is not a default") | **recorded; rule already in the records**; no code |
+| 101 | **The 2026-12-20 digest round-up** (agents-radar #4822 / ai-radar #534): Qwen4 MoE "supported across vLLM, SGLang, Unsloth, Ollama" with dynamic expert selection; SGLang's consumer-Radeon upstreaming plan (sglang #46900, gfx1100/gfx1201); the Windows expert-lock workaround thread (13–34 vs ~79 tok/s until `--moe-expert-cache-mib`); #34598's tensor-split regression (depthwise conv forced to CPU after #34164) | All external engines or non-gfx1100 backends. The expert-lock thread is the item-62 residency-triage family again (MAD is fully VRAM-resident, no host tier to lock); the tensor-split regression is a backend-split artifact of llama.cpp's `-sm tensor`, a shape MAD's single-process engine does not have; SGLang's upstreaming plan is the ecosystem story for RDNA, not a kernel lever | **recorded as ecosystem context**; nothing transfers |
+| 102 | **arXiv, the window**: no new submission touching Qwen4-35B-A3B or MoE speculative decoding landed in the last two days (both queries answered empty); the December MoE-decode literature the fourteenth/fifteenth passes swept stands | — | **no delta; recorded** |
+
+Net effect of the sixteenth pass: the quietest window of the series — no release, no PR, no paper,
+one issue-class confirmation (#33673) that joins R3's evidence, and one rule-confirmation (#34753).
+The plan stands unchanged: **R3 tree → S5(c)**, with I2's length-threshold depth flag parked
+pending its A/B and item 96's QSA short-prefix bypass ahead of R3's gates only if S5(c) shows the
+short-context indexer share. No crate code changed this pass; the one artefact is the evidence
+line in `patches/draft-tree-r3.md`.
+
+Sources: llama.cpp issues #33673 / #34753 (API + bodies + comment threads); stew675 release API;
+sinference PR API; GitHub repo search `qwen4exp` by push date; agents-radar #4822 and ai-radar
+#534 bodies; arXiv API (empty); DDG ("Qwen4-35B-A3B decode speed optimization Vulkan RDNA3",
+"gfx1100 Vulkan MoE expert kernel optimization December 2026").

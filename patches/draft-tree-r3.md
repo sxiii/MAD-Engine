@@ -433,3 +433,8 @@ bytes ≈ 20 % of the round — inside LoopSeer's lock at this width.
 - The 4th column's wall marginal is compute, not bytes (step 2) — the endpoint may reject the
   patch class like I2 did; the answer is class gating, not a rebuild.
 - The draw-by-depth rule is the silent-failure candidate; P0's parity tests are its gate.
+- External data point (2026-12-20, IDEAS item 99): llama.cpp #33673 reports CUDA illegal memory
+  accesses with `draft-mtp` at depth ≥ 2 on `qwen4exp` — the recurrent/PLE-conv state replay at
+  `n_pend = n_max + 1` is the suspect class. Different backend (CUDA) and trigger (two slots,
+  which MAD's one-sequence decoder does not have), but it is the same shape: deep speculation
+  replaying recurrent state. It prices the R3 gates as load-bearing, not ceremony.
