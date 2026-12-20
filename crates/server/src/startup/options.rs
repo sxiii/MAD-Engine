@@ -345,8 +345,13 @@ mod tests {
         let args = ["--depth-long".into(), "65536".into()];
         Flags(&args).speculation(&mut opt);
         assert_eq!(opt.depth_long, 65536);
-        // the measured configuration: the long class runs at Fixed(3), everyone else at --spec 2
-        assert_eq!(opt.depth_for(65537), engine::spec::Depth::Fixed(3));
+        // the long class runs at depth 3 behind the serving gate extended by 2.0 (step 3's
+        // "with margins" arm never actually gated: `--spec 3` alone drops the default pair),
+        // everyone else at --spec 2
+        assert_eq!(
+            opt.depth_for(65537),
+            engine::spec::Depth::Margins3([0.5, 1.0, 2.0])
+        );
         assert_eq!(opt.depth_for(65536), engine::spec::Depth::SERVING);
         assert_eq!(opt.depth_for(100), engine::spec::Depth::SERVING);
         // off by default: the serving options promote nothing
@@ -354,6 +359,11 @@ mod tests {
             Options::serving().depth_for(1_000_000),
             engine::spec::Depth::SERVING
         );
+        // an ungated base promotes ungated, as asked
+        let mut ungated = Options::serving();
+        ungated.depth_long = 65536;
+        ungated.depth = engine::spec::Depth::Fixed(2);
+        assert_eq!(ungated.depth_for(65537), engine::spec::Depth::Fixed(3));
         // plain decoding is not overridden by the flag
         let mut off = Options::serving();
         off.depth = engine::spec::Depth::Off;

@@ -29,8 +29,8 @@ unsafe impl Args for RouteArgs {}
 
 /// The routed-expert count in effect (`MAD_MOE_K`, clamped to 1..=8, default 8): ranks >= k get a
 /// sentinel id and a zero weight renormalised over the first k (`kernels/inc/moe_route.glsl`), so the
-/// routed kernels read fewer expert bytes. A measurement knob for the k-probe, not a shipping
-/// configuration — k < 8 changes the model and the MTP head's acceptance.
+/// routed kernels read fewer expert bytes; consumers drop sentinel slots explicitly (mvr/lora guards,
+/// `moe_combine`). A measurement knob, not a shipping configuration — k < 8 changes the model and MTP.
 pub(crate) fn moe_k() -> u32 {
     static K: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
     *K.get_or_init(|| {

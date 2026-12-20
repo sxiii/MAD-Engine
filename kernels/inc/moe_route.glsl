@@ -2,10 +2,12 @@
 // ties; softmax is monotonic so this is the order of the probabilities), weights = p / max(sum p_sel, 2^-14).
 // One workgroup of 256 threads (8 waves), thread i = expert i. Workgroup c handles column c of a verify
 // window (TODO 6.3): logits [c][256], ids [c][8], wts [c][8], columns back to back.
-// `k` (MAD_MOE_K, 1..=8, default 8): ranks >= k are NOT routed — sentinel ids (collect_slots and the
-// host heat/distinct helpers never match ids outside 0..255) and zero weights renormalised over the
-// first k, so the routed kernels read fewer expert bytes. A measurement knob, not a shipping
-// configuration: k < 8 changes the model (and the MTP head's acceptance). k = 8 is byte-for-byte old.
+// `k` (MAD_MOE_K, 1..=8, default 8): ranks >= k are NOT routed — sentinel ids and zero weights
+// renormalised over the first k, so the routed kernels read fewer expert bytes. Consumers must drop
+// sentinel slots explicitly (the mvr/lora kernels check e >= 256 before collect_slots, which would
+// otherwise match a sentinel against itself and read row 0xFFFFFFFF); the host heat/distinct helpers
+// skip ids outside 0..255. A measurement knob, not a shipping configuration: k < 8 changes the model
+// (and the MTP head's acceptance). k = 8 is byte-for-byte old.
 #include "common.glsl"
 layout(local_size_x = 256) in;
 layout(push_constant, scalar) uniform P {

@@ -42,5 +42,6 @@ layout(buffer_reference, scalar, buffer_reference_align = 16) readonly buffer XV
 void main() {
     uint b = gl_WorkGroupID.y;
     uint e = p.ids != 0ul ? U32Buf(p.ids).v[b] : b;
+    if (p.ids != 0ul && e >= 256u) return; // MAD_MOE_K sentinel ranks are not experts
     walk1(e, b, b);
 }

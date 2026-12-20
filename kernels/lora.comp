@@ -33,6 +33,7 @@ shared float z[8];
 void main() {
     uint b = gl_WorkGroupID.y;
     uint64_t e = p.ids != 0ul ? uint64_t(U32Buf(p.ids).v[b]) : 0ul;
+    if (p.ids != 0ul && e >= 256u) return; // MAD_MOE_K sentinel ranks are not experts: never index a LoRA expert matrix with one
     F16Buf A = F16Buf(p.a + e * p.a_stride);
     F16Buf B = F16Buf(p.b + e * p.b_stride);
     uint64_t xb = p.x + uint64_t(b / max(p.x_div, 1u)) * uint64_t(p.x_stride) * 4u;

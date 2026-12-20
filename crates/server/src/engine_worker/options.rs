@@ -82,10 +82,21 @@ impl Options {
     /// The depth one request runs at (TODO I2): a prompt longer than `depth_long` tokens is promoted
     /// to depth 3, every other prompt — and every server with `depth_long` 0 — keeps `depth`. Only
     /// promotes when speculation is on: `--spec 0` means plain decoding, and the flag does not
-    /// override an explicit off.
+    /// override an explicit off. A margin-gated base keeps its gate, extended by the call-margins
+    /// third threshold (2.0): step 3 of card-20261219 meant to measure exactly that arm but ran
+    /// `--spec 3` alone, which silently drops the two default margins and runs Fixed(3) — both
+    /// arms were the same configuration (margins: null in both env rows). Replaying that Fixed(3)
+    /// round log through the gate puts Margins3([0.5, 1, 2]) ≈ +1 % over Fixed(3) pooled on the
+    /// long classes, so the promotion carries the gate instead of discarding it. An ungated base
+    /// (`--no-margins`) still promotes to Fixed(3), as asked.
     pub(crate) fn depth_for(&self, prompt_tokens: usize) -> spec::Depth {
         if self.depth_long > 0 && self.depth.drafts() > 0 && prompt_tokens > self.depth_long {
-            spec::Depth::Fixed(3)
+            match self.depth {
+                spec::Depth::Margins([a, b]) => spec::Depth::Margins3([a, b, 2.0]),
+                spec::Depth::MarginsA([a, b]) => spec::Depth::Margins3A([a, b, 2.0]),
+                spec::Depth::Margins3(_) | spec::Depth::Margins3A(_) => self.depth,
+                _ => spec::Depth::Fixed(3),
+            }
         } else {
             self.depth
         }

@@ -211,7 +211,7 @@ impl<'g> Decoder<'g> {
             }
             s.push_str("]}");
         }
-        s.push_str("]");
+        s.push(']');
 
         // the step words as the just-finished trunk execution read them (v[0..19] = bytes 0..76):
         // commit mode/path (v[3], v[8..10]), the tree marker (v[13]), the window positions

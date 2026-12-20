@@ -40,6 +40,19 @@ async fn inspect(model: Value) -> Value {
 }
 
 #[tokio::test]
+async fn m06_owner_case_alone_establishes_the_engine_format() {
+    // What the shipped server actually reports: owned_by "MAD-Engine" (its DEFAULT_MODEL_ID),
+    // no chat_protocol and no ngram.primary_sha256, so the owner check carries the identity.
+    // The launcher validates with the Engine adapter; a case-sensitive compare made its own
+    // server fail with "requested adapter conflicts with model identity or chat format".
+    let mut entry = model();
+    entry["owned_by"] = json!("MAD-Engine");
+    entry["meta"]["engine"]["ngram"] = json!({"payload_sha256": "table"});
+    let inspected = inspect(entry).await;
+    assert_eq!(inspected["adapter"], json!(registry::ENGINE));
+}
+
+#[tokio::test]
 async fn m01_same_alias_different_weights_cannot_inherit_state() {
     let registry = Registry::default();
     let transport = Transport::Http(0);

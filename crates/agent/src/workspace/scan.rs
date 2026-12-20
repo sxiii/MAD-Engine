@@ -98,7 +98,11 @@ impl Objects {
             let out = git(root)
                 .args(["ls-files", "-co", "--exclude-standard", "-z"])
                 .output()?;
-            ensure!(out.status.success(), "cannot enumerate project");
+            ensure!(
+                out.status.success(),
+                "cannot enumerate project: {}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            );
             Some(
                 out.stdout
                     .split(|b| *b == 0)

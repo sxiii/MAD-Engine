@@ -56,6 +56,7 @@ layout(buffer_reference, scalar, buffer_reference_align = 16) readonly buffer XV
 void main() {
     uint b = gl_WorkGroupID.y;
     uint e = p.ids != 0ul ? U32Buf(p.ids).v[b] : b;
+    if (p.ids != 0ul && e >= 256u) return; // MAD_MOE_K sentinel ranks are not experts: a sentinel id matches itself in collect_slots, so this slot must leave before it indexes a weight row
     uint slots[4];
     uint hits = collect_slots(b, e, slots);
     if (hits == 0u) return;

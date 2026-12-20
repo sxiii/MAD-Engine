@@ -13,8 +13,8 @@ TOKENS=65291,127998,12549
 
 card_prepare
 
-echo "=== 3a: --spec 3 with the default margins (0.5, 1) ==="
-start_server i2-spec3 --spec 3 --round-log "$OUT/i2-spec3.rounds.jsonl"
+echo "=== 3a: --spec 3 with margins 0.5,1,2 (explicit: --spec 3 alone drops the default pair and runs Fixed(3)); --depth-long 32768 arms the long-class promotion the serving default would use ==="
+start_server i2-spec3 --spec 3 --margins 0.5,1,2 --depth-long 32768 --round-log "$OUT/i2-spec3.rounds.jsonl"
 bench i2-spec3 "$PROMPTS" "$TOKENS"
 stop_server
 
