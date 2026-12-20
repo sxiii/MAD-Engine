@@ -3,6 +3,23 @@
 Measurements and the history of every subsystem are in `TODO.md` and `TODO-history.md`; this file lists
 what changes for someone who uses the engine.
 
+## Unreleased
+
+- Agent: the tool-round limit default rises from 32 to 96 and is now configurable —
+  session setting `rounds` (`/engine plan rounds=N`, the General settings menu, and the
+  `engine_configure` tool), 1..1024. Long tool sessions no longer stop with
+  "tool round limit" at the old default.
+- Agent: the context-size menu offers 512k and 1M when the worker runs with the matching
+  `--ctx`; the planner accepts every tier the server has always supported.
+- Tool routing: the `tool_search` description says the catalog holds tools that are not
+  shown and to search before concluding one is missing; an unclear ranking gets one
+  host-side widened pass. Refusing a search with no open handles no longer prints an
+  empty handle map.
+- CLI: `mad-engine tokenize` / `render` report a readable error instead of a panic on
+  broken stdin, JSON or model files.
+- The engine computes the same tokens on the same inputs; no decode, kernel or default
+  serving setting changed.
+
 ## 0.2.0 (2026-12-17)
 
 - The project is now MAD-Engine. Use `mad-engine agent`, `mad-engine info` and
