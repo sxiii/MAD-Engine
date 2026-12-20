@@ -5,6 +5,8 @@ what changes for someone who uses the engine.
 
 ## Unreleased
 
+## 0.4.0 (2026-12-20)
+
 - Agent: the tool-round limit default rises from 32 to 96 and is now configurable —
   session setting `rounds` (`/engine plan rounds=N`, the General settings menu, and the
   `engine_configure` tool), 1..1024. Long tool sessions no longer stop with
