@@ -35,6 +35,7 @@ mod config;
 #[cfg(feature = "probe4")]
 mod score_step;
 mod scratch;
+use scratch::attn_scratch_bytes;
 mod seat;
 mod side;
 pub use ckpt::*;
@@ -53,6 +54,7 @@ mod memory;
 mod mixer;
 pub use memory::MemoryReport;
 mod mtp;
+use mtp::MtpRun;
 mod pair;
 mod strace;
 pub use pair::DraftAsk;
@@ -67,6 +69,7 @@ pub mod trace;
 pub(crate) use hs::HSrc;
 mod vision;
 mod win_ktrace;
+mod win_run;
 mod window;
 
 pub const N_LAYER: usize = 40;
@@ -77,19 +80,6 @@ type Recorded<'g> = (Commands<'g>, Vec<(&'static str, usize)>, u64);
 
 pub fn is_attn(il: usize) -> bool {
     il % 4 == 3
-}
-
-/// [`AttnScratch::bytes`] with the tree-stash entry scaled to one
-/// [`crate::attn::TKV_LAYER_BYTES`] region PER attention layer (r3: every layer's column 2
-/// stashes into its own region, so the bases run up to `n_attn * TKV_LAYER_BYTES`). Every layout
-/// — the resident decoder, the verify window (`Scratch::alloc`) and the `text_buffers` budget —
-/// must use this, or the window arena's tkv entry is too small and the outer layers' stashes
-/// spill into the next buffers (their fix-up then reads garbage: NaN).
-pub(super) fn attn_scratch_bytes(ctx: u32) -> [u64; 12] {
-    let mut ab = AttnScratch::bytes(ctx);
-    let n_attn = (0..N_LAYER).filter(|&i| is_attn(i)).count();
-    ab[11] = n_attn as u64 * crate::attn::TKV_LAYER_BYTES;
-    ab
 }
 
 enum Mixer {
@@ -353,15 +343,6 @@ pub struct HostTimes {
     /// Reading the sampler outputs ([`SampleOut`]) back from the step buffer after a step, window or
     /// draft (host-mapped device memory: uncached reads).
     pub readback_s: f64,
-}
-
-/// How far one MTP step runs.
-#[derive(Clone, Copy)]
-enum MtpRun {
-    /// Only until the attention cache holds the cell (catch-up of a position nobody drafts from).
-    Cell,
-    /// The whole block and the head; the greedy [`SampleOut`] goes to this address.
-    Draft(u64),
 }
 
 impl<'g> Decoder<'g> {

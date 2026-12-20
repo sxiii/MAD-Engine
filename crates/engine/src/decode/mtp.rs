@@ -381,3 +381,12 @@ impl<'g> Decoder<'g> {
         Ok((so, self.logits()?, f(&hb)))
     }
 }
+
+/// How far one MTP step runs.
+#[derive(Clone, Copy)]
+pub(super) enum MtpRun {
+    /// Only until the attention cache holds the cell (catch-up of a position nobody drafts from).
+    Cell,
+    /// The whole block and the head; the greedy [`SampleOut`] goes to this address.
+    Draft(u64),
+}

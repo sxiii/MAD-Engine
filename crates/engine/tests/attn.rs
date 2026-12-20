@@ -279,7 +279,9 @@ fn attn_vs_reference() {
         g.once(|r| r.fill(&ar.buffer, off(cache.base), AttnCache::bytes(CTX, false), 0))
             .unwrap();
         let mut rec = g.record(false).unwrap();
-        ak.record(&mut rec, &mv, &aw, &s, &cache, eps, rope_base, step, x, out, s.tkv);
+        ak.record(
+            &mut rec, &mv, &aw, &s, &cache, eps, rope_base, step, x, out, s.tkv,
+        );
         rec.barrier_host();
         let cmd = rec.finish().unwrap();
         let (mut sc_off, mut tk_off) = (0usize, 0usize);
@@ -469,7 +471,9 @@ fn attn_vs_reference() {
     // timing of one layer at the last position (cache full of this prompt), replayed
     let aw = AttnW::from_weights(&dw, layers[0]);
     let mut rec = g.record(true).unwrap();
-    ak.record(&mut rec, &mv, &aw, &s, &cache, eps, rope_base, step, x, out, s.tkv);
+    ak.record(
+        &mut rec, &mv, &aw, &s, &cache, eps, rope_base, step, x, out, s.tkv,
+    );
     let c = rec.finish().unwrap();
     let mut tot: Vec<f64> = (0..20)
         .map(|_| g.run(&c).unwrap().unwrap().total_us)

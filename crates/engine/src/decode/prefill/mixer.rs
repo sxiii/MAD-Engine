@@ -277,3 +277,9 @@ impl<'g> Decoder<'g> {
         );
     }
 }
+
+/// Experiments: `PF_INT2_OFF=gu` or `=down` keeps that product on the three-product kernel
+/// (next to [`single_role`]: both choose which kernel form a prefill product runs).
+pub(super) fn int2_off(what: &str) -> bool {
+    std::env::var("PF_INT2_OFF").is_ok_and(|v| v.split(',').any(|x| x == what))
+}

@@ -267,7 +267,9 @@ impl<'g> Decoder<'g> {
             pf.exp_int
                 .as_ref()
                 .filter(|_| {
-                    m.ty == GgmlType::IQ4_XS && !int2_off("gu") && !mixer::single_role("exp_gu")
+                    m.ty == GgmlType::IQ4_XS
+                        && !mixer::int2_off("gu")
+                        && !mixer::single_role("exp_gu")
                 })
                 .map(|e| &e.iq4_xs)
         };
@@ -342,7 +344,9 @@ impl<'g> Decoder<'g> {
             }
         }
         let int2 = pf.exp_int.as_ref().filter(|_| {
-            w.down.ty == GgmlType::Q4_K && !int2_off("down") && !mixer::single_role("exp_down")
+            w.down.ty == GgmlType::Q4_K
+                && !mixer::int2_off("down")
+                && !mixer::single_role("exp_down")
         });
         if let Some(e) = int2 {
             r.dispatch(
@@ -405,9 +409,4 @@ impl<'g> Decoder<'g> {
             },
         );
     }
-}
-
-/// Experiments: `PF_INT2_OFF=gu` or `=down` keeps that product on the three-product kernel.
-fn int2_off(what: &str) -> bool {
-    std::env::var("PF_INT2_OFF").is_ok_and(|v| v.split(',').any(|x| x == what))
 }

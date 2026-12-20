@@ -5547,6 +5547,22 @@ without a new measurement.
   cannot move (`spec_equals_plain` covers depths 1–3). The serving default stays depth 2; the losing
   class (short agent patch replies, the width-3 acceptance collapse S2 saw) stays at depth 2.
 
+  **Addendum 2026-12-20 (Muse's find, verified on the same logs): the with / without-margins pair
+  never differed.** `--spec 3` alone drops the default margin pair (length mismatch in
+  `Depth::from_parts` falls to `Fixed(3)`), so both step-3 arms ran `Fixed(3)` — `"margins": null`
+  in `i2-spec3.jsonl` and `i2-spec3nm.jsonl`, and their medians differ by noise (316.0/317.1,
+  343.3/340.3, 303.3/302.0). "The static margin family adds nothing here" therefore measured
+  nothing. Replaying the `Fixed(3)` round log through `s5_replay.py` puts the gate back:
+  `Margins3([0.5, 1, 2])` ≈ 331.2 (12549) / 309.6 (127998) against `Fixed(3)` measured 316.0 /
+  303.3 (+4.8 % / +2.1 %) and against the serving window 336.0 / 299.2 (−1.4 % / **+3.5 %**) —
+  the win is the long class, exactly where `--depth-long` promotes, and qwen-patch stays at
+  depth 2 under the gate (its −4.1 % never ships). The promotion itself was also discarding the
+  gate (`depth_for` returned `Fixed(3)` for a `Margins` base): fixed 2026-12-20 so a promoted
+  prompt keeps `Margins3([a, b, 2.0])`. Step 3 re-runs as the gated A/B the patch enables —
+  3a `--spec 2 --depth-long 32768` (promoted, gated), 3b `--spec 2 --no-margins --depth-long
+  32768` (promoted, ungated) — same three workloads; the replay numbers above are the estimate
+  to beat, not the measurement. Pending the card re-run.
+
 ---
 
 ## O — Outside proposal of 2026-12-16 (2): the Muse experiment list

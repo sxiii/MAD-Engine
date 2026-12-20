@@ -11,21 +11,14 @@
 use crate::matvec::{Batch, MatVec};
 use crate::weights::{DeviceTensor, DeviceWeights};
 use gguf::GgmlType;
-use gpu::{Args, Gpu, Kernel, Recorder, Result, kernels};
+use gpu::{Gpu, Kernel, Recorder, Result, kernels};
 
 pub const N_EXPERT: u64 = 256;
 pub const N_USED: u32 = 8;
 pub const FF: u32 = 512;
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub(crate) struct RouteArgs {
-    pub(crate) logits: u64,
-    pub(crate) ids: u64,
-    pub(crate) wts: u64,
-    pub(crate) k: u32,
-}
-unsafe impl Args for RouteArgs {}
+mod args;
+pub(crate) use args::{CombineArgs, RouteArgs, SwigluArgs};
 
 /// The routed-expert count in effect (`MAD_MOE_K`, clamped to 1..=8, default 8): ranks >= k get a
 /// sentinel id and a zero weight renormalised over the first k (`kernels/inc/moe_route.glsl`), so the
@@ -41,32 +34,6 @@ pub(crate) fn moe_k() -> u32 {
             .clamp(1, 8)
     })
 }
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub(crate) struct SwigluArgs {
-    pub(crate) g: u64,
-    pub(crate) u: u64,
-    pub(crate) h: u64,
-    pub(crate) n: u32,
-    pub(crate) pad: u32,
-}
-unsafe impl Args for SwigluArgs {}
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub(crate) struct CombineArgs {
-    pub(crate) ys: u64,
-    pub(crate) wts: u64,
-    pub(crate) sh: u64,
-    pub(crate) sg: u64,
-    pub(crate) out: u64,
-    pub(crate) sg_stride: u32,
-    pub(crate) pad: u32,
-    /// u32 per slot: its row in `ys`, or 0 = in place.
-    pub(crate) map: u64,
-}
-unsafe impl Args for CombineArgs {}
 
 /// One weight matrix: type, address, and (for expert tensors) bytes per expert.
 #[derive(Clone, Copy, Debug)]
