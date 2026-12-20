@@ -81,6 +81,14 @@ flip and the fix-up gates are all correct — the collision was cross-LAYER with
 one submission, which the two-slot design never covered. Tree and split/pair are
 mutually exclusive (`window_tree` passes no split), so one region per layer
 suffices. The trace dump is now per-layer (10 × 2 slots × K/Q8V/raw-key).
+**Follow-up (b062546)**: the scaling first reached only the resident layout —
+`Scratch::alloc` (the verify-window arena and the `text_buffers` budget) still
+laid out with the unscaled bytes, so the window's tkv entry was 4 × 8 KiB while
+the bases reach 80 KiB: layers 4–9's column-2 stashes spilled into the next
+window-arena buffers (the MoeScratch logits), which every round's writes
+clobber before the `[0, 2]` fix-up reads them back — garbage K/V into the cells,
+NaN logits (the tree arm's warm-up died at pos 176). One `attn_scratch_bytes`
+helper now scales the resident layout, the window arena and the budget alike.
 Latent finding on the way: `attn_dense.comp` has no `SCRATCH_CELL`/tree
 handling at all — fine today (dense = indexer-less models, never tree-tested),
 must be fixed or asserted against before dense trees. Bench numbers and the
