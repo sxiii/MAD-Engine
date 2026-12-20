@@ -352,15 +352,23 @@ pub struct AttnScratch {
     pub part: u64,
     /// f32[4096] gated attention output
     pub o: u64,
-    /// TODO R3: the tree's scratch (8 KiB: two 4 KiB slots picked by [`STEP_WIN_SLOT`]; only column 2
-    /// uses them): per slot the K/V planes, the alt's pooled block at 2048, the alt's raw key at
-    /// 3072. The two slots keep the `[0, 2]` fix-up's read of the previous window's alt K/V apart
-    /// from the new window's column 2 write. See `kernels/attn_prep.comp`.
+    /// The tree's scratch: one [`TKV_LAYER_BYTES`]-sized region PER attention layer — every layer's
+    /// column 2 stashes here, and on a shared slot each layer would clobber the previous one's
+    /// before the `[0, 2]` fix-up reads it (r3: all layers' cells then held the last layer's K/V).
+    /// The recorders take the layer's base (`tkv + layer index * TKV_LAYER_BYTES`) as their `tkv`
+    /// argument. Each region holds two 4 KiB slots picked by [`STEP_WIN_SLOT`]: per slot the K/V
+    /// planes, the alt's pooled block at 2048, the alt's raw key at 3072. The two slots keep the
+    /// `[0, 2]` fix-up's read of the previous window's alt K/V apart from the new window's column 2
+    /// write. See `kernels/attn_prep.comp`.
     pub tkv: u64,
 }
 
+/// One attention layer's tree-stash region (two 4 KiB parity slots): see [`AttnScratch::tkv`].
+pub const TKV_LAYER_BYTES: u64 = 8192;
+
 impl AttnScratch {
-    /// Sizes in the field order above, for a cache of `ctx` cells.
+    /// Sizes in the field order above, for a cache of `ctx` cells. The tree-stash entry is ONE
+    /// layer's region; the builder scales it by the number of attention layers.
     pub fn bytes(ctx: u32) -> [u64; 12] {
         [
             8192 * 4,

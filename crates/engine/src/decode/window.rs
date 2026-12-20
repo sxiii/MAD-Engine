@@ -221,6 +221,12 @@ impl<'g> Decoder<'g> {
                                     mpos: sp.mpos,
                                 });
                             }
+                            // this layer's tree-stash region: every layer's column 2 writes its
+                            // own, or the layers clobber each other's stash before the `[0, 2]`
+                            // fix-up reads it (r3: all cells ended up holding the last layer's
+                            // alt K/V). Chain windows never set the tree flag, so the base only
+                            // matters for tree windows.
+                            let attn_i = (0..il).filter(|&j| is_attn(j)).count() as u64;
                             k.attn.record_cols_seqs(
                                 &mut r,
                                 &k.mv,
@@ -231,6 +237,7 @@ impl<'g> Decoder<'g> {
                                 self.rope_base,
                                 s.mixed,
                                 s.out,
+                                s.attn.tkv + attn_i * crate::attn::TKV_LAYER_BYTES,
                                 cols,
                             )
                         }

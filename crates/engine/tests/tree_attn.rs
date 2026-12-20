@@ -185,7 +185,7 @@ impl Lab {
         let warm = {
             let mut rec = g.record(false).unwrap();
             ak.record_cols(
-                &mut rec, mv, aw, s, &cache, *eps, *rope_base, step, x, out, 1,
+                &mut rec, mv, aw, s, &cache, *eps, *rope_base, step, x, out, s.tkv, 1,
             );
             rec.barrier_host();
             rec.finish().unwrap()
@@ -228,7 +228,7 @@ impl Lab {
         let tree = {
             let mut rec = g.record(false).unwrap();
             ak.record_cols(
-                &mut rec, mv, aw, s, &cache, *eps, *rope_base, step, x, out, 4,
+                &mut rec, mv, aw, s, &cache, *eps, *rope_base, step, x, out, s.tkv, 4,
             );
             rec.barrier_host();
             rec.finish().unwrap()

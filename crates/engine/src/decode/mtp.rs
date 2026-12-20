@@ -106,6 +106,9 @@ impl<'g> Decoder<'g> {
                     pos,
                     s.mixed,
                     s.out,
+                    // MTP never runs tree windows (its step words stay 0, so the `[0, 2]` fix-up
+                    // gate can't fire): the base's stash region is never read here.
+                    s.attn.tkv,
                 );
                 r.barrier();
             } else {
@@ -134,6 +137,8 @@ impl<'g> Decoder<'g> {
             pos,
             s.mixed,
             s.out,
+            // as above: MTP's step words stay 0, the stash region is never read here.
+            s.attn.tkv,
         );
         r.barrier();
         let c1 = Combine {

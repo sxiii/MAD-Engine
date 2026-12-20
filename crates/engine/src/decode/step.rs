@@ -145,18 +145,26 @@ impl<'g> Decoder<'g> {
                         Mixer::Gdn(w, st) => k
                             .gdn
                             .record(&mut r, &k.mv, w, &s.gdn, self.eps, *st, s.mixed, s.out),
-                        Mixer::Attn(w, c) => k.attn.record(
-                            &mut r,
-                            &k.mv,
-                            w,
-                            &s.attn,
-                            c,
-                            self.eps,
-                            self.rope_base,
-                            step,
-                            s.mixed,
-                            s.out,
-                        ),
+                        Mixer::Attn(w, c) => {
+                            // this layer's tree-stash region: a `[0, 2]` fix-up can land on this
+                            // plain step (v18 carries the last tree window's parity), so the read
+                            // must be per-layer like the window's (r3: a shared slot put the last
+                            // layer's K/V in every layer's cell).
+                            let attn_i = (0..il).filter(|&j| is_attn(j)).count() as u64;
+                            k.attn.record(
+                                &mut r,
+                                &k.mv,
+                                w,
+                                &s.attn,
+                                c,
+                                self.eps,
+                                self.rope_base,
+                                step,
+                                s.mixed,
+                                s.out,
+                                s.attn.tkv + attn_i * crate::attn::TKV_LAYER_BYTES,
+                            )
+                        }
                     }
                     r.barrier();
                     #[cfg(feature = "qsa-trace")]

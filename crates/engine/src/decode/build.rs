@@ -86,6 +86,10 @@ impl<'g> Decoder<'g> {
         }
 
         let mut ab = AttnScratch::bytes(ctx);
+        // the tree stash is per attention layer: every layer's column 2 writes its own region, or
+        // each layer would clobber the previous one's before the [0, 2] fix-up reads it (r3).
+        let n_attn = (0..N_LAYER).filter(|&i| is_attn(i)).count();
+        ab[11] = n_attn as u64 * crate::attn::TKV_LAYER_BYTES;
         if w.q35 {
             // dense attention: the partials cover the whole context in ≤ 256 chunks
             ab[9] = crate::dense::part_bytes(ctx);
@@ -207,8 +211,9 @@ impl<'g> Decoder<'g> {
         // into the window scratch (`ws`), but the `[0, 2]` fix-up can also land on a plain step,
         // which records against the resident scratch (`s`) — whose `tkv` the arena allocated and
         // nothing ever writes, so the repair would read zeros. Point the resident slot at the
-        // window one (the resident 8 KiB block goes unused); both record paths then read the
-        // same double-buffered slots the `STEP_WIN_SLOT` parity indexes.
+        // window one (the resident block goes unused); both record paths then read the same
+        // per-layer, double-buffered slots the `STEP_WIN_SLOT` parity indexes. The per-layer
+        // offset is added by the recorders (`decode/window.rs`, `decode/step.rs`).
         s.attn.tkv = ws.attn.tkv;
         let mut gdn_stores = Vec::with_capacity(N_LAYER);
         for il in 0..N_LAYER {

@@ -230,21 +230,31 @@ impl<'g> Decoder<'g> {
             ));
         }
 
-        // the tree scratch slots of BOTH arenas: tree windows stash the alt's K/V / raw key /
-        // pooled block into the WINDOW arena (`ws`), while a plain step's fix-up reads the
-        // resident one (`s`) — r2 dumped only the resident one and saw zeros, which the
-        // resident arena never writes. Both arenas now dump both 4 KiB parity slots at the
-        // stash offsets the kernel writes (0 = K plane head, 544 = Q8 V head, 1024 = F16 K,
-        // 2048 = pooled_x, 3072 = raw key) so the analyzer can compare the stash bytes against
-        // the repaired cell offline.
+        // the tree stash regions of the WINDOW arena, per attention layer: every layer's column
+        // 2 stashes into its own [`TKV_LAYER_BYTES`] region (the r3 fix — before it the ten
+        // layers shared one slot and clobbered each other, which is what this dump caught: all
+        // layers' repaired cells held the LAST layer's K/V). Dumps both parity slots of all
+        // attention layers at the three offsets the analyzer matches against the repaired cell
+        // (0 = K plane head, 544 = Q8 V head, 3072 = raw key), layer-major: entry
+        // `(lay * 2 + slot) * 3 + off_idx`. `dl_hex` is a synchronous download per entry, so
+        // this stays at 60 entries; the resident dump below aliases layer 0's region.
         s.push_str(r#"],"tkv":{"w":["#);
         let wtkv = self.ws.attn.tkv - self.wscratch.buffer.addr;
-        for slot in 0..2u64 {
-            for off in [0u64, 544, 1024, 2048, 3072] {
-                s.push_str(&format!(
-                    "\"{}\",",
-                    dl_hex(self.gpu, &self.wscratch.buffer, wtkv + slot * 4096 + off, 64, &mut hbuf)?
-                ));
+        let n_attn = (0..N_LAYER).filter(|&i| is_attn(i)).count();
+        for lay in 0..n_attn {
+            for slot in 0..2u64 {
+                for off in [0u64, 544, 3072] {
+                    s.push_str(&format!(
+                        "\"{}\",",
+                        dl_hex(
+                            self.gpu,
+                            &self.wscratch.buffer,
+                            wtkv + lay as u64 * crate::attn::TKV_LAYER_BYTES + slot * 4096 + off,
+                            64,
+                            &mut hbuf
+                        )?
+                    ));
+                }
             }
         }
         s.pop();

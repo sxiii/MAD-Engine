@@ -19,8 +19,9 @@ impl AttnKernels {
         step: u64,
         x: u64,
         out: u64,
+        tkv: u64,
     ) {
-        self.record_cols(r, mv, w, s, cache, eps, rope_base, step, x, out, 1)
+        self.record_cols(r, mv, w, s, cache, eps, rope_base, step, x, out, tkv, 1)
     }
 
     /// [`AttnKernels::record`] for a verify window of `cols` columns (1..=4, TODO 6.3): column c is the
@@ -29,6 +30,9 @@ impl AttnKernels {
     /// column c then scores only the blocks complete at its position and attends only cells up to it, so
     /// each column is bit-identical to decoding the tokens one by one. Nothing needs undoing when later
     /// columns are rejected: their cells are rewritten before any accepted token can read them.
+    /// `tkv` is this layer's tree-stash region ([`AttnScratch::tkv`] + layer index *
+    /// [`TKV_LAYER_BYTES`]): one per attention layer, or the layers clobber each other's column-2
+    /// stash before the `[0, 2]` fix-up reads it.
     #[allow(clippy::too_many_arguments)]
     pub fn record_cols(
         &self,
@@ -42,6 +46,7 @@ impl AttnKernels {
         step: u64,
         x: u64,
         out: u64,
+        tkv: u64,
         cols: u32,
     ) {
         let seq = AttnSeq {
@@ -51,7 +56,7 @@ impl AttnKernels {
             cols,
             mpos: self.mpos,
         };
-        self.record_cols_seqs(r, mv, w, s, &[seq], eps, rope_base, x, out, cols)
+        self.record_cols_seqs(r, mv, w, s, &[seq], eps, rope_base, x, out, tkv, cols)
     }
 
     /// [`AttnKernels::record_cols`] for a window whose `cols` columns belong to several sequences (TODO
@@ -71,6 +76,7 @@ impl AttnKernels {
         rope_base: f32,
         x: u64,
         out: u64,
+        tkv: u64,
         cols: u32,
     ) {
         use crate::matvec::Batch;
@@ -137,7 +143,7 @@ impl AttnKernels {
                     eps,
                     rope_scale,
                     mpos: q.mpos,
-                    tkv: s.tkv,
+                    tkv,
                 },
             );
         }
@@ -163,7 +169,7 @@ impl AttnKernels {
                 q.cols,
                 self.win_score || (self.win_deep && self.hot != 0 && !self.shallow()),
                 // TODO R3: the tree's alt scores its closing block from the scratch slot.
-                s.tkv + 2048,
+                tkv + 2048,
             );
         }
         r.barrier();
@@ -176,7 +182,7 @@ impl AttnKernels {
                 s.nsel(),
                 blocks,
                 cols,
-                s.tkv,
+                tkv,
             );
         } else {
             // the sliced top-k has a barrier of its own: one sequence after the other
@@ -193,7 +199,7 @@ impl AttnKernels {
                     s.nsel() + sel_at(c0),
                     blocks,
                     q.cols,
-                    s.tkv,
+                    tkv,
                 );
             }
         }
@@ -227,7 +233,7 @@ impl AttnKernels {
                 s.part + c0 * 16 * N_CHUNKS as u64 * PART_FLOATS * 4,
                 q.cols,
                 // TODO R3: the tree's alt reads its own K/V from the scratch slot.
-                s.tkv,
+                tkv,
             );
         }
         r.barrier();
