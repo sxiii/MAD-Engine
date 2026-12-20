@@ -54,6 +54,7 @@ mod mixer;
 pub use memory::MemoryReport;
 mod mtp;
 mod pair;
+mod strace;
 pub use pair::DraftAsk;
 mod record35;
 mod shortlist;

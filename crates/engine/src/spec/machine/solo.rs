@@ -34,6 +34,9 @@ impl<'a> Gen<'a> {
         };
         self.window_ple = c.ples;
         let trunk_s = pr.end(dec, Side::Trunk, &mut self.tl);
+        // TODO R3: MAD_STATE_TRACE — the previous round's lazy commit landed inside this run, so
+        // the committed state now covers exactly [0, r.pos0)
+        dec.state_trace(r.pos0 as u32, r.pos0 as u32, r.tree)?;
         let samples: Vec<u32> = outs.iter().map(|o| o.token).collect();
         self.round_end(dec, r, &samples, (0, false), trunk_s, us(tm), hooks)
     }
@@ -64,6 +67,9 @@ impl<'a> Gen<'a> {
             o.token = without_tool(dec.logits()?, o.token, p);
         }
         let trunk_s = pr.end(dec, Side::Trunk, &mut self.tl);
+        // TODO R3: MAD_STATE_TRACE — the step flushed the pending commit and processed `id_last`,
+        // so the committed state now covers [0, pos0]
+        dec.state_trace(pos0 as u32, pos0 as u32 + 1, false)?;
         self.st.trunk_s += trunk_s;
         t = Instant::now();
         self.st.gpu_s += 1e-6 * (r.gpu_us + tm.map_or(0.0, |t| t.total_us));
