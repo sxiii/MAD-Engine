@@ -968,3 +968,35 @@ release + commit API; sinference repo state; GitHub repo search `qwen4exp` by pu
 (empty × 2); DDG sweeps ("Qwen4-35B-A3B decode speed Vulkan RDNA3 gfx1100 optimization",
 "MTP speculative decoding MoE bandwidth optimization December 2026"); beellama.cpp #218 and
 Avalon #150 bodies (API); NeurIPS 2026 poster page via DDG.
+## Nineteenth pass, 2026-12-20 night (window ≈20:25→21:30 UTC: a Tier-2 expert-cache PR, a CPU-only 2-bit type, a host-fill batch; #27332's batch cliff and arXiv 2610.34440 closed out from the sweeps)
+
+The sweep window is everything after the eighteenth pass's sources (~20:25 UTC): the llama.cpp
+issue and PR lists filtered to in-window updates, the stew675 release API and commit list (still
+topped by r578, last real commit 12:57 UTC pre-window — item 94 stands), the `qwen4exp` repo
+search by push date (no in-window push; urakozz's 19:54 push is item 111), the sinference PR list
+(nothing past #62), two arXiv queries (both empty) and two DDG sweeps — whose useful hits
+(#27332, arXiv 2610.34440) are closed out here. Six items:
+
+| # | Idea (source) | Records / rules say | Verdict |
+| --- | --- | --- | --- |
+| 114 | **llama.cpp #35306** (open PR, 12-20 20:52): `llama-moe-cache` opt-in Tier-2 host-RAM block cache (`LLAMA_MOE_RAM_CACHE_MIB`) — pinned/madvise hugepage host buffers, adaptive 256 KiB/2 MiB blocks, O(1) 8-class Decayed-CRF eviction, zero-copy DMA for the VRAM-miss path of a host-offloaded MoE | The item-62 residency-triage family again: a host tier below VRAM for models that do not fit. MAD is fully VRAM-resident by design (the 131072 load fits at 21,306 MiB with 657 MiB spare), so there is no miss path to cache and no eviction policy to write. The Decayed-CRF classifier itself is interesting only where VRAM misses exist | **n/a; recorded**; the residency family stays closed on MAD's side |
+| 115 | **llama.cpp #35267** (closed, 12-20 20:52): `GGML_TYPE_E8G2` — 2.0625 bpw 8D vector quantization (fp16 RMS scale + 32 uint16 codes into a 4 KB universal codebook + RHT-256, PGD refinement under imatrix), CPU SIMD backends only, lower KL than IQ2_XXS at similar size | A new CPU-decode weight type. MAD protects UD-IQ4_XS (QM01's protect rule) and reads IQ4_XS through its hand-written Vulkan kernels; a CPU-only ggml type has no MAD path, and re-quantizing the protected file is outside the QM01 qualification route. It joins the parked quantization evidence beside item 94's r577 IQ4_NL-KV line (the X box's KL gate), on the weight side this time | **recorded; ecosystem + X-box evidence**; no code |
+| 116 | **The in-window host/ggml/chat batch** (12-20 19:33–21:26 UTC): #35270 attention-mask fill hoisted out of the O(n²) `set_input` loop (+Metal prefill numbers), #35312 `ggml_pad_ext_circular` divide-by-zero on an empty padded dim, #35329 Llama Chat auto-compaction skipped on a null threshold, #34285 `--fit` auto-adjusting `--moe-cache-mib`/`--cpu-moe`/`--ubatch-size`, #35304/#35303/#35302 vocab and parser PRs, #35268 server router-eviction guard, #34991 nvcc/GCC AMX build fix, #30183 (closed) OpenCL gated-delta-net chunked-prefill fusion | llama.cpp host-side graph-fill, ggml op guards, chat-app and server layers, and the Adreno OpenCL GDN-fusion family MAD closed with three measured negatives (2026-12-19 evening; items 41/P/95). MAD's graph is a fixed command-buffer set with no per-token host mask fill, no ggml ops, and no chat or server scheduler of this shape | **swept in one line**; nothing transfers |
+| 117 | **llama.cpp #27332** (open, updated 12-20 14:39, pre-window but new to the records; surfaced by the DDG "batched decode throughput cliff" hit): replace the fixed 8-token MMV cutoff in Vulkan `MUL_MAT_ID` with the #25356 routed-density gate (`n_tokens * experts_per_token <= 2 * n_experts`, capped 64) — +36 % at B=9, +27 % at B=16, +21 % at B=64 on RADV, neutral at B≤8 | A batched-decode kernel-selection cliff in llama.cpp's generic MoE GEMM. MAD decodes one sequence at a time with its own hand-written routed kernels (K6: every window column reads its routed experts itself); the verify window is a handful of columns, never a B=9..64 concurrent batch, so the cliff shape has no MAD analog. The transferable line is the gate form itself — a kernel-choice threshold that scales with routed density, not a fixed token count — which item 31's shape-invariance note already implies for any future MAD kernel selection | **n/a; recorded**; the density-gate form noted against item 31 |
+| 118 | **arXiv 2610.34440** (2026-10-25, surfaced by the DDG sweep): speculative decoding on MoE where consecutive drafted tokens select the same experts — a deduplicating verify engine reads each selected expert once per pass instead of once per slot, with a bytes-over-bandwidth step-time model | The fifth independent statement of the unique-experts-per-verify-window premise R3 and O2 gate on (after items 14, 37, 99's #33673 evidence line, and 113's NeurIPS poster). MAD's verify window already reads routed experts per column with the shared-stash dedup inside a window; the paper prices the same lever analytically. No new lever — the premise stays the card-session gate | **recorded as evidence**; joins the R3/O2 premise evidence list |
+| 119 | **Sweep-only ecosystem hits**: Valerio Di Napoli's "tripled Qwen4 speed" (8/16 GB llama.cpp tuning, 17→50 tok/s at 131k), the GB10 FP8 runtime notes (dual-model memory split), "145 tok/s on 24 GB at 1M context", MindStudio's MTP explainer, Dot Net Perls' `--cmoe`/`--cmoe-cache-mib` tips | External engines on other silicon/classes; every named lever is the item-62 residency family, quantization choice, or MTP usage — all already triaged on MAD's side. None bisects to a Vulkan/RDNA3 decode lever MAD does not carry | **recorded as ecosystem pricing**; nothing transfers |
+
+The window's nulls: stew675 still r578 (last commit pre-window), sinference nothing past #62, no
+`qwen4exp` repo push in-window, arXiv empty for both `Qwen4-35B-A3B` and MoE-speculative queries.
+
+Net effect of the nineteenth pass: no new shippable lever — the plan stands unchanged
+(**R3 tree → S5(c)**), with I2 parked pending its A/B and item 96's QSA short-prefix bypass ahead
+of R3's gates only if S5(c) shows the short-context indexer share. Item 118 is worth keeping as
+the fifth pricing of the R3/O2 gate premise and item 115 as weight-side evidence beside X's
+IQ4_NL-KV line; no crate code changed.
+
+Sources: llama.cpp issues/PRs #35306, #35267, #35270, #35312, #35329, #34285, #35304, #35303,
+#35302, #35268, #34991, #30183, #27332 (API + bodies); stew675 release + commit API; sinference
+PR list; GitHub repo search `qwen4exp` by push date; arXiv API (empty × 2) and 2610.34440 abstract
+via DDG; DDG sweeps ("Qwen4-35B-A3B 600 tokens per second optimization 2026", "RDNA3 Vulkan MoE
+expert kernel decode latency December 2026").
