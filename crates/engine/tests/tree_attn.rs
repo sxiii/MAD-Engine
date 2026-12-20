@@ -87,7 +87,6 @@ struct Lab {
     ar: gpu::Arena,
     st: Staging,
     mv: MatVec,
-    ak: AttnKernels,
     s: AttnScratch,
     aw: AttnW,
     eps: f32,
@@ -106,12 +105,16 @@ impl Lab {
             .find(|&i| !w.cfg.is_recurrent(i))
             .expect("an attention layer");
         let mv = MatVec::new(&g).unwrap();
-        let ak = AttnKernels::new(&g).unwrap();
         let st = Staging::new(&g, 12 << 20).unwrap();
         let mut ar = g.arena(Heap::Bar, 96 << 20).unwrap();
+        // `AttnScratch::bytes` sizes every buffer for one column; the tree window runs
+        // `record_cols` with four columns back to back, so each gets four copies (the decoder's
+        // `Scratch::alloc` does the same). An undersized `part` would spill into the cache the
+        // sparse attention of the other columns reads.
+        const COLS: u64 = 4;
         let a: Vec<u64> = AttnScratch::bytes(CTX)
             .iter()
-            .map(|&b| ar.alloc(b).unwrap().addr)
+            .map(|&b| ar.alloc(b * COLS).unwrap().addr)
             .collect();
         let s = AttnScratch {
             qf: a[0],
@@ -135,7 +138,6 @@ impl Lab {
             ar,
             st,
             mv,
-            ak,
             s,
             aw,
             eps: w.cfg.rms_eps,
@@ -153,6 +155,9 @@ impl Lab {
         } else {
             unsafe { std::env::remove_var("ATTN_SCORE_WIN") };
         }
+        // the score form is chosen when the kernels are built, so each phase builds its own
+        // (`AttnKernels::new` reads `ATTN_SCORE_WIN` once)
+        let ak = AttnKernels::new(&self.g).unwrap();
         // destructured so the recorded commands' borrows of the GPU do not block the arena /
         // staging uses around them
         let Lab {
@@ -160,7 +165,6 @@ impl Lab {
             ar,
             st,
             mv,
-            ak,
             s,
             aw,
             eps,
