@@ -1,0 +1,14 @@
+    Finished `release` profile [optimized + debuginfo] target(s) in 0.03s
+     Running tests/window.rs (target/release/deps/window-09008852bd263a07)
+
+running 1 test
+mad-engine: AMD Radeon RX 7900 XTX (RADV NAVI31), radv Mesa 27.0.0-devel (git-a2dd41eb6f) (driver 0x6863063), glslang Glslang Version: 11:16.6.0
+mad-engine: OS=linux Vulkan driver=MESA_RADV prefill=cooperative
+placement auto=false mtp=true layers=[] cap=None ctx=65536 q8=true chunk=1024 snapshot=Snapshot { indices: [0, 2, 1], raw: [HeapBudget { size: 25501368320, budget: 23696351232, usage: 0 }, HeapBudget { size: 268435456, budget: 63123456, usage: 4096 }, HeapBudget { size: 33663250432, budget: 33101586432, usage: 69632 }], ram: 60665737216, cap: None } peak=[21991493888, 8528384, 1207959552]
+actual device=20505283584 bar=0 host=0
+2400 tokens: 1423 windows, 3633 columns, 1406 rejected (128 windows rejected whole), 173 plain steps in between (flush); positions differing from plain decoding: 0
+wall per plain step 6.02 ms (incl. 2 downloads); per window (excl. downloads) 1 col 5.19 ms, 2 col 6.27, 3 col 7.11, 4 col 8.25
+test window_vs_steps ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 29.98s
+

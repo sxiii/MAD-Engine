@@ -1,0 +1,34 @@
+   Compiling template v0.3.5 (/home/sn/ai-models/MAD-Engine/crates/template)
+   Compiling benchrun v0.3.5 (/home/sn/ai-models/MAD-Engine/crates/benchrun)
+   Compiling engine v0.3.5 (/home/sn/ai-models/MAD-Engine/crates/engine)
+    Finished `release` profile [optimized + debuginfo] target(s) in 1.27s
+     Running tests/window_ab.rs (target/release/deps/window_ab-f9b9070d0f7c6225)
+
+running 1 test
+mad-engine: AMD Radeon RX 7900 XTX (RADV NAVI31), radv Mesa 27.0.0-devel (git-a2dd41eb6f) (driver 0x6863063), glslang Glslang Version: 11:16.6.0
+mad-engine: OS=linux Vulkan driver=MESA_RADV prefill=cooperative
+A/B, GPU µs per window: median of 40 windows; (median over 8 rounds of the difference to base in the same round)
+config        1 col            2 col            3 col            4 col            4th column
+AB base         5299 (   +0)     6280 (   +0)     7092 (   +0)     8258 (   +0)     1167
+AB lanes        5348 (  +54)     6321 (  +51)     7084 (  +31)     8298 (  +31)     1214
+AB w64          5309 (  +12)     6265 (  -31)     7099 (   -1)     8245 (  -77)     1147
+AB q8           5268 (  -30)     6272 (   -8)     7018 (  -45)     8257 (   -8)     1239
+AB all          5308 (  +12)     6242 (  -42)     7006 ( -103)     8284 (  +42)     1277
+AB shared       5294 (   +3)     6207 (  -41)     7135 (  +41)     8310 (   -5)     1175
+context at the end of the A/B: 4480 tokens
+ablation, GPU µs per window (median of 16): family = full − window without it; `all` = what stays with every family out
+family        1 col    2 col    3 col    4 col   2nd col  3rd col  4th col
+ABL full        5031     6013     6839     7986       983      825     1147
+ABL mixers       771      898      956     1125       126       58      168
+ABL gdn         1301     1344     1362     1535        43       18      173
+ABL attn        1090     1110     1156     1198        20       45       42
+ABL ple           67       79       94      110        12       14       16
+ABL routed       990     1541     1833     2071       551      292      238
+ABL shared       141      119       43       19       -22      -76      -24
+ABL head         456      459      517      570         4       58       53
+ABL sampler       39       50       57       71        11        8       14
+ABL all          124      129      131      136         5        3        4
+test window_ab ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 17.83s
+

@@ -1,0 +1,12 @@
+/home/sn/card-20261219/r3.rounds.jsonl: 3508 MTP rounds (+66 suffix, +7 plain), 8555 committed tokens
+  position 1 (draft 1 rejected): 699 (19.9 % of MTP rounds); 0 rounds drafted nothing, 515 cut before draft 2
+    of those, landed on draft 1's second candidate (rej1 == alt1): 303 (43.3 %) → +3.54 % committed tokens/round if a [id, d1, d1', d2] window converted them all
+    draft-1 margin at those rejections: p10 0.184 / median 0.956 / p90 2.900
+  position 2 (draft 1 accepted, draft 2 rejected): 308 (8.8 % of MTP rounds)
+    of those, landed on draft 2's second candidate (rej2 == alt2): 120 (39.0 %) → +1.40 % more committed tokens/round for a [id, d1, d1', d2, d2'] tree on top of the position-1 conversion
+    draft-2 margin there: p10 1.188 / median 2.236 / p90 5.404; weaker than draft 1 in 222 of 308 — the proxy for where a position-2 alternative would pay
+  both drafts accepted: 1986 (56.6 %)
+  per region (rounds / position-1 / position-2):
+    think: 3429 / 680 / 303
+    answer: 69 / 19 / 5
+    call: 10 / 0 / 0

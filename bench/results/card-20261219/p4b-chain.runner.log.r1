@@ -1,0 +1,9 @@
+warm-up: 6.03 s
+reason seed 1: 407 + 0 cached prompt tokens, 128 tokens at 342.6 tok/s inside · 262.3 outside (length), drafts 79/90, wall 0.49 s
+reason seed 2: 407 + 0 cached prompt tokens, 128 tokens at 307.7 tok/s inside · 241.8 outside (length), drafts 73/100, wall 0.53 s
+
+decode tok/s inside (the engine) / outside (wall over tokens), min / p10 / median / p90 / max over 2 seeds; round ms p10 / median / p90:
+  reason             307.7 / 311.2 / 325.2 / 339.1 / 342.6   outside 241.8 / 243.9 / 252.1 / 260.2 / 262.3   rounds 7.00 / 7.71 / 7.86 ms
+  reason             prefill tok/s 3584.6 / 3588.9 / 3606.1 / 3623.3 / 3627.6   TTFT ms 119.9 / 120.0 / 120.4 / 120.8 / 120.9   cached 0.0
+                     host µs per round: ple 4.4 · params 0.3 · write 1.5 · sync 1.2 · draft_submit 6.3 · draft_wait 721.2 · draft_host 0.7 · trunk_submit 7.3 · trunk_wait 6832.9 · trunk_host 0.6 · readback 14.5 · compare 0.3 · commit 0.2 · stream 2.2 · ckpt 0.0 · stamps 0.0 · other 0.8 · round 7593.9
+wrote /home/sn/card-20261219/p4b-chain.jsonl

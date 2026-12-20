@@ -1,0 +1,45 @@
+commit 6f76575, VRAM 1802 MiB, 2026-12-20 05:47:17
+    Finished `release` profile [optimized + debuginfo] target(s) in 0.03s
+     Running tests/spec.rs (target/release/deps/spec-ff13eac093c74727)
+
+running 1 test
+test spec_equals_plain ... mad-engine: AMD Radeon RX 7900 XTX (RADV NAVI31), radv Mesa 27.0.0-devel (git-a2dd41eb6f) (driver 0x6863063), glslang Glslang Version: 11:16.6.0
+mad-engine: OS=linux Vulkan driver=MESA_RADV prefill=cooperative
+reason: prompt 407 tokens
+  greedy plain                 192 tokens, 0 rounds + 192 plain steps, drafts accepted 0/0 [], 1.00 tokens/round; 5.06 ms/token = 197.7 tok/s (draft 0.00 + trunk 5.06 + host PLE 0.00 ms per round)
+  drafts vs the greedy continuation over 192 positions: draft 1 143 right, draft 2 102, draft 3 69
+  greedy depth 2 (0 suffix rounds, 0 of their drafts accepted) 192 tokens, 90 rounds + 1 plain steps, drafts accepted 101/179 [62/90 39/62], 2.11 tokens/round; 4.00 ms/token = 249.9 tok/s (draft 1.47 + trunk 6.97 + host PLE 0.00 ms per round)
+  greedy depth 2 forced rej. (0 suffix rounds, 0 of their drafts accepted) 192 tokens, 118 rounds + 1 plain steps, drafts accepted 73/235 [58/118 15/58], 1.61 tokens/round; 5.26 ms/token = 189.9 tok/s (draft 1.43 + trunk 7.06 + host PLE 0.00 ms per round)
+  greedy depth 2 tree (84 tree rounds) 192 tokens, 85 rounds + 1 plain steps, drafts accepted 106/253 [68/85 38/68 0/38], 2.23 tokens/round; 4.29 ms/token = 233.4 tok/s (draft 1.47 + trunk 8.09 + host PLE 0.01 ms per round)
+  greedy depth 2 tree forced rej. (103 tree rounds) 192 tokens, 104 rounds + 1 plain steps, drafts accepted 87/310 [59/104 28/59 0/28], 1.83 tokens/round; 5.31 ms/token = 188.3 tok/s (draft 1.45 + trunk 8.25 + host PLE 0.01 ms per round)
+  sampled plain                192 tokens, 0 rounds + 192 plain steps, drafts accepted 0/0 [], 1.00 tokens/round; 5.06 ms/token = 197.6 tok/s (draft 0.00 + trunk 5.06 + host PLE 0.00 ms per round)
+  sampled depth 2 (0 suffix rounds, 0 of their drafts accepted) 192 tokens, 79 rounds + 1 plain steps, drafts accepted 112/158 [62/79 50/62], 2.40 tokens/round; 3.52 ms/token = 284.3 tok/s (draft 1.47 + trunk 6.96 + host PLE 0.00 ms per round)
+  sampled depth 2 forced rej. (0 suffix rounds, 0 of their drafts accepted) 192 tokens, 110 rounds + 1 plain steps, drafts accepted 81/220 [57/110 24/57], 1.73 tokens/round; 4.93 ms/token = 202.8 tok/s (draft 1.45 + trunk 7.08 + host PLE 0.00 ms per round)
+  sampled depth 2 tree (76 tree rounds) 192 tokens, 76 rounds + 1 plain steps, drafts accepted 115/228 [67/76 48/67 0/48], 2.49 tokens/round; 3.84 ms/token = 260.5 tok/s (draft 1.46 + trunk 8.10 + host PLE 0.01 ms per round)
+  sampled depth 2 tree forced rej. (97 tree rounds) 192 tokens, 98 rounds + 0 plain steps, drafts accepted 94/292 [65/98 29/64 0/29], 1.96 tokens/round; 4.97 ms/token = 201.3 tok/s (draft 1.45 + trunk 8.27 + host PLE 0.01 ms per round)
+  penalties plain              192 tokens, 0 rounds + 192 plain steps, drafts accepted 0/0 [], 1.00 tokens/round; 5.06 ms/token = 197.8 tok/s (draft 0.00 + trunk 5.05 + host PLE 0.00 ms per round)
+  penalties depth 2 (0 suffix rounds, 0 of their drafts accepted) 192 tokens, 96 rounds + 1 plain steps, drafts accepted 95/191 [58/96 37/58], 1.98 tokens/round; 4.28 ms/token = 233.6 tok/s (draft 1.48 + trunk 6.99 + host PLE 0.00 ms per round)
+  penalties depth 2 forced rej. (0 suffix rounds, 0 of their drafts accepted) 192 tokens, 128 rounds + 1 plain steps, drafts accepted 63/255 [47/128 16/47], 1.49 tokens/round; 5.70 ms/token = 175.4 tok/s (draft 1.42 + trunk 7.06 + host PLE 0.00 ms per round)
+  penalties depth 2 tree (88 tree rounds) 192 tokens, 89 rounds + 1 plain steps, drafts accepted 102/265 [67/89 35/67 0/35], 2.13 tokens/round; 4.48 ms/token = 223.5 tok/s (draft 1.46 + trunk 8.08 + host PLE 0.01 ms per round)
+  penalties depth 2 tree forced rej. (109 tree rounds) 192 tokens, 110 rounds + 1 plain steps, drafts accepted 81/328 [58/110 23/58 0/23], 1.73 tokens/round; 5.58 ms/token = 179.3 tok/s (draft 1.43 + trunk 8.21 + host PLE 0.01 ms per round)
+copy: prompt 1307 tokens
+  greedy plain                 192 tokens, 0 rounds + 192 plain steps, drafts accepted 0/0 [], 1.00 tokens/round; 5.06 ms/token = 197.5 tok/s (draft 0.00 + trunk 5.06 + host PLE 0.00 ms per round)
+  drafts vs the greedy continuation over 192 positions: draft 1 172 right, draft 2 149, draft 3 129
+  greedy depth 2 (0 suffix rounds, 0 of their drafts accepted) 192 tokens, 74 rounds + 0 plain steps, drafts accepted 118/147 [63/74 55/62], 2.59 tokens/round; 3.27 ms/token = 305.8 tok/s (draft 1.48 + trunk 7.00 + host PLE 0.00 ms per round)
+  greedy depth 2 forced rej. (0 suffix rounds, 0 of their drafts accepted) 192 tokens, 105 rounds + 1 plain steps, drafts accepted 86/210 [63/105 23/63], 1.81 tokens/round; 4.73 ms/token = 211.4 tok/s (draft 1.46 + trunk 7.10 + host PLE 0.00 ms per round)
+  greedy depth 2 tree (71 tree rounds) 192 tokens, 71 rounds + 1 plain steps, drafts accepted 120/213 [67/71 53/67 0/53], 2.67 tokens/round; 3.62 ms/token = 276.3 tok/s (draft 1.49 + trunk 8.15 + host PLE 0.01 ms per round)
+  greedy depth 2 tree forced rej. (94 tree rounds) 192 tokens, 94 rounds + 0 plain steps, drafts accepted 98/282 [64/94 34/64 0/34], 2.04 tokens/round; 4.81 ms/token = 207.8 tok/s (draft 1.48 + trunk 8.33 + host PLE 0.01 ms per round)
+  sampled plain                192 tokens, 0 rounds + 192 plain steps, drafts accepted 0/0 [], 1.00 tokens/round; 5.17 ms/token = 193.5 tok/s (draft 0.00 + trunk 5.17 + host PLE 0.00 ms per round)
+  sampled depth 2 (0 suffix rounds, 0 of their drafts accepted) 192 tokens, 93 rounds + 0 plain steps, drafts accepted 99/185 [59/93 40/58], 2.06 tokens/round; 4.12 ms/token = 243.0 tok/s (draft 1.47 + trunk 7.02 + host PLE 0.00 ms per round)
+  sampled depth 2 forced rej. (0 suffix rounds, 0 of their drafts accepted) 192 tokens, 120 rounds + 0 plain steps, drafts accepted 72/239 [53/120 19/52], 1.60 tokens/round; 5.42 ms/token = 184.4 tok/s (draft 1.51 + trunk 7.16 + host PLE 0.00 ms per round)
+  sampled depth 2 tree (83 tree rounds) 192 tokens, 84 rounds + 0 plain steps, drafts accepted 108/250 [69/84 39/68 0/39], 2.29 tokens/round; 4.22 ms/token = 236.7 tok/s (draft 1.48 + trunk 8.17 + host PLE 0.01 ms per round)
+  sampled depth 2 tree forced rej. (103 tree rounds) 192 tokens, 104 rounds + 0 plain steps, drafts accepted 88/310 [66/104 22/65 0/22], 1.85 tokens/round; 5.39 ms/token = 185.7 tok/s (draft 1.53 + trunk 8.40 + host PLE 0.01 ms per round)
+  penalties plain              192 tokens, 0 rounds + 192 plain steps, drafts accepted 0/0 [], 1.00 tokens/round; 5.13 ms/token = 195.0 tok/s (draft 0.00 + trunk 5.13 + host PLE 0.00 ms per round)
+  penalties depth 2 (0 suffix rounds, 0 of their drafts accepted) 192 tokens, 85 rounds + 0 plain steps, drafts accepted 107/170 [61/85 46/61], 2.26 tokens/round; 3.77 ms/token = 265.5 tok/s (draft 1.47 + trunk 7.03 + host PLE 0.00 ms per round)
+  penalties depth 2 forced rej. (0 suffix rounds, 0 of their drafts accepted) 192 tokens, 113 rounds + 1 plain steps, drafts accepted 78/225 [55/113 23/55], 1.68 tokens/round; 5.12 ms/token = 195.5 tok/s (draft 1.48 + trunk 7.13 + host PLE 0.00 ms per round)
+  penalties depth 2 tree (79 tree rounds) 192 tokens, 79 rounds + 0 plain steps, drafts accepted 113/237 [70/79 43/70 0/43], 2.43 tokens/round; 3.98 ms/token = 251.0 tok/s (draft 1.48 + trunk 8.19 + host PLE 0.01 ms per round)
+  penalties depth 2 tree forced rej. (102 tree rounds) 192 tokens, 102 rounds + 1 plain steps, drafts accepted 89/306 [65/102 24/65 0/24], 1.86 tokens/round; 5.28 ms/token = 189.3 tok/s (draft 1.49 + trunk 8.35 + host PLE 0.01 ms per round)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 92.78s
+

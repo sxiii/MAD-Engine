@@ -1,0 +1,12 @@
+warm-up: 0.33 s
+qwen-patch seed 1: 12549 + 0 cached prompt tokens, 96 tokens at 354.8 tok/s inside · 34.4 outside (tool_calls), drafts 65/81, wall 2.79 s
+qwen-patch seed 2: 12549 + 0 cached prompt tokens, 106 tokens at 349.9 tok/s inside · 37.8 outside (tool_calls), drafts 72/96, wall 2.81 s
+qwen-patch seed 3: 12549 + 0 cached prompt tokens, 237 tokens at 289.3 tok/s inside · 71.4 outside (tool_calls), drafts 141/232, wall 3.32 s
+qwen-patch seed 4: 12549 + 0 cached prompt tokens, 127 tokens at 318.0 tok/s inside · 43.8 outside (tool_calls), drafts 80/113, wall 2.90 s
+qwen-patch seed 5: 12549 + 0 cached prompt tokens, 245 tokens at 290.5 tok/s inside · 73.2 outside (tool_calls), drafts 148/247, wall 3.35 s
+
+decode tok/s inside (the engine) / outside (wall over tokens), min / p10 / median / p90 / max over 5 seeds; round ms p10 / median / p90:
+  qwen-patch         289.3 / 289.8 / 318.0 / 352.8 / 354.8   outside 34.4 / 35.8 / 43.8 / 72.5 / 73.2   rounds 7.19 / 8.96 / 9.33 ms
+  qwen-patch         prefill tok/s 4998.2 / 5009.7 / 5029.9 / 5034.5 / 5036.6   TTFT ms 2498.4 / 2499.5 / 2501.8 / 2511.9 / 2517.7   cached 0.0
+                     host µs per round: ple 4.8 · params 0.3 · write 1.9 · sync 0.2 · draft_submit 6.5 · draft_wait 631.9 · draft_host 2.1 · trunk_submit 6.7 · trunk_wait 7996.2 · trunk_host 0.6 · readback 15.1 · compare 0.3 · commit 1.0 · stream 2.0 · ckpt 0.0 · stamps 0.0 · other 2.6 · round 8672.3
+wrote /home/sn/card-20261219/p4-tree-patch.jsonl

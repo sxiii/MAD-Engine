@@ -1,0 +1,10 @@
+long128k seed 1: 127998 + 0 cached prompt tokens, 512 tokens at 293.5 tok/s inside · 18.6 outside (length), drafts 300/371, wall 27.58 s
+long128k seed 2: 127998 + 0 cached prompt tokens, 512 tokens at 320.5 tok/s inside · 18.7 outside (length), drafts 320/353, wall 27.43 s
+long128k seed 3: 127998 + 0 cached prompt tokens, 512 tokens at 286.3 tok/s inside · 18.5 outside (length), drafts 294/375, wall 27.63 s
+long128k seed 4: 127998 + 0 cached prompt tokens, 512 tokens at 292.5 tok/s inside · 18.6 outside (length), drafts 299/374, wall 27.58 s
+
+decode tok/s inside (the engine) / outside (wall over tokens), min / p10 / median / p90 / max over 4 seeds; round ms p10 / median / p90:
+  long128k           286.3 / 288.2 / 293.0 / 312.4 / 320.5   outside 18.5 / 18.5 / 18.6 / 18.6 / 18.7   rounds 7.56 / 8.40 / 8.56 ms
+  long128k           prefill tok/s 4959.0 / 4959.1 / 4959.9 / 4961.0 / 4961.3   TTFT ms 25807.2 / 25808.9 / 25814.8 / 25818.7 / 25819.4   cached 0.0
+                     host µs per round: ple 3.6 · params 0.2 · write 1.4 · sync 0.1 · draft_submit 6.5 · draft_wait 817.2 · draft_host 0.5 · trunk_submit 6.5 · trunk_wait 7388.3 · trunk_host 0.5 · readback 14.7 · compare 0.2 · commit 0.1 · stream 1.7 · ckpt 0.0 · stamps 0.0 · other 0.7 · round 8242.2
+wrote /home/sn/card-20261219/17f-chain-128k.jsonl

@@ -1,0 +1,88 @@
+    Finished `release` profile [optimized + debuginfo] target(s) in 0.03s
+     Running `target/release/examples/round_profile --depths 18000 --prompt long --out /home/sn/card-20261219/delta-profile-20k-win.jsonl`
+mad-engine: AMD Radeon RX 7900 XTX (RADV NAVI31), radv Mesa 27.0.0-devel (git-a2dd41eb6f) (driver 0x6863063), glslang Glslang Version: 11:16.6.0
+mad-engine: OS=linux Vulkan driver=MESA_RADV prefill=cooperative
+# B8 round profile | power level high | ctx 131072 Q8_0 | shortlist 40960 + 8192
+weight bytes by class (GB):
+  routed experts    17.448
+  GDN                0.795
+  mtp experts        0.554
+  LM head            0.417
+  token embedding    0.350
+  mixers             0.326
+  attention          0.316
+  shared expert      0.134
+  router             0.084
+  PLE                0.042
+  mtp dense          0.040
+dense read once per window 2.113 GB; per draft step 0.140 GB
+
+## depth 18000: prefill 0 → 18000 in 6.6 s
+
+### depth 18000, 2 columns (ablation at positions 18534 … 18626)
+wall per round 6810 µs = PLE gather 20 + draft call 416 + window call 6373
+GPU span: draft 403 µs, window 6323 µs → host (span-round wall − GPU, same rounds) 142 µs (2.1 %)
+window: 945 dispatches, 629 barriers
+bytes per round 3.091 GB (dense 2.113, experts 0.837 from 12.3 distinct / layer, drafts 0.140) → 454 GB/s over the round wall, 460 GB/s over draft + window GPU
+ablation (window GPU span, median of 24 positions): full 6078 µs
+  without mixers      5123 µs   family     955 µs   14.0 % of the round wall
+  without gdn         4748 µs   family    1330 µs   19.5 % of the round wall
+  without attn        4900 µs   family    1178 µs   17.3 % of the round wall
+  without ple         5973 µs   family     105 µs    1.5 % of the round wall
+  without routed      4481 µs   family    1597 µs   23.4 % of the round wall
+  without shared      5953 µs   family     125 µs    1.8 % of the round wall
+  without head        5608 µs   family     470 µs    6.9 % of the round wall
+  without sampler     6019 µs   family      59 µs    0.9 % of the round wall
+  without all          128 µs   family    5950 µs   87.4 % of the round wall
+per-dispatch timestamps (µs per round, dispatches), top 16:
+  window:hc_down_q8_0                   2147  81
+  window:hc_up_q6_k                     2110  80
+  window:mvr_iq4_xs                     1924  80
+  window:mvr_q4_k                       1647  40
+  window:gdn_qkvz                       1378  30
+  window:mv_f32                         1221  80
+  window:gdn_out                        1147  30
+  window:gdn_delta_win                  1026  30
+  window:moe_route                      1018  40
+  window:moe_combine                     992  40
+  window:swiglu                          823  80
+  window:gdn_gnorm                       604  30
+  window:mv_q8_0                         599  150
+  window:mv_q6_k                         497  1
+  window:attn_sparse                     492  10
+  window:mvd_q8_0                        366  10
+
+### depth 18000, 3 columns (ablation at positions 18534 … 18626)
+wall per round 7960 µs = PLE gather 26 + draft call 799 + window call 7133
+GPU span: draft 784 µs, window 7213 µs → host (span-round wall − GPU, same rounds) 136 µs (1.7 %)
+window: 949 dispatches, 629 barriers
+bytes per round 3.687 GB (dense 2.113, experts 1.293 from 19.0 distinct / layer, drafts 0.280) → 463 GB/s over the round wall, 461 GB/s over draft + window GPU
+ablation (window GPU span, median of 24 positions): full 6833 µs
+  without mixers      5886 µs   family     947 µs   11.9 % of the round wall
+  without gdn         5549 µs   family    1284 µs   16.1 % of the round wall
+  without attn        5628 µs   family    1205 µs   15.1 % of the round wall
+  without ple         6735 µs   family      98 µs    1.2 % of the round wall
+  without routed      4959 µs   family    1875 µs   23.6 % of the round wall
+  without shared      6768 µs   family      65 µs    0.8 % of the round wall
+  without head        6341 µs   family     492 µs    6.2 % of the round wall
+  without sampler     6793 µs   family      40 µs    0.5 % of the round wall
+  without all          132 µs   family    6702 µs   84.2 % of the round wall
+per-dispatch timestamps (µs per round, dispatches), top 16:
+  window:mvr_iq4_xs                     2314  80
+  window:hc_down_q8_0                   2167  81
+  window:hc_up_q6_k                     2090  80
+  window:mvr_q4_k                       1820  40
+  window:gdn_qkvz                       1386  30
+  window:mv_f32                         1212  80
+  window:gdn_out                        1179  30
+  window:gdn_delta_win                  1050  30
+  window:moe_combine                    1047  40
+  window:swiglu                          970  80
+  window:moe_route                       966  40
+  window:mv_q8_0                         727  150
+  window:gdn_gnorm                       564  30
+  window:mv_q6_k                         536  1
+  window:attn_sparse                     504  10
+  draft:mv_q5_k                          384  14
+
+wrote /home/sn/card-20261219/delta-profile-20k-win.jsonl

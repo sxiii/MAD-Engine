@@ -1,0 +1,10 @@
+long128k seed 1: 127998 + 0 cached prompt tokens, 512 tokens at 267.0 tok/s inside · 18.4 outside (length), drafts 304/518, wall 27.76 s
+long128k seed 2: 127998 + 0 cached prompt tokens, 512 tokens at 285.1 tok/s inside · 18.5 outside (length), drafts 322/511, wall 27.62 s
+long128k seed 3: 127998 + 0 cached prompt tokens, 512 tokens at 259.4 tok/s inside · 18.4 outside (length), drafts 296/531, wall 27.82 s
+long128k seed 4: 127998 + 0 cached prompt tokens, 512 tokens at 263.1 tok/s inside · 18.4 outside (length), drafts 298/517, wall 27.79 s
+
+decode tok/s inside (the engine) / outside (wall over tokens), min / p10 / median / p90 / max over 4 seeds; round ms p10 / median / p90:
+  long128k           259.4 / 260.5 / 265.0 / 279.7 / 285.1   outside 18.4 / 18.4 / 18.4 / 18.5 / 18.5   rounds 7.58 / 9.67 / 9.93 ms
+  long128k           prefill tok/s 4959.0 / 4959.1 / 4959.4 / 4961.2 / 4961.9   TTFT ms 25805.3 / 25809.0 / 25818.3 / 25820.2 / 25820.7   cached 0.0
+                     host µs per round: ple 5.1 · params 0.3 · write 2.0 · sync 0.2 · draft_submit 6.2 · draft_wait 821.3 · draft_host 0.7 · trunk_submit 6.9 · trunk_wait 8360.9 · trunk_host 0.7 · readback 17.1 · compare 0.4 · commit 1.8 · stream 2.0 · ckpt 0.0 · stamps 0.0 · other 0.8 · round 9226.2
+wrote /home/sn/card-20261219/17f-tree-128k.jsonl

@@ -1,0 +1,1 @@
+/home/sn/card-20261219/r3.rounds.jsonl: 3508 MTP rounds, 699 draft-1 rejections (19.9 % of them), 303 on the head's second candidate (43.3 % of the rejections), +3.54 % committed tokens per round if the tree converted them all

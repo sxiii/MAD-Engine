@@ -1,0 +1,20 @@
+warm-up: 3.15 s
+long128k seed 1: 127998 + 0 cached prompt tokens, 512 tokens at 291.5 tok/s inside · 18.3 outside (length), drafts 300/372, wall 27.96 s
+long128k seed 2: 127998 + 0 cached prompt tokens, 512 tokens at 315.4 tok/s inside · 18.3 outside (length), drafts 320/353, wall 28.03 s
+long128k seed 3: 127998 + 0 cached prompt tokens, 512 tokens at 285.9 tok/s inside · 18.2 outside (length), drafts 294/375, wall 28.15 s
+long128k seed 4: 127998 + 0 cached prompt tokens, 512 tokens at 288.2 tok/s inside · 18.2 outside (length), drafts 299/374, wall 28.10 s
+long128k seed 5: 127998 + 0 cached prompt tokens, 512 tokens at 312.9 tok/s inside · 18.4 outside (length), drafts 317/364, wall 27.89 s
+long seed 1: 19505 + 0 cached prompt tokens, 512 tokens at 340.4 tok/s inside · 95.0 outside (length), drafts 324/348, wall 5.39 s
+long seed 2: 19505 + 0 cached prompt tokens, 512 tokens at 330.2 tok/s inside · 94.2 outside (length), drafts 319/361, wall 5.44 s
+long seed 3: 19505 + 0 cached prompt tokens, 512 tokens at 338.0 tok/s inside · 94.9 outside (length), drafts 321/348, wall 5.40 s
+long seed 4: 19505 + 0 cached prompt tokens, 512 tokens at 318.8 tok/s inside · 93.2 outside (length), drafts 309/370, wall 5.49 s
+long seed 5: 19505 + 0 cached prompt tokens, 512 tokens at 316.2 tok/s inside · 92.9 outside (length), drafts 309/366, wall 5.51 s
+
+decode tok/s inside (the engine) / outside (wall over tokens), min / p10 / median / p90 / max over 5 seeds; round ms p10 / median / p90:
+  long128k           285.9 / 286.8 / 291.5 / 314.4 / 315.4   outside 18.2 / 18.2 / 18.3 / 18.3 / 18.4   rounds 7.56 / 8.47 / 8.64 ms
+  long128k           prefill tok/s 4852.0 / 4855.6 / 4867.0 / 4886.1 / 4889.4   TTFT ms 26187.1 / 26204.5 / 26307.4 / 26369.3 / 26388.4   cached 0.0
+                     host µs per round: ple 3.8 · params 0.2 · write 1.3 · sync 0.1 · draft_submit 6.3 · draft_wait 839.4 · draft_host 0.6 · trunk_submit 6.7 · trunk_wait 7460.4 · trunk_host 0.5 · readback 14.7 · compare 0.3 · commit 0.4 · stream 1.7 · ckpt 0.0 · stamps 0.0 · other 0.6 · round 8337.1
+  long               316.2 / 317.2 / 330.2 / 339.4 / 340.4   outside 92.9 / 93.0 / 94.2 / 95.0 / 95.0   rounds 7.23 / 8.07 / 8.28 ms
+  long               prefill tok/s 5021.6 / 5023.2 / 5027.7 / 5031.4 / 5033.7   TTFT ms 3882.5 / 3884.3 / 3887.2 / 3890.7 / 3892.0   cached 0.0
+                     host µs per round: ple 3.7 · params 0.2 · write 1.3 · sync 0.2 · draft_submit 5.7 · draft_wait 798.3 · draft_host 0.5 · trunk_submit 6.4 · trunk_wait 7137.2 · trunk_host 0.5 · readback 14.5 · compare 0.2 · commit 0.2 · stream 1.7 · ckpt 0.0 · stamps 0.0 · other 0.5 · round 7971.3
+wrote /home/sn/card-20261219/fill-spec2.jsonl

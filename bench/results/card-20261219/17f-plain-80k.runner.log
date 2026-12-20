@@ -1,0 +1,12 @@
+warm-up: 13.57 s
+long80k seed 1: 65291 + 0 cached prompt tokens, 512 tokens at 324.6 tok/s inside · 35.3 outside (length), drafts 316/362, wall 14.51 s
+long80k seed 2: 65291 + 0 cached prompt tokens, 512 tokens at 320.7 tok/s inside · 35.2 outside (length), drafts 313/361, wall 14.54 s
+long80k seed 3: 65291 + 0 cached prompt tokens, 512 tokens at 327.7 tok/s inside · 35.3 outside (length), drafts 318/359, wall 14.52 s
+long80k seed 4: 65291 + 0 cached prompt tokens, 512 tokens at 334.8 tok/s inside · 35.3 outside (length), drafts 322/353, wall 14.49 s
+long80k seed 5: 65291 + 0 cached prompt tokens, 512 tokens at 331.1 tok/s inside · 35.3 outside (length), drafts 320/360, wall 14.51 s
+
+decode tok/s inside (the engine) / outside (wall over tokens), min / p10 / median / p90 / max over 5 seeds; round ms p10 / median / p90:
+  long80k            320.7 / 322.3 / 327.7 / 333.3 / 334.8   outside 35.2 / 35.2 / 35.3 / 35.3 / 35.3   rounds 7.40 / 8.16 / 8.30 ms
+  long80k            prefill tok/s 5044.5 / 5045.2 / 5047.4 / 5053.5 / 5055.2   TTFT ms 12923.3 / 12927.7 / 12943.2 / 12949.0 / 12950.9   cached 0.0
+                     host µs per round: ple 3.7 · params 0.2 · write 2.0 · sync 0.3 · draft_submit 5.9 · draft_wait 784.3 · draft_host 0.6 · trunk_submit 6.1 · trunk_wait 7224.6 · trunk_host 0.5 · readback 14.6 · compare 0.2 · commit 0.1 · stream 1.7 · ckpt 0.0 · stamps 0.0 · other 0.7 · round 8045.5
+wrote /home/sn/card-20261219/17f-plain-80k.jsonl

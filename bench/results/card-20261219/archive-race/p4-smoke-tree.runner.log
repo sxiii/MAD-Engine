@@ -1,0 +1,9 @@
+warm-up: 2.77 s
+reason seed 1: 407 + 0 cached prompt tokens, 128 tokens at 298.1 tok/s inside · 234.3 outside (length), drafts 78/133, wall 0.55 s
+reason seed 2: 407 + 0 cached prompt tokens, 128 tokens at 282.0 tok/s inside · 225.9 outside (length), drafts 73/132, wall 0.57 s
+
+decode tok/s inside (the engine) / outside (wall over tokens), min / p10 / median / p90 / max over 2 seeds; round ms p10 / median / p90:
+  reason             282.0 / 283.6 / 290.0 / 296.5 / 298.1   outside 225.9 / 226.7 / 230.1 / 233.4 / 234.3   rounds 6.96 / 8.81 / 9.07 ms
+  reason             prefill tok/s 3508.6 / 3521.9 / 3574.7 / 3627.6 / 3640.8   TTFT ms 120.2 / 120.6 / 122.3 / 124.0 / 124.4   cached 0.0
+                     host µs per round: ple 5.0 · params 0.3 · write 1.9 · sync 0.8 · draft_submit 5.7 · draft_wait 706.7 · draft_host 0.7 · trunk_submit 6.6 · trunk_wait 7670.4 · trunk_host 1.2 · readback 16.8 · compare 0.3 · commit 1.6 · stream 2.1 · ckpt 0.0 · stamps 0.0 · other 0.6 · round 8420.3
+wrote /home/sn/card-20261219/p4-smoke-tree.jsonl

@@ -1,0 +1,52 @@
+    Finished `release` profile [optimized + debuginfo] target(s) in 0.03s
+     Running tests/matvec.rs (target/release/deps/matvec-8f4b117e2b4c0da5)
+
+running 1 test
+mad-engine: AMD Radeon RX 7900 XTX (RADV NAVI31), radv Mesa 27.0.0-devel (git-a2dd41eb6f) (driver 0x6863063), glslang Glslang Version: 11:16.6.0
+mad-engine: OS=linux Vulkan driver=MESA_RADV prefill=cooperative
+placement auto=false mtp=true layers=[] cap=None ctx=65536 q8=false chunk=1024 snapshot=Snapshot { indices: [0, 2, 1], raw: [HeapBudget { size: 25501368320, budget: 23477641216, usage: 0 }, HeapBudget { size: 268435456, budget: 131870720, usage: 4096 }, HeapBudget { size: 33663250432, budget: 33100296192, usage: 69632 }], ram: 60467433472, cap: None } peak=[22683554048, 8528384, 1207959552]
+actual device=20505283584 bar=0 host=0
+blk.3.ffn_gate_inp.weight      F32 K 2048 rows 256: 2 columns bit-identical to 1-column calls
+blk.3.ffn_gate_inp.weight      F32 K 2048 rows 256: 3 columns bit-identical to 1-column calls
+blk.3.ffn_gate_inp.weight      F32 K 2048 rows 256: 4 columns bit-identical to 1-column calls
+blk.1.ple_key.weight           BF16 K 2048 rows 8192: 2 columns bit-identical to 1-column calls
+blk.1.ple_key.weight           BF16 K 2048 rows 8192: 3 columns bit-identical to 1-column calls
+blk.1.ple_key.weight           BF16 K 2048 rows 8192: 4 columns bit-identical to 1-column calls
+blk.0.ssm_out.weight           Q8_0 K 4096 rows 2048: 2 columns bit-identical to 1-column calls
+blk.0.ssm_out.weight           Q8_0 K 4096 rows 2048: 3 columns bit-identical to 1-column calls
+blk.0.ssm_out.weight           Q8_0 K 4096 rows 2048: 4 columns bit-identical to 1-column calls
+blk.0.attn_qkv_gate.weight     Q5_K K 2048 rows 12288: 2 columns bit-identical to 1-column calls
+blk.0.attn_qkv_gate.weight     Q5_K K 2048 rows 12288: 3 columns bit-identical to 1-column calls
+blk.0.attn_qkv_gate.weight     Q5_K K 2048 rows 12288: 4 columns bit-identical to 1-column calls
+blk.0.hc_attn_up.weight        Q6_K K 256 rows 8192: 2 columns bit-identical to 1-column calls
+blk.0.hc_attn_up.weight        Q6_K K 256 rows 8192: 3 columns bit-identical to 1-column calls
+blk.0.hc_attn_up.weight        Q6_K K 256 rows 8192: 4 columns bit-identical to 1-column calls
+blk.0.ffn_gate_exps.weight     IQ4_XS K 2048 rows 512: 2 columns bit-identical to 1-column calls
+blk.0.ffn_gate_exps.weight     IQ4_XS K 2048 rows 512: 3 columns bit-identical to 1-column calls
+blk.0.ffn_gate_exps.weight     IQ4_XS K 2048 rows 512: 4 columns bit-identical to 1-column calls
+blk.0.ffn_down_exps.weight     Q4_K K 512 rows 2048: 2 columns bit-identical to 1-column calls
+blk.0.ffn_down_exps.weight     Q4_K K 512 rows 2048: 3 columns bit-identical to 1-column calls
+blk.0.ffn_down_exps.weight     Q4_K K 512 rows 2048: 4 columns bit-identical to 1-column calls
+blk.0.attn_qkv_gate.weight: rows kernel against the skeleton, max |d| 1.3709068e-6 (max |y| 2.1926272e0)
+blk.0.attn_qkv_gate.weight rows kernel, 2 columns: rows that differ from 1-column calls [0, 0]
+blk.0.attn_qkv_gate.weight rows kernel, 3 columns: rows that differ from 1-column calls [0, 0, 0]
+blk.0.attn_qkv_gate.weight rows kernel, 4 columns: rows that differ from 1-column calls [0, 0, 0, 0]
+blk.0.ssm_out.weight: rows kernel against the skeleton, max |d| 3.5762787e-7 (max |y| 2.2679358e0)
+blk.0.ssm_out.weight rows kernel, 2 columns: rows that differ from 1-column calls [0, 0]
+blk.0.ssm_out.weight rows kernel, 3 columns: rows that differ from 1-column calls [0, 0, 0]
+blk.0.ssm_out.weight rows kernel, 4 columns: rows that differ from 1-column calls [0, 0, 0, 0]
+blk.3.attn_output.weight: rows kernel against the skeleton, max |d| 3.5762787e-7 (max |y| 2.1926265e0)
+blk.3.attn_output.weight rows kernel, 2 columns: rows that differ from 1-column calls [0, 0]
+blk.3.attn_output.weight rows kernel, 3 columns: rows that differ from 1-column calls [0, 0, 0]
+blk.3.attn_output.weight rows kernel, 4 columns: rows that differ from 1-column calls [0, 0, 0, 0]
+GDN qkvz   Q5_K   lpr  0  1 col:   23.67 (med   23.73)  2 col:   37.77 (med   39.26)  3 col:   55.33 (med   56.36)  4 col:   70.53 (med   71.64)
+GDN qkvz   Q5_K   rows    1 col:   20.62 (med   20.78)  2 col:   21.10 (med   21.30)  3 col:   23.27 (med   25.28)  4 col:   27.25 (med   28.22)
+GDN out    Q8_0   lpr  0  1 col:   11.94 (med   12.09)  2 col:   14.75 (med   15.16)  3 col:   19.44 (med   19.88)  4 col:   29.73 (med   30.05)
+GDN out    Q8_0   rows    1 col:   11.49 (med   11.57)  2 col:   12.13 (med   12.35)  3 col:   13.20 (med   13.29)  4 col:   14.16 (med   14.27)
+attn_out   Q8_0   lpr  0  1 col:    6.54 (med    6.56)  2 col:   10.57 (med   10.62)  3 col:   14.52 (med   14.60)  4 col:   25.67 (med   26.24)
+attn_out   Q8_0   rows    1 col:    7.46 (med    7.58)  2 col:    8.97 (med    9.06)  3 col:   10.55 (med   10.71)  4 col:   12.51 (med   12.68)
+LM head    Q6_K   lpr  0  1 col:  468.89 (med  472.16)  2 col:  930.03 (med 1129.93)  3 col: 1783.72 (med 1850.83)  4 col: 2357.00 (med 2373.03)
+test mv_cols ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 4.67s
+

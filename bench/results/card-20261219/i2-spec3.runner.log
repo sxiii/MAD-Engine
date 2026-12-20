@@ -1,0 +1,29 @@
+benchrun: hashing /home/sn/ai-models/MAD-Engine/bench/workloads/long128k.txt (cached afterwards)
+warm-up: 3.07 s
+long80k seed 1: 65291 + 0 cached prompt tokens, 512 tokens at 338.8 tok/s inside · 35.0 outside (length), drafts 358/460, wall 14.63 s
+long80k seed 2: 65291 + 0 cached prompt tokens, 512 tokens at 327.4 tok/s inside · 34.8 outside (length), drafts 355/468, wall 14.70 s
+long80k seed 3: 65291 + 0 cached prompt tokens, 512 tokens at 354.5 tok/s inside · 35.1 outside (length), drafts 365/441, wall 14.58 s
+long80k seed 4: 65291 + 0 cached prompt tokens, 512 tokens at 348.6 tok/s inside · 35.0 outside (length), drafts 362/447, wall 14.61 s
+long80k seed 5: 65291 + 0 cached prompt tokens, 512 tokens at 343.3 tok/s inside · 35.0 outside (length), drafts 360/456, wall 14.64 s
+long128k seed 1: 127998 + 0 cached prompt tokens, 512 tokens at 303.3 tok/s inside · 18.4 outside (length), drafts 345/499, wall 27.89 s
+long128k seed 2: 127998 + 0 cached prompt tokens, 512 tokens at 333.3 tok/s inside · 18.4 outside (length), drafts 362/449, wall 27.75 s
+long128k seed 3: 127998 + 0 cached prompt tokens, 512 tokens at 296.4 tok/s inside · 18.3 outside (length), drafts 341/510, wall 27.95 s
+long128k seed 4: 127998 + 0 cached prompt tokens, 512 tokens at 301.3 tok/s inside · 18.3 outside (length), drafts 343/501, wall 27.92 s
+long128k seed 5: 127998 + 0 cached prompt tokens, 512 tokens at 326.8 tok/s inside · 18.4 outside (length), drafts 357/462, wall 27.78 s
+qwen-patch seed 1: 12549 + 0 cached prompt tokens, 96 tokens at 372.3 tok/s inside · 34.8 outside (tool_calls), drafts 68/84, wall 2.76 s
+qwen-patch seed 2: 12549 + 0 cached prompt tokens, 106 tokens at 381.8 tok/s inside · 38.1 outside (tool_calls), drafts 76/90, wall 2.78 s
+qwen-patch seed 3: 12549 + 0 cached prompt tokens, 237 tokens at 293.6 tok/s inside · 71.7 outside (tool_calls), drafts 151/258, wall 3.31 s
+qwen-patch seed 4: 12549 + 0 cached prompt tokens, 127 tokens at 316.0 tok/s inside · 43.8 outside (tool_calls), drafts 84/129, wall 2.90 s
+qwen-patch seed 5: 12549 + 0 cached prompt tokens, 245 tokens at 306.0 tok/s inside · 74.2 outside (tool_calls), drafts 160/255, wall 3.30 s
+
+decode tok/s inside (the engine) / outside (wall over tokens), min / p10 / median / p90 / max over 5 seeds; round ms p10 / median / p90:
+  long80k            327.4 / 331.9 / 343.3 / 352.1 / 354.5   outside 34.8 / 34.9 / 35.0 / 35.1 / 35.1   rounds 9.61 / 9.84 / 10.03 ms
+  long80k            prefill tok/s 4970.9 / 4972.2 / 4976.0 / 4981.0 / 4983.3   TTFT ms 13111.4 / 13117.3 / 13130.6 / 13140.7 / 13144.2   cached 0.0
+                     host µs per round: ple 5.0 · params 0.3 · write 2.0 · sync 1.7 · draft_submit 6.1 · draft_wait 1188.6 · draft_host 0.7 · trunk_submit 6.8 · trunk_wait 8603.5 · trunk_host 2.3 · readback 21.0 · compare 0.3 · commit 0.2 · stream 2.0 · ckpt 0.0 · stamps 0.0 · other 0.7 · round 9841.1
+  long128k           296.4 / 298.4 / 303.3 / 330.7 / 333.3   outside 18.3 / 18.3 / 18.4 / 18.4 / 18.4   rounds 9.94 / 10.13 / 10.31 ms
+  long128k           prefill tok/s 4886.3 / 4886.7 / 4887.3 / 4889.5 / 4890.8   TTFT ms 26180.9 / 26188.0 / 26199.8 / 26202.9 / 26204.8   cached 0.0
+                     host µs per round: ple 5.1 · params 0.3 · write 2.4 · sync 0.7 · draft_submit 6.0 · draft_wait 1228.9 · draft_host 0.7 · trunk_submit 6.4 · trunk_wait 8847.4 · trunk_host 0.6 · readback 21.2 · compare 0.2 · commit 0.1 · stream 1.8 · ckpt 0.0 · stamps 0.0 · other 0.8 · round 10122.8
+  qwen-patch         293.6 / 298.6 / 316.0 / 378.0 / 381.8   outside 34.8 / 36.1 / 43.8 / 73.2 / 74.2   rounds 8.84 / 9.40 / 9.68 ms
+  qwen-patch         prefill tok/s 5031.4 / 5032.4 / 5034.6 / 5037.6 / 5037.8   TTFT ms 2500.3 / 2500.3 / 2501.8 / 2502.9 / 2503.4   cached 0.0
+                     host µs per round: ple 5.4 · params 0.3 · write 2.1 · sync 0.2 · draft_submit 6.1 · draft_wait 854.1 · draft_host 0.7 · trunk_submit 6.5 · trunk_wait 8423.5 · trunk_host 0.6 · readback 18.1 · compare 0.2 · commit 0.2 · stream 2.0 · ckpt 0.0 · stamps 0.0 · other 2.8 · round 9322.9
+wrote /home/sn/card-20261219/i2-spec3.jsonl

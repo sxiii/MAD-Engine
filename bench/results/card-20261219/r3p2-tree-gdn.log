@@ -1,0 +1,21 @@
+   Compiling engine v0.3.5 (/home/sn/ai-models/MAD-Engine/crates/engine)
+    Finished `release` profile [optimized + debuginfo] target(s) in 0.49s
+     Running tests/tree_win.rs (target/release/deps/tree_win-e7a23f6d735003a5)
+
+running 1 test
+mad-engine: AMD Radeon RX 7900 XTX (RADV NAVI31), radv Mesa 27.0.0-devel (git-a2dd41eb6f) (driver 0x6863063), glslang Glslang Version: 11:16.6.0
+mad-engine: OS=linux Vulkan driver=MESA_RADV prefill=cooperative
+
+thread 'tree_gdn_vs_chain' (913494) panicked at crates/engine/tests/tree_win.rs:45:7:
+range end index 24576 out of range for slice of length 16384
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test tree_gdn_vs_chain ... FAILED
+
+failures:
+
+failures:
+    tree_gdn_vs_chain
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 11.96s
+
+error: test failed, to rerun pass `-p engine --test tree_win`

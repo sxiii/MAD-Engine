@@ -1,0 +1,12 @@
+warm-up: 2.92 s
+reason seed 1: 407 + 0 cached prompt tokens, 512 tokens at 322.3 tok/s inside · 267.7 outside (length), drafts 302/372, wall 1.91 s
+reason seed 2: 407 + 0 cached prompt tokens, 512 tokens at 313.0 tok/s inside · 148.7 outside (length), drafts 296/389, wall 3.44 s
+reason seed 3: 407 + 0 cached prompt tokens, 512 tokens at 282.8 tok/s inside · 140.1 outside (length), drafts 268/405, wall 3.66 s
+reason seed 4: 407 + 0 cached prompt tokens, 512 tokens at 318.6 tok/s inside · 140.6 outside (length), drafts 299/378, wall 3.64 s
+reason seed 5: 407 + 0 cached prompt tokens, 512 tokens at 282.7 tok/s inside · 140.8 outside (length), drafts 269/414, wall 3.64 s
+
+decode tok/s inside (the engine) / outside (wall over tokens), min / p10 / median / p90 / max over 5 seeds; round ms p10 / median / p90:
+  reason             282.7 / 282.7 / 313.0 / 320.8 / 322.3   outside 140.1 / 140.3 / 140.8 / 220.1 / 267.7   rounds 6.92 / 7.69 / 7.82 ms
+  reason             prefill tok/s 3697.3 / 3700.8 / 3708.7 / 3712.9 / 3713.9   TTFT ms 116.9 / 116.9 / 117.1 / 117.3 / 117.4   cached 0.0
+                     host µs per round: ple 3.6 · params 0.2 · write 1.5 · sync 0.2 · draft_submit 5.7 · draft_wait 714.2 · draft_host 0.5 · trunk_submit 6.3 · trunk_wait 6761.7 · trunk_host 0.5 · readback 14.5 · compare 0.3 · commit 0.1 · stream 1.4 · ckpt 0.0 · stamps 0.0 · other 0.5 · round 7511.2
+wrote /home/sn/card-20261219/18-plain-s1-c2-st1.jsonl

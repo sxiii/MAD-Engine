@@ -1,0 +1,18 @@
+    Finished `release` profile [optimized + debuginfo] target(s) in 0.03s
+     Running tests/spec.rs (target/release/deps/spec-ff13eac093c74727)
+
+running 1 test
+
+thread 'spec_equals_plain' (54284) panicked at crates/engine/tests/spec.rs:82:5:
+A Wayland compositor is running: this test has reset the GPU next to the desktop (TODO-history.md, 2026-12-05). Run tools/console-repro.sh from a text console; SPEC_ON_DESKTOP=1 overrides.
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test spec_equals_plain ... FAILED
+
+failures:
+
+failures:
+    spec_equals_plain
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p engine --test spec`

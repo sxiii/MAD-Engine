@@ -1,0 +1,1 @@
+bench-endpoint: warm-up failed: HTTP 500 Internal Server Error: {"error":{"code":500,"message":"the engine thread is gone","type":"server_error"}}

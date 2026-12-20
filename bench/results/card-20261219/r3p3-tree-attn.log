@@ -1,0 +1,14 @@
+    Finished `release` profile [optimized + debuginfo] target(s) in 0.05s
+     Running tests/tree_attn.rs (target/release/deps/tree_attn-b6af960869936f54)
+
+running 1 test
+mad-engine: AMD Radeon RX 7900 XTX (RADV NAVI31), radv Mesa 27.0.0-devel (git-a2dd41eb6f) (driver 0x6863063), glslang Glslang Version: 11:16.6.0
+mad-engine: OS=linux Vulkan driver=MESA_RADV prefill=cooperative
+tree_attn_vs_plain: q8=false score_win=false ok
+tree_attn_vs_plain: q8=false score_win=true ok
+tree_attn_vs_plain: q8=true score_win=false ok
+tree_attn_vs_plain: q8=true score_win=true ok
+test tree_attn_vs_plain ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.81s
+
