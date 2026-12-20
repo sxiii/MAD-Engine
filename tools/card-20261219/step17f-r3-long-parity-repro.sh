@@ -77,12 +77,12 @@ for np_, seed in ROWS:
     if fc is None and ft is None:
         print("  plain == chain == tree — the row does NOT reproduce here")
         continue
-    if ft is None:
-        print(f"  TREE moved tokens: tree == plain; first difference chain-vs-plain at token {fc}"
-              f" (sequence pos {np_ + fc}, nv {(np_ + fc + 1) // 4})")
-    elif fc is None:
-        print(f"  CHAIN moved tokens: chain == plain; first difference tree-vs-plain at token {ft}"
+    if fc is None:
+        print(f"  chain == plain — TREE moved tokens: first difference tree-vs-plain at token {ft}"
               f" (sequence pos {np_ + ft}, nv {(np_ + ft + 1) // 4})")
+    elif ft is None:
+        print(f"  tree == plain — CHAIN moved tokens: first difference chain-vs-plain at token {fc}"
+              f" (sequence pos {np_ + fc}, nv {(np_ + fc + 1) // 4})")
     else:
         print(f"  BOTH arms differ from plain: chain at token {fc}, tree at token {ft}")
     pos = np_ + (ft if ft is not None else fc)

@@ -5114,8 +5114,12 @@ write per layer and round, the accepted prefix is committed by the next round.
   region, kernel unchanged; follow-up b062546 scaled the window arena's stash entry too (the first
   fix only scaled the resident layout, so layers 4–9's stashes spilled into the MoeScratch logits —
   NaN). Parity re-run green (17b: both seeds' token logs identical chain vs tree; 17d: no state
-  divergence at any common position); the text-console `SPEC_TREE` gate and the P4 A/B remain, then
-  the ship decision.
+  divergence at any common position); the text-console `SPEC_TREE` gate (17e) passed. The P4 A/B
+  then failed parity on the long class (3 of 10 rows; 17f: chain == plain, the tree moved tokens at
+  nv > 512 right behind a `[0, 2]` conversion — the pooled-block-staleness corner fb05f81 left open),
+  and lost on every class (−3.6 % to −10.2 % median inside tok/s). **Decision: default off, R3 closed
+  with the measurement** — the tree stays behind `--spec-tree`, the long-class bug must be
+  root-caused before it is ever enabled by default (numbers + notes: `patches/draft-tree-r3.md`).
 
 ## G — Quality and release (guide p. 11, P2; old 9.2–9.6)
 

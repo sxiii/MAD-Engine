@@ -103,6 +103,40 @@ re-run — every state segment identical at all common positions through the run
 skips it), then the P4 A/B decides. Bench numbers and the ship decision land
 below.
 
+**The gate and the A/B (2026-12-20)**: the text-console gate (step 17e)
+passed — tree == plain across greedy / sampled / penalties, reason + copy,
+forced rejections on. The P4 A/B (step 17, 5 seeds × 512 per class) then
+failed its parity gate on the long class: 3 of 10 long rows produced different
+tokens in the two arms (long80k s5, long128k s3, s4); every smoke / patch /
+short row was identical. Step 17f re-ran the three rows against a plain server
+with token logs: **chain == plain on all three — the tree moved the tokens**,
+first at token 102 / 287 / 106 (nv 16 348 / 32 071 / 32 026), each right
+behind a `[0, 2]` conversion (matching `rej1`, tree `acc 1` where chain
+`acc 0`, then a different committed token). That is exactly the corner fb05f81
+left open: it retired the pooled-block-staleness hypothesis only for nv ≤ 134,
+where top-k = 512 selects every block; at nv > 512 top-k selects a subset, so
+a stale pooled key can change the selection and the alt column's attention
+with it. The fix-up's repair (ring slot + re-pool of the closing block) is
+evidently incomplete for the indexer's subset selection — not root-caused
+further, because the bench numbers below settle the box regardless.
+
+**The bench says no**: median inside tok/s, tree against chain — long128k
+267.0 vs 292.9 (−8.9 %), long80k 293.9 vs 327.2 (−10.2 %), qwen-patch 318.0
+vs 329.8 (−3.6 %), copy 276.5 vs 302.8 (−8.7 %), reason 284.1 vs 313.9
+(−9.5 %). The 4-column verify costs +13–16 % wall per round (trunk_wait 8 307
+vs 7 221 µs on long80k; rounds 9.43 vs 8.15 ms) and the extra column never
+buys more than ~2.5 % more tokens per round (2.664 vs 2.636 on long80k, 2.325
+vs 2.274 on reason) — the tree loses even on the short prompts where the chain
+is weakest, so the +3.54 % headroom theory is refuted on this card.
+
+**The ship decision: default off, R3 closed with the measurement.** The tree
+stays behind `--spec-tree` (off unless asked, needs `--spec 2`), documented
+here as measured-slower on every class on the 7900 XTX and with a known
+long-class parity bug (nv > 512, the fb05f81 corner) that must be root-caused
+before the flag is ever enabled by default or class-gated. No class gating:
+there is no class where the tree wins. The Sequoia-style fallback the risks
+section described is what landed: the headroom stays on the books, unreclaimed.
+
 ## The number already in hand (O1, 2026-12-16)
 
 - 3,508 MTP rounds over copy / long / reason / qwen-patch, 5 seeds × 512:
