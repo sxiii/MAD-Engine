@@ -276,7 +276,7 @@ impl<'g> Decoder<'g> {
         // 0 after a window ran, `awaiting` the columns it left open, `tree_slot` the parity the
         // next tree window will write. Closes: r array, tkv object, then the host object and root.
         s.push_str(&format!(
-            r#"]}},"host":{{"commit":{},"commit_tree":{},"commit_path":[{}],"tree_slot":{},"awaiting":{}}}}}\n"#,
+            r#"]}},"host":{{"commit":{},"commit_tree":{},"commit_path":[{}],"tree_slot":{},"awaiting":{}}}}}"#,
             self.commit,
             self.commit_tree,
             self.commit_path
@@ -287,6 +287,7 @@ impl<'g> Decoder<'g> {
             self.tree_slot,
             self.awaiting
         ));
+        s.push('\n');
 
         std::fs::OpenOptions::new()
             .create(true)
