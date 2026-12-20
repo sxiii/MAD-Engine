@@ -1000,3 +1000,38 @@ Sources: llama.cpp issues/PRs #35306, #35267, #35270, #35312, #35329, #34285, #3
 PR list; GitHub repo search `qwen4exp` by push date; arXiv API (empty × 2) and 2610.34440 abstract
 via DDG; DDG sweeps ("Qwen4-35B-A3B 600 tokens per second optimization 2026", "RDNA3 Vulkan MoE
 expert kernel decode latency December 2026").
+
+## Twentieth pass, 2026-12-20 late night (window ≈21:30→22:30 UTC: a graph-optimizer fusion-break bug, a small-GQA FA tile fold, a QSA KV host tier, a CUDA Qwen4 prefill crash; the Apple router-training news prices the premise a sixth time)
+
+The sweep window is everything after the nineteenth pass's sources (~21:30 UTC): the llama.cpp
+issue and PR lists filtered to in-window updates (#35330, #35300, #34174, #33871 plus the batch
+below), the stew675 release API and commit list (still r578, last real commit 12:57 UTC
+pre-window — item 94 stands), the `qwen4exp` repo search by push date (no in-window push;
+urakozz's 19:54 push is item 111), the sinference PR list (nothing past #62), two arXiv queries
+(both empty) and four DDG sweeps. Six items:
+
+| # | Idea (source) | Records / rules say | Verdict |
+| --- | --- | --- | --- |
+| 120 | **llama.cpp #35330** (open, 12-20 21:36): the Vulkan graph optimizer's first pass can pull a leaf-only node forward from the next 20 and land it between an ADD and the RMS_NORM that reads it; the ADD+RMS_NORM fusion only fires on strict adjacency, so the unfused RMS_NORM rounds differently (gpt-oss-20b logits off by up to 0.19, a temp-0 reply takes another path; `GGML_VK_DISABLE_GRAPH_OPTIMIZE=1` restores bit-identity) | MAD's graph is a fixed hand-written command-buffer set — there is no graph-optimizer pass that could move a node, and fusion adjacency is static by construction. The transferable line is the same bit-identity rule the WY/GDN strata parking carries (item 5): any transform that can change node order across a fusion boundary changes rounding and is not free | **n/a; recorded**; the adjacency rule joins the bit-identity family |
+| 121 | **llama.cpp #35300** (open PR, 12-20 21:27): fold the tokens of a small GQA batch (a 5–8 token spec verify at 16:1 GQA) into up to eight 16-row coopmat1 FA tiles instead of two, each token no longer re-reading the whole KV cache; 337→268 µs per FA call on an RX 7600 XT, host threshold on KV blocks per split, and the author states explicitly that only one GPU was measured so other cards may want a different threshold | The small-batch kernel-selection family again (#27332 item 117's cliff, #35326 item 110's workgroup spreading): llama.cpp's generic FA serving batched slots. MAD decodes one sequence at a time with its own hand-written attention/indexer kernels; the verify window is a handful of columns, never a folded GQA batch. The author's own one-GPU caveat is item 31's shape-invariance line restated on the PR's own terms | **n/a; recorded**; item 31's line noted against a second PR |
+| 122 | **llama.cpp #34174** (open PR, upd 12-20 22:20): `LLAMA_KV_MMAP_DIR` keeps the QSA layers' K/V in a sparse mapped file — host page cache keeps hot rows in RAM, disk holds the rest — as a simpler alternative to #34111 for qwen4exp contexts beyond device memory; indexer cache, GDN state and other layers stay on-device | The item-62 residency-triage family once more (after #35306 item 114): a host tier below VRAM for models that do not fit. MAD is fully VRAM-resident by design — the 131072 load fits at 21,306 MiB with 657 MiB spare — there is no miss path and no eviction to write. QSA-adjacent, so noted beside item 96's `patches/qsa-shortprefix-bypass.md`, which stays gated on S5(c) regardless | **n/a; recorded**; the residency family stays closed on MAD's side |
+| 123 | **llama.cpp #33871** (open, upd 12-20 22:08): CUDA illegal memory access, ~50 % failure rate, on a ~20K-token prefill of Qwen4-35B-A3B (UD-Q4_K_XL, RTX 4080 SUPER, Windows) with `-fa on`, clean 8/8 with `-fa off`, crash always at 18,445 prefill tokens | A prefill-stability landmine in another backend's FA path for the same model class — external evidence only. MAD is Vulkan, gfx1100-only, and reads its own FA and indexer kernels; the CUDA graph has no MAD path. Recorded so the records show the model-class FA surface is being probed on both backends | **recorded as evidence**; no code |
+| 124 | **The in-window batch** (21:27–22:22 UTC): #35331 RPC lockstep-FIFO cache and subgraph-boundary recursion cut, #35335 ggml circular-padding empty-dim rejection (the #35312 guard family, item 116), #35332/#35283 chat parser dialect refactor and the Muse token-aware parser, #35327 arm64 Windows CI binaries, #35322 HIP staged-upload row batching, #34982 CUDA Hopper small-k MMVQ, #34655 the Distilled plugin framework, #34041 Quark model (closed) | llama.cpp host, RPC, chat and CI layers plus CUDA/HIP backends — wrong ISAs or no MAD analog, the item-116 sweep standing on the newer batch | **swept in one line**; nothing transfers |
+| 125 | **Apple's MoE spec-decoding router-coactivation news** (2026-12-19, "21 % throughput": a training-side router change that sends neighbouring tokens to more of the same experts) and arXiv 2610.34440 resurfacing in the DDG sweep (item 118) | The sixth independent statement of the unique-experts-per-window premise R3 and O2 gate on (after items 14, 37, 99, 113, 118). A training-side router change is out of reach on MAD by construction — UD-IQ4_XS is the protected file (QM01's protect rule) — so this is the premise's price, not a lever | **recorded as evidence**; joins the premise list |
+
+The window's nulls: stew675 still r578 (last commit pre-window), sinference nothing past #62, no
+`qwen4exp` repo push in-window, arXiv empty for both `Qwen4-35B-A3B` and MoE-speculative queries.
+
+Net effect of the twentieth pass: no new shippable lever — the plan stands unchanged
+(**R3 tree → S5(c)**), with I2 parked pending its A/B and item 96's QSA short-prefix bypass ahead
+of R3's gates only if S5(c) shows the short-context indexer share. Items 120 and 121 are worth
+keeping as two more statements of the adjacency/shape-invariance rules MAD's kernel work gates on;
+no crate code changed.
+
+Sources: llama.cpp issues/PRs #35330, #35300, #34174, #33871, #35331, #35335, #35332, #35283,
+#35327, #35322, #34982, #34655, #34041 (API + bodies); stew675 release + commit API; sinference
+PR list; GitHub repo search `qwen4exp` by push date; arXiv API (empty × 2); DDG sweeps ("Qwen4-35B-
+A3B decode tok/s Vulkan RDNA3 gfx1100 optimization" — no results, "speculative decoding MoE
+experts bandwidth 600 tokens per second December 2026", "Vulkan coopmat flash attention
+speculative verify tiles gfx1100", "llama.cpp QSA indexer KV cache host offload qwen4exp");
+Apple router-coactivation coverage via DDG.
