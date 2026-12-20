@@ -906,3 +906,30 @@ Sources: llama.cpp issues #33673 / #34753 (API + bodies + comment threads); stew
 sinference PR API; GitHub repo search `qwen4exp` by push date; agents-radar #4822 and ai-radar
 #534 bodies; arXiv API (empty); DDG ("Qwen4-35B-A3B decode speed optimization Vulkan RDNA3",
 "gfx1100 Vulkan MoE expert kernel optimization December 2026").
+
+## Seventeenth pass, 2026-12-20 late evening (short window: one draft-side idea, already built stronger; two n/a issue updates; one ecosystem repo)
+
+The sweep window is everything after the sixteenth pass's read (~2026-12-20 16:17 UTC): the
+stew675 release list (still topped by r578, 12-19 23:39 UTC — item 94 stands), the `qwen4exp`
+repo search by push date (one new repo, radpaca.cpp, below), the llama.cpp issue list filtered to
+in-window updates, two arXiv queries (both empty) and two DDG sweeps. Four items:
+
+| # | Idea (source) | Records / rules say | Verdict |
+| --- | --- | --- | --- |
+| 103 | **FlashHead — grouped-vocabulary draft scoring** (X @swarogan 12-08; Embedl's llama.cpp Vulkan runtime, Ryzen AI Max+ 395): Qwen4's 248k vocab is grouped; the MTP draft scores only the most probable groups, the full model still verifies — +11 % on top of MTP (49.4 → 63.6 → 70.5 tok/s across the ladder on Strix Halo Vulkan) | MAD already does the stronger version: the draft step reads only the **shortlist rows of the head** (TODO-history 6.2's vocabulary shortlist; B8's byte table — 0.140 GB per draft step against the full 0.417 GB head, and the draft sampler is `sample_max1/2` over the shortlist, never the full vocab). The hierarchical-LM-head generalisation (E2) was considered and not pursued: the head is 5–8 % of a round, the family closest to the roof, and E1's geometry is unfriendly (best logit at cosine 0.145 to its row — logits do not cluster for free). FlashHead is external confirmation that draft-side vocab restriction pays where the head is a larger share (a ~1,700-dispatch llama.cpp decode on UMA silicon), the same dispatch-share scaling item 95 priced | **recorded as external confirmation**; MAD's shortlist draft is the same lever, already built and measured |
+| 104 | **llama.cpp #35078** (open PR, 12-20 16:24): Vulkan BK=32 tile variant of the `LIGHTNING_INDEXER` shader, selected only when the BK=64 tile does not fit — for devices with no fp16 and 32 KB shared memory (RX 580 class) where the QSA indexer otherwise falls to CPU on every layer (+0.5 tok/s on a 7 tok/s CPU-offloaded box) | The AMD Windows driver's 32 KB / no-fp16 reporting is the pre-RDNA2 device class. MAD's XTX (gfx1100) has fp16 and 64 KB — the BK=64 tile fits and MAD keeps its own hand-written indexer path regardless (MAD is not llama.cpp; the indexer share question is #33873's, item 96, already filed in `patches/qsa-shortprefix-bypass.md`) | **n/a; recorded**; the indexer theme stays item 96's |
+| 105 | **llama.cpp #35321** (open PR, 12-20 18:41): `llama_mul_mat_hadamard()` flipped between `GGML_OP_CONT` and `GGML_OP_RESHAPE` across prompt/decode transitions because `ggml_is_contiguous()` skips size-1 dims — graph topology became batch-size dependent; Metal graph-reorder reallocation aborts, Debug CPU asserts | A ggml-scheduler graph-topology invariant. MAD has no ggml scheduler: its graph is the fixed command-buffer set per shape class, and shape-invariance is exactly item 31's gate-note class (a path's behaviour must not depend on a dimension it does not own). Rule confirmation, no analog | **recorded; rule already carried** |
+| 106 | **haplesshero13/radpaca.cpp** (new, pushed 12-20 19:20): a 14-patch overlay repo porting "NemoChonk" (Mistral) + "Muse Glimmer 1.5" (Meta) performance work onto stew675/llama.cpp rdna-boosts on RDNA4/ROCm (R9700) — selective MXFP4 prefill streaming, lookahead prestaging, slim-MTP-draft cache hits | Different models (not qwen4exp), different backend (ROCm/RDNA4, not Vulkan/RDNA3). The named levers are prefill-side (lever 3's story) and expert-cache residency (item 62's triage family); the MTP draft slimming is VRAM headroom work, and MAD's draft is already shortlist-row-bound (item 103) | **recorded as ecosystem context**; nothing transfers |
+| 107 | **The window's nulls**: stew675 r578 still the top release (API re-checked); sinference nothing past #62; no `qwen4exp` repo push in-window besides radpaca.cpp; arXiv empty for both `Qwen4-35B-A3B` and MoE-speculative queries; DDG's other hits (RTX 3060 expert-cache tiers, Junie Local's 12 GB expert-cache story, AMD's Strix Halo day-0 posts) are the item-62 residency-triage family and external engines | — | **no delta; recorded** |
+
+Net effect of the seventeenth pass: no new shippable lever — the plan stands unchanged
+(**R3 tree → S5(c)**), with I2 parked pending its A/B and item 96's QSA short-prefix bypass ahead
+of R3's gates only if S5(c) shows the short-context indexer share. Item 103 is worth keeping as
+external pricing of the draft-side vocab lever MAD already built; no crate code changed.
+
+Sources: llama.cpp issues/PRs #35078, #35321, #29393 (API + bodies; #29393 closed 09-25, a
+comment bumped it in-window — CUDA-only, fusion theme already closed on MAD's side); X @swarogan
+status 2129915845958594746 via DDG; radpaca.cpp README + commit list; stew675 release API;
+GitHub repo searches (`qwen4exp` by push date, `stew675`); arXiv API (empty × 2); DDG sweeps
+("Qwen4-35B-A3B decode speed Vulkan RDNA3 optimization", "FlashHead Qwen4 MTP speculative
+decoding 248k vocabulary", "FlashHead Qwen4-35B-A3B Ryzen AI Max 395").
