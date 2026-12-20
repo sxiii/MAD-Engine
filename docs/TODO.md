@@ -5106,6 +5106,12 @@ write per layer and round, the accepted prefix is committed by the next round.
   The obstacle stands as recorded: tree verification needs the TreeWY form and a per-branch GDN state
   commit — the window commits the accepted prefix lazily without snapshots. The headroom follows
   draft-1 rejections, so a tree pays where the chain is weakest (the short prompts).
+  **Built 2026-12-19/20 (P0–P4)** — `--spec-tree` depth-2 `[id, d1, d1', d2]` tree; GDN/PLE parent map,
+  per-column attention, the `[0, 2]` conversion fix-up (notes + build log in `patches/draft-tree-r3.md`).
+  The end-to-end parity gate failed at the first conversion; `MAD_STATE_TRACE` pinned it: the tree's
+  K/V stash slot was shared by all ten attention layers, so the fix-up wrote the LAST layer's alt K/V
+  into every layer's cell (c9's cell was the only one intact). Fixed 6595498: a per-layer 8 KiB stash
+  region, kernel unchanged. Parity re-run pending; then the P4 A/B and the ship decision.
 
 ## G — Quality and release (guide p. 11, P2; old 9.2–9.6)
 

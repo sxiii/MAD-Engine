@@ -44,6 +44,48 @@ keeps flush's word 3 through the run so the pending fix-up fires exactly once.
 Sparse reads the alt's cell through a magic `SCRATCH_CELL` redirect. Gate: the
 tree-attention bit test + `window_vs_steps` (chain invariance) — pending.
 
+**P4 + the parity hunt (2026-12-19/20)**: the endpoint A/B landed (ff47adf) and
+with it the tree end-to-end gate (8a2e7d4), which failed: the tree arm's tokens
+diverge from the chain's at the first `[0, 2]` conversion. Fixed along the way:
+the head's catch-up tokens and the conversion's stale ring slot (c39a698), and
+the `[0, 2]` fix-up racing the new window's alt stash — the scratch double-
+buffered by the `STEP_WIN_SLOT` parity (fb05f81). Then `MAD_STATE_TRACE`
+(1f165f0, a763099, 9539f72, b2853e1, dded7cb): per-round per-cell K/V hashes,
+the boundary cell's raw plane bytes, the step words and the stash slots as the
+trunk read them. Two trace-side bugs first — the resident arena never writes the
+stash (BUG#1: the resident `tkv` now aliases the window arena's, 1b832e3), and
+the resident dump panicked picking an arena by address instead of containment
+(b2853e1). The r3 trace then pinned the root cause: **the tree-stash slot was
+shared by all ten attention layers.** `PrepArgs.tkv` is one `AttnScratch.tkv`
+for every layer and the slot is `tkv + parity*4096` — no layer index — so each
+layer's tree-window column 2 overwrote the previous layer's stash, and the next
+window's fix-up copied the LAST layer's (c9, il 39) alt K/V / raw key / pooled
+block into EVERY layer's cell. The evidence is decisive: at the first divergence
+(committed 176) caches c0..c8's boundary cells, pooled block 43 and ring slot 7
+all diverged while their K/V raw bytes were IDENTICAL across layers and matched
+one stash entry — impossible for real per-layer weights — and c9's cell 175 was
+the only one NOT diverging, because nothing overwrote its own stash last. GDN
+states were clean throughout (the mixer is unaffected); the later divergence
+segments were propagation of the wrong cells. The matvec `cols=4` hypothesis
+was a dead end — exonerated by the same finding.
+
+**The fix (6595498)**: one `TKV_LAYER_BYTES` (8 KiB, two parity slots) region
+PER attention layer. `build.rs` scales the scratch entry by the attention-layer
+count (10 × 8 KiB; the window arena ×4 columns = 320 KiB, negligible), and the
+recorders take the layer's base (`tkv + attn_i * TKV_LAYER_BYTES`) — threaded
+through `record` / `record_cols` / `record_cols_seqs` and computed per layer in
+`decode/window.rs` and `decode/step.rs` (the fix-up can land on a plain step,
+whose `v[18]` carries the last tree window's parity, so the plain path needs the
+per-layer base too). The kernel is unchanged: the in-slot layout, the parity
+flip and the fix-up gates are all correct — the collision was cross-LAYER within
+one submission, which the two-slot design never covered. Tree and split/pair are
+mutually exclusive (`window_tree` passes no split), so one region per layer
+suffices. The trace dump is now per-layer (10 × 2 slots × K/Q8V/raw-key).
+Latent finding on the way: `attn_dense.comp` has no `SCRATCH_CELL`/tree
+handling at all — fine today (dense = indexer-less models, never tree-tested),
+must be fixed or asserted against before dense trees. Bench numbers and the
+ship decision land below after the parity gates re-run.
+
 ## The number already in hand (O1, 2026-12-16)
 
 - 3,508 MTP rounds over copy / long / reason / qwen-patch, 5 seeds × 512:
