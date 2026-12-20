@@ -933,3 +933,38 @@ status 2129915845958594746 via DDG; radpaca.cpp README + commit list; stew675 re
 GitHub repo searches (`qwen4exp` by push date, `stew675`); arXiv API (empty × 2); DDG sweeps
 ("Qwen4-35B-A3B decode speed Vulkan RDNA3 optimization", "FlashHead Qwen4 MTP speculative
 decoding 248k vocabulary", "FlashHead Qwen4-35B-A3B Ryzen AI Max 395").
+## Eighteenth pass, 2026-12-20 night (window ≈19:20→20:25 UTC: one mobile-Vulkan capability issue, one SWA server PR, one Intel push; three older gfx1100 sweep hits closed out)
+
+The sweep window is everything after the seventeenth pass's sources (~19:20 UTC): the llama.cpp
+issue and PR lists filtered to in-window updates (#35219 and #35292 plus a PR batch, below), the
+`qwen4exp` repo search by push date (one in-window push, item 111), the stew675 release API and
+commit list (still topped by r578; the last real commit is 12:57 UTC, pre-window — its WORKLOG
+wip lines are the PLE lazy-mode / load-lazy unification designs, item 98's PLE-residency and
+VRAM-headroom family, MAD is VRAM-resident), the sinference PR list (nothing past #62), two
+arXiv queries (both empty) and three DDG sweeps — the last of which surfaced three older gfx1100
+hits that were not in the records; they are closed out here. Six items:
+
+| # | Idea (source) | Records / rules say | Verdict |
+| --- | --- | --- | --- |
+| 108 | **llama.cpp #35219** (open, 12-20 19:07 UTC): the Vulkan backend reads `uint8_t` SSBO fields through `GL_EXT_shader_8bit_storage` without querying `storageBuffer8BitAccess`; Turnip on Adreno 6xx compiles the loads and silently returns wrong bytes (q1_0/q2_K/iq*/mxfp4 types, all GET_ROWS); the fix proposals are per-type packed16 views or a feature-gated CPU fallback | The pre-A7xx mobile class. MAD ships gfx1100 only, and its hand-written kernels do not route quantized walks through a Turnip 8-bit-SSBO path — there is no device-class gate to widen because there is no second device class. The transferable line is the same rule as items 100/104: a path tuned or assumed on one device class is not a default on all of them | **recorded; rule already carried**; no code |
+| 109 | **llama.cpp #35292** (open PR, 12-20 19:41): the server slot scheduler rejects a live SWA state when the prompt is shorter than `n_swa` and falls back to an older checkpoint (re-encoding images every request); accept `pos_min == 0` live states | llama.cpp server slot scheduling, and the PR's own text exempts recurrent and hybrid models (`n_swa_reuse = 0`) — Qwen4's GDN-hybrid class is explicitly outside it. MAD is a one-sequence custom decoder with its own session state; there is no slot-swap layer | **n/a; recorded** |
+| 110 | **The in-window PR batch** (12-20 19:33–20:26 UTC): OpenCL/Adreno mobile set (#35324 int8 attention scores at head 512, #34622 IQ-expert `MUL_MAT_ID` with int8-dot prefill GEMM, #35326 GEMV workgroup spreading over resident CU slots, #35328/#35327 Adreno CI binaries, #35278 Q5 GEMM output offsets, #30555 Adreno 850 compiler E17), POWER10 MMA Q4_K (#35323), Mistral-5-Nano/ROCm eval bug (#35129), HIP tensor-split load hang (#34919, closed) | Wrong ISAs (mobile Adreno, POWER) or item 101's tensor-split backend family. The #34622 int8-dot prefill theme is K9/N3-closed territory on MAD's side (items 7's family) | **swept in one line**; nothing transfers |
+| 111 | **urakozz/intel-arc-inference-server** push 12-20 19:54 UTC: PR #33 merged — B60/B70 (Battlemage) support, Dockerfile device args, `--prefill-backend l0-int8` recipe | Intel silicon; item 93's and item 94's n/a verdicts stand on the new push too | **swept in one line** |
+| 112 | **Sweep hits outside the window, new to the records**: Anbeeld/beellama.cpp #218 (v0.5.2 vs v0.5.1 on this card class, XTX/Windows: decode +2.5 % at 32K, +10.5 % at 128K depth; prefill −10…−16 %; no bisect); freriadoc/Avalon #150 (262k ctx, decode +69 % vs its own stock Vulkan baseline on a 7900 XTX, prefill trade-off); qze1ov/rdna3-local-llm-notes (2×XTX config notes; `GGML_CUDA_MMB_RDNA3=0` restores prompt speed on rdna-boosts) | External-engine version/config deltas on MAD's own silicon class — none bisected to a lever, and MAD's decode path is hand-written kernels no llama.cpp version delta touches. The depth-dependence of #218's decode gain (+10.5 % only at 128K) is the long-context attention-share story MAD's own long-class rows already measure; Avalon's +69 % prices another engine's baseline, not a MAD lever; `GGML_CUDA_MMB_RDNA3` is a HIP-only env knob and MAD is Vulkan | **recorded as ecosystem pricing**; nothing transfers |
+| 113 | **NeurIPS 2026 poster** (poster 150811, "Why Speculative Decoding Works Better Than…"): on MoE models the spec speedup is concave in verify batch size, peaking at intermediate sizes because of expert saturation | The fourth independent statement of the unique-experts-per-window premise R3 and O2 gate on (after MoE-Spec item 14, LuckySpec/MoE-SpAc item 37, and #33673's evidence line item 99). No new lever — the premise is already the card-session gate; the poster joins the evidence list in the R3 patch's risk framing only if a future pass touches that file | **recorded as evidence**; no code |
+
+The window's nulls: stew675 still r578 (releases API re-checked; last commit pre-window), sinference
+nothing past #62, arXiv empty for both `Qwen4-35B-A3B` and MoE-speculative queries, and the one
+`qwen4exp`-search push is item 111.
+
+Net effect of the eighteenth pass: no new shippable lever — the plan stands unchanged
+(**R3 tree → S5(c)**), with I2 parked pending its A/B and item 96's QSA short-prefix bypass ahead
+of R3's gates only if S5(c) shows the short-context indexer share. Item 113 is worth keeping as
+the fourth pricing of the R3/O2 gate premise; no crate code changed.
+
+Sources: llama.cpp issues/PRs #35219, #35292, #35324, #34622, #35326, #35323, #35129, #34919 and
+the in-window issue list (API); urakozz/intel-arc-inference-server commit list (API); stew675
+release + commit API; sinference repo state; GitHub repo search `qwen4exp` by push date; arXiv API
+(empty × 2); DDG sweeps ("Qwen4-35B-A3B decode speed Vulkan RDNA3 gfx1100 optimization",
+"MTP speculative decoding MoE bandwidth optimization December 2026"); beellama.cpp #218 and
+Avalon #150 bodies (API); NeurIPS 2026 poster page via DDG.
