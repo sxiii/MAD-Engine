@@ -79,6 +79,19 @@ pub fn is_attn(il: usize) -> bool {
     il % 4 == 3
 }
 
+/// [`AttnScratch::bytes`] with the tree-stash entry scaled to one
+/// [`crate::attn::TKV_LAYER_BYTES`] region PER attention layer (r3: every layer's column 2
+/// stashes into its own region, so the bases run up to `n_attn * TKV_LAYER_BYTES`). Every layout
+/// — the resident decoder, the verify window (`Scratch::alloc`) and the `text_buffers` budget —
+/// must use this, or the window arena's tkv entry is too small and the outer layers' stashes
+/// spill into the next buffers (their fix-up then reads garbage: NaN).
+pub(super) fn attn_scratch_bytes(ctx: u32) -> [u64; 12] {
+    let mut ab = AttnScratch::bytes(ctx);
+    let n_attn = (0..N_LAYER).filter(|&i| is_attn(i)).count();
+    ab[11] = n_attn as u64 * crate::attn::TKV_LAYER_BYTES;
+    ab
+}
+
 enum Mixer {
     Gdn(GdnW, u64),
     Attn(AttnW, AttnCache),

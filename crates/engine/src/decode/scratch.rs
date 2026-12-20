@@ -11,7 +11,9 @@ impl Scratch {
         a: &mut dyn FnMut(u64) -> Result<u64>,
     ) -> Result<Scratch> {
         let mut a = |n: u64| a(cols * n);
-        Self::layout(AttnScratch::bytes(ctx), false, &mut a).map(|(s, _)| s)
+        // the scaled bytes (per-layer tree-stash regions, r3): the window arena's tkv entry must
+        // hold `n_attn * TKV_LAYER_BYTES` per column too, or the outer layers' stashes spill.
+        Self::layout(attn_scratch_bytes(ctx), false, &mut a).map(|(s, _)| s)
     }
 
     /// Keep the exact arena order. Only the resident decoder inserts the
@@ -102,7 +104,7 @@ impl Scratch {
 #[test]
 fn arena_order() {
     let mut sizes = vec![];
-    let (s, win) = Scratch::layout(AttnScratch::bytes(4096), true, &mut |n| {
+    let (s, win) = Scratch::layout(attn_scratch_bytes(4096), true, &mut |n| {
         sizes.push(n);
         Ok(sizes.len() as u64)
     })

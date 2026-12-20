@@ -85,11 +85,9 @@ impl<'g> Decoder<'g> {
             b[STEP_WIN_TREE as usize..][..4].copy_from_slice(&0u32.to_le_bytes());
         }
 
-        let mut ab = AttnScratch::bytes(ctx);
         // the tree stash is per attention layer: every layer's column 2 writes its own region, or
         // each layer would clobber the previous one's before the [0, 2] fix-up reads it (r3).
-        let n_attn = (0..N_LAYER).filter(|&i| is_attn(i)).count();
-        ab[11] = n_attn as u64 * crate::attn::TKV_LAYER_BYTES;
+        let mut ab = super::attn_scratch_bytes(ctx);
         if w.q35 {
             // dense attention: the partials cover the whole context in ≤ 256 chunks
             ab[9] = crate::dense::part_bytes(ctx);
@@ -366,7 +364,7 @@ pub fn text_buffers(ctx: u32, hot: u32, q8: bool, seqs: usize) -> Result<u64> {
             .map(|b| b.next_multiple_of(256))
             .sum::<u64>();
     }
-    let mut total = STEP_BYTES + step_scratch(AttnScratch::bytes(ctx)) + seats * seat;
+    let mut total = STEP_BYTES + step_scratch(attn_scratch_bytes(ctx)) + seats * seat;
     Scratch::alloc(ctx, MAX_COLS as u64, &mut |size| {
         total += size.next_multiple_of(256);
         Ok(0)
