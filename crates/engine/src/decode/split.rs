@@ -227,10 +227,10 @@ impl<'g> Decoder<'g> {
             buf[o + cw..o + cw + 4].copy_from_slice(&commit.to_le_bytes());
             // TODO R3: a shared window is a chain window — the tree marker and the commit mode
             // are off in both headers (the kernels read them from there).
-            let o = STEP_WIN_TREE as usize;
-            buf[o..o + 4].copy_from_slice(&0u32.to_le_bytes());
-            let o = STEP_COMMIT_MODE as usize;
-            buf[o..o + 4].copy_from_slice(&0u32.to_le_bytes());
+            let t = o + STEP_WIN_TREE as usize;
+            buf[t..t + 4].copy_from_slice(&0u32.to_le_bytes());
+            let t = o + STEP_COMMIT_MODE as usize;
+            buf[t..t + 4].copy_from_slice(&0u32.to_le_bytes());
         }
         for (c, t) in a.0.iter().chain(b.0).enumerate() {
             let o = STEP_WIN_TOK as usize + 4 * c;

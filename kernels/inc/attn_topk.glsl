@@ -18,6 +18,9 @@ layout(push_constant, scalar) uniform P {
     U32Buf nsel;   // out u32[0] = number selected (min(nv, k))
     uint k;
     uint stride;   // blocks between the columns' score arrays
+    uint slices;   // unused here; keeps the layout level with attn_topk_wide2
+    uint pad;
+    uint64_t tkv;  // TODO R3: tree scratch; 0 = never the tree (prefill's step aliases word 13)
 } p;
 #define MAXPER 32u
 #ifdef TUNE_TOPK
@@ -48,7 +51,7 @@ void main() {
     uint pos = p.step.v[0] + col;
     // TODO R3: the tree window's columns sit at words 14..17 (the tree is 4 columns; a prefill
     // round has more and word 13 = 0).
-    if (p.step.v[13] != 0u && col < 4u) pos = p.step.v[0] + p.step.v[14u + col];
+    if (p.step.v[13] != 0u && p.tkv != 0ul && col < 4u) pos = p.step.v[0] + p.step.v[14u + col];
     uint nv = (pos + 1u) / 4u;
     uint lid = gl_LocalInvocationIndex;
     if (nv <= p.k) {

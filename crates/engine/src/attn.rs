@@ -120,6 +120,9 @@ pub(crate) struct TopkArgs {
     /// Slices of the sliced top-k ([`topk_slices`]): `attn_topk_wide2` selects among `slices · k`
     /// candidates. The plain forms ignore it.
     pub(crate) slices: u32,
+    /// TODO R3: the tree's scratch slot; 0 = never the tree. The step word 13 marker alone
+    /// is not proof — prefill's step buffer aliases it with a token id / round slots.
+    pub(crate) tkv: u64,
 }
 unsafe impl Args for TopkArgs {}
 

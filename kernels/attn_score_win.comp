@@ -28,7 +28,7 @@ void main() {
     uint pos = p.step.v[0];
     // TODO R3: the tree window's columns sit at words 14..17 ([0, 1, 1, 2]); the offsets ascend,
     // so the last column's sets the scan bound.
-    uint tree = p.step.v[13];
+    uint tree = p.step.v[13] != 0u && uint64_t(p.pooled_x) != 0ul ? 1u : 0u; // scratch-gated, see attn_score
     uint posmax = COLS - 1u;
     if (tree != 0u) posmax = p.step.v[14u + COLS - 1u];
     uint nvmax = (pos + posmax + 1u) / 4u;   // nv of the last column

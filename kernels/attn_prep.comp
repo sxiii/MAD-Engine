@@ -113,7 +113,9 @@ void main() {
     uint i = gl_LocalInvocationIndex;
     if (NO_IDX != 0u && g >= 18u) return;
     uint pos0 = p.step.v[0];
-    uint tree = p.step.v[13];
+    // The marker alone is not proof: prefill's step buffer aliases word 13 with a token id
+    // (and its round slots are 16 B apart), so the tree also requires its scratch slot.
+    uint tree = p.step.v[13] != 0u && uint64_t(p.tkv) != 0ul ? 1u : 0u;
     // TODO R3: the tree's per-column position offsets (words 14..17); the tree window is 4 columns,
     // and a chunked prefill (more columns, word 13 = 0) never reads them.
     uint pos = pos0 + col;

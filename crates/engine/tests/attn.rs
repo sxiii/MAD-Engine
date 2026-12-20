@@ -586,7 +586,16 @@ fn attn_xp_same_bits() {
                     let mut rec = g.record(false).unwrap();
                     rec.fill(&ar.buffer, sel - base, sel_words * 4, 0xFFFF_FFFF);
                     rec.barrier();
-                    ak.record_topk(&mut rec, step, score, sel, sel + k as u64 * 4, STRIDE, cols);
+                    ak.record_topk(
+                        &mut rec,
+                        step,
+                        score,
+                        sel,
+                        sel + k as u64 * 4,
+                        STRIDE,
+                        cols,
+                        0,
+                    );
                     rec.barrier_host();
                     g.run(&rec.finish().unwrap()).unwrap();
                     read(sel, sel_words as usize)
@@ -738,6 +747,7 @@ fn attn_xp_same_bits() {
                             sel + k as u64 * 4,
                             STRIDE,
                             cols,
+                            0,
                         );
                         rec.barrier();
                     }
@@ -980,6 +990,7 @@ fn attn_wide_same_bits() {
                         stride,
                         cols,
                         wide,
+                        0,
                     );
                     rec.barrier_host();
                     g.run(&rec.finish().unwrap()).unwrap();
@@ -1007,6 +1018,7 @@ fn attn_wide_same_bits() {
                         sel + k as u64 * 4,
                         stride,
                         cols,
+                        0,
                     );
                     rec.barrier_host();
                     g.run(&rec.finish().unwrap()).unwrap();
@@ -1110,6 +1122,7 @@ fn attn_wide_same_bits() {
                             stride,
                             cols,
                             wide,
+                            0,
                         );
                         rec.barrier();
                     }
@@ -1133,6 +1146,7 @@ fn attn_wide_same_bits() {
                         sel + k as u64 * 4,
                         stride,
                         cols,
+                        0,
                     );
                     rec.barrier();
                 }
@@ -1206,6 +1220,7 @@ fn topk_grid_bits() {
                         STRIDE as u32,
                         cols,
                         false,
+                        0,
                     );
                     r.barrier_host();
                     g.run(&r.finish().unwrap()).unwrap();

@@ -100,7 +100,9 @@ void main() {
     uint pos = p.step.v[0] + col;
     // TODO R3: the tree window's columns sit at words 14..17 (the tree is 4 columns; a prefill
     // round has more and word 13 = 0).
-    if (p.step.v[13] != 0u && col < 4u) pos = p.step.v[0] + p.step.v[14u + col];
+    // scratch-gated: prefill's step aliases word 13 (see attn_prep)
+    uint tree = p.step.v[13] != 0u && p.tkv != 0ul ? 1u : 0u;
+    if (tree != 0u && col < 4u) pos = p.step.v[0] + p.step.v[14u + col];
     uint nv = (pos + 1u) / 4u;
     uint ns4 = p.nsel.v[so] * 4u;
     uint n = ns4 + (pos + 1u - nv * 4u);
@@ -125,7 +127,7 @@ void main() {
         uint cell = i >= n ? NONE : i < ns4 ? p.sel.v[so + (i >> 2)] * 4u + (i & 3u) : nv * 4u + (i - ns4);
         // TODO R3: the tree's alt reads the cell at d1's position from its scratch slot — cell
         // pos0+1 holds d1's K/V, which stays there for d1 and d2's branches.
-        if (p.step.v[13] != 0u && col == 2u && cell == p.step.v[0] + 1u) cell = SCRATCH_CELL;
+        if (tree != 0u && col == 2u && cell == p.step.v[0] + 1u) cell = SCRATCH_CELL;
 #ifdef TUNE_SPARSE
         if (w < 2u) cells[slot] = cell;
 #else

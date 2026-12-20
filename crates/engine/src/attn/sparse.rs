@@ -123,9 +123,10 @@ impl AttnKernels {
         nsel: u64,
         stride: u32,
         cols: u32,
+        tkv: u64,
     ) {
         if !self.single_pass() {
-            return self.record_topk(r, step, score, sel, nsel, stride, cols);
+            return self.record_topk(r, step, score, sel, nsel, stride, cols, tkv);
         }
         let args = TopkArgs {
             step,
@@ -135,6 +136,7 @@ impl AttnKernels {
             k: TOP_BLOCKS,
             stride,
             slices: 1,
+            tkv,
         };
         r.dispatch(&self.topk, [cols, 1, 1], &args);
     }

@@ -231,7 +231,7 @@ impl<'g> Decoder<'g> {
         let nsel = sel + TOP_BLOCKS as u64 * 4;
         self.k
             .attn
-            .record_topk_tier(r, rstep, s.score, sel, nsel, blocks, cols);
+            .record_topk_tier(r, rstep, s.score, sel, nsel, blocks, cols, 0);
         r.barrier();
         #[cfg(feature = "qsa-trace")]
         if let Some(d) = &self.qsa {

@@ -125,7 +125,16 @@ fn prefill_decode_topk_at_depth() {
             let mut r = g.record(false).unwrap();
             r.fill(buf, sel - buf.addr, sel_words as u64 * 4, u32::MAX);
             r.barrier();
-            kernels.record_topk(&mut r, step, scores, sel, sel + K as u64 * 4, stride, COLS);
+            kernels.record_topk(
+                &mut r,
+                step,
+                scores,
+                sel,
+                sel + K as u64 * 4,
+                stride,
+                COLS,
+                0,
+            );
             r.barrier_host();
             g.run(&r.finish().unwrap()).unwrap();
             let ids: Vec<u32> = read(sel, sel_words)

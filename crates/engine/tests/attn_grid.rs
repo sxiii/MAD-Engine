@@ -136,6 +136,7 @@ fn score_grid_cost() {
                         sel + TOP_BLOCKS as u64 * 4,
                         blocks,
                         cols,
+                        0,
                     );
                 });
                 println!(

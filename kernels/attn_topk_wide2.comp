@@ -19,6 +19,8 @@ layout(push_constant, scalar) uniform P {
     uint k;
     uint stride;   // blocks between the columns' score arrays
     uint slices;   // slices stage 1 wrote candidates for (ceil(stride / 32768))
+    uint pad;
+    uint64_t tkv;  // TODO R3: tree scratch; 0 = never the tree (prefill's step aliases word 13)
 } p;
 #define MAXPER 8u
 #define SLICE 32768u
@@ -47,7 +49,7 @@ void main() {
     uint lid = gl_LocalInvocationIndex;
     // TODO R3: the tree window's columns sit at words 14..17 (the tree is 4 columns).
     uint pos = p.step.v[0] + col;
-    if (p.step.v[13] != 0u && col < 4u) pos = p.step.v[0] + p.step.v[14u + col];
+    if (p.step.v[13] != 0u && p.tkv != 0ul && col < 4u) pos = p.step.v[0] + p.step.v[14u + col];
     uint nvt = (pos + 1u) / 4u;
     if (nvt <= p.k) {
         // every block is taken, as in `attn_topk`

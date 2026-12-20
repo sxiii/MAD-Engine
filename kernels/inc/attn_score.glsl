@@ -26,7 +26,9 @@ shared float qs[512];
 #include "ordered_sum.glsl"
 void main() {
     uint col = gl_WorkGroupID.y;   // verify window: column col at position pos + col, iq [col][512]
-    uint tree = p.step.v[13];     // TODO R3: the tree window's columns sit at words 14..17
+    // TODO R3: the tree window's columns sit at words 14..17; the marker alone is not proof
+    // (prefill's step aliases word 13), so the tree also requires its scratch slot.
+    uint tree = p.step.v[13] != 0u && uint64_t(p.pooled_x) != 0ul ? 1u : 0u;
     uint pos = p.step.v[0] + col;
     if (tree != 0u && col < 4u) pos = p.step.v[0] + p.step.v[14u + col];
     uint nv = (pos + 1u) / 4u;

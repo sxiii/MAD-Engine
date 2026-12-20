@@ -305,8 +305,8 @@ impl Lab {
             g.run(&warm).unwrap();
             if tok == 2 {
                 out_c = read(g, ar, out, 2048);
-                cell_k = read_b(g, ar, cache.k() + POS0 as u64 * cb, cb as usize);
-                cell_v = read_b(g, ar, cache.v() + POS0 as u64 * cb, cb as usize);
+                cell_k = read_b(g, ar, cache.k() + (POS0 + 1) as u64 * cb, cb as usize);
+                cell_v = read_b(g, ar, cache.v() + (POS0 + 1) as u64 * cb, cb as usize);
             }
         }
         assert_eq!(
@@ -347,8 +347,8 @@ impl Lab {
         );
         st.flush(g).unwrap();
         g.run(&warm).unwrap();
-        let ck = read_b(g, ar, cache.k() + POS0 as u64 * cb, cb as usize);
-        let cv = read_b(g, ar, cache.v() + POS0 as u64 * cb, cb as usize);
+        let ck = read_b(g, ar, cache.k() + (POS0 + 1) as u64 * cb, cb as usize);
+        let cv = read_b(g, ar, cache.v() + (POS0 + 1) as u64 * cb, cb as usize);
         assert_eq!(
             ck, cell_k,
             "{tag}: the fix-up put the alt's K into cell POS0+1"

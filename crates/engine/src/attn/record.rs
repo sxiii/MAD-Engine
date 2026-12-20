@@ -326,11 +326,12 @@ impl AttnKernels {
         nsel: u64,
         stride: u32,
         cols: u32,
+        tkv: u64,
     ) {
         if stride > 32768 {
-            self.record_topk_sliced(r, step, score, sel, nsel, stride, cols);
+            self.record_topk_sliced(r, step, score, sel, nsel, stride, cols, tkv);
         } else {
-            self.record_topk_form(r, step, score, sel, nsel, stride, cols, false);
+            self.record_topk_form(r, step, score, sel, nsel, stride, cols, false, tkv);
         }
     }
 
@@ -347,6 +348,7 @@ impl AttnKernels {
         nsel: u64,
         stride: u32,
         cols: u32,
+        tkv: u64,
     ) {
         let slices = topk_slices(stride);
         let args = TopkArgs {
@@ -357,6 +359,7 @@ impl AttnKernels {
             k: TOP_BLOCKS,
             stride,
             slices,
+            tkv,
         };
         r.dispatch(&self.topk_sliced[0], [cols, slices, 1], &args);
         r.barrier();
@@ -375,6 +378,7 @@ impl AttnKernels {
         stride: u32,
         cols: u32,
         wide: bool,
+        tkv: u64,
     ) {
         assert!(
             wide || stride <= 32768,
@@ -394,6 +398,7 @@ impl AttnKernels {
                 k: TOP_BLOCKS,
                 stride,
                 slices: 1,
+                tkv,
             },
         );
     }
