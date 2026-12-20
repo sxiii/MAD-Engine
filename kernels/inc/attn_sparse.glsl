@@ -73,7 +73,10 @@ const float NINF = -1.0 / 0.0;
 uint64_t cell_at(uint64_t card, uint64_t host, uint64_t slot, uint cell, uint j, uint64_t stride) {
     if (cell == SCRATCH_CELL) {
         const uint OFF = KVQ8 != 0u ? 544u : 1024u;
-        return uint64_t(p.tkv) + (card == uint64_t(p.vc) ? OFF : 0u) + uint64_t(j) * stride;
+        // TODO R3: the step's slot word picks the slot this window's column 2 stashed into
+        // (see STEP_WIN_SLOT); slot 0 is the base `tkv` names.
+        return uint64_t(p.tkv) + uint64_t(p.step.v[18]) * 4096ul
+             + (card == uint64_t(p.vc) ? OFF : 0u) + uint64_t(j) * stride;
     }
     if (HOT != 0u) {
         if (cell + HOT < (p.ring_end == 0u ? p.step.v[0] + 2048u : p.ring_end)) {

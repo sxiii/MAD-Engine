@@ -256,6 +256,7 @@ impl<'g> Decoder<'g> {
         self.packed_prefix = 0;
         self.checkpoint_trim(0, true);
         self.commit = 0;
+        self.tree_slot = 0;
         self.step_first = None;
         self.awaiting = 0;
         self.h_src = HSrc::Zero;

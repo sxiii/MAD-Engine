@@ -269,6 +269,7 @@ impl<'g> Decoder<'g> {
             commit: 0,
             commit_tree: false,
             commit_path: [0; MAX_COLS],
+            tree_slot: 0,
             awaiting: 0,
             host: HostTimes::default(),
             elog: None,

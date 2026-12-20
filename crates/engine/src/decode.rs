@@ -262,6 +262,9 @@ pub struct Decoder<'g> {
     /// The window columns of the last window to commit, in order (TODO R3); only read when
     /// `commit_tree`.
     commit_path: [u32; MAX_COLS],
+    /// TODO R3: the parity of the tree scratch slot the next tree window writes ([`STEP_WIN_SLOT`]);
+    /// flips on every tree window so the `[0, 2]` fix-up reads the previous window's slot.
+    tree_slot: u32,
     /// Columns of the last window whose acceptance is still open ([`Decoder::accept`]).
     awaiting: u32,
     /// (columns, h_nextn buffer) of the last window.

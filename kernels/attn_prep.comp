@@ -45,9 +45,10 @@ layout(push_constant, scalar) uniform P {
     float eps;
     float rope_scale;
     U32Buf mpos;    // MROPE: u32 [cell][4] = (t, y, x, -) of every cell of the sequence
-    // TODO R3: the tree's scratch slot (0 for the chain): K plane [0, OFF), V plane [OFF, 2·OFF)
-    // (OFF = 544 B with Q8_0 cells, 1024 B otherwise), the alt's pooled block `pooled_x` at 2048
-    // (128 f16) and the alt's raw key, f16, at 3072. See the header.
+    // TODO R3: the tree's scratch (0 for the chain): two 4 KiB slots picked by the step's slot word
+    // (STEP_WIN_SLOT), each with the K plane [0, OFF), V plane [OFF, 2·OFF) (OFF = 544 B with Q8_0
+    // cells, 1024 B otherwise), the alt's pooled block `pooled_x` at 2048 (128 f16) and the alt's
+    // raw key, f16, at 3072. See the header.
     F16Buf tkv;
 } p;
 #include "rope.glsl"
@@ -116,6 +117,15 @@ void main() {
     // The marker alone is not proof: prefill's step buffer aliases word 13 with a token id
     // (and its round slots are 16 B apart), so the tree also requires its scratch slot.
     uint tree = p.step.v[13] != 0u && uint64_t(p.tkv) != 0ul ? 1u : 0u;
+    // TODO R3: the scratch slot this window's column 2 writes (the step's slot word, STEP_WIN_SLOT)
+    // and the slot the previous tree window wrote — the other parity. The fix-up and the ring
+    // repair read the latter, so the new window's column 2 can never overwrite the stash
+    // mid-dispatch: the workgroups of one dispatch have no order. A dispatch that is not a tree
+    // window (a plain step with a pending commit word) reads the word as it stands — the last
+    // tree window's parity.
+    uint par = p.step.v[18];
+    uint64_t slot = uint64_t(p.tkv) + uint64_t(par) * 4096ul;
+    uint64_t fslot = uint64_t(p.tkv) + uint64_t(tree != 0u ? par ^ 1u : par) * 4096ul;
     // TODO R3: the tree's per-column position offsets (words 14..17); the tree window is 4 columns,
     // and a chunked prefill (more columns, word 13 = 0) never reads them.
     uint pos = pos0 + col;
@@ -134,11 +144,12 @@ void main() {
         // f16 scratch: K plane at element 0, V plane at element 512 (byte 1024); Q8_0: 272 B each.
         if (tree != 0u && col == 2u) {
             if (KVQ8 == 0u) {
-                p.tkv.v[j * 256u + i] = float16_t(y);
-                p.tkv.v[512u + j * 256u + i] = float16_t(v);
+                F16Vol ws = F16Vol(slot);
+                ws.v[j * 256u + i] = float16_t(y);
+                ws.v[512u + j * 256u + i] = float16_t(v);
             } else {
-                put_q8(uint64_t(p.tkv) + 272ul * j, i, y);
-                put_q8(uint64_t(p.tkv) + 544ul + 272ul * j, i, v);
+                put_q8(slot + 272ul * j, i, y);
+                put_q8(slot + 544ul + 272ul * j, i, v);
             }
             return;
         }
@@ -172,13 +183,14 @@ void main() {
         uint cell = p.step.v[0] - p.step.v[2] + 1u;
         uint wp = HOT != 0u ? cell % HOT : cell;
         if (KVQ8 == 0u) {
+            F16Vol rs = F16Vol(fslot);
             for (uint j = 0u; j < 2u; j++) {
-                p.kc.v[(wp * 2u + j) * 256u + i] = p.tkv.v[j * 256u + i];
-                p.vc.v[(wp * 2u + j) * 256u + i] = p.tkv.v[512u + j * 256u + i];
+                p.kc.v[(wp * 2u + j) * 256u + i] = rs.v[j * 256u + i];
+                p.vc.v[(wp * 2u + j) * 256u + i] = rs.v[512u + j * 256u + i];
             }
         } else {
-            A32 sk = A32(uint64_t(p.tkv));
-            A32 sv = A32(uint64_t(p.tkv) + 544ul);
+            A32 sk = A32(fslot);
+            A32 sv = A32(fslot + 544ul);
             for (uint j = 0u; j < 2u; j++) {
                 A32 dk = A32(uint64_t(p.kc) + (wp * 2u + j) * 272ul);
                 A32 dv = A32(uint64_t(p.vc) + (wp * 2u + j) * 272ul);
@@ -209,7 +221,7 @@ void main() {
         // that block again and re-pools from the repaired slot on its own.
         if (p.step.v[3] == 1u && p.step.v[2] == 2u && p.step.v[8] == 0u && p.step.v[9] == 2u) {
             uint cell = pos0 - p.step.v[2] + 1u;
-            F16Vol ax = F16Vol(uint64_t(p.tkv) + 3072ul);
+            F16Vol ax = F16Vol(fslot + 3072ul);
             if (i < 128u) p.ring.v[(cell & 7u) * 128u + i] = ax.v[i];
             memoryBarrierBuffer();
             if (((cell + 1u) & 3u) == 0u) {
@@ -237,7 +249,7 @@ void main() {
                 // TODO R3: stash the alt's raw key on every tree window, not just the one that
                 // closes a block — a [0, 2] conversion commit needs it in the next window to
                 // repair the ring slot the alt's token took over (see the fix-up below).
-                F16Vol ax = F16Vol(uint64_t(p.tkv) + 3072ul);
+                F16Vol ax = F16Vol(slot + 3072ul);
                 if (i < 128u) ax.v[i] = float16_t(p.ikf.v[128u * c + i]);
                 if (((pc + 1u) & 3u) != 0u) continue;
                 memoryBarrierBuffer();
@@ -251,7 +263,8 @@ void main() {
                 rope_at(4u * b2);
                 float gm2 = i < 128u ? p.ikn.v[i] : 0.0;
                 float y2 = norm_rope(m2, gm2, 128u, i);
-                if (i < 128u) p.tkv.v[1024u + i] = float16_t(y2);
+                F16Vol px = F16Vol(slot + 2048ul);
+                if (i < 128u) px.v[i] = float16_t(y2);
                 continue;
             }
             if (i < 128u) p.ring.v[(pc & 7u) * 128u + i] = float16_t(p.ikf.v[128u * c + i]);

@@ -19,6 +19,12 @@ pub const STEP_COMMIT_MODE: u64 = 12;
 pub const STEP_COMMIT_PATH: u64 = 32;
 pub const STEP_WIN_TREE: u64 = 52;
 pub const STEP_WIN_POS: u64 = 56;
+/// TODO R3: the parity (0 / 1) of the tree scratch slot that this tree window's column 2 writes
+/// ([`AttnScratch::tkv`], two 4 KiB slots). The dispatch after a `[0, 2]` commit reads the other
+/// slot for the fix-up, so the new window's column 2 can never overwrite the stash it needs
+/// mid-dispatch (the workgroups of one dispatch have no order). Tree windows write it and flip
+/// [`Decoder::tree_slot`]; chain windows and plain steps leave the word alone.
+pub const STEP_WIN_SLOT: u64 = 72;
 pub const STEP_WIN_TOK: u64 = 16;
 pub const STEP_WIN_PLE: u64 = 65536;
 pub const STEP_WIN_PARAMS: u64 = STEP_WIN_PLE + 4 * 2048 * 4;

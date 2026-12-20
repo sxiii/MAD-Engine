@@ -470,6 +470,13 @@ impl<'g> Decoder<'g> {
         }
         let o = STEP_WIN_TREE as usize;
         b[o..o + 4].copy_from_slice(&(tree as u32).to_le_bytes());
+        if tree {
+            // TODO R3: the scratch slot this window's column 2 writes; the fix-up of a pending
+            // [0, 2] commit reads the other one (see STEP_WIN_SLOT).
+            let o = STEP_WIN_SLOT as usize;
+            b[o..o + 4].copy_from_slice(&self.tree_slot.to_le_bytes());
+            self.tree_slot ^= 1;
+        }
         for c in 0..toks.len() {
             let off = if tree { Self::TREE_POS[c] } else { c as u32 };
             let o = (STEP_WIN_POS + 4 * c as u64) as usize;

@@ -254,6 +254,7 @@ impl<'g> Decoder<'g> {
         Self::restore_slot(self.gpu, &self.ckpt_parts(), s)?;
         self.commit = 0;
         self.commit_tree = false;
+        self.tree_slot = 0;
         self.step_first = None;
         self.awaiting = 0;
         self.h_src = s.h_src;
@@ -291,6 +292,7 @@ impl<'g> Decoder<'g> {
         Self::restore_slot(self.gpu, &self.ckpt_parts(), s)?;
         self.commit = 0;
         self.commit_tree = false;
+        self.tree_slot = 0;
         self.step_first = None;
         self.awaiting = 0;
         self.h_src = s.h_src;

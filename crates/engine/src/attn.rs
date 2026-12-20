@@ -352,8 +352,10 @@ pub struct AttnScratch {
     pub part: u64,
     /// f32[4096] gated attention output
     pub o: u64,
-    /// TODO R3: the tree's scratch slot (4 KiB per window; only column 2 uses it): K/V planes, the
-    /// alt's pooled block at 2048, the alt's raw key at 3072. See `kernels/attn_prep.comp`.
+    /// TODO R3: the tree's scratch (8 KiB: two 4 KiB slots picked by [`STEP_WIN_SLOT`]; only column 2
+    /// uses them): per slot the K/V planes, the alt's pooled block at 2048, the alt's raw key at
+    /// 3072. The two slots keep the `[0, 2]` fix-up's read of the previous window's alt K/V apart
+    /// from the new window's column 2 write. See `kernels/attn_prep.comp`.
     pub tkv: u64,
 }
 
@@ -372,7 +374,7 @@ impl AttnScratch {
             TOP_BLOCKS as u64 * 4 + 16,
             16 * N_CHUNKS as u64 * PART_FLOATS * 4,
             4096 * 4,
-            4096,
+            8192,
         ]
     }
     pub fn nsel(&self) -> u64 {

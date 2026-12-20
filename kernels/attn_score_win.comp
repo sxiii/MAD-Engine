@@ -24,6 +24,8 @@ layout(push_constant, scalar) uniform P {
     F16Buf pooled_x;
 } p;
 #include "ordered_sum.glsl"
+// TODO R3: rebinding the pooled-x base to this window's scratch slot (see STEP_WIN_SLOT).
+layout(buffer_reference, scalar, buffer_reference_align = 2) buffer F16Ref { float16_t v[]; };
 void main() {
     uint pos = p.step.v[0];
     // TODO R3: the tree window's columns sit at words 14..17 ([0, 1, 1, 2]); the offsets ascend,
@@ -59,8 +61,11 @@ void main() {
                 // own pooled key; the other columns keep the shared load above.
                 vec4 kc = kv;
                 if (tree != 0u && c == 2u && b == bst) {
-                    kc = vec4(float(p.pooled_x.v[4u * l]), float(p.pooled_x.v[4u * l + 1u]),
-                              float(p.pooled_x.v[4u * l + 2u]), float(p.pooled_x.v[4u * l + 3u]));
+                    // TODO R3: `pooled_x` is the slot-0 base; the step's slot word picks the slot
+                    // this window's column 2 pooled into (see STEP_WIN_SLOT).
+                    F16Ref xv = F16Ref(uint64_t(p.pooled_x) + uint64_t(p.step.v[18]) * 4096ul);
+                    kc = vec4(float(xv.v[4u * l]), float(xv.v[4u * l + 1u]),
+                              float(xv.v[4u * l + 2u]), float(xv.v[4u * l + 3u]));
                 }
                 uint pc = pos + c;
                 if (tree != 0u) pc = pos + p.step.v[14u + c];
