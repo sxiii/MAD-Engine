@@ -249,12 +249,23 @@ impl<'g> Decoder<'g> {
         }
         s.pop();
         s.push_str(r#"],"r":["#);
-        let rtkv = self.s.attn.tkv - self.scratch.buffer.addr;
+        // the resident slot normally aliases the window one (build.rs points it there); dump
+        // whichever arena actually contains it, so the contrast column shows the same bytes
+        // until something splits them again
+        let (rbuf, rtkv) = {
+            let (base, size) = (self.scratch.buffer.addr, self.scratch.buffer.size);
+            let t = self.s.attn.tkv;
+            if t >= base && t < base + size {
+                (&self.scratch.buffer, t - base)
+            } else {
+                (&self.wscratch.buffer, t - self.wscratch.buffer.addr)
+            }
+        };
         for slot in 0..2u64 {
             for off in [0u64, 544, 1024, 2048, 3072] {
                 s.push_str(&format!(
                     "\"{}\",",
-                    dl_hex(self.gpu, &self.scratch.buffer, rtkv + slot * 4096 + off, 64, &mut hbuf)?
+                    dl_hex(self.gpu, rbuf, rtkv + slot * 4096 + off, 64, &mut hbuf)?
                 ));
             }
         }
