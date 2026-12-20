@@ -37,6 +37,20 @@ fn fail(msg: &str) -> ! {
     std::process::exit(2)
 }
 
+/// The `info` lines both architectures share: layers and embd. `mtp` is `" + MTP"` or `""`.
+fn print_config(c: &model::Config, mtp: &str) {
+    println!(
+        "layers   {} trunk ({} GDN, {} attention){mtp}",
+        c.n_layer,
+        c.recurrent.iter().filter(|&&r| r).count(),
+        c.recurrent.iter().filter(|&&r| !r).count(),
+    );
+    println!(
+        "embd     {}  heads {}/{} x {}  experts {} top-{} ff {}",
+        c.n_embd, c.n_head, c.n_head_kv, c.head_dim, c.n_expert, c.n_expert_used, c.expert_ff
+    );
+}
+
 fn main() {
     companion::run();
     let mut args: Vec<String> = std::env::args().skip(1).collect();
@@ -110,38 +124,20 @@ fn main() {
         && let Ok(c) = model::Config::from_gguf(&m)
         && c.arch != model::Arch::Qwen4Exp
     {
-        {
-            println!("model    {}", model_path.display());
-            println!("arch     {}", c.arch.prefix());
-            println!("name     {}", m.kv_str("general.name").unwrap_or_default());
-            println!("context  trained {}", c.context_train);
-            println!(
-                "layers   {} trunk ({} GDN, {} attention){}",
-                c.n_layer,
-                c.recurrent.iter().filter(|&&r| r).count(),
-                c.recurrent.iter().filter(|&&r| !r).count(),
-                if c.has_mtp() { " + MTP" } else { "" }
-            );
-            println!(
-                "embd     {}  heads {}/{} x {}  experts {} top-{} ff {}",
-                c.n_embd,
-                c.n_head,
-                c.n_head_kv,
-                c.head_dim,
-                c.n_expert,
-                c.n_expert_used,
-                c.expert_ff
-            );
-            println!(
-                "subs     hc:{} ple:{} indexer:{} mtp:{}",
-                c.has_hc(),
-                c.has_ple(),
-                c.has_indexer(),
-                c.has_mtp()
-            );
-            println!("tensors  {}  vocab {}", m.tensors().len(), c.vocab);
-            std::process::exit(0);
-        }
+        println!("model    {}", model_path.display());
+        println!("arch     {}", c.arch.prefix());
+        println!("name     {}", m.kv_str("general.name").unwrap_or_default());
+        println!("context  trained {}", c.context_train);
+        print_config(&c, if c.has_mtp() { " + MTP" } else { "" });
+        println!(
+            "subs     hc:{} ple:{} indexer:{} mtp:{}",
+            c.has_hc(),
+            c.has_ple(),
+            c.has_indexer(),
+            c.has_mtp()
+        );
+        println!("tensors  {}  vocab {}", m.tensors().len(), c.vocab);
+        std::process::exit(0);
     }
     let weights = if args[0] == "quant-check" {
         let m = model::gguf::Model::open(&model_path).unwrap_or_else(|e| fail(&e.to_string()));
@@ -182,22 +178,7 @@ fn main() {
                 "mtp      {}",
                 model::verify::mtp_revision(&w.model, c.n_layer).name()
             );
-            println!(
-                "layers   {} trunk ({} GDN, {} attention) + MTP",
-                c.n_layer,
-                c.recurrent.iter().filter(|&&r| r).count(),
-                c.recurrent.iter().filter(|&&r| !r).count()
-            );
-            println!(
-                "embd     {}  heads {}/{} x {}  experts {} top-{} ff {}",
-                c.n_embd,
-                c.n_head,
-                c.n_head_kv,
-                c.head_dim,
-                c.n_expert,
-                c.n_expert_used,
-                c.expert_ff
-            );
+            print_config(c, " + MTP");
             println!("tensors  {}  vocab {}", w.model.tensors().len(), c.vocab);
         }
         Some("tokenize") => {
@@ -210,28 +191,28 @@ fn main() {
                 .unwrap_or_else(|| "-".into());
             let text = if text == "-" {
                 let mut s = String::new();
-                std::io::stdin().read_to_string(&mut s).unwrap();
+                std::io::stdin()
+                    .read_to_string(&mut s)
+                    .unwrap_or_else(|e| fail(&format!("read stdin: {e}")));
                 s
             } else {
                 text
             };
-            let tok = tokenizer::Tokenizer::from_gguf(&w.model).unwrap();
+            let tok = tokenizer::Tokenizer::from_gguf(&w.model).unwrap_or_else(|e| fail(&e));
             println!("{:?}", tok.encode(&text, special));
         }
         Some("render") => {
             let mut s = String::new();
-            std::io::stdin().read_to_string(&mut s).unwrap();
-            let req: serde_json::Value = serde_json::from_str(&s).expect("request JSON");
+            std::io::stdin()
+                .read_to_string(&mut s)
+                .unwrap_or_else(|e| fail(&format!("read stdin: {e}")));
+            let req: serde_json::Value =
+                serde_json::from_str(&s).unwrap_or_else(|e| fail(&format!("request JSON: {e}")));
             let effort = req
                 .get("reasoning_effort")
                 .and_then(|e| e.as_str())
-                .map(|e| {
-                    template::Effort::parse(e).unwrap_or_else(|m| {
-                        eprintln!("{m}");
-                        std::process::exit(2)
-                    })
-                });
-            let t = template::ChatTemplate::from_gguf(&w.model).unwrap();
+                .map(|e| template::Effort::parse(e).unwrap_or_else(|m| fail(&m)));
+            let t = template::ChatTemplate::from_gguf(&w.model).unwrap_or_else(|e| fail(&e));
             let tools = req.get("tools").map(template::normalize_tools);
             let prompt = t
                 .render(
@@ -240,11 +221,8 @@ fn main() {
                     effort,
                     true,
                 )
-                .unwrap_or_else(|e| {
-                    eprintln!("template error: {e}");
-                    std::process::exit(2)
-                });
-            let tok = tokenizer::Tokenizer::from_gguf(&w.model).unwrap();
+                .unwrap_or_else(|e| fail(&format!("template error: {e}")));
+            let tok = tokenizer::Tokenizer::from_gguf(&w.model).unwrap_or_else(|e| fail(&e));
             let ids = tok.encode(&prompt, true);
             println!("{prompt}\n---\n{} tokens: {ids:?}", ids.len());
         }

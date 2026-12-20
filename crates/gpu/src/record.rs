@@ -29,10 +29,24 @@ fn kmono() -> f64 {
     ts.sec as f64 + ts.nsec as f64 * 1e-9
 }
 
+/// Debug environment flags, parsed once per process: `MAD_KTRACE=1` (dispatch trace) and
+/// `MAD_SYNC=1` (serialized per-dispatch submission).
+struct DebugFlags {
+    ktrace: bool,
+    sync: bool,
+}
+
+static DEBUG: std::sync::OnceLock<DebugFlags> = std::sync::OnceLock::new();
+
+fn debug() -> &'static DebugFlags {
+    DEBUG.get_or_init(|| DebugFlags {
+        ktrace: std::env::var("MAD_KTRACE").is_ok_and(|v| v == "1"),
+        sync: std::env::var("MAD_SYNC").is_ok_and(|v| v == "1"),
+    })
+}
+
 fn trace_dispatch(name: &str, groups: [u32; 3], bytes: &[u8]) {
-    use std::sync::OnceLock;
-    static ON: OnceLock<bool> = OnceLock::new();
-    if !*ON.get_or_init(|| std::env::var("MAD_KTRACE").is_ok_and(|v| v == "1")) {
+    if !debug().ktrace {
         return;
     }
     let t = kmono();
@@ -59,9 +73,7 @@ fn trace_dispatch(name: &str, groups: [u32; 3], bytes: &[u8]) {
 /// MAD_KTRACE line for the untraced write commands (`copy`/`fill`): they can land anywhere in a
 /// buffer, so a fault report without them misses whole classes of writers.
 fn trace_copy(detail: &str) {
-    use std::sync::OnceLock;
-    static ON: OnceLock<bool> = OnceLock::new();
-    if !*ON.get_or_init(|| std::env::var("MAD_KTRACE").is_ok_and(|v| v == "1")) {
+    if !debug().ktrace {
         return;
     }
     push_recent(format!("ktrace t={:.6} {detail}", kmono()));
@@ -69,7 +81,7 @@ fn trace_copy(detail: &str) {
 
 fn push_recent(line: String) {
     eprintln!("{line}");
-    let mut recent = RECENT.lock().unwrap();
+    let mut recent = RECENT.lock().unwrap_or_else(|e| e.into_inner());
     recent.push_back(line);
     if recent.len() > 64 {
         recent.pop_front();
@@ -79,12 +91,14 @@ fn push_recent(line: String) {
 static RECENT: std::sync::Mutex<std::collections::VecDeque<String>> =
     std::sync::Mutex::new(std::collections::VecDeque::new());
 
-/// MAD_SYNC=1: serialized per-dispatch submission (see [`Recorder::dispatch`]).
-static SYNC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-
 /// The last 64 traced dispatches, oldest first (only populated with `MAD_KTRACE=1`).
 pub fn recent_dispatches() -> Vec<String> {
-    RECENT.lock().unwrap().iter().cloned().collect()
+    RECENT
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .cloned()
+        .collect()
 }
 
 /// Push-constant argument structs must be plain data: `#[repr(C)]`, only `u32`/`f32`/`u64` fields,
@@ -193,7 +207,7 @@ impl<'g> Recorder<'g> {
         // submit, wait, then re-begin the same command buffer. The last traced dispatch when the
         // fault is reported is then the culprit with certainty, and with a single dispatch in
         // flight the driver's queue-level reset usually succeeds (no MODE1, desktop survives).
-        if *SYNC.get_or_init(|| std::env::var("MAD_SYNC").is_ok_and(|v| v == "1")) {
+        if debug().sync {
             self.sync_flush();
         }
     }

@@ -21,18 +21,26 @@ impl Capabilities {
     }
 
     pub(super) fn json_decision(&self) -> Decision {
-        decide(PROTOCOL, *self.json.read().unwrap(), LOCAL, true)
+        decide(
+            PROTOCOL,
+            *self.json.read().unwrap_or_else(|e| e.into_inner()),
+            LOCAL,
+            true,
+        )
     }
 
     pub fn can_probe(&self, n: u64) -> Result<()> {
         ensure!(
-            !matches!(self.json.read().unwrap().state, Unsupported | Blocked),
+            !matches!(
+                self.json.read().unwrap_or_else(|e| e.into_inner()).state,
+                Unsupported | Blocked
+            ),
             Failure::MissingCapability.diagnostic("JSON mode disabled or blocked")
         );
         self.check_output(&json!({"max_tokens":n}))
     }
     pub fn observed_json(&self, valid: bool) {
-        let mut current = self.json.write().unwrap();
+        let mut current = self.json.write().unwrap_or_else(|e| e.into_inner());
         if current.state != Blocked {
             *current = if valid {
                 fact(

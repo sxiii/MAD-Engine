@@ -244,6 +244,12 @@ fn rows() {
 #[repr(transparent)]
 #[derive(Clone, Copy)]
 struct Push<const N: usize>([u64; N]);
+// Statically pinned layout: transparent over [u64; N] means 8 bytes per word, no padding.
+const _: () = assert!(size_of::<Push<0>>() == 0 && size_of::<Push<4>>() == 32);
+// SAFETY (gpu::Args): `#[repr(transparent)]` over `[u64; N]` is plain data - no padding bytes
+// and no pointers/references for any N. The 256 B push-constant limit is not a layout concern
+// here: `gpu::Recorder::dispatch` asserts it per dispatch, and every probe below uses a small
+// N (addresses plus u32 pairs), well inside the limit.
 unsafe impl<const N: usize> gpu::Args for Push<N> {}
 fn pair(lo: u32, hi: u32) -> u64 {
     lo as u64 | (hi as u64) << 32
