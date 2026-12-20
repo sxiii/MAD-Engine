@@ -189,7 +189,8 @@ fn spec_equals_plain() {
             let run = |dec: &mut Decoder,
                        depth: usize,
                        force: bool,
-                       suffix: Option<engine::spec::suffix::SuffixPolicy>| {
+                       suffix: Option<engine::spec::suffix::SuffixPolicy>,
+                       tree: bool| {
                 let mut rng = Mt19937::new(3);
                 // forced rejection: round r spoils draft r % (depth + 1) (none when that is `depth`)
                 let mut spoil = |r: usize, d: &mut Vec<u32>| {
@@ -220,7 +221,7 @@ fn spec_equals_plain() {
                         on_tokens: None,
                         cancel: None,
                         round_log: true,
-                        tree: false,
+                        tree,
                     },
                 )
                 .unwrap();
@@ -228,7 +229,7 @@ fn spec_equals_plain() {
                 engine::spec::check_log(&g, np).unwrap();
                 g
             };
-            let plain = run(&mut dec, 0, false, None);
+            let plain = run(&mut dec, 0, false, None, false);
             report(&format!("{label} plain"), &plain);
             let a = &plain.tokens;
             // reference drafts (greedy case only; the drafts do not depend on the sampler)
@@ -273,7 +274,7 @@ fn spec_equals_plain() {
             for &depth in &depths {
                 for force in [false, true] {
                     for (sname, suffix) in &suffixes {
-                        let got = run(&mut dec, depth, force, *suffix);
+                        let got = run(&mut dec, depth, force, *suffix, false);
                         report(
                             &format!(
                                 "{label} depth {depth}{}{sname} ({} suffix rounds, {} of their drafts accepted)",
@@ -399,6 +400,31 @@ fn spec_equals_plain() {
                                 );
                             }
                         }
+                    }
+                }
+            }
+            // TODO R3 P4: the tree window end to end — the serving smoke (step17) found tokens
+            // moving that the frozen-state gates do not see, so back-to-back tree rounds get a
+            // parity arm of their own here. SPEC_TREE=1; the tree needs the full depth-2 round.
+            if std::env::var_os("SPEC_TREE").is_some() && depths.contains(&2) {
+                for force in [false, true] {
+                    let got = run(&mut dec, 2, force, None, true);
+                    report(
+                        &format!(
+                            "{label} depth 2 tree{} ({} tree rounds)",
+                            if force { " forced rej." } else { "" },
+                            got.stats.log.iter().filter(|r| r.tree).count()
+                        ),
+                        &got,
+                    );
+                    if got.tokens != *a {
+                        bad += 1;
+                        let i = got.tokens.iter().zip(a).position(|(x, y)| x != y);
+                        println!(
+                            "    TOKENS DIFFER from plain decoding (first at {i:?}; {} vs {} tokens)",
+                            got.tokens.len(),
+                            a.len()
+                        );
                     }
                 }
             }
