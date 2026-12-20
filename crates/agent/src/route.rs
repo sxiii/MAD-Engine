@@ -48,6 +48,9 @@ enum Cache {
 const EXPANSIONS: u64 = 2;
 /// Below this prompt size a new turn may choose again. The full prefill is then cheap.
 const REFRESH: u64 = 8192;
+/// One wider host-side pass (TR12) doubles the tool count up to here when the ranking is
+/// `unclear`. The same bound `Setup` enforces on `--tool-k`.
+const WIDE_K: usize = 64;
 
 pub struct Router {
     show: Show,
@@ -131,7 +134,7 @@ impl Router {
             .iter()
             .filter_map(|t| Some(t["function"]["name"].as_str()?.to_owned()))
             .collect();
-        let entries = native::entries(&base, policy, &self.summary())?;
+        let entries = native::entries(&base, policy, &self.catalog_note())?;
         self.registry.replace("native", entries)?;
         let snap = self.registry.snapshot();
         self.pinned = policy
@@ -161,14 +164,29 @@ impl Router {
         }
         Ok(changed)
     }
-    fn summary(&mut self) -> String {
+    /// The `tool_search` description, and with it a line of the tool block (TR12). When the
+    /// request shows only a selection of the catalog, it says so and names the sources: a
+    /// model that does not know tools are hidden answers that a missing capability does not
+    /// exist. Deterministic, like the rest of the block: counts and source names only, never
+    /// a score, a revision or a clock.
+    fn catalog_note(&mut self) -> String {
         let snap = self.registry.snapshot();
         let mut count = BTreeMap::<&str, usize>::new();
         for e in snap.entries.values().filter(|e| !e.native() && !e.manual) {
             *count.entry(&e.namespace).or_default() += 1;
         }
         let list: Vec<_> = count.iter().map(|(k, n)| format!("{k} ({n})")).collect();
-        list[..list.len().min(24)].join(", ")
+        let sources = list[..list.len().min(24)].join(", ");
+        if sources.is_empty() {
+            return "Find a further tool by what it should do.".into();
+        }
+        if matches!(self.show, Show::Core | Show::Ranked(_)) {
+            let total: usize = count.values().sum();
+            return format!(
+                "Find a further tool by what it should do. The catalog holds {total} tools ({sources}); not all of them are shown here. Search before you conclude that a tool is missing."
+            );
+        }
+        format!("Find a further tool by what it should do. Sources: {sources}.")
     }
 
     fn ranked(
@@ -176,7 +194,8 @@ impl Router {
         snap: &Snapshot,
         query: &str,
         mode: Mode,
-    ) -> (Selection, Mode, Option<String>) {
+        widen: bool,
+    ) -> (Selection, Mode, Option<String>, bool) {
         let mut access = self.access.clone();
         // A withdrawn source is gone before ranking. Single tools are filtered below.
         access
@@ -192,10 +211,22 @@ impl Router {
             limits.k = limits.k.max(h.max_k);
         }
         let core = native::core(snap, &self.fixed);
-        let chosen = select(&ranking, &core, &self.pinned, limits, threshold, |id| {
-            snap.get(id).map_or(0, |e| e.estimate())
-        });
-        (chosen, ranking.used, ranking.fallback)
+        let cost = |id: &str| snap.get(id).map_or(0, |e| e.estimate());
+        let mut chosen = select(&ranking, &core, &self.pinned, limits, threshold, cost);
+        // TR12: a ranking that cannot decide gets one more host-side pass, twice as wide,
+        // inside the same budget. Deterministic, and the event records that it happened.
+        // The shadow observer keeps the candidate's own unchanged behaviour.
+        let mut widened = false;
+        if widen && chosen.unclear && limits.k < WIDE_K {
+            let mut wide = limits;
+            wide.k = (limits.k * 2).min(WIDE_K);
+            let alt = select(&ranking, &core, &self.pinned, wide, threshold, cost);
+            if alt.ids.len() > chosen.ids.len() {
+                chosen = alt;
+                widened = true;
+            }
+        }
+        (chosen, ranking.used, ranking.fallback, widened)
     }
 
     fn refresh(&mut self, policy: &Policy, s: &State, config: &Value, round: u64) -> Result<Value> {
@@ -225,6 +256,7 @@ impl Router {
         };
         let (mut fallback, mut conflict, mut used) = (None, None, None);
         let mut unclear = false;
+        let mut widened = false;
         // The prefix is lost anyway after these, so a new choice costs nothing extra.
         let settled = json!([s.context["last"]["source"], config["fingerprint"]]);
         if self.chosen_for[1] != settled[1] {
@@ -261,7 +293,7 @@ impl Router {
                     Cache::Mixed => first || (round == 0 && small),
                 };
                 if again {
-                    let (pick, mode, why) = self.ranked(&snap, &query, mode);
+                    let (pick, mode, why, wide) = self.ranked(&snap, &query, mode, true);
                     let stay = self.cache == Cache::Task && !first && !small;
                     let mut keep = self.chosen.clone();
                     keep.retain(|id, _| stay || self.found.contains(id));
@@ -271,8 +303,8 @@ impl Router {
                         .filter_map(|id| Some((id.clone(), snap.get(id)?.hash.clone())))
                         .chain(keep)
                         .collect();
-                    (used, fallback, conflict, unclear) =
-                        (Some(mode), why, pick.conflict, pick.unclear);
+                    (used, fallback, conflict, unclear, widened) =
+                        (Some(mode), why, pick.conflict, pick.unclear, wide);
                     reason = if first { "start" } else { "new request" };
                 }
             }
@@ -283,6 +315,7 @@ impl Router {
         let mut event = json!({"v":1,"turn":s.turn,"step":round,"catalog_rev":snap.rev,
             "policy_rev":self.policy_rev,"variant":self.variant(),"cache":self.cache_name(),
             "used":used,"reason":reason,"fallback":fallback,"conflict":conflict,"unclear":unclear,
+            "widened":widened,
             "selected":self.chosen.keys().chain(&self.pinned).collect::<BTreeSet<_>>(),
             "visible":self.visible.keys().collect::<Vec<_>>(),
             "selected_count":self.chosen.len(),"visible_count":self.visible.len(),
@@ -290,7 +323,7 @@ impl Router {
             "tokens_estimated":true,"router_us":router_us,"mode":"active"});
         if let Some(mode) = self.shadow {
             let start = Instant::now();
-            let (pick, used, why) = self.ranked(&snap, &query, mode);
+            let (pick, used, why, _) = self.ranked(&snap, &query, mode, false);
             let space = mode.encoder().then(::routing::vector::blink_space);
             let bundle = self.ranker.head().map(|h| &h.digest);
             let quality = config["fingerprint"].as_str().map(|binding| {
@@ -387,5 +420,115 @@ impl Job<'_> {
         self.db
             .save(self.s, "turn", json!({"ending":"input"}), true)?;
         Ok(json!({"answer":question,"needs_input":true,"status":self.s.status(&self.db.branch)}))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn setup(mode: &str, k: &str, catalog: &Path) -> Setup {
+        let mut setup = Setup::default();
+        for (key, value) in [
+            ("--tool-routing", mode),
+            ("--tool-k", k),
+            ("--tool-catalog", catalog.to_str().unwrap()),
+        ] {
+            assert!(setup.option(key, &mut || Ok(value)).unwrap());
+        }
+        setup
+    }
+
+    fn state() -> State {
+        State {
+            turn: 1,
+            messages: vec![json!({"role":"user","content":"zebra quank, anything else"})].into(),
+            ..Default::default()
+        }
+    }
+
+    /// Two tools of one source tie on every score, so the ranking is `unclear`. With one
+    /// tool shown the host makes one wider pass and both fit; with five shown nothing
+    /// changes. TR12.
+    #[test]
+    fn an_unclear_selection_gets_one_wider_host_side_pass() -> Result<()> {
+        let dir = std::env::temp_dir().join(format!("mad-tr12-{}", std::process::id()));
+        fs::create_dir_all(&dir)?;
+        let catalog = dir.join("catalog.json");
+        let tool = |name: &str| {
+            json!({"name":name,"description":"A paired tool","effects":["read"],
+                "synonyms":["zebra","quank"],"parameters":{"type":"object","properties":{}}})
+        };
+        fs::write(
+            &catalog,
+            json!({"version":1,"servers":[{"name":"src","tools":[tool("alpha"),tool("beta")]}]})
+                .to_string(),
+        )?;
+        let policy = Policy::default();
+        let event = |k: &str| -> Result<Value> {
+            let shared = Shared::open(&setup("rules", k, &catalog), &policy)?;
+            let mut r = shared.lock().unwrap();
+            r.refresh(&policy, &state(), &json!({}), 0)
+        };
+        let narrow = event("1")?;
+        assert_eq!(narrow["unclear"], json!(true));
+        assert_eq!(narrow["widened"], json!(true));
+        assert_eq!(narrow["selected_count"], json!(2));
+        let wide = event("5")?;
+        assert_eq!(wide["unclear"], json!(true));
+        assert_eq!(wide["widened"], json!(false));
+        assert_eq!(wide["selected_count"], json!(2));
+        let _ = fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    /// The tool block says tools are hidden only when they are: the selecting modes name
+    /// the catalog and its sources, the `all` arm keeps the text it was measured with.
+    #[test]
+    fn the_tool_block_says_when_tools_are_hidden() -> Result<()> {
+        let path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../configs/tool-routing/catalog.json");
+        let catalog: Value = serde_json::from_slice(&fs::read(&path)?)?;
+        let servers = catalog["servers"].as_array().context("no servers")?;
+        let count = |name: &str| {
+            servers
+                .iter()
+                .find(|s| s["name"] == name)
+                .map_or(0, |s| s["tools"].as_array().map_or(0, Vec::len))
+        };
+        let total: usize = servers
+            .iter()
+            .map(|s| s["tools"].as_array().map_or(0, Vec::len))
+            .sum();
+        let policy = Policy::default();
+        let description = |mode: &str| -> Result<String> {
+            let shared = Shared::open(&setup(mode, "5", &path), &policy)?;
+            let mut r = shared.lock().unwrap();
+            let s = State {
+                turn: 1,
+                messages: vec![json!({"role":"user","content":"find issues in the tracker"})]
+                    .into(),
+                ..Default::default()
+            };
+            r.refresh(&policy, &s, &json!({}), 0)?;
+            let tools = r.tools.take().context("no tools")?;
+            let f = tools
+                .iter()
+                .find(|t| t["function"]["name"] == "tool_search")
+                .context("tool_search is not shown")?;
+            Ok(f["function"]["description"]
+                .as_str()
+                .context("no description")?
+                .to_owned())
+        };
+        let shown = description("bm25")?;
+        assert!(shown.contains(&format!("The catalog holds {total} tools")));
+        assert!(shown.contains(&format!("tickets ({})", count("tickets"))));
+        assert!(shown.contains("not all of them are shown here"));
+        assert!(shown.contains("Search before you conclude that a tool is missing"));
+        let all = description("all")?;
+        assert!(all.starts_with("Find a further tool by what it should do. Sources: "));
+        assert!(!all.contains("conclude"));
+        Ok(())
     }
 }

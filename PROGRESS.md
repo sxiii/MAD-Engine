@@ -1,66 +1,89 @@
-# PROGRESS — 2026-12-20 session: second review pass, limit-literal drift and CLI stdin dedup
+# PROGRESS — 2026-12-20 session: tool routing TR11 + TR12, host-side
 
-Second code-review pass after `502eaf3`. Scope: `agent`/`server`/`cli` only; no
-engine (Vulkan) code touched, no GPU workload, the engine was never run with a
-model, `./check.sh` deliberately not run. Gated by `cargo fmt --all --check`,
-`cargo clippy --workspace --all-targets -- -D warnings`,
-`cargo check --workspace --all-targets` (all green) and
-`cargo test -p agent -p cli` (172+12+2+2 passed, 0 failed; GPU/model tests
-ignored as usual).
+Open findings of `todo/2026-12-15-tool-routing.md`: TR11 (unmeasured refusal handling
+for the K3 handles) and TR12 (missed searches for hidden tools), host-side only. No
+GPU, the engine was never run with a model, `./check.sh` deliberately not run.
+Gated by `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D
+warnings`, `cargo check --workspace --all-targets` (all green), `cargo test -p agent
+-p routing` (174 + 14 passed, 0 failed; GPU/model tests ignored as usual) and the
+model-free suite `./tools/tool-routing/run test --suite all` (44 tests, 0 failed;
+the 2 BLOCKED — `test_t01` reference client and `test_m25` Blink assets — are
+environmental and pre-existing).
 
-## What the pass found
+## What TR11 and TR12 are
 
-The workspace is in good shape after the two previous commits: clippy is clean
-with `-D warnings`, no `pub fn` in agent/server/cli is unreferenced, and the
-streaming paths (server SSE head-merge, `TextStream`, `ChatSink`) are already
-allocation-conscious. Three concrete, behaviour-preserving items remained.
+- **TR11** (`card`): the K3 handle fix — refusals naming the usable handles — is
+  tested only with a scripted model; the two card runs (`manual-limit`, seed 11)
+  ended in the round limit after six refused calls. The bar (no trial ends in the
+  round limit because of refusals, K3 solves as many as E with schemas) needs the
+  card run and stays open.
+- **TR12** (`card`): the model did not look for a tool it cannot see — three of the
+  four lost trials with shown schemas had no search at all, and one BFCL answer
+  claimed a missing capability that a hidden tool would have shown. Both host-side
+  items of its *Do* are implemented below; the bar (no answer claims that something
+  does not exist while a hidden tool covers it, no more needless calls) needs the
+  card run.
 
-## 1) Settings limits no longer carry stale literals (`crates/agent`)
+## TR11 — refusal handling (`crates/agent/src/route/search.rs`)
 
-Commit `9c87fa5` moved the tool-round cap into `budget::MAX_ROUNDS` and the
-context sizes into `budget::WINDOWS_KI`, but two display/schema sites still
-hardcoded the old numbers:
+The refusal fix itself (a refused `invoke_tool` and a spent search name the handles
+that work, `usable_handles` / `offers`) was already in and model-free tested
+(`test_a_refused_handle_is_not_a_dead_end`, `test_t15_t17_handles`); the finding's
+measurement is the open card part. One dead end remained and is closed here: a
+search refused while **no** handle is open (the searches found nothing, or handles
+were withdrawn mid-turn) printed "Call one of these handles …: {}" — an empty map,
+pointing at handles that do not exist. That case now says "No handle is open" and
+points at the visible tools. New process test
+`test_a_spent_search_without_handles_names_no_dead_end` drives the spent-limit case
+through the release binary with queries that match nothing. The *Do*'s "accept a
+tool name in place of the handle" stays a decision for after the card data: it
+would change what the gate admits, so no code was added for it.
 
-- `route/native.rs` — the `engine_configure` tool schema pinned
-  `thinking_tokens.maximum: 262143` while the sibling `output_tokens` row
-  already used `budget::MAX_OUTPUT`. Now `budget::MAX_OUTPUT - 1` (identical
-  value today, 262143; the schema follows the constant if `MAX_OUTPUT` moves).
-- `ui/settings.rs` — the settings menu row printed `"1..1024 tool calls"`.
-  Now generated from `budget::MAX_ROUNDS` (`format!("1..{} tool calls", …)`),
-  byte-identical output at the current 1024.
+## TR12 — hidden tools (`crates/agent/src/route.rs`, `route/native.rs`)
 
-The temperature bound (`0..2`) also appears in three places
-(`control.rs` validation, `control/native.rs` capabilities, `route/native.rs`
-schema) but was **left alone**: folding it into a constant would require an
-`f64` where the capabilities JSON currently serialises the integer `2`
-(`json!([0, 2.0])` would print `[0,2.0]`), i.e. a user-visible output change
-for no drift the current values justify.
+1. **The tool block says tools are hidden and from which sources.**
+   `Router::catalog_note` (replaces `summary`) builds the `tool_search` description:
+   in every mode that selects (`core`, `bm25`, `blink`, `hybrid`, …) it reads
+   "The catalog holds N tools (source (n), …); not all of them are shown here.
+   Search before you conclude that a tool is missing." `all` and the fixed block
+   keep the earlier text byte for byte, so the measured `all` arm (24/24) and the
+   shadow runs are untouched. The text is deterministic — registry counts and source
+   names only, no score, revision or clock — per the prompt rules.
+2. **One search by the host when the ranking is unclear.** `ranked()` makes a second
+   `select` pass with twice the tools (bounded by `WIDE_K = 64` and the same token
+   budget) when the first pass comes out `unclear`, and keeps it only when it shows
+   strictly more tools. The `tool_route` event records the new `widened` field. The
+   shadow observer is not widened — it keeps recording what the candidate would have
+   shown unchanged. K3 never re-selects, so its "one tool block" invariant is
+   untouched; routing off is untouched (bar 2).
 
-## 2) CLI stdin read deduplicated (`crates/cli/src/main.rs`)
+Tests: Rust `an_unclear_selection_gets_one_wider_host_side_pass` (two tied tools in
+a rules ranking: k=1 widens to both, k=5 does not) and
+`the_tool_block_says_when_tools_are_hidden` (the 92-tool catalog: selecting modes
+declare count and sources, `all` does not); process test
+`test_t12_the_tool_block_names_the_hidden_tools_and_sources` (bm25 declares, `all`
+keeps its text). `test_t19_shadow_changes_nothing_the_model_sees` and the K2/K3/mixed
+block tests still pass unchanged.
 
-`tokenize` (no TEXT) and `render` each carried their own copy of the
-stdin-read + `fail("read stdin: …")` block. Extracted `fn read_stdin() ->
-String` next to `print_config` (same dedup precedent as `502eaf3`); both call
-sites now one line, same error text and exit code.
+## Docs
 
-## 3) Left alone deliberately
+- `docs/tool-routing-contract.md`: `--tool-k` row (the wider pass), failures table
+  (spent search without handles), event table (`widened`), prompt rules (the
+  hidden-tools declaration).
+- `todo/2026-12-15-tool-routing.md`: the TR11 and TR12 boxes stay open (`card`
+  bars), each with a "Host side, 2026-12-20" note and what the card run owes. No
+  number was invented; the boxes are marked ready for the card run.
+- `docs/TODO.md`: the tool routing row notes the host-side work.
 
-- **Server `.lock().unwrap()` sites** (`api/health.rs`, `api/slots.rs`,
-  `api.rs`, `engine_worker*`): the `502eaf3` poison-tolerance changes were
-  selective (capability facts, fault ring). Blanket poison-tolerance here would
-  mask real panics in server state; no single site showed the "state survives
-  poisoning" argument the earlier ones had.
-- **`ApiError::from(Failure::Internal(e.to_string()))`** repeated 3x
-  (`chat.rs`, `tokenize.rs` x2) — a helper would save one token per site; not
-  worth churn.
-- **`crates/loopguard` `#[allow(dead_code)] HASH_MOD`** — kept: it is the
-  documented 1:1 port constant of the Ada original (the comment cites
-  `Hash_Mod`), dead by design.
-- **Engine/GPU crates** — untouched per the standing rule (mature, benchmark-
-  gated code); nothing in this pass justified touching them.
-- **heat.json** — the uncommitted local change stays out of this commit.
+## Left for the card run
+
+- TR11: the eight catalog tasks with K3 and five seeds, then read the
+  `refused_calls`; the name-for-handle decision follows that data.
+- TR12: the twelve tasks and the BFCL pool against the bar. The selecting arms'
+  tool block text changed, so their card numbers do not carry over to a new run.
 
 ## Commit
 
-One commit on master (not pushed): agent limit-literal drift + cli stdin
-dedup + this log; previous session log moved to `docs/PROGRESS.md`.
+One commit on master (not pushed): TR11/TR12 host-side + tests + docs + this log;
+previous session log moved to `docs/PROGRESS.md`. The uncommitted `heat.json`
+change stays out of the commit.

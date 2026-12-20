@@ -11,13 +11,20 @@ impl Router {
         words.sort();
         words.dedup();
         let key = hash(json!([words, limit, snap.hash, self.policy_rev]).to_string());
-        let next = if self.handed {
-            format!(
-                "Call one of these handles with invoke_tool, use the visible tools or say which capability is missing: {}",
-                self.offers(scope)
-            )
+        // TR11: a refusal that points at handles which do not exist is the dead end the
+        // card runs kept. Name the way on for the state the refusals actually find.
+        let next = if !self.handed {
+            "Use the visible tools or say which capability is missing".to_owned()
         } else {
-            "Use the visible tools or say which capability is missing".into()
+            let open = self.offers(scope);
+            if open.as_object().is_some_and(|m| m.is_empty()) {
+                "No handle is open. Use the visible tools or say which capability is missing."
+                    .to_owned()
+            } else {
+                format!(
+                    "Call one of these handles with invoke_tool, use the visible tools or say which capability is missing: {open}"
+                )
+            }
         };
         ensure!(
             !self.searched.contains(&key),

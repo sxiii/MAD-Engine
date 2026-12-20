@@ -2,7 +2,8 @@
 
 Requested 2026-12-15, built on `feat/harness-tool-routing`, merged into `harness` 2026-12-16. [Contract](../docs/tool-routing-contract.md) ·
 [Report](../docs/tool-routing-report.md). Routing is off by default. TR10 applies to greedy text requests with tools
-even when routing is off. Each tick records its measurement or test. [TR11–TR18](#open-findings--tr11tr18) remain open.
+even when routing is off. Each tick records its measurement or test. [TR11–TR18](#open-findings--tr11tr18) remain open;
+the host-side parts of TR11 and TR12 are in (2026-12-20), their bars still need a card run.
 
 **Question.** How can a local coding agent use many tools without losing time to wrong choices, extra model rounds or
 repeated prefill? Solved tasks decide first. Time, memory and simplicity decide between equals.
@@ -65,6 +66,12 @@ Found while building and measuring TR00–TR09. The order is the priority. Boxes
   *Do.* Run the eight catalog tasks with K3 and five seeds. Read the refused calls. If the model writes the tool name in
   place of the handle, consider accepting the name of a tool that was handed out, with the same checks.
   *Bar.* No trial ends in the round limit because of refusals, and K3 solves as many as E with schemas.
+  *Host side, 2026-12-20.* The refusal fix is in and covered without the model: a refused `invoke_tool` and a spent
+  search name the handles that work. One dead end remained and is closed: a search refused while no handle is open
+  named handles that do not exist; it now says that no handle is open and points at the visible tools
+  (`test_a_spent_search_without_handles_names_no_dead_end`). Accepting a tool name in place of a handle stays a
+  decision for after the card data, not code. **Ready for the card run:** the eight catalog tasks with K3 and five
+  seeds, then read the `refused_calls`.
 - [ ] **TR12 · card · The model does not look for a tool it cannot see.**
   *Evidence.* Three of the four lost trials with shown schemas had no search at all (Blink 2, hybrid 1). In one the answer
   said that there is no security advisory, although a hidden tool would have shown it. BFCL: the needed function was
@@ -73,6 +80,13 @@ Found while building and measuring TR00–TR09. The order is the priority. Boxes
   unclear (`unclear` is already recorded).
   *Bar.* No answer claims that something does not exist while a hidden tool covers it. No more needless calls on tasks
   that need no tool.
+  *Host side, 2026-12-20.* Both items are in. The tool block now says that the catalog holds N tools from named sources
+  and that not all of them are shown, in every mode that selects; `all` and the fixed block keep their measured text
+  (`test_t12_the_tool_block_names_the_hidden_tools_and_sources`, Rust
+  `the_tool_block_says_when_tools_are_hidden`). A selection that comes out `unclear` gets one wider host-side pass over
+  the same ranking inside the same budget, recorded as `widened` in the event
+  (`an_unclear_selection_gets_one_wider_host_side_pass`). **Ready for the card run:** the bar needs the twelve tasks
+  and the BFCL pool again. The block text changed, so the card numbers of the selecting arms do not carry over.
 - [ ] **TR13 · host + card · Choose a sensible mode by itself.**
   *Evidence.* The best result needs the right options by hand. Everything shown solved 24/24 and won on BFCL with 188
   functions (33,700 prompt tokens). Today the user has to pick `all`, `bm25` and the cache strategy, and the default

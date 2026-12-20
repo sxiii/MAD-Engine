@@ -59,6 +59,30 @@ class Routing(base.Case):
         self.assertEqual(event["visible_count"], len(names(server.requests[0])))
         self.assertNotIn("login", json.dumps(event))
 
+    def test_t12_the_tool_block_names_the_hidden_tools_and_sources(self):
+        """TR12: a selecting request says tools are hidden and from which sources, so the
+        model searches before it concludes that a tool is missing. `all` keeps its text."""
+        catalog = json.loads(common.CATALOG.read_text())
+        total = sum(len(s["tools"]) for s in catalog["servers"])
+        tickets = next(len(s["tools"]) for s in catalog["servers"] if s["name"] == "tickets")
+
+        def search_description(mode):
+            self.env["AMD_AGENT_HOME"] = str(self.root / mode)
+            server = self.endpoint(answer)
+            self.run_agent("run", *self.routed(mode), "Which issues about the login are open?",
+                           port=server.port)
+            tools = {t["function"]["name"]: t["function"] for t in server.requests[0]["tools"]}
+            return tools["tool_search"]["description"]
+
+        shown = search_description("bm25")
+        self.assertIn(f"The catalog holds {total} tools", shown)
+        self.assertIn(f"tickets ({tickets})", shown)
+        self.assertIn("not all of them are shown here", shown)
+        self.assertIn("Search before you conclude that a tool is missing", shown)
+        everything = search_description("all")
+        self.assertTrue(everything.startswith("Find a further tool by what it should do. Sources: "))
+        self.assertNotIn("conclude", everything)
+
     def test_t12_a_manual_skill_loads_only_when_chosen(self):
         skill = self.project / ".agents/skills/release"
         skill.mkdir(parents=True)
@@ -258,6 +282,28 @@ class Routing(base.Case):
         self.assertIn("missing handle", results[4]["error"])
         self.assertEqual(results[3]["usable_handles"], results[4]["usable_handles"])
         self.assertIn("2.5 gives 3", results[5]["text"])
+
+    def test_a_spent_search_without_handles_names_no_dead_end(self):
+        """TR11: nothing was found, so no handle exists. The refusal must not point at
+        handles that are not there; it names the way on instead."""
+        queries = ["quantum zzz", "teleport qqq", "invisibility www"]
+
+        def reply(request):
+            n = len([m for m in request["messages"] if m["role"] == "tool"])
+            if n < 3:
+                return {"tool_calls": [call("tool_search", {"query": queries[n]}, f"s{n}")]}
+            return {"content": "done"}
+
+        server = self.endpoint(reply)
+        self.run_agent("run", *self.routed("bm25", "--tool-cache", "k3"),
+                       "Book a trip to Mars", port=server.port)
+        results = [json.loads(m["content"]) for m in server.requests[-1]["messages"]
+                   if m["role"] == "tool"]
+        self.assertEqual(len(results), 3)
+        self.assertIn("No further allowed tool", results[0]["note"])
+        self.assertIn("search limit", results[2]["error"])
+        self.assertIn("No handle is open", results[2]["error"])
+        self.assertNotIn("invoke_tool", results[2]["error"])
 
     def test_a_new_session_in_the_same_chat_inherits_nothing(self):
         used = []

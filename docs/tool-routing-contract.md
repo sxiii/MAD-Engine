@@ -14,7 +14,7 @@ mad-engine agent chat --workspace "$PROJECT" --direct-intents \
 | --- | --- |
 | `--tool-routing MODE` | `off` (default), `core`, `all`, `rules`, `bm25`, `blink`, `hybrid`, `adaptive`. The last three run in shadow with BM25 active until evaluated for the main model. `shadow` leaves today's tools in place and records what a candidate would have shown. `shadow:bm25` does the same next to an active mode. |
 | `--tool-cache` | `k1` chooses at every step, `k2` (default) once per task, `k3` never changes the tool block and uses handles, `mixed` starts like `k2` and uses handles from 8,192 prompt tokens on. `--tool-routing all` is K0. |
-| `--tool-k 5 --tool-budget 2048` | Tools and schema tokens beyond the core. A needed tool that does not fit is reported as `conflict`, never shortened. |
+| `--tool-k 5 --tool-budget 2048` | Tools and schema tokens beyond the core. A needed tool that does not fit is reported as `conflict`, never shortened. When the ranking is `unclear`, the host selects once more with twice the tools inside the same budget; the event records `widened`. |
 | `--tool-catalog FILE` | A reviewed local catalog with canned results, for development. It starts nothing and opens no connection. |
 | `--tool-assets DIR`, `--tool-bundle DIR` | Installed Blink files (default `AMD_DECISION_ASSETS`, needs the `blink` feature) and a trained head. Nothing is downloaded. |
 | `--direct-intents` | Status, context, settings and one-task swarm requests without a model call. |
@@ -59,7 +59,7 @@ right still exists, the arguments match the schema, and for a handle the same fo
 | A later request reuses a provider ID | Recheck the new call independently. The [internal ID](harness/h00-5/step22.md) includes the generation and call index |
 | MCP timeout or lost acknowledgement during tool execution | Keep the intent pending and stop the turn. Reconcile the outcome before restoring |
 | Writer killed during a call | The call stays `pending`. The next turn refuses to start until it is resolved |
-| Third search in one step, or the same search again | Refused. The model is told to name the missing capability, with handles also which ones it can call |
+| Third search in one step, or the same search again | Refused. The model is told to name the missing capability, with the handles that work, or that no handle is open when none is |
 | Unknown, expired or missing handle | Refused, with the handles that work now in `usable_handles` |
 | `/new` or `/session` inside a chat | Selection, handles, found tools and MCP tools of the old session are dropped |
 | Matching tool without permission | Listed under `not_permitted` with the reason |
@@ -75,6 +75,10 @@ The tool block is the first thing in the prompt. Changing one character of it ma
 after it again. So core tools keep their usual order, all others follow by ID, object keys are sorted, and no score,
 revision, time or random ID appears there. A handle's text depends only on contract and policy revision. A handle works
 in the turn that issued it and the next one, in the same session and branch.
+
+A request that shows only a selection of the catalog says so in the `tool_search` description: how many tools the
+catalog holds and from which sources, and that not all of them are shown. The count and the source names come from the
+registry, not from a score or a clock, so the text stays deterministic. Showing everything keeps the earlier text.
 
 `k2` and `mixed` choose again after compaction, a model or binary change, or a withdrawn tool, and at a new user
 request while the prompt is below 8,192 tokens. A tool the user names exactly is shown at once by `k1` and `k2`. With
@@ -93,7 +97,7 @@ Saved in the session like all others. Unknown values are null.
 
 | Kind | Fields |
 | --- | --- |
-| `tool_route`, before each request | `v, session, branch, turn, step, catalog_rev, policy_rev, variant, mode, cache, used, reason, fallback, conflict, unclear, selected, visible, selected_count, visible_count, tool_schema_tokens, tokens_estimated, router_us, embeddings`. In shadow mode also the model-specific `quality` key and `candidate` with `applied, variant, used, fallback, selected, tokens, unclear, router_us` |
+| `tool_route`, before each request | `v, session, branch, turn, step, catalog_rev, policy_rev, variant, mode, cache, used, reason, fallback, conflict, unclear, widened, selected, visible, selected_count, visible_count, tool_schema_tokens, tokens_estimated, router_us, embeddings`. In shadow mode also the model-specific `quality` key and `candidate` with `applied, variant, used, fallback, selected, tokens, unclear, router_us` |
 | `tool_search` | `turn, query_terms, expansion, found, used, fallback, schema_tokens, cache, embeddings, router_us` |
 | `tool_gate` | `id, name, output` of a call that did not run |
 

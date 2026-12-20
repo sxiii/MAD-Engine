@@ -87,16 +87,13 @@ fn object(props: Value, required: &[&str]) -> Value {
     json!({"type":"object","properties":props,"required":required,"additionalProperties":false})
 }
 
-// Only here with routing on, so the ordinary request never changes.
-fn added(policy: &Policy, sources: &str) -> Vec<(Row, String, Value)> {
+// Only here with routing on, so the ordinary request never changes. `note` is the
+// `tool_search` description the router built: it says what the catalog holds and,
+// when the request hides part of it, that a search comes before any "missing" claim.
+fn added(policy: &Policy, note: &str) -> Vec<(Row, String, Value)> {
     let none = object(json!({}), &[]);
-    let find = if sources.is_empty() {
-        "Find a further tool by what it should do.".to_owned()
-    } else {
-        format!("Find a further tool by what it should do. Sources: {sources}.")
-    };
     let mut list = vec![
-        ((SEARCH, &["read"] as &[_], "", "", ["", ""]), find,
+        ((SEARCH, &["read"] as &[_], "", "", ["", ""]), note.to_owned(),
             object(json!({"query":{"type":"string","minLength":2,"maxLength":400},
                 "limit":{"type":"integer","minimum":1,"maximum":8}}), &["query"])),
         ((INVOKE, &["read"], "", "", ["", ""]),
@@ -148,8 +145,9 @@ fn entry(row: &Row, description: &str, parameters: &Value) -> Result<Entry> {
     .seal("native", true)
 }
 
-/// `base` is today's tool list, with its exact wording and schema.
-pub fn entries(base: &[Value], policy: &Policy, sources: &str) -> Result<Vec<Entry>> {
+/// `base` is today's tool list, with its exact wording and schema. `note` is the
+/// `tool_search` description built by the router's `catalog_note`.
+pub fn entries(base: &[Value], policy: &Policy, note: &str) -> Result<Vec<Entry>> {
     let mut list = vec![];
     for tool in base {
         let f = &tool["function"];
@@ -166,7 +164,7 @@ pub fn entries(base: &[Value], policy: &Policy, sources: &str) -> Result<Vec<Ent
         }
         list.push(e?);
     }
-    for (row, text, parameters) in added(policy, sources) {
+    for (row, text, parameters) in added(policy, note) {
         list.push(entry(&row, &text, &parameters)?);
     }
     Ok(list)
