@@ -1,76 +1,66 @@
-# PROGRESS — 2026-12-20 session: code-hygiene pass from the model's own suggestions
+# PROGRESS — 2026-12-20 session: second review pass, limit-literal drift and CLI stdin dedup
 
-Lint/robustness follow-ups proposed by the model in a `./target/release/mad-engine`
-chat, implemented after the user allowed lint + basic `cargo` compilation.
-**No GPU workload** (the card is in use by other tasks); the engine was never run
-with a model. Gated by `cargo fmt --all --check`, `cargo clippy --workspace
---all-targets -- -D warnings`, `cargo check --workspace --all-targets`, and unit
-tests of the touched crates (`cargo test -p agent -p gpu -p cli`: 172+12+2+2+18
-passed, 0 failed; the model-dependent and GPU tests stayed ignored). Full
-`./check.sh` deliberately NOT run.
+Second code-review pass after `502eaf3`. Scope: `agent`/`server`/`cli` only; no
+engine (Vulkan) code touched, no GPU workload, the engine was never run with a
+model, `./check.sh` deliberately not run. Gated by `cargo fmt --all --check`,
+`cargo clippy --workspace --all-targets -- -D warnings`,
+`cargo check --workspace --all-targets` (all green) and
+`cargo test -p agent -p cli` (172+12+2+2 passed, 0 failed; GPU/model tests
+ignored as usual).
 
-## 1) CLI panics -> clean errors (`crates/cli/src/main.rs`)
+## What the pass found
 
-`tokenize`/`render` used bare `unwrap()`/`expect("request JSON")` on stdin reads,
-`Tokenizer::from_gguf`, `ChatTemplate::from_gguf` and the request JSON parse. All
-now route through the existing `fail()` helper (`mad-engine: <msg>`, exit code 2,
-unchanged): `read stdin: {e}`, `request JSON: {e}`, the `String` errors of
-`from_gguf` passed through, and the two ad-hoc `eprintln! + exit(2)` sites
-(`Effort::parse`, template render) replaced by `fail(&m)` /
-`fail("template error: {e}")` with the same exit code. Checked `crates/cli/tests/`
-first: `commands.rs`/`ngram.rs`/`agent.rs` only assert non-success and the
-"n-gram"/"mad-engine-server" substrings from untouched paths — no conflicts.
+The workspace is in good shape after the two previous commits: clippy is clean
+with `-D warnings`, no `pub fn` in agent/server/cli is unreferenced, and the
+streaming paths (server SSE head-merge, `TextStream`, `ChatSink`) are already
+allocation-conscious. Three concrete, behaviour-preserving items remained.
 
-## 2) `info` output deduplicated (`crates/cli/src/main.rs`)
+## 1) Settings limits no longer carry stale literals (`crates/agent`)
 
-The qwen35moe and qwen4exp `info` branches printed nearly identical
-`layers`/`embd` lines; the shared lines moved into `print_config(c, mtp)` with
-the `+ MTP` suffix as a parameter. Printed output is byte-identical (qwen35moe
-passes `" + MTP"`/`""` from `has_mtp()`, qwen4exp passes `" + MTP"`; the
-arch-specific `model`/`arch`/`name`/`context`/`subs`/census lines stay in their
-branches).
+Commit `9c87fa5` moved the tool-round cap into `budget::MAX_ROUNDS` and the
+context sizes into `budget::WINDOWS_KI`, but two display/schema sites still
+hardcoded the old numbers:
 
-## 3) `Push<N>` Args safety documented (`crates/engine/tests/rdna3.rs`)
+- `route/native.rs` — the `engine_configure` tool schema pinned
+  `thinking_tokens.maximum: 262143` while the sibling `output_tokens` row
+  already used `budget::MAX_OUTPUT`. Now `budget::MAX_OUTPUT - 1` (identical
+  value today, 262143; the schema follows the constant if `MAX_OUTPUT` moves).
+- `ui/settings.rs` — the settings menu row printed `"1..1024 tool calls"`.
+  Now generated from `budget::MAX_ROUNDS` (`format!("1..{} tool calls", …)`),
+  byte-identical output at the current 1024.
 
-`unsafe impl<const N: usize> gpu::Args for Push<N>` keeps the unsafe impl (the
-trait is unsafe) but now carries: a const assert pinning the transparent layout
-(`size_of::<Push<0>>() == 0 && size_of::<Push<4>>() == 32`, no padding) and a
-SAFETY comment stating the invariant (plain `[u64; N]` data, no pointers) and
-that the 256 B push limit is enforced per dispatch by `Recorder::dispatch`,
-with all probes using a small N. No API change for the other `Args` impls.
+The temperature bound (`0..2`) also appears in three places
+(`control.rs` validation, `control/native.rs` capabilities, `route/native.rs`
+schema) but was **left alone**: folding it into a constant would require an
+`f64` where the capabilities JSON currently serialises the integer `2`
+(`json!([0, 2.0])` would print `[0,2.0]`), i.e. a user-visible output change
+for no drift the current values justify.
 
-## 4) Poison-tolerant locks
+## 2) CLI stdin read deduplicated (`crates/cli/src/main.rs`)
 
-- `crates/agent/src/backend/capabilities/output.rs` (2 read + 1 write):
-  `.read()/.write().unwrap()` -> `.unwrap_or_else(|e| e.into_inner())`. The
-  JSON-mode decision is a capability fact, not something to crash the agent
-  over; a poisoned guard still holds the last state.
-- `crates/gpu/src/record.rs` (`RECENT` trace ring, both sites): same treatment.
-  The ring is a fault-postmortem buffer; a poisoned lock must not hide the
-  last traced dispatches.
-- The chat pointed at `capabilities.rs ~243`, but that `json.read().unwrap()`
-  has since moved into `output.rs` — the only occurrence left is the one fixed
-  above.
+`tokenize` (no TEXT) and `render` each carried their own copy of the
+stdin-read + `fail("read stdin: …")` block. Extracted `fn read_stdin() ->
+String` next to `print_config` (same dedup precedent as `502eaf3`); both call
+sites now one line, same error text and exit code.
 
-## 5) Small cleanups
+## 3) Left alone deliberately
 
-- `crates/cli/src/main.rs`: the stray nested `{ ... }` block around the
-  qwen35moe `info` printout removed.
-- `crates/gpu/src/record.rs`: the three independent `OnceLock<bool>` env flags
-  (`MAD_KTRACE` x2, `MAD_SYNC`) merged into one `struct DebugFlags { ktrace,
-  sync }` behind a single `static DEBUG: OnceLock<DebugFlags>` with a `debug()`
-  accessor — one env parse per process instead of three.
+- **Server `.lock().unwrap()` sites** (`api/health.rs`, `api/slots.rs`,
+  `api.rs`, `engine_worker*`): the `502eaf3` poison-tolerance changes were
+  selective (capability facts, fault ring). Blanket poison-tolerance here would
+  mask real panics in server state; no single site showed the "state survives
+  poisoning" argument the earlier ones had.
+- **`ApiError::from(Failure::Internal(e.to_string()))`** repeated 3x
+  (`chat.rs`, `tokenize.rs` x2) — a helper would save one token per site; not
+  worth churn.
+- **`crates/loopguard` `#[allow(dead_code)] HASH_MOD`** — kept: it is the
+  documented 1:1 port constant of the Ada original (the comment cites
+  `Hash_Mod`), dead by design.
+- **Engine/GPU crates** — untouched per the standing rule (mature, benchmark-
+  gated code); nothing in this pass justified touching them.
+- **heat.json** — the uncommitted local change stays out of this commit.
 
-## 6) Left alone deliberately
+## Commit
 
-`std::process::exit` in `crates/engine/examples/bench.rs` (3 sites) is NOT
-converted: it is a standalone example binary that prints its diagnostics and
-exits with the conventional code 2; routing through a `fail`-style helper would
-add nothing and touch a file outside the agreed scope.
-
-## Gates
-
-`cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D
-warnings`, `cargo check --workspace --all-targets` — green. `cargo test -p agent
--p gpu -p cli` — all passed (GPU/model tests ignored as usual). `./check.sh` not
-run (shared machine); the previous session log moved to `docs/PROGRESS.md`.
+One commit on master (not pushed): agent limit-literal drift + cli stdin
+dedup + this log; previous session log moved to `docs/PROGRESS.md`.

@@ -71,11 +71,13 @@ impl Ui {
                     }
                 }
                 let values = serde_json::to_value(now).unwrap();
+                // The rounds row tracks budget::MAX_ROUNDS instead of a stale literal.
+                let rounds_range = format!("1..{} tool calls", crate::budget::MAX_ROUNDS);
                 for (field, range) in [
                     ("temperature", "0..2"),
                     ("thinking", "below output"),
                     ("output", "within cap"),
-                    ("rounds", "1..1024 tool calls"),
+                    ("rounds", rounds_range.as_str()),
                 ] {
                     let v = &values[field];
                     let current = if v.is_null() {

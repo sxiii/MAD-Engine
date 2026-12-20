@@ -37,6 +37,15 @@ fn fail(msg: &str) -> ! {
     std::process::exit(2)
 }
 
+/// The whole of stdin, read by `tokenize` (no TEXT) and `render`.
+fn read_stdin() -> String {
+    let mut s = String::new();
+    std::io::stdin()
+        .read_to_string(&mut s)
+        .unwrap_or_else(|e| fail(&format!("read stdin: {e}")));
+    s
+}
+
 /// The `info` lines both architectures share: layers and embd. `mtp` is `" + MTP"` or `""`.
 fn print_config(c: &model::Config, mtp: &str) {
     println!(
@@ -189,23 +198,12 @@ fn main() {
                 .find(|a| *a != "--special")
                 .cloned()
                 .unwrap_or_else(|| "-".into());
-            let text = if text == "-" {
-                let mut s = String::new();
-                std::io::stdin()
-                    .read_to_string(&mut s)
-                    .unwrap_or_else(|e| fail(&format!("read stdin: {e}")));
-                s
-            } else {
-                text
-            };
+            let text = if text == "-" { read_stdin() } else { text };
             let tok = tokenizer::Tokenizer::from_gguf(&w.model).unwrap_or_else(|e| fail(&e));
             println!("{:?}", tok.encode(&text, special));
         }
         Some("render") => {
-            let mut s = String::new();
-            std::io::stdin()
-                .read_to_string(&mut s)
-                .unwrap_or_else(|e| fail(&format!("read stdin: {e}")));
+            let s = read_stdin();
             let req: serde_json::Value =
                 serde_json::from_str(&s).unwrap_or_else(|e| fail(&format!("request JSON: {e}")));
             let effort = req

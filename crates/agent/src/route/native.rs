@@ -127,7 +127,7 @@ fn added(policy: &Policy, sources: &str) -> Vec<(Row, String, Value)> {
                 json!({"type":"object","additionalProperties":false,"properties":{
                     "effort":{"enum":modes},"context_ki":{"enum":crate::budget::WINDOWS_KI},
                     "output_tokens":{"type":"integer","minimum":1,"maximum":crate::budget::MAX_OUTPUT},
-                    "thinking_tokens":{"type":"integer","minimum":0,"maximum":262143},
+                    "thinking_tokens":{"type":"integer","minimum":0,"maximum":crate::budget::MAX_OUTPUT - 1},
                     "temperature":{"type":"number","minimum":0,"maximum":2},
                     "rounds":{"type":"integer","minimum":1,"maximum":crate::budget::MAX_ROUNDS}}})),
             (("engine_restore", &["configure"], "", "undo previous settings zurücksetzen", ["Stell die alten Einstellungen wieder her", "Restore the previous settings"]),
