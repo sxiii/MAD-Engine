@@ -75,6 +75,7 @@ impl Ui {
                     ("temperature", "0..2"),
                     ("thinking", "below output"),
                     ("output", "within cap"),
+                    ("rounds", "1..1024 tool calls"),
                 ] {
                     let v = &values[field];
                     let current = if v.is_null() {

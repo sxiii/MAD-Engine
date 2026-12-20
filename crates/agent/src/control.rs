@@ -50,9 +50,19 @@ impl Engine {
             .as_u64()
             .context("engine unavailable")?;
         let limit = after.settings.window.unwrap_or(capacity);
+        let options: Vec<String> = budget::windows()
+            .map(|n| {
+                if n >= 1_048_576 {
+                    "1m".into()
+                } else {
+                    format!("{}k", n / 1024)
+                }
+            })
+            .collect();
         ensure!(
             after.settings.window.is_none() || budget::windows().any(|n| n == limit),
-            "choose 16k, 32k, 64k, 128k or 256k"
+            "choose {}",
+            options.join(", ")
         );
         ensure!(
             limit <= capacity,

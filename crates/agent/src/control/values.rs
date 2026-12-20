@@ -2,6 +2,7 @@ use super::*;
 #[derive(Default, Clone, Debug, Serialize, PartialEq)]
 pub struct Settings {
     pub window: Option<u64>,
+    pub rounds: Option<u64>,
     pub temperature: Option<f64>,
     pub thinking: Option<u64>,
     pub swarm: bool,
@@ -61,6 +62,9 @@ impl Values {
     pub(super) fn set(&self, o: &mut Options) {
         o.per_call = self.output;
         o.effort = (self.effort != "auto").then(|| self.effort.clone());
+        if let Some(rounds) = self.settings.rounds {
+            o.rounds = rounds;
+        }
         o.settings = self.settings.clone();
     }
     pub fn edit(&mut self, fields: &str) -> Result<()> {
@@ -95,6 +99,16 @@ impl Values {
                     self.settings.thinking = if v == "auto" { None } else { Some(v.parse()?) }
                 }
                 "output" => self.output = v.parse()?,
+                "rounds" => {
+                    self.settings.rounds = match v {
+                        "auto" => None,
+                        _ => {
+                            let n = v.parse()?;
+                            ensure!((1..=budget::MAX_ROUNDS).contains(&n), "bad rounds");
+                            Some(n)
+                        }
+                    }
+                }
                 "swarm" => {
                     self.settings.swarm = match v {
                         "on" => true,

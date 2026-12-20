@@ -150,6 +150,7 @@ fn fields(a: &Value) -> Result<String> {
         ("output_tokens", "output", ""),
         ("thinking_tokens", "thinking", ""),
         ("temperature", "temperature", ""),
+        ("rounds", "rounds", ""),
     ] {
         match &a[key] {
             Value::Null => {}

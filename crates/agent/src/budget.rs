@@ -3,8 +3,11 @@
 use super::*;
 use inference::Failure;
 
-pub const WINDOWS_KI: [u64; 5] = [16, 32, 64, 128, 256];
+pub const WINDOWS_KI: [u64; 7] = [16, 32, 64, 128, 256, 512, 1024];
 pub const MAX_OUTPUT: u64 = 262_144;
+/// Upper bound of the session tool-round budget, shared by the CLI check and
+/// the settings plan.
+pub const MAX_ROUNDS: u64 = 1024;
 const LEGACY_MARGIN: u64 = 1536;
 
 pub fn windows() -> impl DoubleEndedIterator<Item = u64> {
@@ -75,7 +78,7 @@ impl Plan {
 fn admission_vectors() {
     assert_eq!(
         windows().collect::<Vec<_>>(),
-        [16384, 32768, 65536, 131072, 262144]
+        [16384, 32768, 65536, 131072, 262144, 524288, 1048576]
     );
     let c = json!({"seq_ctx":131072,"estimated":true});
     assert_eq!(Plan::new(&c, 8192, false, 0).unwrap().reserve, 9728);
@@ -85,7 +88,7 @@ fn admission_vectors() {
     assert_eq!(controls["session"]["output"], json!([1, 262144]));
     assert_eq!(
         controls["session"]["context_ki"],
-        json!([16, 32, 64, 128, 256])
+        json!([16, 32, 64, 128, 256, 512, 1024])
     );
 }
 

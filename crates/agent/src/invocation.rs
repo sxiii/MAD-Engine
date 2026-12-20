@@ -37,7 +37,7 @@ pub(super) struct Action<'a> {
 pub(crate) fn defaults() -> Options {
     Options {
         policy: Default::default(),
-        rounds: 32,
+        rounds: 96,
         tokens: 32768,
         seconds: 900,
         per_call: 8192,
@@ -260,7 +260,7 @@ fn validate(command: &str, opts: &Options, target: &Target<'_>) -> Result<()> {
             && opts.per_call > 0
             && opts.per_call <= budget::MAX_OUTPUT
             && (1..=86400).contains(&opts.seconds)
-            && opts.rounds <= 1024,
+            && opts.rounds <= budget::MAX_ROUNDS,
         "invalid budget"
     );
     ensure!(

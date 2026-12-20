@@ -9,7 +9,7 @@ mad-engine agent models list|inspect|doctor|calibrate [--json]
   --calibrate (doctor only, six synthetic streamed requests on a dedicated local worker)
   --mode read-only|isolated-edit --check python|make|node
   --effort off|low|high|xhigh --seed 11 --seconds 900 --tokens 32768
-  --rounds 32 --per-call 8192 --non-stream --json --replay FILE
+  --rounds 96 --per-call 8192 --non-stream --json --replay FILE
   --offline (only models list or saved status outside Git, no server request or other program. Omit for inference
     via 127.0.0.1. mad-engine server --offline allows inference on numeric loopback.)
   --diagnostics (JSON on stderr)
@@ -45,7 +45,7 @@ mad-engine agent models list|inspect|doctor|calibrate [--json]
   Use --json for one result per input or --events for ordered JSON lines.
   /help /sessions [FILTER] /new [NAME] /rename TITLE /session NAME /clear /snapshot
   /engine [capabilities|refresh|undo] /model /effort LEVEL /profile [NAME]
-  /engine [plan] effort=low context=64k output=4096 temperature=0.5
+  /engine [plan] effort=low context=64k output=4096 temperature=0.5 rounds=96
   /engine confirm ID   /engine thinking=512 swarm=off
   /context results   /context omit KEY   /attachments   /attach @PATH   /detach ID
   /plan TASK   /review TASK   /undo [KEY]   /permissions   /sleep   /wake

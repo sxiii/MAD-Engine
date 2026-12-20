@@ -128,7 +128,8 @@ fn added(policy: &Policy, sources: &str) -> Vec<(Row, String, Value)> {
                     "effort":{"enum":modes},"context_ki":{"enum":crate::budget::WINDOWS_KI},
                     "output_tokens":{"type":"integer","minimum":1,"maximum":crate::budget::MAX_OUTPUT},
                     "thinking_tokens":{"type":"integer","minimum":0,"maximum":262143},
-                    "temperature":{"type":"number","minimum":0,"maximum":2}}})),
+                    "temperature":{"type":"number","minimum":0,"maximum":2},
+                    "rounds":{"type":"integer","minimum":1,"maximum":crate::budget::MAX_ROUNDS}}})),
             (("engine_restore", &["configure"], "", "undo previous settings zurücksetzen", ["Stell die alten Einstellungen wieder her", "Restore the previous settings"]),
                 "Propose the settings from before the last change. The user confirms it.".into(), none),
         ]);

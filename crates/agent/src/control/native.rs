@@ -72,7 +72,7 @@ impl Proposals {
     }
 }
 pub fn capabilities() -> Value {
-    json!({"session":{"effort":LEVELS,"context_ki":crate::budget::WINDOWS_KI,"temperature":[0,2],"output":[1,crate::budget::MAX_OUTPUT],"thinking":"0..output-1, thinking on","swarm":"requires edit and checks"},
+    json!({"session":{"effort":LEVELS,"context_ki":crate::budget::WINDOWS_KI,"temperature":[0,2],"output":[1,crate::budget::MAX_OUTPUT],"rounds":[1,crate::budget::MAX_ROUNDS],"thinking":"0..output-1, thinking on","swarm":"requires edit and checks"},
         "startup_only":["model","KV","MTP","draft depth","VRAM budget","checkpoint","decision model","tool rights"],
         "actions":["/engine","/swarm","/context","/skills","/mcp","/permissions"],
         "scope":"session, next request","source":"host options, limited by worker seq_ctx"})
