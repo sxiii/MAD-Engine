@@ -5113,7 +5113,9 @@ write per layer and round, the accepted prefix is committed by the next round.
   into every layer's cell (c9's cell was the only one intact). Fixed 6595498: a per-layer 8 KiB stash
   region, kernel unchanged; follow-up b062546 scaled the window arena's stash entry too (the first
   fix only scaled the resident layout, so layers 4–9's stashes spilled into the MoeScratch logits —
-  NaN). Parity re-run pending; then the P4 A/B and the ship decision.
+  NaN). Parity re-run green (17b: both seeds' token logs identical chain vs tree; 17d: no state
+  divergence at any common position); the text-console `SPEC_TREE` gate and the P4 A/B remain, then
+  the ship decision.
 
 ## G — Quality and release (guide p. 11, P2; old 9.2–9.6)
 

@@ -91,8 +91,17 @@ NaN logits (the tree arm's warm-up died at pos 176). One `attn_scratch_bytes`
 helper now scales the resident layout, the window arena and the budget alike.
 Latent finding on the way: `attn_dense.comp` has no `SCRATCH_CELL`/tree
 handling at all — fine today (dense = indexer-less models, never tree-tested),
-must be fixed or asserted against before dense trees. Bench numbers and the
-ship decision land below after the parity gates re-run.
+must be fixed or asserted against before dense trees.
+
+**Parity re-run green (2026-12-20, b062546 + 89bc823)**: step 17b — both
+seeds' 128-token logs identical between the chain and tree arms (the tree did
+not move tokens; warm-up passes on both arms now). Step 17d `MAD_STATE_TRACE`
+re-run — every state segment identical at all common positions through the run
+(chain-only/tree-only committed rows are commit granularity, not divergence;
+8 `[0, 2]` conversions across the two seeds, all clean). The host gate
+`spec_equals_plain` with `SPEC_TREE=1` still wants a text console (Wayland
+skips it), then the P4 A/B decides. Bench numbers and the ship decision land
+below.
 
 ## The number already in hand (O1, 2026-12-16)
 
