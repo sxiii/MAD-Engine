@@ -55,6 +55,15 @@ fn dl(gpu: &Gpu, b: &Buffer, off: u64, len: u64, hbuf: &mut Vec<u8>) -> Result<u
     Ok(hash(hbuf))
 }
 
+/// `len` bytes at `off` of `b`, downloaded and hex-dumped (the `[0, 2]` fix-up localization:
+/// whether the repair wrote anything at all, and what it wrote, in plain bytes).
+fn dl_hex(gpu: &Gpu, b: &Buffer, off: u64, len: u64, hbuf: &mut Vec<u8>) -> Result<String> {
+    hbuf.clear();
+    hbuf.resize(len as usize, 0);
+    gpu.download(b, off, hbuf)?;
+    Ok(hbuf.iter().map(|x| format!("{x:02x}")).collect())
+}
+
 impl<'g> Decoder<'g> {
     /// `MAD_STATE_TRACE=<path>`: appends one line of per-component hashes of the state after this
     /// round's trunk execution. `pos` = the round's window/step position, `committed` = the number
@@ -71,7 +80,7 @@ impl<'g> Decoder<'g> {
         let t0 = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_millis());
-        let mut s = format!(r#"{{"t":{t0},"pos":{pos},"committed":{committed},"tree":{tree}}},"#);
+        let mut s = format!(r#"{{"t":{t0},"pos":{pos},"committed":{committed},"tree":{tree}}}"#);
 
         // the GDN states + conv windows, per layer
         let st = &self.states.buffer;
@@ -83,7 +92,7 @@ impl<'g> Decoder<'g> {
                 s.push(',');
             }
             s.push_str(&format!(
-                "{:016x}",
+                "\"{:016x}\"",
                 dl(self.gpu, st, i * stride, stride, &mut hbuf)?
             ));
         }
@@ -138,18 +147,98 @@ impl<'g> Decoder<'g> {
             let vh = dl(self.gpu, b, c.v(), cells * cell, &mut hbuf)?;
             let ph = dl(self.gpu, b, c.pooled(), (cells / 4) * 256, &mut hbuf)?;
             s.push_str(&format!(
-                r#"{{"cells":{cells},"k":"{kh:016x}","v":"{vh:016x}","p":"{ph:016x}","r":"#
+                r#"{{"cells":{cells},"k":"{kh:016x}","v":"{vh:016x}","p":"{ph:016x}","#
             ));
+            // per-cell hashes of the boundary cells: the whole-plane hash says the cache diverged,
+            // only the per-cell ones say WHICH cell — the [0, 2] fix-up writes cell committed-1
+            let lo = cells.saturating_sub(16);
+            s.push_str(r#""kc":["#);
+            for j in lo..cells {
+                if j > lo {
+                    s.push(',');
+                }
+                s.push_str(&format!(
+                    "\"{:016x}\"",
+                    dl(self.gpu, b, c.k() + j * cell, cell / 2, &mut hbuf)?
+                ));
+            }
+            s.push_str(r#"],"vc":["#);
+            for j in lo..cells {
+                if j > lo {
+                    s.push(',');
+                }
+                s.push_str(&format!(
+                    "\"{:016x}\"",
+                    dl(self.gpu, b, c.v() + j * cell, cell / 2, &mut hbuf)?
+                ));
+            }
+            // per-block pooled hashes of the last blocks: the repair re-pools block (cell+1)/4 - 1
+            s.push_str(r#"],"pc":["#);
+            let nb = cells / 4;
+            let blo = nb.saturating_sub(4);
+            for bi in blo..nb {
+                if bi > blo {
+                    s.push(',');
+                }
+                s.push_str(&format!(
+                    "\"{:016x}\"",
+                    dl(self.gpu, b, c.pooled() + bi * 256, 256, &mut hbuf)?
+                ));
+            }
+            // the raw leading bytes of the boundary cell's K/V planes and of its ring slot:
+            // whether the fix-up wrote anything into cell committed-1, and what cell holds
+            if cells > 0 {
+                let c1 = cells - 1;
+                s.push_str(&format!(
+                    r#"],"kraw":"{}","vraw":"{}","rraw":"{}","#,
+                    dl_hex(self.gpu, b, c.k() + c1 * cell, 64, &mut hbuf)?,
+                    dl_hex(self.gpu, b, c.v() + c1 * cell, 64, &mut hbuf)?,
+                    dl_hex(self.gpu, b, c.ring() + (c1 % 8) * 256, 64, &mut hbuf)?
+                ));
+            }
+            s.push_str(r#"],"r":["#);
             for j in 0..8u64 {
                 if j > 0 {
                     s.push(',');
                 }
                 s.push_str(&format!(
-                    "{:016x}",
+                    "\"{:016x}\"",
                     dl(self.gpu, b, c.ring() + j * 256, 256, &mut hbuf)?
                 ));
             }
             s.push_str("]}");
+        }
+        s.push_str("]");
+
+        // the step words as the just-finished trunk execution read them (v[0..19] = bytes 0..76):
+        // commit mode/path (v[3], v[8..10]), the tree marker (v[13]), the window positions
+        // (v[14..18]) and the scratch slot parity (v[18]) — what the [0, 2] fix-up gate reads
+        s.push_str(r#","sw":["#);
+        hbuf.clear();
+        hbuf.resize(19 * 4, 0);
+        self.gpu.download(&self.step, 0, &mut hbuf)?;
+        for (i, w) in hbuf.chunks(4).enumerate() {
+            if i > 0 {
+                s.push(',');
+            }
+            s.push_str(&format!(
+                "\"{:08x}\"",
+                u32::from_le_bytes(w.try_into().unwrap())
+            ));
+        }
+
+        // both 4 KiB tkv slots' leading bytes: whether this round's column 2 stashed the alt
+        // K/V / raw key / pooled block, i.e. whether the fix-up will have anything to read
+        let tkv = self.s.attn.tkv - self.scratch.buffer.addr;
+        s.push_str(r#","tkv":["#);
+        for slot in 0..2u64 {
+            if slot > 0 {
+                s.push(',');
+            }
+            s.push_str(&format!(
+                "\"{}\"",
+                dl_hex(self.gpu, &self.scratch.buffer, tkv + slot * 4096, 64, &mut hbuf)?
+            ));
         }
         s.push_str("]}\n");
 
