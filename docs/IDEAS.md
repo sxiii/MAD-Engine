@@ -848,3 +848,32 @@ What remains of the plan: **R3, the tree** — the only open project-scale box, 
 committed-tokens headroom, the expert-bytes staircase as its cost model (step 2 of
 `patches/draft-tree-r3.md`), and the per-window unique-expert counts as its gate — and **S5(c)**
 (the per-kernel `trunk_wait` profile on long vs reason, a measurement run, not a project).
+
+## Fifteenth pass, 2026-12-20 (post-r578 sweep: stew675 r576–r578, the baseline engine's new qwen4exp issues)
+
+The sweep window is everything after the fourteenth pass's read (~2026-12-19 17:30 UTC):
+the stew675 releases r576–r578 (12-19 22:37–23:39 UTC, worklog entries read in full), the
+sinference PR list (nothing merged after #62, 17:22 UTC — items 91/93 stand), a GitHub repo
+search over `qwen4exp` by push date (only `urakozz/intel-arc-inference-server` moved, 12-20
+11:39 UTC — Intel Arc, item 93's n/a verdict stands), and a fresh issue sweep on
+`ggml-org/llama.cpp` (search `qwen4exp in:title`, sorted by update). DDG answered normally
+this pass; two of its queries were the useful ones. Five items:
+
+| # | Idea (source) | Records / rules say | Verdict |
+| --- | --- | --- | --- |
+| 94 | **stew675 r576–r578** (12-19 evening): r576 folds PR #577 — a host-pool slot-drain race in `moe-expert-cache.cu` (saturated reclaim / rerank overwrite racing in-flight H2D reads); r577 retires the `q4_1`/`q5_0` K/V FA types for good and names `iq4_nl`/`q5_1` as replacements, with a measured 34 % lower KLD for native `iq4_nl` at 16k (0.007427 vs 0.009983, 4.5 bpw vs 5.0) and near-equal decode speed; r578 folds PR #574 — a `ggml-alloc` shared-pool child re-reserve fix for a *shorter-than-`--spec-draft-n-max` draft* crashing on stale offsets | r576's engine is the CUDA expert-offload pool — MAD has no such tier (item 62's residency triage rule covers the class). r577 is external quality evidence for the parked int4-KV row (X): an independent engine measured IQ4_NL KV *cheaper and cleaner* than Q4_1 — the candidate stays parked behind the X box's KL gate, not reopened. r578 is a spec+allocator interaction in ggml-alloc, which MAD's Vulkan engine does not use; it is filed as a triage note only (a draft-width-dependent allocator invariant is exactly the shape-invariance class item 31's gate note guards) | **recorded**; r577's numbers join X's evidence line; no code |
+| 95 | **llama.cpp #34187** (open, updated 12-20 06:54): Vulkan fusion of the qwen4exp hyper-connection mix (SCALE→SILU→q8_0 MUL_MAT→gated HC_PRE in one job, 1–8 tokens) plus the delta-net prologue/out-norm inside the scan shader — **+16 % tg128** (51.8 → 60.2) on an RX 7600 XT (gfx1103), same perplexity, `test-backend-ops` 26310/26310 | The same class items 41 and P already priced for MAD: a dispatch-count win on a 128 GB/s card where a llama.cpp decode is ~1,700 dispatches; MAD measures dispatch at 0.52–0.80 µs with 9–27 µs of host stall per round, its GDN fusion theme closed with three measured negatives (2026-12-19 evening), and bounded-fusion segments dropped before that (B4, old 6.6). The RX 7600 XT is the bandwidth-bound extreme of the same architecture — external confirmation that the fusion lever scales with dispatch share, not with model shape | **recorded as external confirmation**; no lever transfers |
+| 96 | **llama.cpp #33873** (open, 12-17): bypass the QSA lightning indexer when every live k-pool fits inside `indexer_top_k / kpool` — selection is all-causal, so the per-layer indexer Q/RMS/RoPE/scoring/top-k subgraph is provably redundant; lossless (64/64 greedy token parity), +26.1 % decode on Snapdragon X2 CPU, similar on RTX 5090 | The one genuinely new *decode* candidate of the pass. MAD's analog exists: the sparse indexer feeds `attn_topk*`/`attn_sparse`, and at a short context the top-k selects everything the indexer could score. MAD's own measurement (379–393 → 138–139 µs at 20K) prices the indexer path as already cheap *at depth* — the win would be at short contexts where the round is ~7.7 ms fixed and the indexer is a larger share. It is kernel/dispatch work: unverifiable without the card, and the bypass must stay selection-exact (the raw/pooled key writes stay, so transitions past `top_k` remain correct — the same discipline as the gate note item 31 appended to R3) | **design note written**: `patches/qsa-shortprefix-bypass.md`; joins the card-session list as a measured candidate, ahead of R3's gate runs only if the short-context `trunk_wait` profile (S5(c)) shows the indexer share there |
+| 97 | **llama.cpp #34959** (open, 12-17): prompt K/V row lists grouped 2 tokens instead of 8 — at 64k the 8-token union is ~2.9× one token's picks and most of the group's attention work is masked away; pp2048 +4 % at 8k cells, +11 % at 32k, +14 % at 64k (Radeon 890M Vulkan, f16 and q8_0) | Prefill-side only — lever 3's story (≈ 4.5K → 6K tok/s), not the 600-decode goal; decode and drafts keep one list per token, so the round shape is untouched. The union-waste diagnosis (top-k pick overlap between neighbours at depth) is the same measurement `attn_topk`'s selection-overlap audit (item 90) already covers for MAD's own kernels | **recorded; lever 3 note**; no decode code |
+| 98 | **llama.cpp #34015** (open, 12-17): defer the PLE gather to the first PLE layer so lazily-prefetched (mmap) PLE pages fault in behind layer-0 compute | MAD's PLE table is the second GGUF shard (11.5 GB, `per_layer_token_embd`, VRAM-resident) — `can_prefetch` is inactive and the gather never faults; the item's own "when inactive" branch is MAD's only branch | **n/a; recorded** |
+
+Net effect of the fifteenth pass: no new shippable lever — the plan stands
+(**R3 tree → S5(c)**, with I2's length-threshold depth flag still parked pending its A/B).
+One decode-class candidate joined the card list (#33873's bypass), priced only by the
+short-context indexer share; one parked-box evidence line gained (X, IQ4_NL KV); everything
+else is external confirmation of verdicts the records already carry.
+
+Sources: stew675 release API + WORKLOG at r576/r577/r578; llama.cpp issues #34187, #33873,
+#34959, #34015 (API + raw bodies); GitHub repo search `qwen4exp` by push date; DDG sweeps
+("Vulkan RDNA3 gfx1100 MoE kernel optimization decode speed", "Qwen4-35B-A3B tok/s December
+2026", "arXiv December 2026 MoE decode bandwidth speculative drafting").
