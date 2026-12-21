@@ -46,6 +46,21 @@ twenty-third web pass into `docs/PROGRESS.md`.
   decode median copy 312 / long 333 / reason 310 tok/s, prefill 5153 (long), trunk_wait
   6876–7224 µs — matches the R3 trunk measurement (7221 µs), no regression from today's commits;
   two runs agree within ~1 tok/s. The QM5 box's next steps now reference it.
+- **Card-cycle restart on the fresh build + confirmation smokes** (03:24, user: run it myself
+  with the stop algorithm): the live route ran the pre-03:06 binary — the file had been replaced
+  under it (`readlink` showed `(deleted)`) — and `card-cycle.sh`'s exe filter missed exactly that
+  case, so the route would not have been captured and the restore would have brought up the wrong
+  default config. Fixed (strip ` (deleted)` before comparing; `74c631d`, dry-run-verified against
+  the live pid before the cycle), then ran the cycle: route captured (ctx 307200), card freed
+  (VRAM 998 MB after kill), route restored inside screen `mad-engine` with its own config +
+  `--hud`, `/v1/models` served, kernel journal quiet after (no resets/faults). Confirmation
+  smokes on the fresh binary (`bench/results/smoke-20261221-0326/`, `-0327/`): decode medians
+  copy 312 / long 333 / reason 309–310 tok/s and trunk_wait 6876/7217/6876 µs — identical to the
+  old-binary smoke, **no decode regression from today's commits** (the 600 tok/s target metric).
+  Prefill medians are 4–6 % lower on copy/reason (4823–4844 / 3421–3530 vs 5165 / 3650 tok/s;
+  copy TTFT bimodal 266→280 ms across seeds) — not isolated: candidates are the `--hud` screen
+  tty, sustained-load clock/thermal state, host cache state; a controlled `bench-prefill.sh` A/B
+  would settle it if prefill ever matters for a box.
 
 ## Incidents
 
