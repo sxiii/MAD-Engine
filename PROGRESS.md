@@ -1,57 +1,60 @@
-# PROGRESS — 2026-12-21 session: thirty-third web pass — the qwen4exp hc/delta-net fusion FR (#34187) prices the fusion family against MAD's own fused hc and GDN kernels from the RDNA3 side (+11–16 % tg128 externally), the LiteTree series (#35096) lands an external per-branch recurrent-state commit shape for the R3 plan, no engine code changed
+# PROGRESS — 2026-12-21 session: thirty-fourth web pass — Strata 0.2.37 ships as the Qwen4-35B-A3B engine (the release tag lands in-window, published 18:16 UTC) and retires the standing "Strata cannot load it" note, its R9700 QSA H16 LDS-overflow fix cross-checks against MAD's wide top-k as absent by construction, its XTX in-place Q8_0 packing prices the under-VRAM family on MAD's own card, no engine code changed
 
-The user asked for a fresh survey against the 600 tok/s goal. The thirty-third pass ran after the
-thirty-second pass's sources (~16:25 UTC 12-21): the llama.cpp issue/PR lists updated in-window
-(#34187, #35096, #33745, #35442, #35443, #35434, the OpenCL view cluster, #35147, #35039, #34425,
-#26291, #35440, #34309, #35433, #35438, #35428, #35283, #27428, #33871, #33743, #34862, #35389 and
-the rest of the in-window batch), the full read of #34187 including all eight comments (the RX 580
-reproduction, the sigmaSd power-profile note, the 780M KLD check, the one-token-per-step KLD table,
-the 12-13 re-measure, the 12-20 `fast`-branch roll-up and the in-window Intel iGPU comment), the
-#35096 and #33745 bodies, the standing commit/PR APIs (Niko1221/Strata, stew675/llama.cpp,
-sasasin/sinference, Theblackcat98/rdna3-qwen4-opt, cennac/Strata-rdna3), the `qwen4exp` repo search,
-the HF `DSpine2` model search, the arXiv API (0 bytes — fourth consecutive flake), the HF daily
-papers (50 entries) and two DDG sweeps (one with hits, one empty). Findings are written to
-`docs/IDEAS.md` as the thirty-third pass (items 197–201); the previous session's report moved to
-`docs/PROGRESS.md`.
+The user asked for a fresh survey against the 600 tok/s goal. The thirty-fourth pass ran after the
+thirty-third pass's sources (~17:25 UTC 12-21): the llama.cpp issue/PR lists updated in-window
+(#35440, #34482, #30715, #35403, #35247, #33394, #35445, #12557, #34423, #31388, #21452, #35421,
+#34342, #35231 and the just-pre-window tail), the Niko1221/Strata commit API — five commits the
+standing records did not carry (the 0.2.37 release commit, the cuda12 dp4a guard, the 0.2.37 fixes
+with the BF16 `blk.40` MTP quantization, the R9700 QSA fix and the control/qwen4 vision default) —
+the full v0.2.37 release body (34 KB), the `qsa_select.cu` diff (full read), the `QWEN4_35B.md` and
+`AMD_HIP.md` patches, the DrBoria gist (full read), the standing commit/PR APIs, the `qwen4exp`
+repo search, the HF `DSpine2` search, the arXiv API (0 bytes — fifth consecutive flake), the HF
+daily papers (50 entries) and two DDG sweeps. Findings are written to `docs/IDEAS.md` as the
+thirty-fourth pass (items 202–206); the previous session's report moved to `docs/PROGRESS.md`.
 
 ## Result: no crate code changed, by design
 
-- **IS #34187** (updated in-window 17:01, full thread read) — fuse the qwen4exp hyper-connection
-  mix and the delta-net prologue on Vulkan: the sigmaSd `fast` branch's five fusions measure
-  **+11–16 % tg128 on this exact model** across three cards (RX 7600 XT, 780M iGPU, Intel Xe-LP
-  iGPU), with the one-token-per-step KLD table settling that the logit-moving fusions sit at the
-  same distance from a CPU reference as master's own existing fusions. Cross-checked against the
-  tree: MAD **already ships the two fusions that matter** — `kernels/inc/hc_up.glsl` is the fused
-  HC mixer part B (residual add + W_up GEMV + gated mix + inject in one dispatch) with the
-  per-format fused `hc_up_*`/`hc_down_*` variants, and `kernels/gdn_delta.comp` runs state in place
-  with the beta/softplus/decay prologue inside the scan. The external numbers are the strongest
-  pricing yet of the fusion family on this card family and they raise the open GDN-fusion patch's
-  (item 6, `patches/gdn-fusion-strata-0007.md`) expected value — without changing the plan. Item 197.
-- **PR #35096** (LiteTree series 2/4, updated in-window) — CPU tree drafting/verification for
-  Nemotron-H with explicit parent indices and **snapshot slots for per-branch recurrent-state
-  commit**: an external reference for the per-branch GDN-commit mechanism MAD's open R3 tree plan
-  is blocked on (different model, CPU step, one slot). It joins the R3 design's reference list;
-  nothing reopens. Item 198.
-- **PR #33745** (closed unmerged 12-19, updated in-window) — Vulkan fused MoE expert kernels
-  (gate+up GLU, down+expert-sum), +5.6 % geomean on an RTX 5090: the fusion family again, carried
-  by MAD already (`gemm_expgu`/`gemm_exps`, the fused quant GEMVs, `moe_combine`). Item 199.
-- **The in-window batch** — SWA KV types (#35442, no SWA surface in MAD), the SYCL/Metal/OpenCL
-  surfaces (#35443, #35433, #35439/#35441/#35437/#35435), the upstream Vulkan bug classes (#35434,
-  #35147), the ggml-hardening/graph-reuse family (#35039, item 188), the CPU/RPC/loader clusters
-  (#34425, #26291, #34862), the server-hardening and chat-parser surfaces (#35440, #34309, #35428,
-  #35283), the multi-GPU and CUDA eval bugs (#27428, #33871), the Qwen4 template request (#33743 —
-  MAD serves through its own route), the power note (#35438) and the residency re-pricing (#35389).
-  Nothing touches the decode round or MAD's surface. Item 200.
-- **Nulls**: every standing repo unchanged (137/94/42/111), the arXiv API returned 0 bytes a fourth
-  time (the query stays on the source list), the HF papers' 50 entries carry one irrelevant hit,
-  **DSpine2 still has no GGUF** (item 158's conversion-first note stands), and the DDG hits are all
-  the under-VRAM/NVIDIA pricing band (5090/4070 SUPER/3060/Blackwell — no lever MAD lacks, the same
-  spread items 159/184/195 priced). Item 201.
+- **Strata 0.2.37** (release commit `642d27b` 11:26 UTC + four follow-ups, tag `v0.2.37` published
+  in-window 18:16 UTC) — Strata ships **Qwen4-35B-A3B engine 0.1.89**: 340 community PRs, multi-arch
+  CUDA/HIP/SYCL/Metal, DFlash2 + `LOOK` suffix drafting, all four GSQ-RCO sizes, universal spill,
+  and a ready-made `hip-rx7900` package. This retires `research/00`'s "Strata cannot load it" note
+  (true when written, 2026-12-04) and item 137's baseline; the standing Strata note is re-based on
+  `7c98495` (12-21 16:24). Every Qwen4-side lever lands in a family the records already closed or
+  does not need: DFlash2 (MAD's replay verdict, items 154/179/189), `LOOK` suffix drafting (MAD's
+  `--suffix auto` is the stronger form, item 184), GSQ-RCO conversion (MAD protects the UD-IQ4_XS
+  file, item 186), universal spill (under-VRAM family — the release's own text says the pools are
+  "100 % dormant when VRAM holds the full model", which is MAD's configuration), BF16 `blk.40` MTP
+  quantization (MAD ships `mtp-q4k`). The RDNA3 table (RX 7900 XT PP +41–52 %, DF2 205.5/173.7 tok/s)
+  prices the competitor from the card family side. Item 202.
+- **Strata QSA H16 LDS-overflow fix** (`841d729`, R9700/gfx1201, full diff read) — the packed-word
+  top-k histogram over-ran its LDS bins at block index ≥ 996 and the score kernels missed a
+  `row < reach` bound; the fix masks and clamps. Cross-checked against MAD's tree this session:
+  `kernels/attn_topk_wide.comp` is a three-pass masked radix select over the raw score bits with a
+  2048-entry histogram whose bin index is always masked and key ranges bounded by `nv` — both bug
+  classes **absent by construction**. The commit's FP16-score QSA band comment ("halves HBM traffic
+  at 128K") re-prices the indexer-score family MAD already covers with F16 pooled keys (item 166).
+  Item 203.
+- **Strata's XTX measurement** (`STRATA_Q8_INPLACE=1`, measured on the RX 7900 XTX — MAD's own
+  card): in-place Q8_0 dense packing reclaims 1,275 MiB for expert slots when the experts do not
+  fit (121.2→128.3 tok/s with MTP on a 29.6 GiB Q6_K file). The under-VRAM/expert-slots family
+  priced on MAD's card — MAD keeps all 17.4 GB of routed experts resident and carries no second
+  packed copy to reclaim; no surface. Item 204.
+- **The in-window batch and the DDG band** — imatrix tooling (#34482), CPU quant types (#30715),
+  the CUDA/Metal/SYCL/Intel surfaces (#35247, #21452, #31388, #34423), the conversion-side rounding
+  PR (#12557), the ggml-hardening family (#35421) and the rest: nothing touches the decode round or
+  MAD's Vulkan surface. The DDG headline is the DrBoria gist — **376.7 t/s on the XTX with
+  `Maggus407/AMD-XTX-Qwen4-Engine` commit `36ccb52`, MAD's own upstream lineage** — whose own A/B
+  table (spec off 163.0; prose 258.9 / code 334.8 / predictable text 375.6) is the acceptance-
+  dependent spread the records already carry (items 159/184/195). Item 205.
+- **Nulls**: the arXiv API returned 0 bytes a fifth time (the flakiness note stands), the HF papers'
+  50 entries carry no relevant hit, **DSpine2 still has no GGUF** (item 158's conversion-first note
+  stands), the `qwen4exp` search top is still urakozz (item 111), and every other standing repo is
+  unchanged (94/42/111). Item 206.
 
-Nothing in the window was safe to write into the engine: the window's headline fusion FR prices a
-family MAD already carries on the decode side, the LiteTree series is a design reference for the
-open R3 plan rather than a lever, and the rest is closed-family pricing. No `patches/` file was
-needed — there is no design to draft for a mechanism MAD already carries. **The 600 goal's
+Nothing in the window was safe to write into the engine: the window's headline is a competitor
+release whose every Qwen4-side mechanism is a closed family for MAD, the QSA fix cross-checks as
+absent by construction in MAD's own wide-top-k shape, and the rest is pricing. No `patches/` file
+was needed — there is no design to draft for a mechanism MAD already carries. **The 600 goal's
 arithmetic stands as item 162 priced it** (≈4.7 committed tokens in the 7.8 ms round) and the plan
 stands unchanged (**R3 tree → S5(c)**). No GPU touched, the serving route stayed up, the engine
 never ran with a model.
@@ -60,16 +63,18 @@ never ran with a model.
 
 `cargo check --workspace` green on the working tree before this commit, and the three lints
 (`lint-lines`, `lint-mods`, `lint-server-flags`) pass; the one red fmt gate is the concurrent AR3
-session's untracked `arex2_mtp.rs`, left untouched (as the twenty-eighth, thirtieth and
-thirty-second passes did). The commit is docs-only (`docs/IDEAS.md`, `docs/PROGRESS.md`, this
-file); the working tree's uncommitted engine edits are the concurrent AR3 session's MTP-sidecar WIP
-and stay out of it, as do the untracked `bench/results/*` dirs and `heat.json`.
+session's untracked `arex2_mtp.rs`, left untouched (as the twenty-eighth, thirtieth,
+thirty-second and thirty-third passes did). The commit is docs-only (`docs/IDEAS.md`,
+`docs/PROGRESS.md`, this file); the working tree's uncommitted engine edits are the concurrent AR3
+session's MTP-sidecar WIP and stay out of it, as do the untracked `bench/results/*` dirs, the
+untracked AR3 kernels/sources and `heat.json`.
 
 ## Not done / next
 
-- The plan is unchanged: **R3 tree → S5(c)**; item 198's LiteTree snapshot-slot commit shape joins
-  the R3 design's external-reference list.
+- The plan is unchanged: **R3 tree → S5(c)**.
+- The standing Strata note is re-based on 0.2.37 (item 202): next passes track the Qwen4 engine
+  0.1.89 line (`hip-rx7900` package included) as competitor pricing, not as a lever.
 - Item 158 (DSpine2) keeps its conversion-first note; no GGUF yet.
-- The arXiv API stays on the source list despite the fourth 0-byte answer; retry next pass.
+- The arXiv API stays on the source list despite the fifth 0-byte answer; retry next pass.
 - The AR3 WIP in the tree (MTP sidecar for the dense AREX-2 file) is the concurrent session's; its
   gates and commit are not part of this session.
