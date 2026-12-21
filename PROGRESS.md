@@ -119,3 +119,49 @@ observation. LW2's remaining step: the ≈ 307K park (T5's path) without a refus
 Also live-verified this session: the card-cycle restore dedup fix held (captured cmdline without
 --hud got exactly one --hud appended; route served in ~20 s off the warm page cache) and the
 route-watchdog stayed quiet through both cycles' pending windows (two cycles ran while it was up).
+
+## Addendum 2026-12-21 04:25 — third session of the day: the twenty-fifth web pass (window ≈02:30→03:25 UTC)
+
+This session ran the twenty-fifth web pass against the records. The engine never ran with a model;
+the card was not touched (the serving route stayed up). No crate code changed — every candidate the
+window produced is a records item, and the one cross-checkable lesson was checked against the code
+and already satisfied.
+
+## What the pass found (docs/IDEAS.md, items 145–149)
+
+- **#33871 in-window turn (item 145)**: the Qwen4-35B-A3B illegal-memory-access thread now names
+  its faulting kernel — the DFlash *drafter's* `FLASH_ATTN_EXT` on the CUDA MMA f16 path (head 128,
+  4–8 query tokens), reproduced within minutes on a second card generation, gone with a kernel
+  swap. Recorded as kernel-side design evidence for R3: the tree path's per-column kernel changes
+  are the fragile surface, and the P2/P3 bit-gates stay the merge bar. No CUDA surface in MAD.
+- **#35353 (item 146)**: the fix PR for #35347 (item 135's gradient-rows guard bug) — that family
+  closes with an upstream test, the way item 132 closed #35330. MAD has no ggml backend-op surface.
+- **The #34174 determinism thread (item 147)**: mapped-KV engines lose greedy reproducibility to
+  top-k gather order; the ecosystem's fix class is "a stable tie-break in top-k". Cross-checked
+  against `kernels/inc/attn_topk.glsl` this session: MAD's header carries exactly that rule (lower
+  block index on ties, ascending output order) and the radix-select compaction takes ties by
+  ascending index — the lesson is already shipped and pinned by `attn_xp_same_bits` /
+  `attn_wide_same_bits`. Nothing to change.
+- **arXiv 2612.17739, BudgetSpec (item 148)**: verification/drafting-cost reduction on SGLang
+  DSpark (sparse drafting + graph-aware cost model), +6.07 % at concurrency 64 on A100/Qwen3-8B;
+  the transferable piece is the +1.6–2.4 % sparse-over-dense-drafting split — external pricing of
+  the draft-cost share R3/S5(c) measure on the card. Found via DDG; the arXiv API's `ti:` query was
+  empty for it, so the API stays an unreliable net.
+- **The batch and nulls (item 149)**: the Ascend GDN-prefill pair, the CUDA/ARM/Adreno/HGGC/CI/docs
+  fragments swept; Strata, stew675, `qwen4exp`, IdioticRemi, sinference, arXiv × 2 and the HF daily
+  papers all quiet in-window — every standing item stands.
+
+## Why no code shipped this session
+
+Each item is either a records close-out, a wrong-silicon/wrong-backend fragment, or a lesson MAD
+already carries (item 147's tie rule). Nothing in the window has a MAD-side mechanism that could be
+implemented without a card A/B against the XTX baseline (`bench/PROTOCOL.md`), and a web pass has
+never been a licence to touch decode kernels unmeasured. The 600-tok/s plan is unchanged:
+**R3 tree gates → S5(c)**, I2 parked pending its A/B, item 96's QSA short-prefix bypass ahead of R3
+only if S5(c) shows the short-context indexer share.
+
+## Gates
+
+Docs-only change (`docs/IDEAS.md` + this file); `./check.sh --quick` run before the commit as the
+standing pre-push gate. Untracked local artifacts left as they were: `heat.json` (modified by an
+earlier profiling run) and the `bench/results/card-cycle-20261221-*` directories.
