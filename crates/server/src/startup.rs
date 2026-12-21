@@ -259,10 +259,12 @@ fn start_app(
         }
         config_w = Some(w.clone());
     } else {
-        // qwen35moe: no placement, no shortlist, no MTP block; the config reports what runs.
+        // q35 (moe or dense AREX-2): no placement, no shortlist, no MTP block; the config reports
+        // what runs.
         let exe = std::env::current_exe().ok();
+        let arch = head.kv_str("general.architecture").unwrap_or("qwen35moe");
         app.config = serde_json::json!({
-            "profile": "qwen35moe",
+            "profile": arch,
             "ngram": serde_json::Value::Null,
             "mtp_block": serde_json::Value::Null,
             "mtp_active": false,

@@ -39,11 +39,24 @@ pub fn run(
         Ok(g) => g,
         Err(e) => return refuse(&rx, internal(e), &stopped),
     };
-    let w = match model::qwen35::open(&model_path) {
-        Ok(w) => w,
-        Err(e) => return refuse(&rx, Failure::Internal(e.to_string()), &stopped),
+    // the dense `qwen35` (AREX-2, TODO AR2) opens its own view set; the worker needs only the
+    // config and the model — the engine discriminates the path from the file's architecture
+    let (cfg, model) = match model::gguf::Model::open(&model_path)
+        .map_err(|e| Failure::Internal(e.to_string()))
+        .and_then(|m| {
+            let r = if m.kv_str("general.architecture").unwrap_or_default() == "qwen35" {
+                model::qwen35::dense_from_gguf(m).map(|w| (w.cfg, w.model))
+            } else {
+                model::qwen35::from_gguf(m).map(|w| (w.cfg, w.model))
+            };
+            r.map_err(|e| Failure::Internal(e.to_string()))
+        }) {
+        Ok(x) => x,
+        Err(e) => return refuse(&rx, e, &stopped),
     };
-    let (dw, _) = match load(&g, &w.model, opt.reserve) {
+    // the PLE slot is 2048 floats a token on the moe path, 5120 on the dense one (stays zero)
+    let ples_w = if cfg.n_embd == 5120 { 5120 } else { 2048 };
+    let (dw, _) = match load(&g, &model, opt.reserve) {
         Ok(x) => x,
         Err(e) => {
             let f = match e {
@@ -58,8 +71,8 @@ pub fn run(
         &g,
         &dw,
         opt.ctx,
-        w.cfg.rms_eps,
-        w.cfg.rope_freq_base as f32,
+        cfg.rms_eps,
+        cfg.rope_freq_base as f32,
         false,
         opt.kv_q8,
         opt.ctx,
@@ -75,7 +88,7 @@ pub fn run(
         return refuse(&rx, internal(e), &stopped);
     }
     loaded.store(true, Ordering::Release);
-    eprintln!("engine: qwen35moe loaded");
+    eprintln!("engine: q35 loaded");
     hud::update(&opt.hud, |s| {
         s.phase = Phase::Idle;
         s.model = model_path.display().to_string();
@@ -88,7 +101,7 @@ pub fn run(
                     job.sink.finish(Ok(GenStats::default()));
                     continue;
                 }
-                let result = generate(&mut dec, job, &eog, &opt, queue_s, 0.0);
+                let result = generate(&mut dec, job, &eog, &opt, queue_s, 0.0, ples_w);
                 match result {
                     Ok(()) => hud::update(&opt.hud, |s| s.phase = Phase::Idle),
                     Err(f) => {
@@ -111,7 +124,7 @@ pub fn run(
                 break;
             }
             Command::ReloadPle { done, .. } => {
-                let _ = done.send(Err("qwen35moe carries no PLE table".into()));
+                let _ = done.send(Err("q35 carries no PLE table".into()));
             }
         }
     }
@@ -145,6 +158,7 @@ fn generate(
     opt: &Options,
     queue_s: f64,
     load_s: f64,
+    ples_w: usize,
 ) -> Result<(), Failure> {
     let Job {
         req,
@@ -152,7 +166,7 @@ fn generate(
         cancel,
         queued: _,
     } = job;
-    match serve_req(dec, &req, sink, &cancel, eog, opt, queue_s, load_s) {
+    match serve_req(dec, &req, sink, &cancel, eog, opt, queue_s, load_s, ples_w) {
         Ok(()) => Ok(()),
         Err(e) => {
             let m = e.to_string();
@@ -174,10 +188,11 @@ fn serve_req(
     opt: &Options,
     queue_s: f64,
     load_s: f64,
+    ples_w: usize,
 ) -> Result<(), gpu::Error> {
     if !req.images.is_empty() {
         sink.finish(Err(Failure::Unavailable(
-            "the qwen35moe path runs without a vision tower".into(),
+            "the q35 path runs without a vision tower".into(),
         )));
         return Ok(());
     }
@@ -194,14 +209,14 @@ fn serve_req(
     dec.reset()?;
     let zero = vec![0f32; 2048]; // q35 has no PLE; the slot stays zero
     let chunk = engine::decode::pf_max().max(1) as usize;
-    let ples = vec![0f32; chunk * 2048];
+    let ples = vec![0f32; chunk * ples_w];
     let t_start = Instant::now();
     for c in (0..n - 1).step_by(chunk) {
         let hi = (c + chunk).min(n - 1);
         dec.prefill(
             &req.prompt[c..hi],
             c as u32,
-            &ples[..(hi - c) * 2048],
+            &ples[..(hi - c) * ples_w],
             false,
         )?;
     }

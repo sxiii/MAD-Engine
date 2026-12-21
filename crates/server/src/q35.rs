@@ -1,8 +1,9 @@
-//! qwen35moe serving options (QM4): what the server forces and refuses before it starts the
+//! qwen35 serving options (QM4, AR2): what the server forces and refuses before it starts the
 //! minimal q35 worker (`engine_worker::run35`). The q35 file carries no MTP block, no PLE table
 //! and no indexer, so every qwen4exp-only mechanism is off or refused here; the KV format follows
 //! the 262144 budget measurement (`engine/tests/q35_budget.rs`): F16 fits up to 131072, 262144
-//! needs Q8_0, and the cache is untiered at any context.
+//! needs Q8_0, and the cache is untiered at any context. Both `qwen35moe` and the dense `qwen35`
+//! (AREX-2, TODO AR2) go through this dispatch — the worker opens the dense view set itself.
 
 use crate::engine_worker::Options;
 use std::sync::Arc;
@@ -31,11 +32,12 @@ pub fn dispatch(
         .display()
         .to_string();
     let head = model::gguf::Model::open(&path).map_err(|e| format!("cannot open {path}: {e}"))?;
-    if head.kv_str("general.architecture").ok() != Some("qwen35moe") {
+    let arch = head.kv_str("general.architecture").unwrap_or_default();
+    if arch != "qwen35moe" && arch != "qwen35" {
         let (w, m) = crate::ngram::load(Some(path.clone()), ngram_table, mtp_q4k)?;
         return Ok((path, head, Some(w), Some(m)));
     }
-    guard(args, opt)?;
+    guard(args, opt, arch)?;
     Ok((path, head, None, None))
 }
 
@@ -59,34 +61,38 @@ pub fn spawn(
 
 /// `Err(reason)` = a flag the q35 path cannot serve. On `Ok` the options are forced for q35:
 /// depth off, no suffix, no shortlist, untiered cache.
-pub fn guard(args: &[String], opt: &mut Options) -> Result<(), String> {
+pub fn guard(args: &[String], opt: &mut Options, arch: &str) -> Result<(), String> {
     let has = |k: &str| args.iter().any(|x| x == k);
     if opt.seqs != 1 {
-        return Err("--seqs: qwen35moe serves one sequence".into());
+        return Err(format!("--seqs: {arch} serves one sequence"));
     }
     if opt.host_expert_layers != 0 {
-        return Err("--host-expert-layers: not wired for qwen35moe".into());
+        return Err(format!("--host-expert-layers: not wired for {arch}"));
     }
     if has("--lora") {
-        return Err("--lora: not wired for qwen35moe".into());
+        return Err(format!("--lora: not wired for {arch}"));
     }
     if opt.vision.is_some() {
-        return Err("--mmproj: the qwen35moe path runs without a vision tower".into());
+        return Err(format!(
+            "--mmproj: the {arch} path runs without a vision tower"
+        ));
     }
     if has("--fwsp") {
-        return Err("--fwsp: not wired for qwen35moe".into());
+        return Err(format!("--fwsp: not wired for {arch}"));
     }
     if opt.ctx > 262144 {
-        return Err("--ctx: qwen35moe serves up to 262144".into());
+        return Err(format!("--ctx: {arch} serves up to 262144"));
     }
-    if opt.ctx == 262144 && !opt.kv_q8 {
+    // the dense file's cache is 4 KV heads × 256 (a fraction of the moe's), so F16 fits any
+    // context; only the moe's wide cache needs Q8_0 at 262144 (q35_budget.rs)
+    if arch == "qwen35moe" && opt.ctx == 262144 && !opt.kv_q8 {
         return Err(
             "--ctx 262144 with qwen35moe needs --kv q8 (the F16 cache does not fit the card)"
                 .into(),
         );
     }
     if opt.depth.drafts() > 0 {
-        eprintln!("mad-engine-server: --spec forced off, qwen35moe carries no MTP block");
+        eprintln!("mad-engine-server: --spec forced off, {arch} carries no MTP block");
     }
     opt.depth = engine::spec::Depth::Off;
     opt.suffix = None;
