@@ -2587,6 +2587,22 @@ a single round; old 6.6). Do not rebuild it; the per-round signal is the top-2 m
   (the window's gdn / routed matmuls); the entire depth climb explains ~250 µs of it, so no
   stage that differs with depth or text recovers long's 284.6 → 300 gap — consistent with (a)'s
   floor (the width-3 draft call). Bar unmet (long 284.6 < 300): the box stays open.
+  **Five-seed bar measurements 2026-12-21 05:30/05:31 (`bench-endpoint`, B7 sampling — copy /
+  long / reason, 512 tokens, temp 1.0, `cache_prompt` false, seeds 1–5 — against the live serving
+  route at ctx 307200, the current serving depth; B7-20261210 ran at 131072;
+  `bench/results/S5-bar-20261221-0530/` and `-0531/`, `bar.err` tracked, jsonl local-only):
+  long 318.8 / 318.5 median (min 305.5 / 305.3, max 338.7 / 338.6 — every seed ≥ 305 in both
+  runs), reason 310.6 / 310.6 (min 275.0 / 274.6), copy 298.0 / 297.9 (min 281.6 / 282.6, max
+  314.1 / 314.1). The two runs agree within 0.3 tok/s — reproducible, not noise. `long` — the
+  box's target — is resolved: 284.6 → 318.8 (+12%), so the bar's long clause is met on the
+  current build even though (c)'s profile (above) showed no stage that could recover the old
+  gap; the engine moved under the box. reason clears. copy is the only clause missed: 2.0 / 2.1
+  below 300 in both runs, while same-day three-seed smokes put copy at 311.2–313.4 — copy now
+  straddles 300, and the box stays open on that clause alone. Quality unchanged: no engine code
+  changed since the last quality gate and no number format moved, so no q91b gate applies. The
+  only open path to close is a run where copy's five seeds land ≥ 300 (its spread today is
+  281.6–314.1); (a)'s causal sweep, (b) and (c)'s profile above exhaust the mechanism space, so
+  there is nothing new to build for it.**
 
 ## C — CPU suffix drafter (guide p. 5, P0) — nothing of it exists
 

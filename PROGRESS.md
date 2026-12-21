@@ -250,3 +250,25 @@ nothing in the workspace changed; the engine binary is byte-identical to the las
 - Untracked local artifacts left exactly as they were: `heat.json` (modified by an earlier profiling
   run) and the `bench/results/card-cycle-20261221-*` / `smoke-*` / `LW2-*` / `RK1-*` directories —
   none of it is part of this session's work, and none of it is staged.
+
+## Addendum 2026-12-21 05:40 — S5 bar measured on the current build: long resolved (318.8), copy straddles 300
+
+The faster of the two remaining items turned out to be a measurement, not the (c) profile: the box
+already carries a (c) profile run (2026-12-11, `bench/results/S5-20261211-041106/`) whose verdict is
+that the ~6.5 ms round is fixed per-round work and attention's depth growth (~250 µs) is too small to
+recover the old 284.6 → 300 gap — the mechanism space ((a) static + causal sweep, (b) draft quality,
+(c) per-stage profile) is exhausted. What was missing is a fresh bar measurement on the current build:
+two five-seed B7-sampling runs (05:30/05:31, bench-endpoint against the live ctx-307200 serving route,
+512 tokens, temp 1.0, cache_prompt false) agree within 0.3 tok/s:
+
+| workload | median run 1 / run 2 | min | max |
+| --- | --- | --- | --- |
+| long | 318.8 / 318.5 | 305.5 / 305.3 | 338.7 / 338.6 |
+| reason | 310.6 / 310.6 | 275.0 / 274.6 | 323.8 / 323.7 |
+| copy | 298.0 / 297.9 | 281.6 / 282.6 | 314.1 / 314.1 |
+
+`long` — the box's target — is resolved (+12% over the 284.6 verdict; every seed ≥ 305 in both runs),
+reason clears, copy is the only clause missed (−2.0/−2.1, while three-seed smokes the same day showed
+311.2–313.4 — it straddles 300). The S5 box stays open on the copy clause alone; the TODO record says
+there is nothing new to build for it (the sweeps exhaust the mechanisms) and the only open path is a
+run whose five copy seeds land ≥ 300. No engine code changed, no card cycle, no q91b gate needed.
