@@ -116,8 +116,10 @@ benchmarks or memory spill.
 
 ## Rules
 
-- Check VRAM first. Do not start a GPU workload while another model is loaded. Use `llm down`
-  to free the card and `llm up` to restore it. Desktop activity does not block or pause tests.
+- Check VRAM first. The card may be touched, but only through `tools/card-cycle.sh`
+  (auto-stop: capture + kill the serving route, wait for VRAM ≤ 3 GiB, abort rc 125 when wedged;
+  auto-start: restore the route with its own config; `--detach` for long runs). Never launch
+  `mad-engine-server` manually beside a loaded route. Desktop activity does not block or pause tests.
   After an unexplained GPU reset no rerun from the desktop.
 - Tags on every box: `host` = no GPU needed · `card` = needs the free GPU · `console` = from a text console
   only (it has reset the desktop) · `sudo` = the user runs it.

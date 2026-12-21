@@ -113,8 +113,9 @@ depth 3: 122–131 at 43 %); buffers at 131072: weights 19.2 GiB, KV q8_0 1.36 G
 ## Standing constraints
 
 - GPU benchmarks can slow the desktop. Desktop activity does not block or pause GPU tests.
-  Check VRAM first. If llama-swap has preloaded `qwen4-35b`, unload it with `llm down` before
-  any engine test that needs the card.
+  Check VRAM first. Any engine test that needs the card goes through `tools/card-cycle.sh`
+  (auto-stop: capture + kill the serving route, wait for VRAM ≤ 3 GiB; auto-start: restore the
+  route with its own configuration) — never a manual engine launch beside a loaded route.
 - Context sizes are powers of two (65536 / 131072).
 - The desktop needs about 1–2.3 GiB of VRAM; the budget for the engine at 131072 context is
   therefore about 22 GiB.

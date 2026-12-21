@@ -18,7 +18,10 @@ Use the settings from the 2026-12-04 baseline sweep below to compare the two ser
 
 ## Rules for engine numbers
 
-1. Card: VRAM holds only the desktop (check `/sys/class/drm/card1/device/mem_info_vram_used`); `llm down` first.
+1. Card: VRAM holds only the desktop (check `/sys/class/drm/card1/device/mem_info_vram_used`); free it through
+   `tools/card-cycle.sh --no-restore -- <cmd>` — the auto-stop/auto-start cycle (capture + kill the serving route,
+   wait for VRAM ≤ 3 GiB, abort rc 125 when the card is wedged); `--no-restore` keeps the card free for the
+   baseline measurement, without it the captured route is restored afterwards.
 2. Clocks pinned: `systemctl start amdgpu-perf-high.service` and record `power_dpm_force_performance_level` with every result. Spike finding: at `auto`, Vulkan
    small-kernel decode is up to 40 % slower.
 3. Same context (131072), same KV precision class (q8_0 or a format that passes the KL gate), MTP depth as tuned.

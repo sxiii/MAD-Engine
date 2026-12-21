@@ -12,7 +12,7 @@ The planning documents live in `docs/` (README.md has the full map):
 
 ## Hard rules
 
-- Check VRAM first. Do not start a GPU workload while another model is loaded. Use `llm down` to free the card and `llm up` to restore it. Desktop activity does not block or pause GPU tests.
+- Check VRAM first. The card may be touched, but only through `tools/card-cycle.sh` — the auto-stop/auto-start cycle: it captures the running serving route's cmdline and engine env, kills it, waits until VRAM is at or below 3 GiB (aborts with rc 125 without running anything if the card is wedged — see the 2026-12-21 GPU-reset incident), runs the GPU command under `timeout`, restores the route with its own configuration inside the screen session `mad-engine`, waits for `/v1/models` on :18090 and notifies. Use `--detach` for long runs (the `mad-card-cycle` goose Stop hook keeps the session alive until the cycle finishes); `--no-restore` leaves the card free (baseline measurements). Never launch `mad-engine-server` manually beside a loaded route and never start a second GPU workload over one. Desktop activity does not block or pause GPU tests.
 - Do not modify `~/llama.cpp`, the working tree of `~/strata-Qwen/repo`, or the running `qwen4-35b` llama-swap route. Read Strata upstream with `git -C ~/strata-Qwen/repo show origin/main:<path>`. `~/llama.cpp-qwen4` is the reference build; adding build targets there is fine.
 - hipEngine is AGPL-3.0: ideas only, never code. llama.cpp and Strata (MIT) and hipfire (Apache-2.0) may be reused with attribution.
 - A kernel is not "faster" until it matches the CPU reference and, for any number-format change, passes the KL gate.
@@ -58,6 +58,6 @@ Rules for every merge of `crimson/master` into this fork (user decision 2026-12-
 Merge mechanics that worked (2026-12-19, merge `3d1cea4`): merge in a scratch
 worktree, resolve conflicts as unions of both sides, gate with `cargo check
 --workspace`, `./check.sh` (lints + fmt + clippy + quick tests) — green before
-the commit; never run the engine with a model without an explicit go-ahead. Under `bench/results/` only the small run metadata is tracked (server-args.txt,
+the commit; the engine may run with a model only inside a `tools/card-cycle.sh` cycle (auto-stop of the serving route, VRAM wait, auto-restore), never as a manual second launch beside a loaded route. Under `bench/results/` only the small run metadata is tracked (server-args.txt,
 binaries.sha256, `*.runner.log`, `*.server.log`); the data files (`*.jsonl`) and the selection dumps
 (`sel-*.bin`) are gitignored and stay local.
