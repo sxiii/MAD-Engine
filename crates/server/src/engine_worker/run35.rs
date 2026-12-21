@@ -329,11 +329,9 @@ fn serve_req(
         prompt_n: n,
         prompt_s,
         predicted_n: predicted,
-        predicted_s: if predicted > 0 {
-            (total_s - prompt_s) / predicted as f64
-        } else {
-            0.0
-        },
+        // GenStats.predicted_s is the TOTAL generation seconds (as `gen_stats` reports
+        // `s.gen_s`); dividing by the token count here made the API report ~27000 tok/s.
+        predicted_s: (total_s - prompt_s).max(0.0),
         eog: eog_hit,
         first_s: prompt_s,
         total_s,
