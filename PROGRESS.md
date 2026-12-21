@@ -187,3 +187,13 @@ n-gram table), so no growth from the test. With the sizing half (all three windo
 
 Next on the recommended list: S5(c) — per-stage trunk_wait profile on long vs reason, the last
 workload under 300.
+
+## Addendum 2026-12-21 05:25 — watchdog autostart: survives logout without sudo
+
+`tools/route-watchdog-up.sh` (new): idempotent starter for the watchdog screen session (exits 0
+when `mad-watchdog` is already listed — tested against the live session). Installed as
+`~/.config/autostart/mad-route-watchdog.desktop` (XFCE/XDG autostart, 5 s delay), so the watchdog
+comes back at every login; the host-side .desktop file is not part of the repo. The remaining gap
+is a reboot without login: `loginctl enable-linger <user>` (needs the user's password) would keep
+user services — and with them a systemd unit — alive across reboots; until then the route comes
+back at the first login after a reboot, automatically.
