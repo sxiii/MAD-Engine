@@ -147,13 +147,9 @@ impl<'g> Decoder<'g> {
     /// The layout of every cache, relative to its buffers (`base` = 0; host offsets from `hk` / `hv`).
     pub(super) fn cache_layout(&self) -> AttnCache {
         AttnCache {
-            ctx: self.ctx,
-            base: 0,
-            q8: self.kv_q8,
             hot: self.kv_hot,
-            host: 0,
             slots: self.kv_slots,
-            slot: 0,
+            ..AttnCache::plain(self.ctx, 0, self.kv_q8)
         }
     }
 

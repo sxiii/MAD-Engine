@@ -43,7 +43,7 @@ impl<'g> Decoder<'g> {
 
     /// `quiet`: without the LM head and the sampler (prompt tokens whose prediction nobody reads).
     pub(super) fn record(&self, quiet: bool) -> Result<Recorded<'g>> {
-        if self.q35 {
+        if self.q35 || self.q35d {
             return self.record35(quiet);
         }
         self.record_step(quiet, None)

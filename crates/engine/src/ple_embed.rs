@@ -24,6 +24,20 @@ impl PleKernels {
         res: u64,
         cols: u32,
     ) {
+        if w.emb_ty == GgmlType::IQ4_XS {
+            // the `qwen35` dense path (AREX-2, TODO AR2): IQ4_XS at 5120, one stream
+            r.dispatch(
+                &self.embed_iq4_xs,
+                [20, cols, 1],
+                &EmbedArgs {
+                    step,
+                    emb: w.emb,
+                    res,
+                    rows: N_VOCAB,
+                },
+            );
+            return;
+        }
         if w.emb_ty == GgmlType::Q4_K {
             r.dispatch(
                 &self.embed_q4k,

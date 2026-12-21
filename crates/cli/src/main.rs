@@ -148,6 +148,49 @@ fn main() {
         println!("tensors  {}  vocab {}", m.tensors().len(), c.vocab);
         std::process::exit(0);
     }
+    // qwen35 (TODO AR2): tokenize/render read the raw GGUF — the tokenizer and the chat template
+    // read it directly — and `model::Weights` describes the qwen4exp view set only (it refuses
+    // every other architecture), so these commands never open the view set.
+    if matches!(args[0].as_str(), "tokenize" | "render") {
+        let model = model::gguf::Model::open(&model_path).unwrap_or_else(|e| fail(&e.to_string()));
+        match args.first().map(String::as_str) {
+            Some("tokenize") => {
+                let special = args.iter().any(|a| a == "--special");
+                let text = args
+                    .iter()
+                    .skip(1)
+                    .find(|a| *a != "--special")
+                    .cloned()
+                    .unwrap_or_else(|| "-".into());
+                let text = if text == "-" { read_stdin() } else { text };
+                let tok = tokenizer::Tokenizer::from_gguf(&model).unwrap_or_else(|e| fail(&e));
+                println!("{:?}", tok.encode(&text, special));
+            }
+            _ => {
+                let s = read_stdin();
+                let req: serde_json::Value = serde_json::from_str(&s)
+                    .unwrap_or_else(|e| fail(&format!("request JSON: {e}")));
+                let effort = req
+                    .get("reasoning_effort")
+                    .and_then(|e| e.as_str())
+                    .map(|e| template::Effort::parse(e).unwrap_or_else(|m| fail(&m)));
+                let t = template::ChatTemplate::from_gguf(&model).unwrap_or_else(|e| fail(&e));
+                let tools = req.get("tools").map(template::normalize_tools);
+                let prompt = t
+                    .render(
+                        &template::normalize_messages(&req["messages"]),
+                        tools.as_ref(),
+                        effort,
+                        true,
+                    )
+                    .unwrap_or_else(|e| fail(&format!("template error: {e}")));
+                let tok = tokenizer::Tokenizer::from_gguf(&model).unwrap_or_else(|e| fail(&e));
+                let ids = tok.encode(&prompt, true);
+                println!("{prompt}\n---\n{} tokens: {ids:?}", ids.len());
+            }
+        }
+        return;
+    }
     let weights = if args[0] == "quant-check" {
         let m = model::gguf::Model::open(&model_path).unwrap_or_else(|e| fail(&e.to_string()));
         let mut count = 0;
@@ -190,40 +233,6 @@ fn main() {
             print_config(c, " + MTP");
             println!("tensors  {}  vocab {}", w.model.tensors().len(), c.vocab);
         }
-        Some("tokenize") => {
-            let special = args.iter().any(|a| a == "--special");
-            let text = args
-                .iter()
-                .skip(1)
-                .find(|a| *a != "--special")
-                .cloned()
-                .unwrap_or_else(|| "-".into());
-            let text = if text == "-" { read_stdin() } else { text };
-            let tok = tokenizer::Tokenizer::from_gguf(&w.model).unwrap_or_else(|e| fail(&e));
-            println!("{:?}", tok.encode(&text, special));
-        }
-        Some("render") => {
-            let s = read_stdin();
-            let req: serde_json::Value =
-                serde_json::from_str(&s).unwrap_or_else(|e| fail(&format!("request JSON: {e}")));
-            let effort = req
-                .get("reasoning_effort")
-                .and_then(|e| e.as_str())
-                .map(|e| template::Effort::parse(e).unwrap_or_else(|m| fail(&m)));
-            let t = template::ChatTemplate::from_gguf(&w.model).unwrap_or_else(|e| fail(&e));
-            let tools = req.get("tools").map(template::normalize_tools);
-            let prompt = t
-                .render(
-                    &template::normalize_messages(&req["messages"]),
-                    tools.as_ref(),
-                    effort,
-                    true,
-                )
-                .unwrap_or_else(|e| fail(&format!("template error: {e}")));
-            let tok = tokenizer::Tokenizer::from_gguf(&w.model).unwrap_or_else(|e| fail(&e));
-            let ids = tok.encode(&prompt, true);
-            println!("{prompt}\n---\n{} tokens: {ids:?}", ids.len());
-        }
-        _ => unreachable!("commands are checked above"),
+        _ => unreachable!("tokenize/render and unknown commands are handled above"),
     }
 }

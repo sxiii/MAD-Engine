@@ -61,9 +61,19 @@ layout(constant_id = 1) const uint HOT = 0;
 // the cell index (which stays what the caches, the ring and the blocks count in). 0 = text: this kernel as
 // it was.
 layout(constant_id = 2) const uint MROPE = 0;
-// qwen35moe (TODO QM3): 1 = no indexer: workgroups 18..22 (the indexer key path) do nothing and
-// the cache has no pooled / ring planes.
+// qwen35moe (TODO QM3): 1 = no indexer: workgroups past the kv heads (the indexer key path) do
+// nothing and the cache has no pooled / ring planes.
 layout(constant_id = 3) const uint NO_IDX = 0;
+// qwen35 dense (TODO AR2): the head counts and the projection strides. The defaults are the
+// `qwen35moe` / `qwen4exp` shapes (16 q + 2 kv heads, qf 8192, q 4096, kf / vf 512).
+layout(constant_id = 4) const uint NQ = 16;
+layout(constant_id = 5) const uint NKV = 2;
+layout(constant_id = 6) const uint QFS = 8192;
+layout(constant_id = 7) const uint QS = 4096;
+layout(constant_id = 8) const uint KVS = 512;
+// qwen35 dense (TODO AR2): the roped dimension count (32 for AREX-2's sections [11, 11, 10, 0],
+// 64 for the defaults). norm_rope rotates the pairs (m, m + NROT/2) of the first NROT dims.
+layout(constant_id = 9) const uint NROT = 64;
 void rope_at(uint cell) {
     if (MROPE != 0u) rope_table3(uvec3(p.mpos.v[4u * cell], p.mpos.v[4u * cell + 1u], p.mpos.v[4u * cell + 2u]), p.rope_scale);
     else rope_table(cell, p.rope_scale);
@@ -103,8 +113,8 @@ float norm_rope(float x, float gamma, uint n, uint i) {
     xs[i] = y;
     barrier();
     float r = y;
-    if (i < 32u) r = y * rope_c[i] - xs[i + 32u] * rope_s[i];
-    else if (i < 64u) r = xs[i - 32u] * rope_s[i - 32u] + y * rope_c[i - 32u];
+    if (i < NROT / 2u) r = y * rope_c[i] - xs[i + NROT / 2u] * rope_s[i];
+    else if (i < NROT) r = xs[i - NROT / 2u] * rope_s[i - NROT / 2u] + y * rope_c[i - NROT / 2u];
     barrier();
     return r;
 }
@@ -112,7 +122,7 @@ float norm_rope(float x, float gamma, uint n, uint i) {
 void main() {
     uint g = gl_WorkGroupID.x, col = gl_WorkGroupID.y;
     uint i = gl_LocalInvocationIndex;
-    if (NO_IDX != 0u && g >= 18u) return;
+    if (NO_IDX != 0u && g >= NQ + NKV) return;
     uint pos0 = p.step.v[0];
     // The marker alone is not proof: prefill's step buffer aliases word 13 with a token id
     // (and its round slots are 16 B apart), so the tree also requires its scratch slot.
@@ -130,15 +140,15 @@ void main() {
     // and a chunked prefill (more columns, word 13 = 0) never reads them.
     uint pos = pos0 + col;
     if (tree != 0u && col < 4u) pos = pos0 + p.step.v[14u + col];
-    if (g < 16u) {
+    if (g < NQ) {
         rope_at(pos);
-        float y = norm_rope(p.qf.v[8192u * col + 512u * g + i], p.qn.v[i], 256u, i);
-        p.q.v[4096u * col + 256u * g + i] = y;
-    } else if (g < 18u) {
-        uint j = g - 16u;
+        float y = norm_rope(p.qf.v[QFS * col + 512u * g + i], p.qn.v[i], 256u, i);
+        p.q.v[QS * col + 256u * g + i] = y;
+    } else if (g < NQ + NKV) {
+        uint j = g - NQ;
         rope_at(pos);
-        float y = norm_rope(p.kf.v[512u * col + 256u * j + i], p.kn.v[i], 256u, i);
-        float v = p.vf.v[512u * col + 256u * j + i];
+        float y = norm_rope(p.kf.v[KVS * col + 256u * j + i], p.kn.v[i], 256u, i);
+        float v = p.vf.v[KVS * col + 256u * j + i];
         // TODO R3: the alt (column 2) sits at d1's position — its K/V goes to the scratch slot;
         // cell pos0+1 belongs to d1 until a [0, 2] commit fixes the cell up (workgroup 23).
         // f16 scratch: K plane at element 0, V plane at element 512 (byte 1024); Q8_0: 272 B each.
@@ -155,13 +165,13 @@ void main() {
         }
         uint wp = HOT != 0u ? pos % HOT : pos;
         if (KVQ8 == 0u) {
-            uint o = (wp * 2u + j) * 256u + i;
+            uint o = (wp * NKV + j) * 256u + i;
             p.kc.v[o] = float16_t(y);
             p.vc.v[o] = float16_t(v);
         } else {
             // Q8_0 (ggml's quantize_row_q8_0, one block of 32 values = one wave): d = amax / 127,
             // q = roundf(x / d), d stored as f16. Cell layout per kv head: f16 d[8] | i8 q[256] (272 B).
-            uint64_t cell = uint64_t(wp * 2u + j) * 272ul;
+            uint64_t cell = uint64_t(wp * NKV + j) * 272ul;
             put_q8(uint64_t(p.kc) + cell, i, y);
             put_q8(uint64_t(p.vc) + cell, i, v);
         }

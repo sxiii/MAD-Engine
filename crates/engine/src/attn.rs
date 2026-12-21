@@ -194,6 +194,9 @@ pub struct AttnW {
 
 impl AttnW {
     pub fn from_weights(w: &DeviceWeights, il: usize) -> AttnW {
+        if w.q35d {
+            return AttnW::from_q35d(w, il);
+        }
         if w.q35 {
             return AttnW::from_q35(w, il);
         }
@@ -248,6 +251,8 @@ pub struct AttnCache {
     pub ctx: u32,
     pub base: u64,
     pub q8: bool,
+    /// KV heads per cell (2 for `qwen4exp` / `qwen35moe`, 4 for the `qwen35` dense path, TODO AR2).
+    pub nkv: u32,
     /// Cells per plane on the card: `ctx`, or the ring's size.
     pub hot: u32,
     /// Device address of the host block of a tiered cache; 0 otherwise.
@@ -260,22 +265,45 @@ pub struct AttnCache {
 
 mod room;
 pub use room::{HOT_MIN, kv_hot, score_win, seq_room, seq_slots};
+mod scratch;
+pub use scratch::{AttnScratch, TKV_LAYER_BYTES};
 
 /// Fixed decode lookahead in cells. Prefill extends it to cover the whole chunk.
 pub const HOT_AHEAD: u32 = 2048;
 
 impl AttnCache {
-    /// Bytes of one K or V plane cell.
+    /// Bytes of one K or V plane cell at the two-kv-head shape of `qwen4exp` / `qwen35moe`.
     pub fn cell_bytes(q8: bool) -> u64 {
-        if q8 { 544 } else { 1024 }
+        Self::cell_bytes_n(q8, 2)
+    }
+    /// Bytes of one K or V plane cell at `nkv` kv heads (the `qwen35` dense path runs 4, TODO AR2).
+    pub fn cell_bytes_n(q8: bool, nkv: u32) -> u64 {
+        if q8 {
+            272 * nkv as u64
+        } else {
+            512 * nkv as u64
+        }
+    }
+    /// [`AttnCache::cell_bytes_n`] at this cache's head count.
+    pub fn cell(&self) -> u64 {
+        Self::cell_bytes_n(self.q8, self.nkv)
     }
     pub fn bytes(ctx: u32, q8: bool) -> u64 {
+        Self::bytes_n(ctx, q8, 2)
+    }
+    /// Bytes of an untiered cache at `nkv` kv heads (no pooled / ring planes: the dense path of
+    /// `qwen35moe` / `qwen35` has no indexer, but the planes stay behind them for [`AttnCache::ring`]).
+    pub fn bytes_n(ctx: u32, q8: bool, nkv: u32) -> u64 {
         let c = ctx as u64;
-        2 * c * Self::cell_bytes(q8) + (c / 4) * 128 * 2 + 8 * 128 * 2
+        2 * c * Self::cell_bytes_n(q8, nkv) + (c / 4) * 128 * 2 + 8 * 128 * 2
     }
     /// Card bytes of a cache whose planes hold `hot` cells (`hot == ctx`: [`AttnCache::bytes`]).
     pub fn bytes_hot(ctx: u32, q8: bool, hot: u32) -> u64 {
-        2 * hot as u64 * Self::cell_bytes(q8) + (ctx as u64 / 4) * 128 * 2 + 8 * 128 * 2
+        Self::bytes_hot_n(ctx, q8, hot, 2)
+    }
+    /// [`AttnCache::bytes_hot`] at `nkv` kv heads.
+    pub fn bytes_hot_n(ctx: u32, q8: bool, hot: u32, nkv: u32) -> u64 {
+        2 * hot as u64 * Self::cell_bytes_n(q8, nkv) + (ctx as u64 / 4) * 128 * 2 + 8 * 128 * 2
     }
     /// Host bytes of a tiered cache: both planes whole.
     pub fn host_bytes(ctx: u32, q8: bool) -> u64 {
@@ -287,6 +315,7 @@ impl AttnCache {
             ctx,
             base,
             q8,
+            nkv: 2,
             hot: ctx,
             host: 0,
             slots: 0,
@@ -304,7 +333,7 @@ impl AttnCache {
         self.base
     }
     pub fn v(&self) -> u64 {
-        self.base + self.hot as u64 * Self::cell_bytes(self.q8)
+        self.base + self.hot as u64 * self.cell()
     }
     /// Host K plane of a tiered cache (0 otherwise).
     pub fn hk(&self) -> u64 {
@@ -313,79 +342,15 @@ impl AttnCache {
     /// Host V plane of a tiered cache (0 otherwise).
     pub fn hv(&self) -> u64 {
         if self.tiered() {
-            self.host + self.ctx as u64 * Self::cell_bytes(self.q8)
+            self.host + self.ctx as u64 * self.cell()
         } else {
             0
         }
     }
     pub fn pooled(&self) -> u64 {
-        self.base + self.hot as u64 * 2 * Self::cell_bytes(self.q8)
+        self.base + self.hot as u64 * 2 * self.cell()
     }
     pub fn ring(&self) -> u64 {
         self.pooled() + (self.ctx as u64 / 4) * 256
-    }
-}
-
-/// Scratch for one attention evaluation (device addresses, 16-byte aligned). For a window of `cols`
-/// columns every buffer holds `cols` copies back to back.
-#[derive(Clone, Copy, Debug)]
-pub struct AttnScratch {
-    /// f32[8192] q | gate projections
-    pub qf: u64,
-    /// f32[512]
-    pub kf: u64,
-    /// f32[512]
-    pub vf: u64,
-    /// f32[128]
-    pub ikf: u64,
-    /// f32[512]
-    pub iqf: u64,
-    /// f32[4096] normed, roped queries
-    pub q: u64,
-    /// f32[512] normed, roped indexer queries
-    pub iq: u64,
-    /// f32[ctx / 4] block scores
-    pub score: u64,
-    /// u32[512] selected blocks, then u32 count at `sel + 2048`
-    pub sel: u64,
-    /// f32[16 × N_CHUNKS × 258] attention partials
-    pub part: u64,
-    /// f32[4096] gated attention output
-    pub o: u64,
-    /// The tree's scratch: one [`TKV_LAYER_BYTES`]-sized region PER attention layer — every layer's
-    /// column 2 stashes here, and on a shared slot each layer would clobber the previous one's
-    /// before the `[0, 2]` fix-up reads it (r3: all layers' cells then held the last layer's K/V).
-    /// The recorders take the layer's base (`tkv + layer index * TKV_LAYER_BYTES`) as their `tkv`
-    /// argument. Each region holds two 4 KiB slots picked by [`STEP_WIN_SLOT`]: per slot the K/V
-    /// planes, the alt's pooled block at 2048, the alt's raw key at 3072. The two slots keep the
-    /// `[0, 2]` fix-up's read of the previous window's alt K/V apart from the new window's column 2
-    /// write. See `kernels/attn_prep.comp`.
-    pub tkv: u64,
-}
-
-/// One attention layer's tree-stash region (two 4 KiB parity slots): see [`AttnScratch::tkv`].
-pub const TKV_LAYER_BYTES: u64 = 8192;
-
-impl AttnScratch {
-    /// Sizes in the field order above, for a cache of `ctx` cells. The tree-stash entry is ONE
-    /// layer's region; the builder scales it by the number of attention layers.
-    pub fn bytes(ctx: u32) -> [u64; 12] {
-        [
-            8192 * 4,
-            512 * 4,
-            512 * 4,
-            128 * 4,
-            512 * 4,
-            4096 * 4,
-            512 * 4,
-            (ctx as u64 / 4) * 4,
-            TOP_BLOCKS as u64 * 4 + 16,
-            16 * N_CHUNKS as u64 * PART_FLOATS * 4,
-            4096 * 4,
-            8192,
-        ]
-    }
-    pub fn nsel(&self) -> u64 {
-        self.sel + TOP_BLOCKS as u64 * 4
     }
 }

@@ -6,6 +6,9 @@
 // constants (the residual is 8192 wide, the sublayer output 2048).
 #include "common.glsl"
 layout(local_size_x = 256) in;
+// Values per thread (= live width / 256): 8 for `qwen35moe` (2048), 20 for the `qwen35` dense
+// path (5120, TODO AR2).
+layout(constant_id = 0) const uint VPT = 8;
 layout(push_constant, scalar) uniform P {
     F32Buf a;      // f32[cols][sa], 2048 live per column: the running residual
     F32Buf b;      // f32[cols][sb], 2048 live per column: the sublayer output
@@ -20,7 +23,7 @@ void main() {
     uint ao = p.sa * gl_WorkGroupID.y;
     uint bo = p.sb * gl_WorkGroupID.y;
     uint yo = p.sy * gl_WorkGroupID.y;
-    [[unroll]] for (uint t = 0u; t < 8u; t++) {
+    [[unroll]] for (uint t = 0u; t < VPT; t++) {
         uint o = 256u * t + i;
         p.y.v[yo + o] = p.a.v[ao + o] + p.b.v[bo + o];
     }

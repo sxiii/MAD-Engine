@@ -2,6 +2,7 @@
 
 use super::*;
 mod pending;
+use super::scratch::Sizes;
 use crate::pending::Pending;
 
 impl<'g> Decoder<'g> {
@@ -28,9 +29,10 @@ impl<'g> Decoder<'g> {
             "ring of {hot} cells"
         );
         assert!(
-            !w.q35 || hot == ctx,
-            "qwen35moe: the dense path reads untiered caches only"
+            !w.q35 && !w.q35d || hot == ctx,
+            "qwen35: the dense path reads untiered caches only"
         );
+        let n_layer = if w.q35d { 64 } else { N_LAYER };
         let free = |b| gpu.free(b);
         let arena = |size| {
             gpu.arena(Heap::Device, size)
@@ -72,8 +74,8 @@ impl<'g> Decoder<'g> {
             mtp_in: gpu.kernel("mtp_in", kernels::MTP_IN, 32, &[])?,
             gather: gpu.kernel("gather_rows", kernels::GATHER_ROWS, 32, &[])?,
             nan: gpu.kernel("nan_check", kernels::NAN_CHECK, 32, &[])?,
-            plain: crate::plain::Plain::new(gpu)?,
-            dense: crate::dense::Dense::new(gpu)?,
+            plain: crate::plain::Plain::new(gpu, if w.q35d { 20 } else { 8 })?,
+            dense: crate::dense::Dense::new(gpu, w.q35d)?,
         };
         let k = Pending::new(k, |k| k.destroy(gpu));
         let mut step = Pending::new(gpu.buffer(Heap::Bar, STEP_BYTES)?, free);
@@ -87,18 +89,19 @@ impl<'g> Decoder<'g> {
 
         // the tree stash is per attention layer: every layer's column 2 writes its own region, or
         // each layer would clobber the previous one's before the [0, 2] fix-up reads it (r3).
-        let mut ab = super::attn_scratch_bytes(ctx);
-        if w.q35 {
-            // dense attention: the partials cover the whole context in ≤ 256 chunks
-            ab[9] = crate::dense::part_bytes(ctx);
-        }
-        let total = step_scratch(ab);
+        let sz = Sizes::of(w.q35 || w.q35d, w.q35d, ctx, n_layer);
+        let total = step_scratch(&sz);
         let mut scratch = arena(total)?;
         let mut a = |n: u64| scratch.alloc(n).map(|s| s.addr);
-        let (mut s, ple_win) = Scratch::layout(ab, true, &mut a)?;
+        let (mut s, ple_win) = Scratch::layout(&sz, true, &mut a)?;
 
-        let n_gdn = (0..N_LAYER).filter(|&i| !is_attn(i)).count() as u64;
-        let mut states = arena(n_gdn * GdnState::BYTES.next_multiple_of(256))?;
+        let geom = if w.q35d {
+            crate::gdn::GdnGeom::Q35D
+        } else {
+            crate::gdn::GdnGeom::Q35
+        };
+        let n_gdn = (0..n_layer).filter(|&i| !is_attn(i)).count() as u64;
+        let mut states = arena(n_gdn * geom.bytes().next_multiple_of(256))?;
         let buffers = || {
             Pending::new(Vec::new(), |v: Vec<Buffer>| {
                 v.into_iter().rev().for_each(free)
@@ -108,12 +111,14 @@ impl<'g> Decoder<'g> {
         let mut hosts = buffers();
         let mut slotbufs = buffers();
         // one cache: its block on the card and, tiered, its host block
+        let nkv = if w.q35d { 4 } else { 2 };
         let mut cache = |caches: &mut Vec<Buffer>| -> Result<AttnCache> {
-            let b = gpu.buffer(Heap::Device, AttnCache::bytes_hot(ctx, kv_q8, hot))?;
+            let b = gpu.buffer(Heap::Device, AttnCache::bytes_hot_n(ctx, kv_q8, hot, nkv))?;
             let mut c = AttnCache {
                 ctx,
                 base: b.addr,
                 q8: kv_q8,
+                nkv,
                 hot,
                 host: 0,
                 slots: kv_slots,
@@ -132,35 +137,42 @@ impl<'g> Decoder<'g> {
             }
             Ok(c)
         };
-        let mut layers = Vec::with_capacity(N_LAYER);
-        for il in 0..N_LAYER {
+        let mut layers = Vec::with_capacity(n_layer);
+        for il in 0..n_layer {
             let mixer = if is_attn(il) {
                 Mixer::Attn(AttnW::from_weights(w, il), cache(&mut caches)?)
             } else {
-                Mixer::Gdn(
-                    GdnW::from_weights(w, il),
-                    states.alloc(GdnState::BYTES)?.addr,
-                )
+                Mixer::Gdn(GdnW::from_weights(w, il), states.alloc(geom.bytes())?.addr)
             };
-            let (norm, post) = if w.q35 {
+            let (norm, post) = if w.q35 || w.q35d {
+                let d = if w.q35d { 5120 } else { 2048 };
                 (
-                    Self::q35_vec(w, &format!("blk.{il}.attn_norm.weight"), 2048),
-                    Self::q35_vec(w, &format!("blk.{il}.post_attention_norm.weight"), 2048),
+                    Self::q35_vec(w, &format!("blk.{il}.attn_norm.weight"), d),
+                    Self::q35_vec(w, &format!("blk.{il}.post_attention_norm.weight"), d),
                 )
             } else {
                 (0, 0)
+            };
+            let (moe, ffn) = if w.q35d {
+                (MoeW::absent(), crate::q35::DffnW::from_weights(w, il))
+            } else {
+                (
+                    MoeW::from_weights(w, &format!("blk.{il}")),
+                    crate::q35::DffnW::absent(),
+                )
             };
             layers.push(Layer {
                 hc_attn: MixerW::from_weights(w, &format!("blk.{il}.hc_attn")),
                 hc_ffn: MixerW::from_weights(w, &format!("blk.{il}.hc_ffn")),
                 mixer,
-                moe: MoeW::from_weights(w, &format!("blk.{il}")),
+                moe,
+                ffn,
                 norm,
                 post,
             });
         }
         let ple = PleW::from_weights(w);
-        let mtp = if w.q35 {
+        let mtp = if w.q35 || w.q35d {
             Self::mtp_absent(ctx)
         } else {
             let eh = w
@@ -192,7 +204,7 @@ impl<'g> Decoder<'g> {
         };
         // verify-window memory: every per-token buffer × MAX_COLS, plus the per-layer commit stores
         let mut total = 0u64;
-        Scratch::alloc(ctx, MAX_COLS as u64, &mut |n| {
+        Scratch::alloc(&sz, MAX_COLS as u64, &mut |n| {
             total += n.next_multiple_of(256);
             Ok(0)
         })?;
@@ -202,7 +214,7 @@ impl<'g> Decoder<'g> {
             .sum();
         total += n_gdn * store_bytes + STORE_BYTES;
         let mut wscratch = arena(total)?;
-        let ws = Scratch::alloc(ctx, MAX_COLS as u64, &mut |n| {
+        let ws = Scratch::alloc(&sz, MAX_COLS as u64, &mut |n| {
             wscratch.alloc(n).map(|s| s.addr)
         })?;
         // TODO R3: the tree scratch must be ONE arena. The tree windows stash their column-2 K/V
@@ -213,8 +225,8 @@ impl<'g> Decoder<'g> {
         // per-layer, double-buffered slots the `STEP_WIN_SLOT` parity indexes. The per-layer
         // offset is added by the recorders (`decode/window.rs`, `decode/step.rs`).
         s.attn.tkv = ws.attn.tkv;
-        let mut gdn_stores = Vec::with_capacity(N_LAYER);
-        for il in 0..N_LAYER {
+        let mut gdn_stores = Vec::with_capacity(n_layer);
+        for il in 0..n_layer {
             gdn_stores.push(if is_attn(il) {
                 None
             } else {
@@ -305,8 +317,10 @@ impl<'g> Decoder<'g> {
             pair_idle: Vec::new(),
             step_first: None,
             q35: w.q35,
-            out_norm: if w.q35 {
-                Self::q35_vec(w, "output_norm.weight", 2048)
+            q35d: w.q35d,
+            n_layer,
+            out_norm: if w.q35 || w.q35d {
+                Self::q35_vec(w, "output_norm.weight", if w.q35d { 5120 } else { 2048 })
             } else {
                 0
             },
@@ -315,21 +329,22 @@ impl<'g> Decoder<'g> {
     }
 }
 
-fn step_scratch(ab: impl IntoIterator<Item = u64>) -> u64 {
+fn step_scratch(sz: &Sizes) -> u64 {
     let mut sizes: Vec<u64> = Vec::new();
     sizes.extend(HcFusedScratch::BYTES);
-    sizes.extend(GdnScratch::BYTES);
-    sizes.extend(ab);
+    sizes.extend(sz.gdn);
+    sizes.extend(sz.ab);
     sizes.extend(MoeScratch::BYTES);
+    sizes.extend(sz.ffn);
     sizes.extend([
         8192 * 4,
         8192 * 4,
-        2048 * 4,
+        sz.d,
         16,
         16,
-        2048 * 4,
-        8192 * 4,
-        2048 * 4,
+        sz.d,
+        PleScratch::BYTES[0],
+        PleScratch::BYTES[1],
         N_VOCAB as u64 * 4,
         cand_bytes(N_VOCAB),
         WIN_BYTES,
@@ -364,8 +379,10 @@ pub fn text_buffers(ctx: u32, hot: u32, q8: bool, seqs: usize) -> Result<u64> {
             .map(|b| b.next_multiple_of(256))
             .sum::<u64>();
     }
-    let mut total = STEP_BYTES + step_scratch(attn_scratch_bytes(ctx)) + seats * seat;
-    Scratch::alloc(ctx, MAX_COLS as u64, &mut |size| {
+    let mut total =
+        STEP_BYTES + step_scratch(&Sizes::of(false, false, ctx, N_LAYER)) + seats * seat;
+    let sz = Sizes::of(false, false, ctx, N_LAYER);
+    Scratch::alloc(&sz, MAX_COLS as u64, &mut |size| {
         total += size.next_multiple_of(256);
         Ok(0)
     })?;

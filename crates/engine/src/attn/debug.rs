@@ -42,7 +42,7 @@ fn attn3_vs_reference() {
     let (dw, _) = crate::weights::load(&g, &w.model, 1 << 30).unwrap();
     let aw = AttnW::from_q35(&dw, 3);
     let ak = AttnKernels::new(&g).unwrap();
-    let dk = Dense::new(&g).unwrap();
+    let dk = Dense::new(&g, false).unwrap();
     let mv = MatVec::new(&g).unwrap();
     let bar = |n: u64| -> gpu::Buffer {
         let b = g.buffer(Heap::Bar, n * 4).unwrap();

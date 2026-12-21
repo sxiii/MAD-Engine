@@ -1,0 +1,37 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// Token embedding of the `qwen35` dense path (AREX-2, TODO AR2): e = dequant(token_embd[tok]),
+// IQ4_XS, 5120 values = 20 super-blocks of 256 (136 B each: f16 d; u16 scales_h; u8 scales_l[4];
+// u8 qs[128]). One workgroup per super-block of 256 threads, one value per thread; the same decode
+// as `inc/unit_iq4_xs.glsl` (y = d · (scale − 32) · KV[nibble]). res[col][5120] holds the row (the
+// residual buffers stay 8192 wide, one stream — the dense path has no PLE history). tok = step
+// word 1 (+ column).
+#include "common.glsl"
+layout(local_size_x = 256) in;
+layout(push_constant, scalar) uniform P {
+    U32Buf step;   // u32[1] = token id
+    U8Buf emb;     // token_embd, 2720 B per row (20 × 136)
+    F32Buf res;    // out f32[cols][8192], the first 5120 of every column live
+    uint rows;     // number of embedding rows (token bound)
+} p;
+const float KV[16] = float[16](-127., -104., -83., -65., -49., -35., -22., -10.,
+                               1., 13., 25., 38., 53., 69., 89., 113.);
+layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer W32 { uint v[]; };
+void main() {
+    uint col = gl_WorkGroupID.y;
+    // fault guard: an out-of-range id decodes row 0, never OOB (as in `embed.comp`)
+    uint tok = p.step.v[1u + col] < p.rows ? p.step.v[1u + col] : 0u;
+    uint sb = gl_WorkGroupID.x, j = gl_LocalInvocationIndex;
+    W32 w = W32(uint64_t(p.emb) + uint64_t(tok) * 2720ul + uint64_t(sb) * 136ul);
+    uint h = w.v[0], sl = w.v[1];
+    // value j of the block: sub-block ib, the 8-wide group j0, and the nibble's place in it
+    uint ib = j >> 5, j0 = j & 8u, g8 = j & 15u;
+    uint qi = (8u + 16u * ib + j0 + (g8 & 4u)) >> 2;
+    uint byte = w.v[qi];
+    uint n = g8 & 3u;
+    uint q = (byte >> (4u * n + ((g8 & 8u) != 0u ? 4u : 0u))) & 15u;
+    // the 5-bit scale: the low nibble from the byte pair, the top two bits from the header word
+    uint ls = ((sl >> (8u * (ib >> 1) + 4u * (ib & 1u))) & 15u) | (((h >> (16u + 2u * ib)) & 3u) << 4);
+    precise float dl = unpackHalf2x16(h).x * float(int(ls) - 32);
+    p.res.v[8192u * col + sb * 256u + j] = dl * KV[q];
+}

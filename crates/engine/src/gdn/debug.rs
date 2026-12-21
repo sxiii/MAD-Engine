@@ -111,6 +111,7 @@ fn gdn0_vs_reference() {
             win: GdnState::win(state.addr),
             out: s.qkv,
             eps: w.cfg.rms_eps,
+            stride: 8192,
             pad: 0,
         },
     );
@@ -125,6 +126,8 @@ fn gdn0_vs_reference() {
             dt_bias: gw.dt_bias,
             a: gw.a,
             o: s.o,
+            rank: 32,
+            pad: 0,
         },
     );
     r.barrier();

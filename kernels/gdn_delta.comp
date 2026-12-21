@@ -16,11 +16,13 @@ layout(push_constant, scalar) uniform P {
     F32Buf dt_bias;// f32[32]
     F32Buf a;      // f32[32]
     F32Buf o;      // f32[4096]
+    uint rank;     // alpha logits at ba[rank + j] (32 or 48, TODO AR2)
+    uint pad;
 } p;
 void main() {
     uint j = gl_WorkGroupID.y, h = j % 16u, lane = gl_SubgroupInvocationID;
     float beta = 1.0 / (1.0 + exp(-p.ba.v[j]));
-    precise float sx = p.ba.v[32u + j] + p.dt_bias.v[j];
+    precise float sx = p.ba.v[p.rank + j] + p.dt_bias.v[j];
     precise float sp = sx > 20.0 ? sx : log(1.0 + exp(sx));
     float decay = exp(sp * p.a.v[j]);
     vec4 q = p.qkv.v[h * 32u + lane];

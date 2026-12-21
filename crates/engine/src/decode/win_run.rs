@@ -40,7 +40,10 @@ impl<'g> Decoder<'g> {
         params: Option<&[SampleParams]>,
         tree: bool,
     ) -> Result<Option<gpu::Timings>> {
-        assert!(!self.q35, "qwen35moe: no verify window (TODO QM3)");
+        assert!(
+            !self.q35 && !self.q35d,
+            "qwen35: no verify window (TODO QM3 / AR2)"
+        );
         // TODO R3: the tree needs the shipping attention forms — the XP variants are chain-only.
         assert!(
             !tree || !(self.k.attn.xp || self.k.attn.xp_sparse),

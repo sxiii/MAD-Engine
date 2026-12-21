@@ -13,21 +13,22 @@ layout(push_constant, scalar) uniform P {
     F32Buf win;   // f32[3 × 8192] conv window, time-major, oldest first (updated in place)
     F32Buf outv;  // f32[8192] q (normed) | k (normed) | v
     float eps;
+    uint stride;  // floats between the window's rows (= channel count: 8192 or 10240)
     uint pad;
 } p;
 shared float part[4];
 #include "ordered_sum.glsl"
 void main() {
     uint c = gl_GlobalInvocationID.x;
-    float h0 = p.win.v[c], h1 = p.win.v[8192u + c], h2 = p.win.v[16384u + c], x = p.qkv.v[c];
+    float h0 = p.win.v[c], h1 = p.win.v[p.stride + c], h2 = p.win.v[2u * p.stride + c], x = p.qkv.v[c];
     float y = 0.0;
     y += p.w.v[4u * c] * h0;
     y += p.w.v[4u * c + 1u] * h1;
     y += p.w.v[4u * c + 2u] * h2;
     y += p.w.v[4u * c + 3u] * x;
     p.win.v[c] = h1;
-    p.win.v[8192u + c] = h2;
-    p.win.v[16384u + c] = x;
+    p.win.v[p.stride + c] = h2;
+    p.win.v[2u * p.stride + c] = x;
     float u = y / (1.0 + exp(-y));
     if (gl_WorkGroupID.x < 32u) { // uniform per workgroup
         float ss = subgroupAdd(u * u);

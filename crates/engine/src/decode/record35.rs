@@ -28,6 +28,8 @@ impl<'g> Decoder<'g> {
         let (k, s) = (&self.k, &self.s);
         let step = self.step.addr;
         let base = self.scratch.buffer.addr;
+        // the hidden width: 5120 on the `qwen35` dense path (TODO AR2), 2048 on `qwen35moe`
+        let d = if self.q35d { 5120 } else { 2048 };
         let mut sec: Vec<(&'static str, usize)> = Vec::new();
         let mut r: Recorder<'g> = if self.span && !self.timed {
             self.gpu.record_span()?
@@ -79,11 +81,49 @@ impl<'g> Decoder<'g> {
             k.plain
                 .record_norm(&mut r, s.res[cur], l.post, s.mixed, self.eps);
             r.barrier();
-            mark!("MoE");
-            let (routed, shared) = (on("moe") && on("routed"), on("moe") && on("shared"));
-            k.moe.record_parts(
-                &mut r, &k.mv, &l.moe, &s.moe, s.mixed, s.out, 1, routed, shared,
-            );
+            if self.q35d {
+                // the dense SwiGLU FFN (TODO AR2): gate / up at 17408 rows, SwiGLU, down at 5120
+                mark!("FFN");
+                let f = &l.ffn;
+                let (g, u, h) = (s.ffn[0], s.ffn[1], s.ffn[2]);
+                k.mv.record(
+                    &mut r,
+                    f.gate.ty,
+                    f.gate.addr,
+                    5120,
+                    f.gate.rb,
+                    17_408,
+                    s.mixed,
+                    g,
+                );
+                k.mv.record(
+                    &mut r, f.up.ty, f.up.addr, 5120, f.up.rb, 17_408, s.mixed, u,
+                );
+                r.barrier();
+                k.moe.swiglu(&mut r, g, u, h, 17_408);
+                r.barrier();
+                k.mv.record(
+                    &mut r,
+                    f.down.ty,
+                    f.down.addr,
+                    17_408,
+                    f.down.rb,
+                    5120,
+                    h,
+                    s.out,
+                );
+                if let Some(lo) = &f.down_lora {
+                    k.moe
+                        .lora
+                        .dense_mat(&mut r, lo, h, s.out, 17_408, 5120, 1, 17_408, 5120);
+                }
+            } else {
+                mark!("MoE");
+                let (routed, shared) = (on("moe") && on("routed"), on("moe") && on("shared"));
+                k.moe.record_parts(
+                    &mut r, &k.mv, &l.moe, &s.moe, s.mixed, s.out, 1, routed, shared,
+                );
+            }
             r.barrier();
             k.plain
                 .record_add(&mut r, s.res[cur], s.out, s.res[1 - cur]);
@@ -111,7 +151,7 @@ impl<'g> Decoder<'g> {
                 &mut r,
                 self.head.ty,
                 self.head.w,
-                2048,
+                d as u64,
                 self.head.rb,
                 N_VOCAB,
                 s.mixed,

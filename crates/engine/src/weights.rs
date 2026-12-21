@@ -44,10 +44,11 @@ pub struct DeviceWeights {
     index: HashMap<String, usize>,
     /// `adapter.lora.alpha` of the LoRA adapter merged in ([`load_adapter`]); 0 = no adapter.
     pub lora_alpha: f32,
-    /// The file is `qwen35moe` (Qwen3.6-35B-A3B, TODO QM3): the weight views read the separate
-    /// GDN qkv / gate / alpha / beta tensors, the attention layers have no indexer and the model
-    /// has no hyper-connections, no PLE and no MTP block.
+    /// The file is `qwen35moe` (Qwen3.6-35B-A3B, TODO QM3): the plain path — separate GDN tensors,
+    /// no indexer, no hyper-connections, no PLE, no MTP block.
     pub q35: bool,
+    /// The file is `qwen35` dense (AREX-2 27B, TODO AR2): the plain `q35` path, wider geometry.
+    pub q35d: bool,
     _warm: Option<gguf::Prefetch>,
 }
 
@@ -140,11 +141,9 @@ pub(crate) fn upload_plan(
         .map(|(i, t)| (t.name.clone(), i))
         .collect();
     // the arch discriminator of the whole engine path: every `from_weights` consults it
-    let q35 = model
-        .kv_str("general.architecture")
-        .is_ok_and(|s| s == "qwen35moe");
-    // Fault attribution: note every tensor's device range in the gpu allocation registry, so
-    // check_fault's dump names the tensor a page fault landed next to (or inside).
+    let arch = model.kv_str("general.architecture").unwrap_or_default();
+    let (q35, q35d) = (arch == "qwen35moe", arch == "qwen35");
+    // Fault attribution: note every tensor's device range in the gpu allocation registry (check_fault's dump names them).
     for t in &tensors {
         gpu.note_alloc(t.addr, t.bytes, t.heap, &t.name);
     }
@@ -163,6 +162,7 @@ pub(crate) fn upload_plan(
             index,
             lora_alpha: 0.0,
             q35,
+            q35d,
             _warm: warm,
         },
         report,

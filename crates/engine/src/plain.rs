@@ -36,19 +36,27 @@ unsafe impl Args for AddArgs {}
 pub struct Plain {
     norm: Kernel,
     add: Kernel,
+    /// Live residual width per column (`VPT × 256`): 2048 or 5120 (TODO AR2).
+    vpt: u32,
 }
 
 impl Plain {
-    pub fn new(gpu: &Gpu) -> Result<Plain> {
+    /// `vpt`: values per thread of the 256-thread workgroups — 8 for `qwen35moe` (2048 live), 20
+    /// for the `qwen35` dense path (5120 live, TODO AR2).
+    pub fn new(gpu: &Gpu, vpt: u32) -> Result<Plain> {
+        assert!(matches!(vpt, 8 | 20), "values per thread {vpt}");
+        let spec = [vpt];
         Ok(Plain {
-            norm: gpu.kernel("res_norm", kernels::RES_NORM, 32, &[])?,
-            add: gpu.kernel("res_add", kernels::RES_ADD, 32, &[])?,
+            norm: gpu.kernel("res_norm", kernels::RES_NORM, 32, &spec)?,
+            add: gpu.kernel("res_add", kernels::RES_ADD, 32, &spec)?,
+            vpt,
         })
     }
 
-    /// `y` [2048] = rms_norm(`x` [2048]) · `gamma`. Ends with the `y` write.
+    /// `y` [`vpt · 256`] = rms_norm(`x`) · `gamma`. Ends with the `y` write.
     pub fn record_norm(&self, r: &mut Recorder<'_>, x: u64, gamma: u64, y: u64, eps: f32) {
-        self.record_norm_cols(r, x, gamma, y, 2048, 2048, eps, 1);
+        let n = self.vpt * 256;
+        self.record_norm_cols(r, x, gamma, y, n, n, eps, 1);
     }
 
     /// `y` [cols][2048] = rms_norm(`x` [cols][`sx`]) · `gamma` (a prefill chunk, TODO QM3): the 2048
@@ -82,7 +90,8 @@ impl Plain {
 
     /// `y` [2048] = `a` [2048] + `b` [2048]. Ends with the `y` write.
     pub fn record_add(&self, r: &mut Recorder<'_>, a: u64, b: u64, y: u64) {
-        self.record_add_cols(r, a, b, y, 2048, 2048, 2048, 1);
+        let n = self.vpt * 256;
+        self.record_add_cols(r, a, b, y, n, n, n, 1);
     }
 
     /// [`Plain::record_add`] for `cols` columns with their own strides (a prefill chunk, TODO QM3).

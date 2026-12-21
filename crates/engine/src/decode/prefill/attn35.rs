@@ -116,7 +116,6 @@ impl<'g> Decoder<'g> {
             let cols = att_round().min(nr - b * att_round());
             self.k.dense.record_round(
                 r,
-                &self.k.attn,
                 cache,
                 s.q + c0 * 4096 * 4,
                 s.qf + c0 * 8192 * 4,

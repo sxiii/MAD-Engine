@@ -15,6 +15,13 @@
 #extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
 // 0: K/V cache in F16 [cell][2][256]; 1: Q8_0 cells {f16 d[8]; i8 q[256]} per kv head
 layout(constant_id = 0) const uint KVQ8 = 0;
+// qwen35 dense (TODO AR2): the kv head count and the q head count. The workgroup still runs the
+// 8-head-slot structure; the q heads per kv head are HPG = NQ / NKV (8:1 for the defaults, 6:1 for
+// the `qwen35` dense path) and slots at or past HPG compute garbage and skip their partial write.
+// Partials stay laid out by q head (`col * NQ + HPG j + hh`), the layout attn_combine reads.
+layout(constant_id = 1) const uint NKV = 2;
+layout(constant_id = 2) const uint NQ = 16;
+const uint HPG = NQ / NKV;
 layout(local_size_x = 64) in;
 layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer W32 { uint v[]; };
 layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer QV4 { vec4 v[]; };
@@ -36,16 +43,16 @@ shared float el[64 * 8];   // e[cell][head] of the tile
 shared float sh_m[8];      // the tile's per-head max
 shared float sh_l[8];      // the tile's per-head exp sum
 void main() {
-    uint col = gl_WorkGroupID.y >> 1, j = gl_WorkGroupID.y & 1u, c = gl_WorkGroupID.x;
+    uint col = gl_WorkGroupID.y / NKV, j = gl_WorkGroupID.y % NKV, c = gl_WorkGroupID.x;
     uint w = gl_SubgroupID, l = gl_SubgroupInvocationID;
     uint pos = p.step.v[0] + col;
     uint n = pos + 1u;
     uint lo = c * p.span;
-    // partial of head hh: (col · 16 + 8 j + hh) · nch + c, 258 floats
-    uint pb = (col * 16u + 8u * j) * gl_NumWorkGroups.x + c;
+    // partial of head hh: (col · NQ + HPG j + hh) · nch + c, 258 floats
+    uint pb = (col * NQ + HPG * j) * gl_NumWorkGroups.x + c;
     if (lo >= n) {
         // empty chunk (uniform per workgroup): attn_combine skips m = -inf
-        if (w == 0u && l < 8u) {
+        if (w == 0u && l < HPG) {
             uint base = (pb + l * gl_NumWorkGroups.x) * 258u;
             p.part.v[base] = NINF;
             p.part.v[base + 1u] = 0.0;
@@ -61,7 +68,7 @@ void main() {
         l_run[k] = 0.0;
         [[unroll]] for (uint t = 0u; t < 8u; t++) acc[k][t] = 0.0;
     }
-    uint qo = 1024u * col + 512u * j;   // vec4 index of q[col][8 j][0]
+    uint qo = NQ * 64u * col + HPG * 64u * j;   // vec4 index of q[col][HPG j][0]
     for (uint b0 = lo; b0 < min(lo + p.span, n); b0 += 64u) {
         uint n_here = min(64u, n - b0);
         // ---- phase 1: lane = cell slot 32 w + l; scores of the 8 q heads
@@ -74,7 +81,7 @@ void main() {
             float s[8];
             [[unroll]] for (uint hh = 0u; hh < 8u; hh++) s[hh] = 0.0;
             if (KVQ8 != 0u) {
-                W32 kw = W32(p.kc + uint64_t(cc * 2u + j) * 272ul);
+                W32 kw = W32(p.kc + uint64_t(cc * NKV + j) * 272ul);
                 for (uint b = 0u; b < 8u; b++) {
                     vec2 dd = unpackHalf2x16(kw.v[b >> 1]);
                     float d = (b & 1u) == 0u ? dd.x : dd.y;
@@ -90,7 +97,7 @@ void main() {
                     [[unroll]] for (uint hh = 0u; hh < 8u; hh++) s[hh] += d * t[hh];
                 }
             } else {
-                W32 kw = W32(p.kc + uint64_t(cc * 2u + j) * 512ul);
+                W32 kw = W32(p.kc + uint64_t(cc * NKV + j) * 512ul);
                 for (uint b = 0u; b < 8u; b++) {
                     float t[8];
                     [[unroll]] for (uint hh = 0u; hh < 8u; hh++) t[hh] = 0.0;
@@ -132,7 +139,7 @@ void main() {
                 float x[8];
                 float d = 1.0;
                 if (KVQ8 != 0u) {
-                    W32 vw = W32(p.vc + uint64_t(cell * 2u + j) * 272ul);
+                    W32 vw = W32(p.vc + uint64_t(cell * NKV + j) * 272ul);
                     vec2 dd = unpackHalf2x16(vw.v[l >> 3]);
                     d = ((l >> 2) & 1u) == 0u ? dd.x : dd.y;
                     int a = int(vw.v[4u + 2u * l]), b = int(vw.v[5u + 2u * l]);
@@ -141,7 +148,7 @@ void main() {
                         x[4u + t] = float(bitfieldExtract(b, int(8u * t), 8));
                     }
                 } else {
-                    W32 vw = W32(p.vc + uint64_t(cell * 2u + j) * 512ul);
+                    W32 vw = W32(p.vc + uint64_t(cell * NKV + j) * 512ul);
                     [[unroll]] for (uint t = 0u; t < 4u; t++) {
                         vec2 v = unpackHalf2x16(vw.v[4u * l + t]);
                         x[2u * t] = v.x;
@@ -168,6 +175,7 @@ void main() {
         barrier();
     }
     [[unroll]] for (uint k = 0u; k < 4u; k++) {
+        if (4u * w + k >= HPG) continue;
         uint base = (pb + (4u * w + k) * gl_NumWorkGroups.x) * 258u;
         p.part.v[base] = m_run[k];
         p.part.v[base + 1u] = l_run[k];

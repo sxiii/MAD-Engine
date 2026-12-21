@@ -9,6 +9,11 @@
 // run in the same chunk order with the acc loads issued CB at a time.
 #include "common.glsl"
 layout(local_size_x = 256) in;
+// qwen35 dense (TODO AR2): the q head count and the qf / o strides per column. Defaults = the
+// `qwen35moe` / `qwen4exp` shapes (16 heads, qf 8192, o 4096).
+layout(constant_id = 0) const uint NQ = 16;
+layout(constant_id = 1) const uint QFS = 8192;
+layout(constant_id = 2) const uint QS = 4096;
 layout(push_constant, scalar) uniform P {
     F32Buf part;   // f32 [16][n_chunks][258]
     F32Buf qf;     // f32[8192] q | gate interleaved per head (gate of head h at 512h + 256)
@@ -23,7 +28,7 @@ shared float sh_mx[8];
 void main() {
     // verify window: grid y = column; part [col][16][nch][258], qf [col][8192], o [col][4096]
     uint h = gl_WorkGroupID.x, col = gl_WorkGroupID.y, i = gl_LocalInvocationIndex;
-    uint hc = col * 16u + h;
+    uint hc = col * NQ + h;
     uint base = hc * p.nch * 258u;
     float m = -1.0 / 0.0, l = 0.0;
     if (i < p.nch) {
@@ -55,6 +60,6 @@ void main() {
             sa += e * a[u];
         }
     }
-    float g = p.qf.v[8192u * col + 512u * h + 256u + i];
-    p.o.v[4096u * col + 256u * h + i] = sa / sl * (1.0 / (1.0 + exp(-g)));
+    float g = p.qf.v[QFS * col + 512u * h + 256u + i];
+    p.o.v[QS * col + 256u * h + i] = sa / sl * (1.0 / (1.0 + exp(-g)));
 }

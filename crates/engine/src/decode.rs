@@ -35,7 +35,7 @@ mod config;
 #[cfg(feature = "probe4")]
 mod score_step;
 mod scratch;
-use scratch::attn_scratch_bytes;
+use scratch::Scratch;
 mod seat;
 mod side;
 pub use ckpt::*;
@@ -92,6 +92,9 @@ struct Layer {
     hc_ffn: MixerW,
     mixer: Mixer,
     moe: MoeW,
+    /// The dense SwiGLU FFN of the `qwen35` dense path (AREX-2, TODO AR2); [`DffnW::absent`]
+    /// elsewhere (the MoE runs there).
+    ffn: crate::q35::DffnW,
     /// `qwen35moe` (TODO QM3): `attn_norm` / `post_attention_norm`, f32 [2048] each; 0 otherwise.
     norm: u64,
     post: u64,
@@ -143,28 +146,6 @@ struct GatherArgs {
     words: u32,
 }
 unsafe impl Args for GatherArgs {}
-
-#[derive(Clone, Copy)]
-struct Scratch {
-    hcf: HcFusedScratch,
-    gdn: GdnScratch,
-    attn: AttnScratch,
-    moe: MoeScratch,
-    /// f32[8192] × 2: the residual alternates between the two at every mixer.
-    res: [u64; 2],
-    mixed: u64,
-    /// f32[4] × 2: inject logits, alternating per mixer.
-    inj: [u64; 2],
-    out: u64,
-    ple: PleScratch,
-    logits: u64,
-    cand: u64,
-    /// MTP: f32[8192] × 2 residual, f32[4 × 4096] eh_proj input
-    m_res: [u64; 2],
-    m_cat: u64,
-    /// Scratch of the unfused mixer (`HC_PLAIN=1`, TODO K8).
-    hc: HcScratch,
-}
 
 /// Device addresses of the MTP block (`blk.40` + `nextn.*`) and its own attention cache.
 struct Mtp {
@@ -324,6 +305,12 @@ pub struct Decoder<'g> {
     /// The file is `qwen35moe` (TODO QM3): plain residual, no HC / PLE / indexer / MTP, dense
     /// attention, `silu` GDN gate; [`Decoder::record35`] records the step.
     q35: bool,
+    /// The file is `qwen35` dense (AREX-2, TODO AR2): the same path at 5120 hidden / 64 layers /
+    /// GDN inner 6144 / dense FFN 17408 / attention 24 / 4 × 256; [`Decoder::record35`] records
+    /// the step with the FFN instead of the MoE.
+    q35d: bool,
+    /// Trunk layers (40, or 64 on the `qwen35` dense path); [`Decoder::n_layer`].
+    n_layer: usize,
     /// f32 [2048] `output_norm`, the head's input norm on the `qwen35moe` path; 0 otherwise.
     out_norm: u64,
 }
@@ -354,6 +341,11 @@ impl<'g> Decoder<'g> {
     /// The device's [`gpu::HostClock`] (all submissions, not only this decoder's).
     pub fn gpu_clock(&self) -> gpu::HostClock {
         self.gpu.clock()
+    }
+
+    /// Trunk layers (40, or 64 on the `qwen35` dense path, TODO AR2).
+    pub fn n_layer(&self) -> usize {
+        self.n_layer
     }
 
     pub fn destroy(mut self) {

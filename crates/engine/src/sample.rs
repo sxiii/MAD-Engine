@@ -182,9 +182,11 @@ pub struct HeadW {
 impl HeadW {
     pub fn from_weights(w: &DeviceWeights) -> HeadW {
         let t = w.get("output.weight").expect("output.weight");
-        assert_eq!(t.dims, vec![2048, N_VOCAB as u64]);
+        // the `qwen35` dense path (AREX-2, TODO AR2) heads at 5120
+        let k = if w.q35d { 5120 } else { 2048 };
+        assert_eq!(t.dims, vec![k, N_VOCAB as u64]);
         HeadW {
-            mixer: if w.q35 {
+            mixer: if w.q35 || w.q35d {
                 MixerW::absent()
             } else {
                 MixerW::from_weights(w, "output_hc")

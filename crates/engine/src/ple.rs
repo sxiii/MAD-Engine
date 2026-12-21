@@ -117,7 +117,7 @@ pub struct PleW {
 
 impl PleW {
     pub fn from_weights(w: &DeviceWeights) -> PleW {
-        if w.q35 {
+        if w.q35 || w.q35d {
             return PleW::embed_only(w);
         }
         let t = |n: &str| w.get(n).unwrap_or_else(|| panic!("{n}"));
@@ -192,6 +192,8 @@ pub struct PleKernels {
     pub(crate) embed_aq8: Kernel,
     /// Qwen3.6 IQ4_XS file: token_embd is Q4_K (1152 B rows), embed.comp only decodes Q5_K.
     pub(crate) embed_q4k: Kernel,
+    /// The `qwen35` dense path (AREX-2, TODO AR2): IQ4_XS token_embd at 5120, one stream.
+    pub(crate) embed_iq4_xs: Kernel,
     pub(crate) mix: Kernel,
     pub(crate) mix_win: Kernel,
 }
@@ -203,6 +205,7 @@ impl PleKernels {
             embed_aq: gpu.kernel("embed_aq", kernels::EMBED_AQ, 32, &[4])?,
             embed_aq8: gpu.kernel("embed_aq", kernels::EMBED_AQ, 32, &[8])?,
             embed_q4k: gpu.kernel("embed_q4k", kernels::EMBED_Q4K, 32, &[])?,
+            embed_iq4_xs: gpu.kernel("embed_iq4_xs", kernels::EMBED_IQ4_XS, 32, &[])?,
             mix: gpu.kernel("ple_mix", kernels::PLE_MIX, 32, &[])?,
             mix_win: gpu.kernel("ple_mix_win", kernels::PLE_MIX_WIN, 32, &[])?,
         })
@@ -371,6 +374,8 @@ impl PleKernels {
         gpu.destroy_kernel(self.embed);
         gpu.destroy_kernel(self.embed_aq);
         gpu.destroy_kernel(self.embed_aq8);
+        gpu.destroy_kernel(self.embed_q4k);
+        gpu.destroy_kernel(self.embed_iq4_xs);
         gpu.destroy_kernel(self.mix);
         gpu.destroy_kernel(self.mix_win);
     }

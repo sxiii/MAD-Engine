@@ -27,6 +27,9 @@ pub(crate) struct ConvArgs {
     pub(crate) win: u64,
     pub(crate) out: u64,
     pub(crate) eps: f32,
+    /// Floats between the three rows of the conv window (= the channel count; the `qwen35` dense
+    /// path runs 10240 channels, `qwen35moe` 8192, TODO AR2).
+    pub(crate) stride: u32,
     pub(crate) pad: u32,
 }
 unsafe impl Args for ConvArgs {}
@@ -40,6 +43,10 @@ pub(crate) struct DeltaArgs {
     pub(crate) dt_bias: u64,
     pub(crate) a: u64,
     pub(crate) o: u64,
+    /// Rank of the decay: the alpha logits stand at `ba[rank + j]` (32 for `qwen35moe`, 48 for
+    /// the `qwen35` dense path, TODO AR2).
+    pub(crate) rank: u32,
+    pub(crate) pad: u32,
 }
 unsafe impl Args for DeltaArgs {}
 
@@ -176,6 +183,9 @@ pub struct GdnW {
     /// `qwen35moe` (TODO QM3): the qkv, the z gate, beta and alpha are separate tensors
     /// ([`GdnW::from_q35`]); the scratch layout the kernels read is the fused one either way.
     pub q35: bool,
+    /// `qwen35` dense (AREX-2, TODO AR2): the separate tensors of [`GdnW::from_q35`] at the wide
+    /// geometry (qkv 10240, z 6144, rank 48, out [6144, 5120]).
+    pub q35d: bool,
     /// 4096 × 2048 (`attn_gate`), 0 unless [`GdnW::q35`].
     pub z: u64,
     /// Bytes of one z row (AQ-aware).
@@ -200,6 +210,9 @@ impl GdnW {
             assert_eq!(t.ty, GgmlType::F32, "blk.{il}.{s}");
             t.addr
         };
+        if w.q35d {
+            return GdnW::from_q35d(w, il);
+        }
         if w.q35 {
             return GdnW::from_q35(w, il);
         }
@@ -222,6 +235,7 @@ impl GdnW {
             out_rb: out.bytes / out.dims[1],
             out_lora: crate::lora::dense(w, &format!("blk.{il}.ssm_out.weight"), 4096, 2048),
             q35: false,
+            q35d: false,
             z: 0,
             z_rb: 0,
             alpha: 0,
@@ -233,6 +247,52 @@ impl GdnW {
 /// Recurrent state of one GDN layer: `S` (f32 [32 × 128 × 128], `S[i + 128 r + 16384 j] = S_j[i][r]`)
 /// followed by the conv window (f32 [3 × 8192], time-major, oldest first). Zero = empty sequence.
 pub struct GdnState;
+
+/// The state / scratch geometry of a path's GDN: `qwen35moe` (the constants below) or the
+/// `qwen35` dense AREX-2 ([`GdnGeom::q35d`], TODO AR2) with its 48 value heads and 10240 conv
+/// channels. The kernels read the same layout at either size; the grids and strides differ.
+#[derive(Clone, Copy, Debug)]
+pub struct GdnGeom {
+    /// f32 values of `S` (`heads × 128 × 128`).
+    pub s_floats: u64,
+    /// f32 values of the conv window (`3 × channels`).
+    pub win_floats: u64,
+    /// Value heads (`inner / 128`).
+    pub heads: u32,
+    /// Conv channels (`2 · key_dim + inner`).
+    pub ch: u32,
+    /// GDN scratch bytes in [`GdnScratch`] field order.
+    pub scratch: [u64; 5],
+}
+
+impl GdnGeom {
+    /// The `qwen35moe` / `qwen4exp` geometry: rank 32, inner 4096, 8192 conv channels.
+    pub const Q35: GdnGeom = GdnGeom {
+        s_floats: 32 * 128 * 128,
+        win_floats: 3 * 8192,
+        heads: 32,
+        ch: 8192,
+        scratch: [12288 * 4, 64 * 4, 8192 * 4, 4096 * 4, 4096 * 4],
+    };
+
+    /// The `qwen35` dense geometry (AREX-2): rank 48, inner 6144, 10240 conv channels.
+    pub const Q35D: GdnGeom = GdnGeom {
+        s_floats: 48 * 128 * 128,
+        win_floats: 3 * 10_240,
+        heads: 48,
+        ch: 10_240,
+        scratch: [16_384 * 4, 96 * 4, 10_240 * 4, 6144 * 4, 6144 * 4],
+    };
+
+    pub fn bytes(self) -> u64 {
+        (self.s_floats + self.win_floats) * 4
+    }
+
+    /// Address of the conv window inside a state block at `base`.
+    pub fn win(self, base: u64) -> u64 {
+        base + self.s_floats * 4
+    }
+}
 
 impl GdnState {
     pub const S_FLOATS: u64 = 32 * 128 * 128;

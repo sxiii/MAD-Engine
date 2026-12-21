@@ -72,13 +72,13 @@ pub fn unit_weights(ty: GgmlType) -> u64 {
     }
 }
 
-/// Lanes per row: one lane per unit up to a full wave.
+/// Lanes per row: one lane per unit up to a full wave. The lanes cluster by xor-shuffles, so the
+/// count itself is a power of two; the units per row need not be (the AREX-2 `qwen35` dense shapes
+/// give 320 / 96 / 1088): the skeleton's loop stops at `units` and the lanes past it hold zeros.
 pub fn lanes_per_row(units: u32) -> u32 {
-    assert!(
-        units >= 4 && units.is_power_of_two(),
-        "units per row {units} must be a power of two ≥ 4"
-    );
-    units.min(32)
+    assert!(units >= 4, "units per row {units} must be ≥ 4");
+    // the largest power of two ≤ `units` (units itself when it is one), capped at a wave
+    (1u32 << (31 - units.leading_zeros())).min(32)
 }
 
 /// Lanes per row for a call: [`lanes_per_row`], except Q5_K (64-weight units) is capped at 16, which the

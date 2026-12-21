@@ -16,9 +16,15 @@ pub fn dense_chunks(ctx: u32) -> (u32, u32) {
     (nch, span as u32)
 }
 
+/// Bytes of the dense partial buffer `part` [nheads][nch][258] f32 at a context of `ctx` cells:
+/// 16 heads for `qwen35moe` / `qwen4exp`, 24 for the `qwen35` dense path (TODO AR2).
+pub fn part_bytes_n(ctx: u32, nheads: u32) -> u64 {
+    nheads as u64 * dense_chunks(ctx).0 as u64 * 258 * 4
+}
+
 /// Bytes of the dense partial buffer `part` [16][nch][258] f32 at a context of `ctx` cells.
 pub fn part_bytes(ctx: u32) -> u64 {
-    16 * dense_chunks(ctx).0 as u64 * 258 * 4
+    part_bytes_n(ctx, 16)
 }
 
 /// The [`dense_chunks`] split of a prefill round (TODO QM3): at most `N_CHUNKS_PF` partials per
@@ -57,20 +63,67 @@ pub struct Dense {
     pub(crate) prep: [Kernel; 2],
     /// `attn_dense`, `[F16 cache, Q8_0 cache]`.
     attn: [Kernel; 2],
+    /// `attn_combine` at the path's head count and strides (the `qwen35` dense path: 24 heads,
+    /// qf 12288, o 6144; TODO AR2).
+    combine: Kernel,
+    /// The `qwen35` dense geometry (AREX-2, TODO AR2): 24 q / 4 kv heads, hidden 5120.
+    q35d: bool,
 }
 
 impl Dense {
-    pub fn new(gpu: &Gpu) -> Result<Dense> {
+    pub fn new(gpu: &Gpu, q35d: bool) -> Result<Dense> {
+        // the `qwen35` dense spec values, in the constant-id order of each kernel (see
+        // kernels/attn_*.comp): NQ, NKV, QFS, QS, KVS for prep; NKV, NHH for attn_dense;
+        // NQ, QFS, QS for combine. `spec` maps them to ids 0.. in order.
+        let (prep_tail, attn_tail, comb_tail): (Vec<u32>, Vec<u32>, Vec<u32>) = if q35d {
+            (
+                vec![24, 4, 12_288, 6144, 1024, 32],
+                vec![4, 24],
+                vec![24, 12_288, 6144],
+            )
+        } else {
+            (Vec::new(), Vec::new(), Vec::new())
+        };
+        let spec =
+            |base: &[u32], tail: &[u32]| base.iter().chain(tail).copied().collect::<Vec<u32>>();
+        let prep = std::array::from_fn(|i| {
+            gpu.kernel(
+                "attn_prep",
+                kernels::ATTN_PREP,
+                32,
+                &spec(&[i as u32, 0, 0, 1], &prep_tail),
+            )
+            .expect("attn_prep pipeline")
+        });
+        let attn = std::array::from_fn(|i| {
+            gpu.kernel(
+                "attn_dense",
+                kernels::ATTN_DENSE,
+                32,
+                &spec(&[i as u32], &attn_tail),
+            )
+            .expect("attn_dense pipeline")
+        });
         Ok(Dense {
-            prep: [
-                gpu.kernel("attn_prep", kernels::ATTN_PREP, 32, &[0, 0, 0, 1])?,
-                gpu.kernel("attn_prep", kernels::ATTN_PREP, 32, &[1, 0, 0, 1])?,
-            ],
-            attn: [
-                gpu.kernel("attn_dense", kernels::ATTN_DENSE, 32, &[0])?,
-                gpu.kernel("attn_dense", kernels::ATTN_DENSE, 32, &[1])?,
-            ],
+            prep,
+            attn,
+            combine: gpu.kernel(
+                "attn_combine",
+                kernels::ATTN_COMBINE,
+                32,
+                &spec(&[], &comb_tail),
+            )?,
+            q35d,
         })
+    }
+
+    /// The path's widths: hidden, q / kv projection rows, kv head count, q head count.
+    fn widths(&self) -> (u32, u32, u32, u32, u32) {
+        if self.q35d {
+            (5120, 12_288, 1024, 4, 24)
+        } else {
+            (2048, 8192, 512, 2, 16)
+        }
     }
 
     pub fn destroy(self, gpu: &Gpu) {
@@ -99,28 +152,30 @@ impl Dense {
     ) {
         assert!(w.dense, "dense kernels on an indexer attention layer");
         assert_eq!(cache.spec_hot(), 0, "dense path: untiered cache");
+        let (d, qrows, kvrows, nkv, nq) = self.widths();
         let (nch, span) = dense_chunks(cache.ctx);
         let mut proj = |m: &crate::attn::Mat, rows: u32, y: u64| {
             mv.record_batch(
                 r,
                 m.ty,
                 m.addr,
-                2048,
+                d as u64,
                 m.rb,
                 rows,
                 x,
                 y,
-                &Batch::cols(1, 2048, rows),
+                &Batch::cols(1, d, rows),
             );
         };
-        proj(&w.q, 8192, s.qf);
-        proj(&w.k, 512, s.kf);
-        proj(&w.v, 512, s.vf);
+        proj(&w.q, qrows, s.qf);
+        proj(&w.k, kvrows, s.kf);
+        proj(&w.v, kvrows, s.vf);
         r.barrier();
-        let rope_scale = rope_base.powf(-2.0 / 64.0);
+        // the roped dims: 64 for `qwen4exp` / `qwen35moe`, 32 for AREX-2 (TODO AR2)
+        let rope_scale = rope_base.powf(-2.0 / if self.q35d { 32.0 } else { 64.0 });
         r.dispatch(
             &self.prep[cache.q8 as usize],
-            [23, 1, 1],
+            [nq + nkv, 1, 1],
             &PrepArgs {
                 step: step + STEP_POS,
                 qf: s.qf,
@@ -148,7 +203,7 @@ impl Dense {
         r.barrier();
         r.dispatch(
             &self.attn[cache.q8 as usize],
-            [nch, 2, 1],
+            [nch, nkv, 1],
             &DenseArgs {
                 step: step + STEP_POS,
                 q: s.q,
@@ -163,8 +218,8 @@ impl Dense {
         r.barrier();
         // the same merge as `attn_combine`, over the dense chunk count
         r.dispatch(
-            &ak.combine,
-            [16, 1, 1],
+            &self.combine,
+            [nq, 1, 1],
             &CombineArgs {
                 part: s.part,
                 qf: s.qf,
@@ -178,15 +233,16 @@ impl Dense {
             r,
             w.out.ty,
             w.out.addr,
-            4096,
+            (nq * 256) as u64,
             w.out.rb,
-            2048,
+            d,
             s.o,
             out,
-            &Batch::cols(1, 4096, 2048),
+            &Batch::cols(1, nq * 256, d),
         );
         if let Some(l) = &w.out_lora {
-            ak.lora.dense_mat(r, l, s.o, out, 4096, 2048, 1, 4096, 2048);
+            ak.lora
+                .dense_mat(r, l, s.o, out, nq * 256, d, 1, nq * 256, d);
         }
     }
 
@@ -199,7 +255,6 @@ impl Dense {
     pub fn record_round(
         &self,
         r: &mut Recorder<'_>,
-        ak: &AttnKernels,
         cache: &AttnCache,
         q: u64,
         qf: u64,
@@ -209,10 +264,11 @@ impl Dense {
         step: u64,
     ) {
         assert_eq!(cache.spec_hot(), 0, "dense path: untiered cache");
+        let (_, _, _, nkv, nq) = self.widths();
         let (nch, span) = dense_chunks_pf(cache.ctx);
         r.dispatch(
             &self.attn[cache.q8 as usize],
-            [nch, 2 * cols, 1],
+            [nch, nkv * cols, 1],
             &DenseArgs {
                 step,
                 q,
@@ -225,7 +281,18 @@ impl Dense {
             },
         );
         r.barrier();
-        ak.record_combine_n(r, part, qf, o, cols, nch);
+        // the merge at the path's head count (the window form of `record`'s combine dispatch)
+        r.dispatch(
+            &self.combine,
+            [nq, cols, 1],
+            &CombineArgs {
+                part,
+                qf,
+                o,
+                nch,
+                pad: 0,
+            },
+        );
     }
 }
 

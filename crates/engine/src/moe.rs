@@ -185,7 +185,10 @@ impl MoeKernels {
         })
     }
 
-    fn swiglu(&self, r: &mut Recorder<'_>, g: u64, u: u64, h: u64, n: u32) {
+    /// The SwiGLU of the dense FFN of the `qwen35` dense path (TODO AR2) and of the routed /
+    /// shared experts: `h[n] = silu(g[n]) · u[n]`, `n` a multiple of 256 (the dense FFN runs
+    /// 17408 = 68 · 256).
+    pub fn swiglu(&self, r: &mut Recorder<'_>, g: u64, u: u64, h: u64, n: u32) {
         assert_eq!(n % 256, 0);
         r.dispatch(
             &self.swiglu,
