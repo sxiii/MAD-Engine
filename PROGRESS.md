@@ -272,3 +272,22 @@ reason clears, copy is the only clause missed (−2.0/−2.1, while three-seed s
 311.2–313.4 — it straddles 300). The S5 box stays open on the copy clause alone; the TODO record says
 there is nothing new to build for it (the sweeps exhaust the mechanisms) and the only open path is a
 run whose five copy seeds land ≥ 300. No engine code changed, no card cycle, no q91b gate needed.
+
+## Addendum 2026-12-21 06:16 — QM5's second hang instance, the saver is live, LW3 retries under it
+
+The LW3 upward profiling run (cycle 055934) profiled depth 307200 on the main Qwen4 model — both
+widths (2 col: 8403 µs/round wall, window 7671; 3 col: 9767/8722) — then died in the prefill toward
+524288: `ring comp_1.3.1 timeout` (seq 100049/100050), ring reset succeeded, "device wedged, but no
+recovery needed", VK_ERROR_DEVICE_LOST. Same load-bound class as QM5's 01:08 bisect verdict (the
+hang follows ~100–500 s of sustained near-max load, not depth; this one is the main model, so the
+class is not q35-only; it died later than the bisect's 100–140 s, so the threshold has spread).
+Card and route recovered by themselves; the cycle's restore served in ~20 s; no VRAM loss; desktop
+survived. The kernel created a devcoredump but the manual sudo capture missed it by about a minute
+(the 4th dump lost this way). The user installed `devcoredump-saver.service` (enabled, active
+06:14:35, output `bench/results/devcoredump/`); the unit's paths were corrected in-repo first
+(`/home/user/AMD-Engine` → the real repo, owner `sn:sn`). Consequence for the LW section: a 1M
+prefill is ~700 s of sustained load — inside the hang class — so the LW3 retry (depths
+307200/524288/1047424 at ctx 1048576, upward + ablation) is a dangerous run by the QM5 rule: it
+starts with the perf smoke, runs under the saver, and any hang now captures itself. The 1047424
+tail depth is the fix for the earlier `chunk beyond the context` panic: the prefill rounds its last
+chunk up to a multiple of 64, so a depth equal to ctx overshoots by up to 63 tokens.

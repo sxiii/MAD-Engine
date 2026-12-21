@@ -279,6 +279,21 @@ symlink).
       copy 312 / long 333 / reason 310 tok/s, trunk_wait 6876–7224 µs,
       `bench/results/smoke-20261221-0317/`). q35 deep prefill stays unverified past ~64K until
       then.
+      **Second instance 2026-12-21 06:06:56 (LW3 round_profile, the main Qwen4 model — the class is
+      not q35-only): the upward deep-prefill run profiled depth 307200 (both widths: 8403 / 9767 µs
+      per round wall) and died in the prefill toward 524288 — `ring comp_1.3.1 timeout, signaled
+      seq=100049, emitted seq=100050`, ring reset succeeded, "device wedged, but no recovery needed",
+      VK_ERROR_DEVICE_LOST on the process; card and route recovered (the cycle's restore served in
+      ~20 s), no VRAM loss, desktop survived. Same load-bound signature as the bisect above, after
+      ~400–500 s of sustained near-max load (202.8 s first prefill + rounds + the second prefill's
+      first minutes) — later than the bisect's 100–140 s deaths, so the threshold has spread. The
+      kernel created a devcoredump and the manual capture missed it by a minute (the 4th dump lost
+      this way — 05.12 lost three). The saver is now installed and running (`devcoredump-saver.service`
+      enabled 06:14:35, output `bench/results/devcoredump/`, paths corrected in
+      `tools/devcoredump-saver.service`), so the next hang captures itself; the LW3 retry runs under
+      it. Implication for the LW section: a 1,048,576 prefill is ~700 s of sustained load — squarely
+      inside this class — so LW3/LW4's deep runs are dangerous runs by the QM5 rule and each starts
+      with the perf smoke.**
 
 ## LW — Long windows 307,200 / 524,288 / 1,048,576 (user request 2026-12-11)
 
