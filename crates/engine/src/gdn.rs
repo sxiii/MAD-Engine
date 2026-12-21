@@ -180,6 +180,9 @@ pub struct GdnW {
     pub out_rb: u64,
     /// The `ssm_out` adapter matrix, if the loaded LoRA has one.
     pub out_lora: Option<crate::lora::LoraMat>,
+    /// The type of the `z` gate (TODO AR2): the dense file's `attn_gate` is Q8_0 while `attn_qkv`
+    /// is Q6_K, so the projection needs its own type, not [`GdnW::qkvz_ty`].
+    pub z_ty: GgmlType,
     /// `qwen35moe` (TODO QM3): the qkv, the z gate, beta and alpha are separate tensors
     /// ([`GdnW::from_q35`]); the scratch layout the kernels read is the fused one either way.
     pub q35: bool,
@@ -234,6 +237,7 @@ impl GdnW {
             out: out.addr,
             out_rb: out.bytes / out.dims[1],
             out_lora: crate::lora::dense(w, &format!("blk.{il}.ssm_out.weight"), 4096, 2048),
+            z_ty: GgmlType::F32,
             q35: false,
             q35d: false,
             z: 0,

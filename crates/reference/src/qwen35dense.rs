@@ -97,10 +97,23 @@ impl<'w> Q35DReference<'w> {
             st.pos.push([p, p, p]);
         }
         st.next_pos += toks.len() as u32;
-        self.forward(st, toks)
+        self.forward(st, toks, self.w.layers.len())
     }
 
-    fn forward(&self, st: &mut Q35DState, toks: &[u32]) -> Vec<f32> {
+    /// [`Q35DReference::logits`] with the trunk cut to its first `n` layers (debug bisection of
+    /// the GPU decode path, TODO AR2: the state still advances over the whole prompt).
+    pub fn logits_upto(&self, st: &mut Q35DState, toks: &[u32], n: usize) -> Vec<f32> {
+        let base = st.next_pos as usize;
+        for (i, &tk) in toks.iter().enumerate() {
+            st.toks.push(tk);
+            let p = (base + i) as u32;
+            st.pos.push([p, p, p]);
+        }
+        st.next_pos += toks.len() as u32;
+        self.forward(st, toks, n)
+    }
+
+    fn forward(&self, st: &mut Q35DState, toks: &[u32], limit: usize) -> Vec<f32> {
         let w = self.w;
         let c = &w.cfg;
         let d = c.n_embd;
@@ -113,7 +126,7 @@ impl<'w> Q35DReference<'w> {
             let f = self.w.token_embd.dequant_rows(&w.model, toks[t] as u64, 1);
             res[t * d..(t + 1) * d].copy_from_slice(&f);
         }
-        for l in &w.layers {
+        for l in w.layers.iter().take(limit) {
             let il = l.il;
             let an = self.vecf(&l.attn_norm);
             let mut cur = vec![0f32; t_n * d];

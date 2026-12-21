@@ -129,25 +129,18 @@ impl GdnKernels {
             (2048u64, 8192u32, 4096u64, 32u32)
         };
         let heads = inner as u32 / 128;
+        // the conv window stands behind the state block: 48 value heads on the dense path
+        let geom = if w.q35d { GdnGeom::Q35D } else { GdnGeom::Q35 };
         if w.q35d {
             // separate tensors into the fused scratch layout: q | k | v | z, then beta | alpha
             mv.record(r, w.qkvz_ty, w.qkvz, 5120, w.qkvz_rb, 10_240, x, s.qkvz);
-            mv.record(
-                r,
-                w.qkvz_ty,
-                w.z,
-                5120,
-                w.z_rb,
-                6144,
-                x,
-                s.qkvz + 10_240 * 4,
-            );
+            mv.record(r, w.z_ty, w.z, 5120, w.z_rb, 6144, x, s.qkvz + 10_240 * 4);
             mv.record(r, w.ba_ty, w.ba, 5120, w.ba_rb, 48, x, s.ba);
             mv.record(r, w.ba_ty, w.alpha, 5120, w.alpha_rb, 48, x, s.ba + 48 * 4);
         } else if w.q35 {
             // separate tensors into the fused scratch layout: q | k | v | z, then beta | alpha
             mv.record(r, w.qkvz_ty, w.qkvz, 2048, w.qkvz_rb, 8192, x, s.qkvz);
-            mv.record(r, w.qkvz_ty, w.z, 2048, w.z_rb, 4096, x, s.qkvz + 8192 * 4);
+            mv.record(r, w.z_ty, w.z, 2048, w.z_rb, 4096, x, s.qkvz + 8192 * 4);
             mv.record(r, w.ba_ty, w.ba, 2048, w.ba_rb, 32, x, s.ba);
             mv.record(r, w.ba_ty, w.alpha, 2048, w.alpha_rb, 32, x, s.ba + 32 * 4);
         } else {
@@ -161,7 +154,7 @@ impl GdnKernels {
             &ConvArgs {
                 qkv: s.qkvz,
                 w: w.conv,
-                win: GdnState::win(state),
+                win: geom.win(state),
                 out: s.qkv,
                 eps,
                 stride: ch,
@@ -185,7 +178,11 @@ impl GdnKernels {
         );
         r.barrier();
         r.dispatch(
-            if w.q35 { &self.norm_silu } else { &self.norm },
+            if w.q35 || w.q35d {
+                &self.norm_silu
+            } else {
+                &self.norm
+            },
             [heads, 1, 1],
             &NormArgs {
                 o: s.o,

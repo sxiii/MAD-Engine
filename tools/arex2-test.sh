@@ -56,6 +56,12 @@ card() {
         cargo test -p engine --release --test arex2_e2e -- --ignored --nocapture
 }
 
+bisect() {
+    need_file
+    echo "== AREX-2 per-layer bisection (DEC_LAYERS prefixes vs the reference)"
+    cycle env "MAD_ENGINE_AREX2=$GGUF" sh tools/arex2-bisect-loop.sh
+}
+
 regress() {
     echo "== qwen4exp engine suite (card)"
     cycle cargo test -p engine --release
@@ -70,8 +76,9 @@ baseline() {
 case "${1:-all}" in
 host) host ;;
 card) card ;;
+bisect) bisect ;;
 regress) regress ;;
 baseline) baseline ;;
 all) host; card; regress ;;
-*) echo "usage: $0 {host|card|regress|baseline|all}" >&2; exit 2 ;;
+*) echo "usage: $0 {host|card|bisect|regress|baseline|all}" >&2; exit 2 ;;
 esac

@@ -24,12 +24,13 @@ void main() {
     uint sb = gl_WorkGroupID.x, j = gl_LocalInvocationIndex;
     W32 w = W32(uint64_t(p.emb) + uint64_t(tok) * 2720ul + uint64_t(sb) * 136ul);
     uint h = w.v[0], sl = w.v[1];
-    // value j of the block: sub-block ib, the 8-wide group j0, and the nibble's place in it
-    uint ib = j >> 5, j0 = j & 8u, g8 = j & 15u;
-    uint qi = (8u + 16u * ib + j0 + (g8 & 4u)) >> 2;
+    // value j of the block: sub-block ib = j >> 5, position r = j & 31 (unit_iq4_xs.glsl: unit
+    // (ib, r >> 3) covers its low 8 at 32 ib + 8 (r >> 3) + (r & 7), its high 8 sixteen above;
+    // qa = the unit's first word, qb the second; the high nibbles sit at +16).
+    uint ib = j >> 5, r = j & 31u;
+    uint qi = 2u + 4u * ib + ((r >> 3) & 1u) * 2u + ((r >> 2) & 1u);
     uint byte = w.v[qi];
-    uint n = g8 & 3u;
-    uint q = (byte >> (4u * n + ((g8 & 8u) != 0u ? 4u : 0u))) & 15u;
+    uint q = (byte >> (8u * (r & 3u) + ((r >> 4) & 1u) * 4u)) & 15u;
     // the 5-bit scale: the low nibble from the byte pair, the top two bits from the header word
     uint ls = ((sl >> (8u * (ib >> 1) + 4u * (ib & 1u))) & 15u) | (((h >> (16u + 2u * ib)) & 3u) << 4);
     precise float dl = unpackHalf2x16(h).x * float(int(ls) - 32);

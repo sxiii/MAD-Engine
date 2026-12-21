@@ -7,6 +7,19 @@
 
 use super::*;
 
+/// `DEC_LAYERS` (debug bisection, TODO AR2): the trunk layers [`Decoder::record35`] runs, `def`
+/// when unset (the path's own layer count).
+fn dec_layers(def: usize) -> usize {
+    static N: std::sync::OnceLock<Option<usize>> = std::sync::OnceLock::new();
+    let env = *N.get_or_init(|| {
+        std::env::var("DEC_LAYERS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+    });
+    // an explicit 0 (embed+head only) is honoured — the bisection loop starts there
+    env.unwrap_or(def)
+}
+
 impl<'g> Decoder<'g> {
     /// An f32 vector weight by name (the `qwen35moe` norms), panicking on a miss or a shape error.
     pub(super) fn q35_vec(w: &crate::weights::DeviceWeights, name: &str, len: u64) -> u64 {
@@ -47,7 +60,10 @@ impl<'g> Decoder<'g> {
         // the embedding fills all four streams; only the first is ever read again
         k.ple.record_embed(&mut r, &self.ple, step, s.res[cur]);
         r.barrier();
-        for (il, l) in self.layers.iter().enumerate() {
+        // Debug (`DEC_LAYERS`, TODO AR2): run only the first n trunk layers — the bisection of a
+        // diverging step against `Q35DReference::logits_upto`.
+        let n_layers = dec_layers(self.n_layer);
+        for (il, l) in self.layers.iter().take(n_layers).enumerate() {
             mark!("norms");
             k.plain
                 .record_norm(&mut r, s.res[cur], l.norm, s.mixed, self.eps);
