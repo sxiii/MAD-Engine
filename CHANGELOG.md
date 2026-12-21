@@ -5,6 +5,12 @@ what changes for someone who uses the engine.
 
 ## Unreleased
 
+- Web dashboard (TODO WD2): with `--web`, the dashboard's port also serves the chat page —
+  a Chat tab streams answers from the server's own OpenAI endpoint (same admission permit,
+  same engine worker), with per-answer tok/s and first-token time, Enter/Shift+Enter, Stop
+  and Clear. The working-directory picker stays open. Stats-only behaviour is unchanged, and
+  `--web` without the page still serves the same stats.
+
 ## 0.4.0 (2026-12-20)
 
 - Agent: the tool-round limit default rises from 32 to 96 and is now configurable —

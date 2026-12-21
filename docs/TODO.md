@@ -5823,6 +5823,15 @@ terminals can watch at once).
       card-cycle with `--web` in `tools/run-qwen4-route-262k.sh`.
 - [ ] WD2 (optional, after WD1) chat UI against the server's OpenAI endpoint with a
       working-directory picker — the larger surface, gated on WD1.
+      Chat half shipped 2026-12-21 (twenty-fourth-pass session): the `--web` listener now also
+      serves `/api/v1/chat/completions` — the API's own chat handler behind the dashboard state
+      (`crates/server/src/web.rs` + `web/chat.rs`, same admission permit, same body limit, its own
+      `MAX_PENDING` queue; the page's Chat tab streams the answer with tok/s and first-token time,
+      Enter/Shift+Enter, Stop, Clear, temp/max-tok fields). Unit test `web::chat::tests::
+      chat_without_engine_is_404` green; `./check.sh --quick` green. **Not yet verified live** —
+      the running route (restarted 2026-12-21 03:03 without `--web`) does not serve the dashboard;
+      verify on the next route start with `--web`. The working-directory picker stays open — it is
+      the harness surface, not the server's.
 
 ## RR — Router F32→BF16 repack (Muse patch, applied 2026-12-21)
 

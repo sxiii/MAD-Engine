@@ -35,7 +35,7 @@ use std::sync::{
 };
 fn main() {
     let shutdown = Arc::new(AtomicBool::new(false));
-    let Some((addr, router, worker, hud_state, web_port)) =
+    let Some((addr, router, worker, hud_state, web_port, web_api)) =
         start_interruptible(std::env::args().skip(1).collect(), None, shutdown.clone())
     else {
         return;
@@ -66,7 +66,7 @@ fn main() {
         if let (Some(port), Some(state)) = (web_port, hud_state.clone()) {
             let host = addr.rsplit_once(':').map(|(h, _)| h).unwrap_or("127.0.0.1");
             let waddr = format!("{host}:{port}");
-            let wrouter = server::web::router(state);
+            let wrouter = server::web::router(state, Some(web_api));
             match tokio::net::TcpListener::bind(&waddr).await {
                 Ok(wl) => {
                     eprintln!("mad-engine-server: web dashboard on http://{waddr}");

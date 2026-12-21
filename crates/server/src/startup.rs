@@ -28,7 +28,7 @@ pub fn start_native(
     a: Vec<String>,
     checkpoint: Option<(std::path::PathBuf, std::fs::File)>,
 ) -> Option<(String, axum::Router, std::thread::JoinHandle<()>)> {
-    let (addr, router, worker, _, _) = start_interruptible(a, checkpoint, Arc::default())?;
+    let (addr, router, worker, _, _, _) = start_interruptible(a, checkpoint, Arc::default())?;
     Some((addr, router, worker))
 }
 
@@ -60,9 +60,10 @@ pub fn start_interruptible(
     a: Vec<String>,
     checkpoint: Option<(std::path::PathBuf, std::fs::File)>,
     shutdown: Arc<AtomicBool>,
-) -> Option<(String, axum::Router, Worker, Hud, Web)> {
+) -> Option<(String, axum::Router, Worker, Hud, Web, Arc<App>)> {
     let (addr, app, worker, hud, web) = start_app(a, checkpoint, shutdown)?;
-    Some((addr, router(app), worker, hud, web))
+    // The web dashboard's chat half (TODO WD2) rides this same app state on its own listener.
+    Some((addr, router(app.clone()), worker, hud, web, app))
 }
 
 #[cfg(feature = "probe4")]

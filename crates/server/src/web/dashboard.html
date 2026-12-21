@@ -96,6 +96,62 @@
   }
   .off { color: var(--faint); text-align: center; padding: 30px 0; font-family: var(--mono); font-size: 12px; }
   ::-webkit-scrollbar { width: 8px; } ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
+
+  /* ---- tabs and chat (TODO WD2) ---- */
+  .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+  .tab {
+    font: 12px/1 var(--mono); letter-spacing: 1.2px; text-transform: uppercase;
+    color: var(--dim); background: var(--panel); border: 1px solid var(--line);
+    border-radius: 999px; padding: 8px 20px; cursor: pointer; transition: color .2s, border-color .2s;
+  }
+  .tab:hover { color: var(--text); border-color: var(--faint); }
+  .tab.active {
+    color: var(--text); border-color: transparent;
+    background: linear-gradient(var(--panel-2), var(--panel-2)) padding-box, var(--grad) border-box;
+  }
+  .chat-wrap {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    display: flex; flex-direction: column; height: calc(100vh - 210px); min-height: 420px;
+  }
+  .chat-head {
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    padding: 10px 14px; border-bottom: 1px solid var(--line);
+  }
+  .chat-head .t { font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--dim); margin-right: auto; }
+  .chat-head label { font: 11px var(--mono); color: var(--faint); display: flex; align-items: center; gap: 6px; }
+  .chat-head input {
+    width: 68px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 4px 8px; font: 12px var(--mono);
+  }
+  .chat-head button, .chat-input button {
+    font: 12px var(--mono); color: var(--dim); background: var(--panel-2);
+    border: 1px solid var(--line); border-radius: 8px; padding: 6px 14px; cursor: pointer;
+  }
+  .chat-head button:hover, .chat-input button:hover { color: var(--text); border-color: var(--faint); }
+  .chat-log { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .msg {
+    max-width: 78%; padding: 10px 14px; border-radius: 12px; font-size: 14px; line-height: 1.5;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  .msg.user {
+    align-self: flex-end; border: 1px solid rgba(34,211,238,.25);
+    background: linear-gradient(135deg, rgba(34,211,238,.14), rgba(167,139,250,.14));
+  }
+  .msg.bot { align-self: flex-start; background: var(--panel-2); border: 1px solid var(--line); }
+  .msg.err {
+    align-self: center; color: var(--red); font: 12px var(--mono);
+    background: rgba(248,113,113,.08); border: 1px solid rgba(248,113,113,.3);
+  }
+  .msg .meta { display: block; margin-top: 6px; font: 10px var(--mono); color: var(--faint); }
+  .chat-status { min-height: 16px; padding: 0 14px 8px; font: 11px var(--mono); color: var(--faint); }
+  .chat-input { display: flex; gap: 10px; align-items: flex-end; padding: 10px 14px 14px; border-top: 1px solid var(--line); }
+  .chat-input textarea {
+    flex: 1; resize: vertical; min-height: 42px; max-height: 160px;
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 10px; padding: 10px 12px; font: 14px/1.45 system-ui, sans-serif;
+  }
+  .chat-input textarea:focus, .chat-head input:focus { outline: none; border-color: var(--cyan); }
+  #chat-send.stop { color: var(--red); border-color: rgba(248,113,113,.4); }
 </style>
 </head>
 <body>
@@ -107,6 +163,12 @@
   <div class="err" id="err"></div>
 </header>
 
+<nav class="tabs">
+  <button class="tab active" id="tab-stats" type="button">Stats</button>
+  <button class="tab" id="tab-chat" type="button">Chat</button>
+</nav>
+
+<div id="view-stats">
 <div class="tiles">
   <div class="tile"><div class="k">Decode</div><div class="v cy" id="t-rate">0.0</div><div class="s">tok / s</div></div>
   <div class="tile"><div class="k">Prefill last</div><div class="v vi" id="t-prefill">—</div><div class="s">tok / s</div></div>
@@ -129,6 +191,26 @@
 
 <div class="bottom">
   <div class="card"><details class="mem" id="mem-box" hidden><summary>memory report (load time)</summary><pre id="mem"></pre></details><div class="off" id="mem-off">no memory report yet</div></div>
+</div>
+</div><!-- /view-stats -->
+
+<div id="view-chat" hidden>
+  <div class="chat-wrap">
+    <div class="chat-head">
+      <span class="t">Conversation · <span id="chat-model">engine</span></span>
+      <label>temp <input id="chat-temp" type="number" min="0" max="2" step="0.1" value="0.6"></label>
+      <label>max tok <input id="chat-max" type="number" min="1" step="64" value="1024"></label>
+      <button id="chat-clear" type="button">clear</button>
+    </div>
+    <div class="chat-log" id="chat-log">
+      <div class="off">Ask the engine something. Enter sends, Shift+Enter is a newline.</div>
+    </div>
+    <div class="chat-status" id="chat-status"></div>
+    <div class="chat-input">
+      <textarea id="chat-text" rows="2" placeholder="Message…"></textarea>
+      <button id="chat-send" type="button">Send</button>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -266,6 +348,7 @@ function drawRounds() {
 /* ---- render one snapshot ---- */
 function render(s) {
   $("model").textContent = s.model || "model —";
+  $("chat-model").textContent = s.model || "engine";
   $("cfg").textContent = s.config || "";
   const ph = $("phase");
   ph.className = "phase " + s.phase;
@@ -321,6 +404,138 @@ function render(s) {
     if ($("mem").textContent !== s.memory_report) $("mem").textContent = s.memory_report;
   } else { memBox.hidden = true; $("mem-off").style.display = ""; }
 }
+
+/* ---- tabs (TODO WD2) ---- */
+function show(name) {
+  $("view-stats").hidden = name !== "stats";
+  $("view-chat").hidden = name !== "chat";
+  $("tab-stats").classList.toggle("active", name === "stats");
+  $("tab-chat").classList.toggle("active", name === "chat");
+  if (name === "stats") { Object.values(CH).forEach(c => c.draw()); drawRounds(); }
+  else $("chat-text").focus();
+}
+$("tab-stats").onclick = () => show("stats");
+$("tab-chat").onclick = () => show("chat");
+
+/* ---- chat (TODO WD2): same-origin, /api/v1/chat/completions on the dashboard's listener ---- */
+const chat = { msgs: [], busy: false, ctrl: null };
+function chatAdd(kind, text) {
+  const log = $("chat-log");
+  const hint = log.querySelector(".off");
+  if (hint) hint.remove();
+  const div = document.createElement("div");
+  div.className = "msg " + kind;
+  div.textContent = text;
+  log.appendChild(div);
+  log.scrollTop = log.scrollHeight;
+  return div;
+}
+function chatStop() {
+  chat.busy = false;
+  if (chat.ctrl) { chat.ctrl.abort(); chat.ctrl = null; }
+  $("chat-send").textContent = "Send";
+  $("chat-send").classList.remove("stop");
+  $("chat-status").textContent = "";
+}
+async function chatSend() {
+  if (chat.busy) { chatStop(); return; }
+  const text = $("chat-text").value.trim();
+  if (!text) return;
+  $("chat-text").value = "";
+  chatAdd("user", text);
+  chat.msgs.push({ role: "user", content: text });
+  const bubble = chatAdd("bot", "");
+  let content = "";
+  const meta = () => bubble.querySelector(".meta");
+  chat.busy = true;
+  chat.ctrl = new AbortController();
+  $("chat-send").textContent = "Stop";
+  $("chat-send").classList.add("stop");
+  const t0 = performance.now();
+  let firstS = null, tokens = 0;
+  const status = $("chat-status");
+  try {
+    const r = await fetch("/api/v1/chat/completions", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        model: "mad-engine",
+        messages: chat.msgs,
+        stream: true,
+        temperature: parseFloat($("chat-temp").value) || 0,
+        max_tokens: parseInt($("chat-max").value, 10) || 1024,
+      }),
+      signal: chat.ctrl.signal,
+    });
+    if (!r.ok || !r.body) {
+      const e = await r.text().catch(() => "");
+      throw new Error(`HTTP ${r.status}: ${e.slice(0, 300)}`);
+    }
+    const reader = r.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf("\n\n")) !== -1) {
+        const ev = buf.slice(0, i);
+        buf = buf.slice(i + 2);
+        for (const line of ev.split("\n")) {
+          if (!line.startsWith("data:")) continue;
+          const data = line.slice(5).trim();
+          if (data === "[DONE]") continue;
+          let j;
+          try { j = JSON.parse(data); } catch { continue; }
+          const d = j.choices && j.choices[0] && j.choices[0].delta;
+          if (d && d.content) {
+            if (firstS === null) firstS = performance.now();
+            tokens++;
+            content += d.content;
+            bubble.textContent = content;
+            const log = $("chat-log");
+            log.scrollTop = log.scrollHeight;
+          }
+        }
+      }
+    }
+    const total = (performance.now() - t0) / 1000;
+    const gen = firstS === null ? 0 : total - (firstS - t0) / 1000;
+    const rate = gen > 0.05 ? tokens / gen : 0;
+    if (!content) bubble.textContent = "(empty answer)";
+    const m = document.createElement("span");
+    m.className = "meta";
+    m.textContent = tokens
+      ? `${fmt1(rate)} tok/s · ${fmt1(total)} s total` + (firstS !== null ? ` · first token ${Math.round(firstS - t0)} ms` : "")
+      : `${fmt1(total)} s · no tokens`;
+    bubble.appendChild(m);
+    chat.msgs.push({ role: "assistant", content });
+    $("chat-log").scrollTop = $("chat-log").scrollHeight;
+  } catch (e) {
+    if (e.name === "AbortError") {
+      if (content) chat.msgs.push({ role: "assistant", content });
+      const m = document.createElement("span");
+      m.className = "meta";
+      m.textContent = "stopped";
+      bubble.appendChild(m);
+    } else {
+      bubble.className = "msg err";
+      bubble.textContent = e.message || String(e);
+    }
+  } finally {
+    chatStop();
+  }
+}
+$("chat-send").onclick = chatSend;
+$("chat-text").addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); chatSend(); }
+});
+$("chat-clear").onclick = () => {
+  if (chat.busy) chatStop();
+  chat.msgs = [];
+  $("chat-log").innerHTML = '<div class="off">Conversation cleared. Enter sends, Shift+Enter is a newline.</div>';
+};
 
 let failed = 0;
 async function poll() {

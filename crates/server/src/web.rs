@@ -15,6 +15,9 @@ use std::time::Instant;
 
 const PAGE: &str = include_str!("web/dashboard.html");
 
+/// The chat half of the dashboard (TODO WD2); split out for the file-length lint.
+mod chat;
+
 /// History samples kept per chart. The page polls at ~2 Hz, and a push is rate-limited to one per
 /// [`PUSH_MIN`] — 1200 samples is ~10 minutes of timeline; older samples fall off the back.
 const HIST: usize = 1200;
@@ -23,18 +26,30 @@ const PUSH_MIN: std::time::Duration = std::time::Duration::from_millis(400);
 /// Per-request round times (ms) carried for the round-time chart, newest last.
 const ROUND_HISTORY: usize = 240;
 
-/// The dashboard's router: the page and its one JSON endpoint.
-pub fn router(state: Arc<Mutex<HudState>>) -> axum::Router {
+/// The dashboard's router: the page, its one JSON endpoint, and — when `--web` runs beside the
+/// API — the chat half of WD2: `/api/v1/chat/completions`, the API's own chat handler behind the
+/// dashboard's state, so the page talks to the engine on its own origin. `None` leaves the
+/// dashboard stats-only (the router builds without an `App`).
+pub fn router(state: Arc<Mutex<HudState>>, api: Option<Arc<crate::api::App>>) -> axum::Router {
     let shared = Arc::new(Shared {
         hud: state,
         gpu: Mutex::new(hud::GpuSysfs::discover()),
         hist: Mutex::new(Hist::default()),
         prev: Mutex::new(Prev::default()),
         started: Instant::now(),
+        api,
+        // The chat half's (WD2) admission queue, sized like the API's: the dashboard's questions
+        // queue on their own permits — the engine worker serialises every client anyway.
+        slots: Arc::new(tokio::sync::Semaphore::new(crate::api::MAX_PENDING)),
     });
     axum::Router::new()
         .route("/", axum::routing::get(index))
         .route("/api/stats", axum::routing::get(stats))
+        .route("/api/v1/chat/completions", axum::routing::post(chat::chat))
+        // A long conversation posts in one request; the API's limit is the dashboard's too.
+        .layer(axum::extract::DefaultBodyLimit::max(
+            crate::body::limit_bytes(),
+        ))
         .with_state(shared)
 }
 
@@ -58,6 +73,10 @@ struct Shared {
     hist: Mutex<Hist>,
     prev: Mutex<Prev>,
     started: Instant,
+    /// The API's app, for the chat half (WD2); `None` keeps the dashboard stats-only.
+    api: Option<Arc<crate::api::App>>,
+    /// The chat route's admission queue (sized like the API's).
+    slots: Arc<tokio::sync::Semaphore>,
 }
 
 #[derive(Default)]
@@ -331,7 +350,7 @@ mod tests {
 
     #[test]
     fn snapshot_starts_clean() {
-        let r = router(Arc::new(Mutex::new(HudState::default())));
+        let r = router(Arc::new(Mutex::new(HudState::default())), None);
         let _ = r; // the router builds; the handlers need a runtime, exercised live in serve
         let h = Hist::default();
         assert!(h.rate.is_empty() && h.last_push.is_none());

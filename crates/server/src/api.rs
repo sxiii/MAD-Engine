@@ -49,7 +49,7 @@ pub use prepare::*;
 mod prompt_tokens;
 use prompt_tokens::PromptTokens;
 mod anthropic;
-mod chat;
+pub(crate) mod chat;
 mod effort;
 mod health;
 #[cfg(feature = "decision")]
@@ -248,7 +248,7 @@ impl App {
 // Shared across the POST routes. Keep a permit through preparation, queueing and
 // generation, even if a streaming client gets headers early or disconnects.
 type Admission = Arc<tokio::sync::OwnedSemaphorePermit>;
-const MAX_PENDING: usize = 8;
+pub(crate) const MAX_PENDING: usize = 8;
 
 async fn admit(
     State(slots): State<Arc<tokio::sync::Semaphore>>,

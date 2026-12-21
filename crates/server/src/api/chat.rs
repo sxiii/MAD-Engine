@@ -7,7 +7,7 @@ use super::*;
 mod sink;
 use sink::{CancelOnDrop, ChatSink, Msg};
 
-pub(super) async fn chat(
+pub(crate) async fn chat(
     State(app): State<Arc<App>>,
     Extension(slot): Extension<Admission>,
     body: Bytes,

@@ -1,87 +1,53 @@
-# PROGRESS — 2026-12-21 session: box-closing — RK1 dead by measurement, WD1 + card-cycle tooling landed
+# PROGRESS — 2026-12-21 session: twenty-fourth web pass + WD2 chat half shipped
 
-The user asked to close as many TODO boxes as possible today. This session closed/advanced the
-RK family to its measured verdict, landed the parallel card session's shipped work (WD1 web
-dashboard, router BF16 repack, card-cycle tooling, q35 bisect scripts), and rotated the
-twenty-third web pass into `docs/PROGRESS.md`.
+This session ran the twenty-fourth web pass against the records, priced what the window added, and
+shipped the chat half of WD2 — the one open box that is safe to close without the card. The engine
+never ran with a model in this session; the card was not touched at all (the serving route stayed up).
 
 ## What shipped
 
-- **RK1 closed dead, measured** (`docs/TODO.md`, RK0/RK1 boxes). `tools/kv_residual_sweep.py`
-  swept 27 reference strategies (window 32/64/128 × stride 16/32/64 × top-M 2/4/8) on the RK0
-  dump (8192 tokens of `long128k`, 10 trunk attention layers, F16 cells;
-  `bench/results/RK1-20261221/sweep.txt`). **No configuration passes the bar**: best bytes ratio
-  0.537 against the ≤ 0.5 bar (the uncompressed Q8 reference share alone puts residual+Q4 over
-  the line), best median MSE 7.5e-3 against Q8_0's 4.5e-5 (~166× worse), 0/20 planes pass MSE.
-  Direction cosine survives (0.996–0.998), so residual+Q4 could only live on as a quality
-  experiment through the KL / `long_quality` gates — likely-negative kernel work, not a bytes
-  win. RK2 (learned MLP compressor) is the only remaining path; it is a training-infrastructure
-  project, not a patch, and starts only if long-context VRAM/PCIe pressure demands it.
-- **WD1 web dashboard landed** (parallel session's work, this commit): `--web` / `--web-port`
-  serve the server stats (VRAM, tok/s, live requests, context fill, power) on their own port
-  (`crates/server/src/web.rs` + `web/`). Shipped as the interim fix for the card-cycle
-  TUI-visibility problem.
-- **Router BF16 lossless repack** (`crates/model/src/load.rs`, `repack_router_bf16`): `ffn_gate_inp`
-  is repacked F32→BF16 at load time; `moe.rs` accepts both types.
-- **Card tooling landed**: `tools/card-cycle.sh` (auto-stop/auto-start card cycle with VRAM wait
-  and wedged-card abort rc 125, route restore in screen, `--detach`/`--no-restore`),
-  `tools/attach-mad-server.sh`, `tools/run-qwen4-route-262k.sh`, `tools/kv_residual_probe.py`,
-  `tools/kv_residual_sweep.py`, `tools/q35-needle-bisect{,2}.sh`, and `examples/kv_dump.rs`
-  (KV cell dump for the RK probes).
-- **QM5 progressed** (parallel session's runs, recorded in `docs/TODO.md`): gate 1 PASS; gate 2's
-  GPU reset root-caused as **LOAD-bound, not depth-bound** — every death is 100–140 s into
-  sustained near-max load on a different compute ring, ring reset always succeeds, card healthy
-  after. Next steps need the user: a sudo devcoredump saver on the next hang (the kernel drops
-  the dump after 5 min) plus a sustained-load soak.
-- **R3 stays closed with measurement**: the spec tree is 3.6–10.2 % slower on every class,
-  `--spec-tree` default off; the long-class parity bug (nv>512) must be root-caused before any
-  default-enable.
-- **Lint fixes on the incoming code**: `load.rs` `manual_is_multiple_of`, `kv_dump.rs` operator
-  precedence, `cargo fmt --all` — gates green before commit.
-
-- **Perf smoke before dangerous runs** (user suggestion, same session): `tools/perf-smoke.sh` +
-  the rule in `bench/PROTOCOL.md` — before any run that risks GPU state (QM5 devcoredump capture,
-  soak, bisect rerun), take a 3-seed `bench-endpoint` smoke against the live route as canary and
-  "before" snapshot; repeat after. First recorded smoke `bench/results/smoke-20261221-0317/`:
-  decode median copy 312 / long 333 / reason 310 tok/s, prefill 5153 (long), trunk_wait
-  6876–7224 µs — matches the R3 trunk measurement (7221 µs), no regression from today's commits;
-  two runs agree within ~1 tok/s. The QM5 box's next steps now reference it.
-- **Card-cycle restart on the fresh build + confirmation smokes** (03:24, user: run it myself
-  with the stop algorithm): the live route ran the pre-03:06 binary — the file had been replaced
-  under it (`readlink` showed `(deleted)`) — and `card-cycle.sh`'s exe filter missed exactly that
-  case, so the route would not have been captured and the restore would have brought up the wrong
-  default config. Fixed (strip ` (deleted)` before comparing; `74c631d`, dry-run-verified against
-  the live pid before the cycle), then ran the cycle: route captured (ctx 307200), card freed
-  (VRAM 998 MB after kill), route restored inside screen `mad-engine` with its own config +
-  `--hud`, `/v1/models` served, kernel journal quiet after (no resets/faults). Confirmation
-  smokes on the fresh binary (`bench/results/smoke-20261221-0326/`, `-0327/`): decode medians
-  copy 312 / long 333 / reason 309–310 tok/s and trunk_wait 6876/7217/6876 µs — identical to the
-  old-binary smoke, **no decode regression from today's commits** (the 600 tok/s target metric).
-  Prefill medians are 4–6 % lower on copy/reason (4823–4844 / 3421–3530 vs 5165 / 3650 tok/s;
-  copy TTFT bimodal 266→280 ms across seeds) — not isolated: candidates are the `--hud` screen
-  tty, sustained-load clock/thermal state, host cache state; a controlled `bench-prefill.sh` A/B
-  would settle it if prefill ever matters for a box.
-
-## Incidents
-
-- **Duplicate bisect run**: I relaunched `q35-needle-bisect2.sh` without re-reading the whole QM5
-  box; the parallel session had already run it and recorded the LOAD-bound verdict. The cycle's
-  route restore then failed (screen output goes to no file), so the serving route stayed down
-  until the user relaunched it manually at 03:03 with `--ctx 307200`. Lesson recorded: read whole
-  boxes before acting; never rerun a bisect whose box already has results.
-- **Session crash**: this goose session crashed shortly after the 02:57 card-cycle launch; the
-  user restarted it manually. The recovery/wake mechanism is still not perfectly debugged.
-  Mitigation adopted: **commit all work before launching long card cycles**.
+- **WD2 chat half** (the code change of this session, safe by construction): the `--web` listener
+  now serves `/api/v1/chat/completions` beside `/api/stats` and the page.
+  - `crates/server/src/web.rs`: `router(state, api)` takes the API's `Arc<App>` (or `None`); the
+    chat route takes its admission permit the way `crate::api`'s middleware does and calls the
+    API's own chat handler — same engine worker, same queue size (`MAX_PENDING`), same body limit,
+    one extra route on the dashboard's port, no second origin for the page.
+  - `crates/server/src/web/chat.rs` (new, split out for the file-length lint): the handler and its
+    unit test — without an engine the route answers 404 and never reaches the GPU.
+  - `crates/server/src/api.rs` / `api/chat.rs` / `startup.rs` / `main.rs`: visibility and plumbing
+    only (`pub(crate)` on `chat`, `mod chat`, `MAX_PENDING`; `start_interruptible` returns the app
+    beside the router). `api.rs` stays at its 492-line baseline — no code was added to it.
+  - `crates/server/src/web/dashboard.html`: Stats/Chat tabs; the chat view streams the SSE answer
+    with tok/s + first-token time per answer, Enter/Shift+Enter, Stop (AbortController), Clear,
+    temperature and max-tokens fields, history kept client-side and replayed on every send.
+  - **Working-directory picker stays open** — it is the harness surface, not the server's.
+- **Twenty-fourth web pass** (`docs/IDEAS.md`, items 141–144): window ≈01:30→02:30 UTC 12-21.
+  #35350 (draft-simple's full recurrent-state checkpoint per verify cycle — 4–9× slower than no
+  draft under RPC tensor-split; external pricing of the bounded-state line R3's per-branch GDN
+  commit must keep), #35316 (SoloSpec LoRA self-drafter, +60 % on Muse Glimmer — n/a under the
+  built-in MTP block), the in-window batch (#35158 knapsack TP replication, #18688 Fuzzy SD
+  closed out against the exactness rule, #29676 PTQ1_0, #32588, #35351), and the DDG pricing
+  (Junie expert-cache post and the llm-bench.io aggregate — residency family, ecosystem band).
+  Nulls as usual: Strata and stew675 quiet in-window, no `qwen4exp` push, arXiv empty × 2.
+  **Net effect: no new shippable lever — the plan stands unchanged (R3 tree → S5(c)).**
+- `docs/TODO.md`: the WD2 box carries the chat-half note and the live-verification caveat; left
+  unchecked because the picker remains.
 
 ## Gates
 
 `./check.sh --quick` green before this commit: file-length + lint-mods + lint-server-flags +
-`cargo fmt --check` + `cargo clippy --workspace --all-targets -D warnings` + quick tests
-(the engine never ran with a model in this session; the card was touched only through
-`tools/card-cycle.sh` cycles earlier in the day).
+`cargo fmt --check` + `cargo clippy --workspace --all-targets -D warnings` + quick tests, with
+`web::chat::tests::chat_without_engine_is_404` passing.
 
 ## Not done / next
 
-- QM5 devcoredump capture needs the user to run the saver with sudo on the next hang.
-- RK2 only if long-context pressure demands it (T4 −7.4 % at 250K+ is the only measured one).
-- WD2 (chat UI) and O2 (per-window expert log) remain open boxes.
+- **WD2 live verification**: the running route (restarted 2026-12-21 03:03, `--ctx 307200`, no
+  `--web`) does not serve the dashboard. On the next route start with `--web`, check the Chat tab
+  and a streamed answer against `:18091/api/v1/chat/completions`. Do not restart the serving route
+  for this alone unless the user wants the dashboard back.
+- The 600 plan is unchanged: R3 tree gates (with #35350's bounded-state lesson) → S5(c); I2 parked
+  pending its A/B; item 96's QSA short-prefix bypass ahead of R3 only if S5(c) shows the
+  short-context indexer share.
+- QM5 devcoredump capture still needs the user's sudo saver on the next hang.
+- Untracked local artifacts left as they were: `heat.json` (modified by an earlier profiling run)
+  and the `bench/results/card-cycle-20261221-*` directories — not part of this session's work.
