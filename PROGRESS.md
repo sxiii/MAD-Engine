@@ -197,3 +197,56 @@ comes back at every login; the host-side .desktop file is not part of the repo. 
 is a reboot without login: `loginctl enable-linger <user>` (needs the user's password) would keep
 user services — and with them a systemd unit — alive across reboots; until then the route comes
 back at the first login after a reboot, automatically.
+
+## Addendum 2026-12-21 05:27 — fourth web-pass session: twenty-sixth pass + the expert-bytes server-log consumer
+
+A web survey for the 600 tok/s goal after the twenty-fifth pass's sources (window ≈03:25→04:25 UTC
+12-21), plus the one host-only tool the survey left on the table. The engine never ran with a model;
+the card was not touched (the serving route stayed up the whole session).
+
+### What shipped
+
+- **`tools/expert-bytes.py` now reads the serving server's `--expert-windows` log** — the session's
+  only code change, safe by construction (host-only Python, reads a file, touches no engine code).
+  The tool already fit the bytes-over-bandwidth model on the bench harness's `experts.*.per_window`
+  dump; it now also auto-detects the per-window JSONL that `crates/server/src/rounds.rs::write_experts`
+  writes for `--expert-windows FILE` (top-level `distinct` / `round_ms` / `cols` / `prompt_n`), so the
+  fit that answers O2's pre-question ("is the round expert-byte-bound?") runs on a serving-length
+  `--expert-windows` capture without a bench re-run. This is the `heat-report.py` pattern — the
+  consumer a log never had — applied to O2's per-window log. Verified against synthetic ground truth
+  on **both** formats: it recovers the fixed term and the 500 GB/s implied bandwidth exactly
+  (r = 1.000), split by window width; `py_compile` clean; the existing bench path is unchanged.
+- **Twenty-sixth web pass** (`docs/IDEAS.md`, items 150–155): window ≈03:25→04:25 UTC 12-21.
+  #34598 (`qwen4exp -sm tensor` falls to ~10 t/s after #34164 — the Meta backend lacks
+  `conv_2d_dw_direct`, PLE conv lands on the CPU; n/a, MAD is one card, no tensor-split, hand-written
+  PLE conv), the in-window residency/ggml batch (#34961 Apple speculative-page double-count, #35356
+  `--moe-cache-fit` mmproj OOM, #35357 `conv_2d_dw` stride bug, #34866/#34899/#35250 — residency
+  family and wrong-ISA/ggml, swept), **EVICT** (EMNLP 2026 Findings: lossless adaptive tree
+  truncation with an offline-profiled verification cost — the cost-model-side pricing of the
+  R3/S5(c) family and the **seventh** statement of the unique-experts-per-window premise), the
+  **Cohere** MoE-SD sweet-spot post (arithmetic intensity AI = T(k+S)/(N+S); the BS=1
+  fixed-overhead-amortization finding prices MAD's batch-1 round shape), and the **Carnelian /
+  Arcan** XTX kernel surfaces read in full (Carnelian's tuned-Strata band 301.9–351.4 tok/s on
+  `IQ3_S` is level with MAD's measured 310–340 on `IQ4_XS`; Arcan's hybrid Scalar(`cnt≤4`) + WMMA
+  (`cnt≥5`) verify — MAD's 1–4-column window is entirely in the scalar range). Nulls as usual:
+  Strata / stew675 / `qwen4exp` / IdioticRemi / sinference all quiet in-window. This pass did **not**
+  run the arXiv API or HF papers (item 148's note stands — DDG plus the direct pages was the net).
+  **Net effect: no new shippable engine lever — the plan stands unchanged (R3 tree → S5(c)).**
+
+### Gates
+
+The change is a host-only Python tool plus docs — no crate code, so the Rust build is untouched
+(`cargo check --workspace` green, as before). The tool was exercised on synthetic server- and
+bench-format files before the commit (both fits exact). `./check.sh --quick` was not re-run because
+nothing in the workspace changed; the engine binary is byte-identical to the last committed build.
+
+### Not done / next
+
+- The 600 plan is unchanged: **R3 tree gates → S5(c)** (the per-stage `trunk_wait` profile on long
+  vs reason — the last workload under 300); I2 parked pending its A/B; item 96's QSA short-prefix
+  bypass ahead of R3 only if S5(c) shows the short-context indexer share. The extended
+  `expert-bytes.py` is ready to consume an O2/R3 serving-length `--expert-windows` capture the next
+  time the card is cycled for a measurement run.
+- Untracked local artifacts left exactly as they were: `heat.json` (modified by an earlier profiling
+  run) and the `bench/results/card-cycle-20261221-*` / `smoke-*` / `LW2-*` / `RK1-*` directories —
+  none of it is part of this session's work, and none of it is staged.

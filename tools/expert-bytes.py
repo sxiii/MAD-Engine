@@ -13,6 +13,12 @@ fourth pass). This tool closes the loop on the host:
 
     tools/expert-bytes.py FILE.jsonl [...]
 
+Accepts both input shapes: the bench harness dump (`experts.*.per_window`, from
+`bench --expert-every`) and the serving server's `--expert-windows` log (one JSON
+line per sampled window — top-level `distinct` / `round_ms` / `cols` / `prompt_n`,
+written by crates/server/src/rounds.rs). The server log is what an O2/R3 serving-
+length run produces, so the same fit answers it without a bench re-run.
+
 For every window-width series (`cols1`…`cols4`) it least-squares fits
 
     round_us = fixed_us + expert_bytes_mb / bandwidth_gb_s
@@ -51,6 +57,17 @@ def load_series(paths):
             if not line:
                 continue
             r = json.loads(line)
+            # Serving server's `--expert-windows` log (crates/server/src/rounds.rs
+            # write_experts): one JSON line per sampled window with top-level
+            # distinct / round_ms / cols / prompt_n. Auto-detected by the top-level
+            # `distinct` list; the bench harness nests the same 40-layer vector under
+            # experts.*.per_window instead, so the two formats never collide.
+            if isinstance(r.get("distinct"), list) and "round_ms" in r:
+                key = "cols{}".format(r.get("cols", "?"))
+                prompt = "p{}".format(r.get("prompt_n", "?"))
+                rows = out.setdefault((key, prompt), [])
+                rows.append((r["round_ms"] * 1000.0, sum(r["distinct"])))
+                continue
             exp = r.get("experts")
             if not exp:
                 continue
@@ -97,8 +114,9 @@ def main():
 
     series = load_series(args.files)
     if not series:
-        sys.exit("no experts.per_window found — run bench with --expert-every on a build "
-                 "that carries the per_window dump")
+        sys.exit("no experts.per_window or --expert-windows rows found — run bench with "
+                 "--expert-every, or serve with --expert-windows FILE, on a build that "
+                 "carries the per-window expert dump")
 
     print(f"{'series':<14} {'n':>6} {'fixed_us':>9} {'bytes/round':>12} "
           f"{'BW GB/s':>8} {'vs ceil':>8} {'r':>7} {'byte share':>10}")
