@@ -321,3 +321,28 @@ spec `research/14-arex2-spec.md`, boxes AR0–AR4 in `docs/TODO.md`).
   (`mad-engine-server`, ctx 307200, spec 2) was restored after each. Disk: ~31 GB free after
   the cargo-target cleanup (19 GB freed from `MAD-Engine/target/debug`, `MAD-MiniCPM`,
   `MAD-Orchestra`, `Crimson` targets).
+
+---
+
+# Addendum 2026-12-21 (noon): AR2 decode — GPU gates green for AREX-2
+
+Commits `19d1334` (the q35d decode path) + `4e59dd3` (the gate fixes), master unpushed.
+
+- **The all-NaN bug**: `GdnKernels::record` projected the GDN z gate with `qkvz_ty` — Q6_K
+  (`attn_qkv`) — although `attn_gate.weight` is Q8_0. The Q6_K decoder over Q8_0 bytes decoded
+  garbage f16 scales: ±1e9 logits, 61 % NaN rows in the gate, all-NaN trunk. Fix: `GdnW::z_ty`
+  from the tensor itself (`q35.rs`, both paths). Bisected with three new isolated card tests:
+  `arex2_embed` (embed+norm+head finite), `arex2_gdn` (layer-0 step per region + device-vs-file
+  weight integrity), `arex2_mv` (synthetic Q8_0 K5120×6144 skeleton — named the upload innocent).
+- **Card results** (XTX, all through `tools/card-cycle.sh`): `arex2_bisect` prefixes
+  DEC_LAYERS 1…64 agree with `Q35DReference::logits_upto` on argmax, KL ≤ 6.1e-4 (5.9e-5 at 64);
+  `arex2_e2e` greedy fact 32/32, ru 31/32 (one near-tie, margin 0.06), **46 tok/s** — 2× the
+  llama.cpp baseline. Free-running KL drifts monotonically (2.7e-2 → 6.8e-2 at step 29 on ru):
+  rounding compounding in the GDN state and f16 KV; the e2e asserts the greedy agreement (QM3
+  precedent) plus drift gates (KL 0.25, rel-L2 0.15). The strict one-step 2.5e-2 parity lives in
+  AR1 + the bisect prefixes. qwen4exp regress green (69 suites), `./check.sh` ALL OK.
+- **Also fixed**: `embed_iq4_xs` nibble mapping (was permuting rows), `DEC_LAYERS=0` now a real
+  0-layer prefix (`dec_layers` honoured an explicit 0; the loop starts at 1).
+- **Next: AR2 prefill** (`Prefill35d`): sizing for d 5120 / 64 layers, `pf_gdn35d`/`pf_attn35d`/
+  `pf_ffn`, the `run.rs` q35d dispatch; `W_BYTES` must grow for the 17408-row IQ4_XS gate/up
+  (~50 MB per matrix). AR3 (MTP sidecar) and AR4 (PROTOCOL sweep) follow.

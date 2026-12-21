@@ -333,6 +333,17 @@ Vulkan draft path costs ~2.4× a plain round; the engine's fused verify should m
 - [ ] AR2 `card` `engine`: GPU decode + prefill — dense FFN matvec at 17408/5120, GDN at 48 value
   heads / inner 6144, dense attention 24/4×256 with swish output gate; `arex2-test.sh` mirroring
   `tools/q35-test.sh`; KL + greedy gates; then `tokenize`/`render` through the new path.
+  - [x] decode (commits 19d1334 + 4e59dd3): `arex2_e2e` greedy fact 32/32, ru 31/32 (1 near-tie,
+    margin 0.06), 46 tok/s; `arex2_bisect` DEC_LAYERS prefixes 1..64 agree with `logits_upto`
+    (KL ≤ 6.1e-4; the strict one-step parity gate 2.5e-2 lives here and in AR1); free-running KL
+    drifts to 6.8e-2 at step 29 on ru — rounding compounding in the GDN state and f16 KV, the e2e
+    asserts the greedy agreement with drift gates (QM3 precedent). Fixed on the way: the GDN z
+    projection ran the Q6_K decoder over the Q8_0 `attn_gate` (`GdnW::z_ty`), the `embed_iq4_xs`
+    nibble mapping, the conv-window offset and `silu(z)` for q35d, `attn_dense` 6:1 GQA partials,
+    the 32-dim M-RoPE (`NROT`). `tokenize`/`render` open the raw GGUF (render needs
+    `reasoning_effort` — the template).
+  - [ ] prefill (`Prefill35d`): sizing (gdn/attn/ffn), `record_prefill35d`, `pf_gdn35d`/`pf_attn35d`
+    / `pf_ffn`, the `run.rs` q35d dispatch, `W_BYTES` for the 17408-row IQ4_XS gate/up (~50 MB each).
 - [ ] AR3 `card` `engine`: MTP sidecar as draft model — load the teacher GGUF beside the target
   (DFlash2 drafter loader precedent), `nextn.eh_proj` fusion, verify window over `blk.64`
   (qwen4exp MTP machinery template); acceptance reported through the endpoint.
