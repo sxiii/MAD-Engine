@@ -99,7 +99,13 @@ fi
 : >"$STATE/restore-env"
 SERVER_BIN=$REPO/target/release/mad-engine-server
 for p in $(pgrep -f 'target/release/mad-engine-server' 2>/dev/null); do
-    [ "$(readlink -f "/proc/$p/exe" 2>/dev/null)" = "$SERVER_BIN" ] || continue
+    # A rebuilt binary leaves the running route's exe as "... (deleted)": strip the
+    # suffix so the capture still matches — otherwise the route is not captured and
+    # the restore falls back to the default script, bringing up the wrong config
+    # (the 2026-12-21 wrong-config incident in reverse).
+    exe=$(readlink -f "/proc/$p/exe" 2>/dev/null)
+    exe=${exe%" (deleted)"}
+    [ "$exe" = "$SERVER_BIN" ] || continue
     tr '\0' ' ' <"/proc/$p/cmdline" >>"$STATE/restore-cmdline" 2>/dev/null
     echo >>"$STATE/restore-cmdline"
     tr '\0' '\n' <"/proc/$p/environ" 2>/dev/null |
