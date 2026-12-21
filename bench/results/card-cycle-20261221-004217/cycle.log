@@ -1,0 +1,35 @@
+# card cycle 20261221-004217 | timeout 1200s | cmd: MAD_ENGINE_MODEL=$HOME/ai-models/qwen4/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf cargo run -p engine --release --example kv_dump -- --tokens 8192 --out /tmp/mad-card-cycle/kvdump && python3 tools/kv_residual_probe.py /tmp/mad-card-cycle/kvdump
+killed mad-engine-server
+VRAM after kill: 856961024 bytes (bar 3221225472)
+# --- command ---
+    Finished `release` profile [optimized + debuginfo] target(s) in 0.29s
+     Running `target/release/examples/kv_dump --tokens 8192 --out /tmp/mad-card-cycle/kvdump`
+mad-engine: AMD Radeon RX 7900 XTX (RADV NAVI31), radv Mesa 27.0.0-devel (git-a2dd41eb6f) (driver 0x6863063), glslang Glslang Version: 11:16.6.0
+mad-engine: OS=linux Vulkan driver=MESA_RADV prefill=cooperative
+# RK0 dump | ctx 65536 F16 | bench/workloads/long128k.txt: 8192 tokens | prefill 3.0 s
+layer 0 (trunk 3): 17592186044416 MiB, 0.0 s
+layer 1 (trunk 7): 17592186044416 MiB, 0.0 s
+layer 2 (trunk 11): 17592186044416 MiB, 0.0 s
+layer 3 (trunk 15): 17592186044416 MiB, 0.0 s
+layer 4 (trunk 19): 17592186044416 MiB, 0.0 s
+layer 5 (trunk 23): 17592186044416 MiB, 0.0 s
+layer 6 (trunk 27): 17592186044416 MiB, 0.0 s
+layer 7 (trunk 31): 17592186044416 MiB, 0.0 s
+layer 8 (trunk 35): 17592186044416 MiB, 0.0 s
+layer 9 (trunk 39): 17592186044416 MiB, 0.0 s
+done: /tmp/mad-card-cycle/kvdump
+# RK0 probe | /tmp/mad-card-cycle/kvdump | 8192 tokens | stride 32 top 4 window 64
+layer pl nn_sim p50    p90 topM_sim ||r||/||x|| pca8 raw pca8 res     mse q8   mse r+q4  bytes q8 bytes r+q4  ratio verdict
+Traceback (most recent call last):
+  File "/home/sn/ai-models/MAD-Engine/tools/kv_residual_probe.py", line 165, in <module>
+    sys.exit(main())
+             ~~~~^^
+  File "/home/sn/ai-models/MAD-Engine/tools/kv_residual_probe.py", line 139, in main
+    s = similarity(x, mask)
+  File "/home/sn/ai-models/MAD-Engine/tools/kv_residual_probe.py", line 59, in similarity
+    u = unit(x).reshape(tokens, -1)  # [T, 512]: both kv heads, the score sees each head alone
+                        ^^^^^^
+NameError: name 'tokens' is not defined
+# --- command rc=1 ---
+# --- restore ---
+restore served on :18090

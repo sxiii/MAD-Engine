@@ -24,7 +24,7 @@ pub use discover::{default_model, model_source, resolve_model};
 pub mod draft;
 mod load;
 pub mod qwen35;
-pub use load::repack_mtp_experts;
+pub use load::{repack_mtp_experts, repack_router_bf16};
 pub mod verify;
 
 #[derive(Debug)]

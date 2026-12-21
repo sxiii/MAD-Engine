@@ -121,10 +121,10 @@ pub(crate) fn event(s: &mut HudState, line: String) {
 }
 
 /// The card's counters, from amdgpu sysfs — file reads, nothing submitted to the GPU.
-struct GpuSysfs {
+pub(crate) struct GpuSysfs {
     dev: std::path::PathBuf,
     hwmon: Option<std::path::PathBuf>,
-    name: String,
+    pub(crate) name: String,
 }
 
 fn read_trim(p: std::path::PathBuf) -> Option<String> {
@@ -139,7 +139,7 @@ fn read_u64(p: std::path::PathBuf) -> Option<u64> {
 
 impl GpuSysfs {
     /// The amdgpu card with the most VRAM (this repo targets the one card: the RX 7900 XTX).
-    fn discover() -> Option<GpuSysfs> {
+    pub(crate) fn discover() -> Option<GpuSysfs> {
         let drm = std::fs::read_dir("/sys/class/drm").ok()?;
         let mut best: Option<(u64, GpuSysfs)> = None;
         for e in drm.flatten() {
@@ -188,7 +188,7 @@ impl GpuSysfs {
 
     /// (power W, power cap W, VRAM used GiB, VRAM total GiB, busy %, temps (edge, junction) °C,
     /// fan rpm, clock MHz) — every field optional; the panel shows what the card reports.
-    fn sample(&self) -> Sample {
+    pub(crate) fn sample(&self) -> Sample {
         let mut s = Sample::default();
         let d = &self.dev;
         s.busy = read_u64(d.join("gpu_busy_percent")).map(|v| v.min(100) as u8);
@@ -223,14 +223,14 @@ impl GpuSysfs {
 }
 
 #[derive(Default)]
-struct Sample {
-    busy: Option<u8>,
-    vram: Option<(f64, f64)>,
-    power: Option<(f64, f64)>,
-    temps: Option<(Option<u64>, Option<u64>)>,
-    temp_labels: Option<(String, String)>,
-    fan: Option<u64>,
-    mhz: Option<u64>,
+pub(crate) struct Sample {
+    pub(crate) busy: Option<u8>,
+    pub(crate) vram: Option<(f64, f64)>,
+    pub(crate) power: Option<(f64, f64)>,
+    pub(crate) temps: Option<(Option<u64>, Option<u64>)>,
+    pub(crate) temp_labels: Option<(String, String)>,
+    pub(crate) fan: Option<u64>,
+    pub(crate) mhz: Option<u64>,
 }
 
 /// The HUD thread's handle: stop it with the flag (it restores the terminal), or send `x`.

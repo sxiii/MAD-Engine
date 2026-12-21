@@ -144,6 +144,39 @@ pub fn repack_mtp_experts(model: &mut Model, n_layer: usize) -> usize {
     n
 }
 
+/// Router repack: `ffn_gate_inp` / `ffn_gate_inp_shexp` ship as F32 but every value is exactly
+/// BF16-representable (verified bit-wise on the UD-IQ4_XS file: low 16 mantissa bits are zero),
+/// so repacking to BF16 in memory is lossless and halves the router bytes read per round
+/// (~42 MB/window). A tensor is only repacked when the exactness check passes on its actual
+/// bytes, so a future file with true F32 routers keeps them. Returns tensors repacked.
+pub fn repack_router_bf16(model: &mut Model, n_layer: usize) -> usize {
+    let mut n = 0;
+    for il in 0..=n_layer {
+        for role in ["ffn_gate_inp.weight", "ffn_gate_inp_shexp.weight"] {
+            let name = format!("blk.{il}.{role}");
+            if !model.tensor(&name).is_some_and(|t| t.ty == GgmlType::F32) {
+                continue;
+            }
+            let bytes = {
+                let t = model.tensor(&name).unwrap();
+                let raw = model.data(t);
+                if !raw.len().is_multiple_of(4)
+                    || raw.chunks_exact(4).any(|c| c[0] != 0 || c[1] != 0)
+                {
+                    continue;
+                }
+                raw.chunks_exact(4)
+                    .flat_map(|c| [c[2], c[3]])
+                    .collect::<Vec<u8>>()
+            };
+            if model.replace_owned(&name, GgmlType::BF16, bytes).is_ok() {
+                n += 1;
+            }
+        }
+    }
+    n
+}
+
 impl Weights {
     pub fn open(path: impl AsRef<std::path::Path>) -> Result<Weights> {
         Self::open_with_ngram(path, None, false)
@@ -176,6 +209,12 @@ impl Weights {
         }
         let layout = crate::verify::check(&model)?;
         // after the layout check: the file's Q5_K contract is verified before anything is repacked
+        let routers = repack_router_bf16(&mut model, cfg.n_layer);
+        if routers > 0 {
+            eprintln!(
+                "mad-engine: router tensors repacked F32 \u{2192} BF16 in memory ({routers} tensors, lossless)"
+            );
+        }
         let repacked = if mtp_q4k {
             repack_mtp_experts(&mut model, cfg.n_layer)
         } else {

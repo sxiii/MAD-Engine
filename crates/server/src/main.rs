@@ -35,7 +35,7 @@ use std::sync::{
 };
 fn main() {
     let shutdown = Arc::new(AtomicBool::new(false));
-    let Some((addr, router, worker, hud_state)) =
+    let Some((addr, router, worker, hud_state, web_port)) =
         start_interruptible(std::env::args().skip(1).collect(), None, shutdown.clone())
     else {
         return;
@@ -44,7 +44,7 @@ fn main() {
     let (hud_shutdown_tx, mut hud_shutdown_rx) = tokio::sync::mpsc::channel(1);
     let hud_stop = Arc::new(AtomicBool::new(false));
     let mut hud_handle = None;
-    if let Some(state) = hud_state {
+    if let Some(state) = hud_state.clone() {
         hud_handle = Some(server::hud::spawn(state, hud_shutdown_tx, hud_stop.clone()));
     }
     let rt = tokio::runtime::Builder::new_multi_thread()
@@ -61,6 +61,20 @@ fn main() {
         }
         eprintln!("mad-engine-server: listening on http://{addr}");
         let serve = axum::serve(listener, router);
+        // The web stats dashboard (TODO WD1): its own listener beside the API's; the task dies
+        // with the runtime below. The API port's warning applies to it the same way.
+        if let (Some(port), Some(state)) = (web_port, hud_state.clone()) {
+            let host = addr.rsplit_once(':').map(|(h, _)| h).unwrap_or("127.0.0.1");
+            let waddr = format!("{host}:{port}");
+            let wrouter = server::web::router(state);
+            match tokio::net::TcpListener::bind(&waddr).await {
+                Ok(wl) => {
+                    eprintln!("mad-engine-server: web dashboard on http://{waddr}");
+                    tokio::spawn(async move { axum::serve(wl, wrouter).await.unwrap() });
+                }
+                Err(e) => die(format!("cannot listen on {waddr}: {e}")),
+            }
+        }
         #[cfg(unix)]
         let mut term =
             tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).unwrap();

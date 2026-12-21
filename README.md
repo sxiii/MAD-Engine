@@ -105,6 +105,8 @@ jq -n --rawfile doc rfc9110-18k.txt '{
 * Porting and testing other model quants
 * Testing with 512 and 1M context windows
 * Trying abliterated/modified models
+* Probing ResidualKV-style reference–residual KV compression (long-context VRAM win; plan and
+  feasibility analysis in `docs/TODO.md`, section RK)
 
 ## Read this first
 

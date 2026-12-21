@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MAD-Engine</title>
+<style>
+  :root {
+    --bg: #07090f;
+    --panel: #0d1119;
+    --panel-2: #10151f;
+    --line: #1c2333;
+    --text: #e6ebf4;
+    --dim: #8b94a7;
+    --faint: #566078;
+    --cyan: #22d3ee;
+    --violet: #a78bfa;
+    --green: #34d399;
+    --amber: #fbbf24;
+    --red: #f87171;
+    --grad: linear-gradient(90deg, var(--cyan), var(--violet));
+    --mono: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background:
+      radial-gradient(1200px 600px at 80% -10%, rgba(167,139,250,.07), transparent 60%),
+      radial-gradient(1000px 500px at 10% -10%, rgba(34,211,238,.06), transparent 60%),
+      var(--bg);
+    color: var(--text);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: 22px clamp(14px, 3vw, 40px) 40px;
+  }
+  header { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+  h1 {
+    font-size: 20px; font-weight: 700; letter-spacing: .4px;
+    background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .model { color: var(--dim); font-size: 13px; }
+  .cfg { color: var(--faint); font-size: 12px; font-family: var(--mono); }
+  .phase {
+    margin-left: auto; display: inline-flex; align-items: center; gap: 8px;
+    font-family: var(--mono); font-size: 12px; text-transform: uppercase; letter-spacing: 1.5px;
+    padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel);
+  }
+  .phase .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
+  .phase.decode .dot { background: var(--green); box-shadow: 0 0 10px var(--green); animation: pulse 1s infinite; }
+  .phase.prefill .dot { background: var(--cyan); box-shadow: 0 0 10px var(--cyan); animation: pulse .6s infinite; }
+  .phase.loading .dot { background: var(--amber); box-shadow: 0 0 10px var(--amber); animation: pulse .8s infinite; }
+  .phase.error .dot { background: var(--red); box-shadow: 0 0 10px var(--red); }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .err {
+    width: 100%; color: var(--red); background: rgba(248,113,113,.08);
+    border: 1px solid rgba(248,113,113,.3); border-radius: 10px; padding: 10px 14px;
+    font-family: var(--mono); font-size: 12px; white-space: pre-wrap; display: none;
+  }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .tile {
+    background: linear-gradient(180deg, var(--panel-2), var(--panel));
+    border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px;
+    position: relative; overflow: hidden;
+  }
+  .tile::before {
+    content: ""; position: absolute; inset: 0 0 auto 0; height: 2px; background: var(--grad);
+    opacity: .55;
+  }
+  .tile .k { color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; }
+  .tile .v { font-family: var(--mono); font-size: 26px; font-weight: 600; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .tile .s { color: var(--faint); font-size: 11px; font-family: var(--mono); margin-top: 2px; }
+  .tile .v.cy { color: var(--cyan); } .tile .v.vi { color: var(--violet); }
+  .tile .v.gr { color: var(--green); } .tile .v.am { color: var(--amber); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    padding: 12px 14px 10px; display: flex; flex-direction: column;
+  }
+  .card h2 {
+    font-size: 11px; font-weight: 600; color: var(--dim); text-transform: uppercase;
+    letter-spacing: 1.2px; display: flex; justify-content: space-between; margin-bottom: 6px;
+  }
+  .card h2 .range { color: var(--faint); font-family: var(--mono); text-transform: none; letter-spacing: 0; }
+  .card canvas { width: 100%; height: 110px; display: block; }
+  .card.tall canvas { height: 150px; }
+  .bottom { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+  @media (max-width: 900px) { .bottom { grid-template-columns: 1fr; } }
+  .feed { list-style: none; max-height: 240px; overflow-y: auto; font-family: var(--mono); font-size: 12px; }
+  .feed li { padding: 5px 2px; border-bottom: 1px dashed var(--line); color: var(--dim); }
+  .feed li:first-child { color: var(--text); }
+  details.mem { margin-top: 4px; }
+  details.mem summary { cursor: pointer; color: var(--dim); font-size: 12px; }
+  details.mem pre {
+    font-family: var(--mono); font-size: 11px; color: var(--dim); white-space: pre-wrap;
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px;
+    padding: 10px; margin-top: 8px; max-height: 300px; overflow: auto;
+  }
+  .off { color: var(--faint); text-align: center; padding: 30px 0; font-family: var(--mono); font-size: 12px; }
+  ::-webkit-scrollbar { width: 8px; } ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>MAD-Engine</h1>
+  <span class="model" id="model">—</span>
+  <span class="cfg" id="cfg"></span>
+  <span class="phase" id="phase"><span class="dot"></span><span id="phase-t">idle</span></span>
+  <div class="err" id="err"></div>
+</header>
+
+<div class="tiles">
+  <div class="tile"><div class="k">Decode</div><div class="v cy" id="t-rate">0.0</div><div class="s">tok / s</div></div>
+  <div class="tile"><div class="k">Prefill last</div><div class="v vi" id="t-prefill">—</div><div class="s">tok / s</div></div>
+  <div class="tile"><div class="k">Tokens out</div><div class="v" id="t-tokens">0</div><div class="s" id="t-tokens-s">session</div></div>
+  <div class="tile"><div class="k">Requests</div><div class="v" id="t-req">0</div><div class="s" id="t-req-s">0 failed</div></div>
+  <div class="tile"><div class="k">Context</div><div class="v gr" id="t-ctx">0%</div><div class="s" id="t-ctx-s"></div></div>
+  <div class="tile"><div class="k">Uptime</div><div class="v" id="t-up">0:00</div><div class="s" id="t-gpu">no card</div></div>
+</div>
+
+<div class="grid">
+  <div class="card tall"><h2>Decode rate <span class="range" id="r-rate"></span></h2><canvas id="c-rate"></canvas></div>
+  <div class="card"><h2>VRAM <span class="range" id="r-vram"></span></h2><canvas id="c-vram"></canvas></div>
+  <div class="card"><h2>Card power <span class="range" id="r-power"></span></h2><canvas id="c-power"></canvas></div>
+  <div class="card"><h2>GPU busy <span class="range" id="r-busy"></span></h2><canvas id="c-busy"></canvas></div>
+  <div class="card"><h2>Temperature <span class="range" id="r-temp"></span></h2><canvas id="c-temp"></canvas></div>
+  <div class="card"><h2>Context fill <span class="range" id="r-ctx"></span></h2><canvas id="c-ctx"></canvas></div>
+  <div class="card"><h2>Round times, last request <span class="range" id="r-round"></span></h2><canvas id="c-round"></canvas></div>
+  <div class="card"><h2>Events</h2><ul class="feed" id="feed"><li class="off">waiting…</li></ul></div>
+</div>
+
+<div class="bottom">
+  <div class="card"><details class="mem" id="mem-box" hidden><summary>memory report (load time)</summary><pre id="mem"></pre></details><div class="off" id="mem-off">no memory report yet</div></div>
+</div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const fmt = n => n.toLocaleString("en-US");
+const fmt1 = n => (Math.round(n * 10) / 10).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+function hms(sec) {
+  sec = Math.floor(sec);
+  const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+  return h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
+}
+
+/* ---- eased numbers: displayed values glide toward the latest sample ---- */
+const ease = {};
+function eased(id, target, format) {
+  const el = $(id);
+  let e = ease[id];
+  if (e === undefined) { e = ease[id] = { v: target, el }; }
+  e.target = target; e.format = format; e.dirty = true;
+}
+function easeTick() {
+  for (const id in ease) {
+    const e = ease[id];
+    if (!e.dirty) continue;
+    const d = e.target - e.v;
+    if (Math.abs(d) < 1e-3) { e.v = e.target; e.dirty = false; }
+    else e.v += d * 0.25;
+    e.el.textContent = e.format(e.v);
+  }
+  requestAnimationFrame(easeTick);
+}
+requestAnimationFrame(easeTick);
+
+/* ---- charts ---- */
+const DPR = Math.min(window.devicePixelRatio || 1, 2);
+function chart(id, color, opts = {}) {
+  const cv = $(id), ctx = cv.getContext("2d");
+  return {
+    cv, ctx, color, opts, data: [],
+    draw() {
+      const w = cv.clientWidth, h = cv.clientHeight;
+      if (!w) return;
+      if (cv.width !== w * DPR || cv.height !== h * DPR) { cv.width = w * DPR; cv.height = h * DPR; }
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      const d = this.data;
+      if (d.length < 2) {
+        ctx.fillStyle = "#566078"; ctx.font = "11px ui-monospace, monospace";
+        ctx.fillText("collecting…", 8, h / 2);
+        return;
+      }
+      const n = d.length;
+      let lo = Infinity, hi = -Infinity;
+      for (const v of d) if (v === v && v !== null) { if (v < lo) lo = v; if (v > hi) hi = v; }
+      if (!isFinite(lo)) return;
+      if (this.opts.floor0) lo = Math.min(lo, 0);
+      if (hi === lo) { hi = lo + 1; lo = lo - (this.opts.floor0 ? 0 : 1); }
+      const pad = (hi - lo) * 0.12;
+      if (!this.opts.floor0) lo -= pad; hi += pad;
+      if (this.opts.max !== undefined) hi = Math.max(hi, this.opts.max);
+      const X = i => i / (n - 1) * w, Y = v => h - 4 - (v - lo) / (hi - lo) * (h - 8);
+      // grid lines
+      ctx.strokeStyle = "rgba(28,35,51,.9)"; ctx.lineWidth = 1;
+      for (let g = 1; g <= 3; g++) {
+        const y = 4 + (h - 8) * g / 4;
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      }
+      // area + line, segmenting over NaN gaps
+      const grad = ctx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, this.color + "55"); grad.addColorStop(1, this.color + "00");
+      ctx.beginPath();
+      let started = false, gap = true;
+      for (let i = 0; i < n; i++) {
+        const v = d[i];
+        if (v === null || v !== v) { gap = true; continue; }
+        const x = X(i), y = Y(v);
+        if (gap) { ctx.moveTo(x, y); gap = false; } else ctx.lineTo(x, y);
+        started = true;
+      }
+      if (started) {
+        ctx.strokeStyle = this.color; ctx.lineWidth = 1.6;
+        ctx.lineJoin = "round"; ctx.stroke();
+        // fill under the whole curve
+        ctx.lineTo(X(n - 1), h); ctx.lineTo(X(0), h); ctx.closePath();
+        ctx.fillStyle = grad; ctx.fill();
+      }
+      // head dot
+      for (let i = n - 1; i >= 0; i--) {
+        if (d[i] !== null && d[i] === d[i]) {
+          ctx.beginPath(); ctx.arc(X(i), Y(d[i]), 2.6, 0, 7);
+          ctx.fillStyle = this.color; ctx.fill();
+          break;
+        }
+      }
+    },
+    set(rangeEl, lo, hi, unit, digits = 0) {
+      rangeEl.textContent = (Math.round(lo * 10 ** digits) / 10 ** digits).toLocaleString("en-US") + "–" +
+        (Math.round(hi * 10 ** digits) / 10 ** digits).toLocaleString("en-US") + " " + unit;
+    },
+  };
+}
+const CH = {
+  rate: chart("c-rate", "#22d3ee", { floor0: true }),
+  vram: chart("c-vram", "#a78bfa"),
+  power: chart("c-power", "#fbbf24", { floor0: true }),
+  busy: chart("c-busy", "#34d399", { floor0: true, max: 100 }),
+  temp: chart("c-temp", "#f87171"),
+  ctx: chart("c-ctx", "#22d3ee", { floor0: true }),
+};
+const roundCv = $("c-round"), roundCtx = roundCv.getContext("2d");
+let roundData = [];
+
+function drawRounds() {
+  const w = roundCv.clientWidth, h = roundCv.clientHeight;
+  if (!w) return;
+  if (roundCv.width !== w * DPR || roundCv.height !== h * DPR) { roundCv.width = w * DPR; roundCv.height = h * DPR; }
+  roundCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  roundCtx.clearRect(0, 0, w, h);
+  if (!roundData.length) {
+    roundCtx.fillStyle = "#566078"; roundCtx.font = "11px ui-monospace, monospace";
+    roundCtx.fillText("waiting for a request…", 8, h / 2);
+    return;
+  }
+  const hi = Math.max(...roundData) * 1.1 || 1;
+  const bw = Math.max(1, w / roundData.length - 0.5);
+  roundData.forEach((v, i) => {
+    const bh = Math.max(1, v / hi * (h - 6));
+    roundCtx.fillStyle = v > hi * 0.7 ? "#f87171" : (v > hi * 0.4 ? "#fbbf24" : "#22d3ee");
+    roundCtx.fillRect(i * (w / roundData.length), h - bh, bw, bh);
+  });
+  $("r-round").textContent = `${roundData.length} rounds · max ${fmt1(hi / 1.1)} ms`;
+}
+
+/* ---- render one snapshot ---- */
+function render(s) {
+  $("model").textContent = s.model || "model —";
+  $("cfg").textContent = s.config || "";
+  const ph = $("phase");
+  ph.className = "phase " + s.phase;
+  $("phase-t").textContent = s.phase + (s.model_loaded ? "" : " · no model in VRAM");
+  const err = $("err");
+  if (s.error) { err.style.display = "block"; err.textContent = s.error; } else err.style.display = "none";
+
+  eased("t-rate", s.live_rate || s.rate, fmt1);
+  eased("t-tokens", s.predicted_total, fmt);
+  $("t-tokens-s").textContent = fmt(s.prompt_total) + " prompt in";
+  eased("t-req", s.requests_done, fmt);
+  $("t-req-s").textContent = s.requests_failed + " failed";
+  eased("t-ctx", s.ctx_fill * 100, v => v.toFixed(1) + "%");
+  $("t-ctx-s").textContent = s.ctx ? "of " + fmt(s.ctx) + " ctx" : "";
+  eased("t-up", s.t, hms);
+  const g = s.gpu || {};
+  $("t-gpu").textContent = g.name
+    ? `${g.busy ?? "?"}% · ${g.vram ? fmt1(g.vram[0]) + "/" + fmt1(g.vram[1]) + " GiB" : ""}`
+    : "no card";
+
+  if (s.last) {
+    eased("t-prefill", s.last.prefill_tps, fmt1);
+    roundData = s.last.round_ms || [];
+  }
+
+  const H = s.hist || {};
+  const put = (ch, arr, rangeEl, unit, digits) => {
+    ch.data = (arr || []).map(v => (v === null || v !== v) ? null : v);
+    ch.draw();
+    const good = ch.data.filter(v => v !== null);
+    if (good.length) ch.set(rangeEl, Math.min(...good), Math.max(...good), unit, digits);
+  };
+  put(CH.rate, H.rate, $("r-rate"), "tok/s", 1);
+  put(CH.vram, H.vram, $("r-vram"), "GiB", 1);
+  put(CH.power, H.power, $("r-power"), "W");
+  put(CH.busy, H.busy, $("r-busy"), "%");
+  put(CH.temp, H.temp, $("r-temp"), "°C");
+  put(CH.ctx, H.ctx, $("r-ctx"), "", 2);
+  drawRounds();
+
+  const feed = $("feed");
+  const evs = s.events || [];
+  const sig = evs.join("|");
+  if (feed.dataset.sig !== sig) {
+    feed.dataset.sig = sig;
+    feed.innerHTML = evs.length
+      ? evs.map(e => `<li>${e.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</li>`).join("")
+      : '<li class="off">no events yet</li>';
+  }
+  const memBox = $("mem-box");
+  if (s.memory_report) {
+    memBox.hidden = false; $("mem-off").style.display = "none";
+    if ($("mem").textContent !== s.memory_report) $("mem").textContent = s.memory_report;
+  } else { memBox.hidden = true; $("mem-off").style.display = ""; }
+}
+
+let failed = 0;
+async function poll() {
+  try {
+    const r = await fetch("/api/stats", { cache: "no-store" });
+    render(await r.json());
+    failed = 0;
+  } catch (e) {
+    if (++failed === 6) $("phase-t").textContent = "server unreachable";
+  }
+  setTimeout(poll, 500);
+}
+window.addEventListener("resize", () => { Object.values(CH).forEach(c => c.draw()); drawRounds(); });
+poll();
+</script>
+</body>
+</html>

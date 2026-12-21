@@ -20,12 +20,15 @@ pub fn start(a: Vec<String>) -> Option<(String, axum::Router, std::thread::JoinH
     start_native(a, None)
 }
 
+/// What `--web` asks for (TODO WD1): the port of the stats dashboard's own listener.
+pub type Web = Option<u16>;
+
 /// The optional directory comes from the leased local session, never a request.
 pub fn start_native(
     a: Vec<String>,
     checkpoint: Option<(std::path::PathBuf, std::fs::File)>,
 ) -> Option<(String, axum::Router, std::thread::JoinHandle<()>)> {
-    let (addr, router, worker, _) = start_interruptible(a, checkpoint, Arc::default())?;
+    let (addr, router, worker, _, _) = start_interruptible(a, checkpoint, Arc::default())?;
     Some((addr, router, worker))
 }
 
@@ -57,9 +60,9 @@ pub fn start_interruptible(
     a: Vec<String>,
     checkpoint: Option<(std::path::PathBuf, std::fs::File)>,
     shutdown: Arc<AtomicBool>,
-) -> Option<(String, axum::Router, Worker, Hud)> {
-    let (addr, app, worker, hud) = start_app(a, checkpoint, shutdown)?;
-    Some((addr, router(app), worker, hud))
+) -> Option<(String, axum::Router, Worker, Hud, Web)> {
+    let (addr, app, worker, hud, web) = start_app(a, checkpoint, shutdown)?;
+    Some((addr, router(app), worker, hud, web))
 }
 
 #[cfg(feature = "probe4")]
@@ -78,7 +81,7 @@ fn start_app(
     a: Vec<String>,
     checkpoint: Option<(std::path::PathBuf, std::fs::File)>,
     shutdown: Arc<AtomicBool>,
-) -> Option<(String, Arc<App>, Worker, Hud)> {
+) -> Option<(String, Arc<App>, Worker, Hud, Web)> {
     if !serving(&a) || shutdown.load(Ordering::Acquire) {
         return None;
     }
@@ -103,6 +106,33 @@ fn start_app(
     if shutdown.load(Ordering::Acquire) {
         return None;
     }
+    // The web stats dashboard (TODO WD1): `--web` (or `--web-port`) serves the HUD's data source
+    // with charts on its own port; the port defaults to the API port + 1.
+    let web_port = if flag("--web") || arg("--web-port").is_some() {
+        Some(match arg("--web-port") {
+            Some(v) => v
+                .parse::<u16>()
+                .ok()
+                .filter(|p| (1024..=65535).contains(p))
+                .unwrap_or_else(|| die(format!("--web-port {v}: an integer 1024–65535"))),
+            None => {
+                let api: u32 = addr
+                    .rsplit(':')
+                    .next()
+                    .unwrap_or("8090")
+                    .parse()
+                    .unwrap_or(8090);
+                let web = api
+                    .checked_add(1)
+                    .unwrap_or_else(|| die("--web: the API port leaves no room for +1".into()));
+                u16::try_from(web).unwrap_or_else(|_| {
+                    die("--web: the API port + 1 overflows u16; use --web-port".into())
+                })
+            }
+        })
+    } else {
+        None
+    };
     // The control center (TODO U1): a redrawn screen in a terminal; a piped route never sees it.
     let hud_on = if flag("--no-hud") {
         false
@@ -112,7 +142,8 @@ fn start_app(
         use std::io::IsTerminal;
         std::io::stdin().is_terminal() && std::io::stdout().is_terminal()
     };
-    let hud_state = hud_on.then(|| {
+    // The dashboard reads the same state, so `--web` alone still builds it (TODO WD1).
+    let hud_state = (hud_on || web_port.is_some()).then(|| {
         let config = format!(
             "ctx {} · kv {} · spec {} · prefill {} · port {}",
             opt.ctx,
@@ -283,7 +314,7 @@ fn start_app(
         })
         .unwrap_or_else(|e| die(format!("cannot start engine worker: {e}")));
 
-    Some((addr, Arc::new(app), worker, hud_state))
+    Some((addr, Arc::new(app), worker, hud_state, web_port))
 }
 
 #[test]

@@ -253,6 +253,28 @@ symlink).
   shutdown. Remaining: MTP speculation if a file carries `nextn`, the vision tower against
   `mmproj-BF16.gguf`.
 - [ ] QM5 card gates: KL vs QM2, B7 bench, needle at 262144; then the README's "one model" line.
+      **Run 2026-12-21 01:08 (card-cycle, IQ4_XS-Q8_0): gate 1 PASSES** — q35_e2e greedy vs the QM2
+      trace, 32/32 argmax equal on both prompts, worst KL 1.8e-8 (abc) / 3.6e-10 (ru), rel-L2 3.0e-5,
+      5.36 ms/token. **Gate 2 FAILS with a GPU reset**: q35_needle case 1 (kFjordRetryBudget, needle
+      at 63,487) ranks the digit 0th of 5; case 2 (kOchreRetryBudget) dies in prefill at chunk
+      100,352–101,376 — comp ring timeout → compute-ring reset succeeded, device wedged without
+      recovery needed, VK_ERROR_DEVICE_LOST; no VRAM loss / no MODE1, card and desktop recovered,
+      0 faults after (journal 01:12:52). Gate 3 (serving bench) never ran (set -e). The reset sits
+      deep in q35 prefill past ~100K positions — the route's own 262,144 prefill never reaches
+      there in serving, but the crash class is the README's "it can reset your GPU"; root-cause
+      before any rerun (host-side read of the deep-prefill path first).
+      **Bisect 2026-12-21 (two cycles, `tools/q35-needle-bisect{,2}.sh`): the hang is LOAD-bound,
+      not depth-bound.** PF_LAYERS cuts: 1/3/4/8 layers clear the full 124,916-token prefill in
+      3.5–39 s; 20 layers (5 of 10 attention) survive past 100K in 94 s; 39 layers (9 attn) die at
+      ~111K after 144 s; the full trunk dies at ~100–102K (chunk varies run to run) after 130–136 s
+      of sustained load. All deaths ~100–140 s into a sustained near-max-load run, on different
+      compute rings (comp_1.1.0, comp_1.3.1), ring reset always succeeds, no VRAM loss, no faults
+      after, desktop survives. The card itself is healthy after the resets: 2530 MHz boost, 280 W,
+      junction 83–86 °C under load. Same class as the README's warning and the 2026-12-20
+      gnome-shell incident. Next: devcoredump capture on the next hang (needs the user to run the
+      saver with sudo — the kernel drops the dump after 5 min), and a sustained-load soak
+      (full-trunk prefill repeated) to find the threshold; q35 deep prefill stays unverified past
+      ~64K until then.
 
 ## LW — Long windows 307,200 / 524,288 / 1,048,576 (user request 2026-12-11)
 
@@ -5565,6 +5587,24 @@ without a new measurement.
   32768` (promoted, ungated) — same three workloads; the replay numbers above are the estimate
   to beat, not the measurement. Pending the card re-run.
 
+  **Addendum 2026-12-21 (live serving A/B on natural-language probes — NOT the code workloads).**
+  The user asked whether to add `--depth-long 32768` to the live 262k route. Tested on the serving
+  route itself (card-cycle restarts, warm prefix cache, `/api/stats` last-request), synthetic
+  repeated-text prompts, temp 0:
+  - 76K ctx, 30-tok trivial answer: depth 2 279.6 tok/s (round 8.3 ms, acc 70.8 %) vs depth 3
+    266.6 (round 9.9, acc 62.1 %) → depth 3 **−4.6 %**.
+  - 170K ctx, 30-tok trivial answer: depth 2 283.3 vs depth 3 289.6 → +2.2 % (small sample).
+  - 170K ctx, 320-tok free-form story (sustained decode, the representative case): depth 2 208.85
+    tok/s (round 8.72, acc 58.4 %) vs depth 3 208.7 (round 9.16, acc 53.0 %) → **a wash**; the
+    third draft's +5 % round time is offset by slightly more tokens/round.
+  So on natural language at the user's depth the promotion is neutral-to-negative, and the
+  +3.5 % replay figure is specific to the **code-prose** workloads (long80k/long128k, acceptance
+  82-83 %) which these probes do not exercise — this neither confirms nor refutes them; the I2 step-3
+  card re-run on the three code workloads is still the measurement to beat. **Flag reverted**: the
+  route stays at the depth-2 serving default (`--depth-long` removed from
+  `tools/run-qwen4-route-262k.sh`); if the user's session is code-heavy, run the I2 step-3 code
+  workload A/B before re-adding.
+
 ---
 
 ## O — Outside proposal of 2026-12-16 (2): the Muse experiment list
@@ -5657,6 +5697,148 @@ marked built or closed without a new measurement.
     counts are stable between neighbouring windows (count-Jaccard 0.64–0.81); ID-level cross-round
     reuse is not in the log shape — recorded in case a future log wants it. The run also feeds R3's
     gate: unique experts per window per layer at each column width.
+
+---
+
+## RK — ResidualKV: reference–residual KV compression (user request 2026-12-20)
+
+Outside paper: DeltaKV (arxiv 2602.08005v1), renamed ResidualKV in v2. Keeps a small set of
+reference tokens; every other token is stored as a residual against the mean of globally similar
+references — subtraction flattens the spectrum, shrinks norms and removes the long tail, so residuals
+quantise well. A small learned MLP compressor (one-time, at prefill) and decompressor (per decode
+step) are trained with MSE + NTP against a frozen trunk. Claims KV → 29 % near-lossless and
+compatibility with selection methods (SnapKV / OmniKV). Read 2026-12-20; nothing built or run.
+
+Feasibility analysis against this engine (2026-12-20, from the records above, no runs):
+
+- The engine's existing predictors (MTP block, dflash drafter) predict future tokens for
+  speculation; they cannot predict KV vectors and are not reused. Reference selection itself is
+  training-free similarity search. The paper's MLP compressor/decompressor is a small new module
+  (not a new model), trained once for Qwen4-35B-A3B with a frozen trunk. A training-free variant
+  (subtract the reference mean, quantise the residual directly) is plausible from the paper's
+  residual statistics and must be tried before any training.
+- MTP survives: the MTP cache cells (~0.14 GiB at 131072) can stay uncompressed. The one touchpoint
+  is verification reading compressed trunk K/V, which needs decompression fused into the attention
+  kernel. Logit drift on draft acceptance is measured by `spec_equals_plain` and the KL gate.
+- Expected win is long context and VRAM, not shallow decode. At ≤ 131072 the round is a ~6.4–7.0 ms
+  fixed GDN/attention/mixer term (O2 close, 2026-12-19) and attention reads only selected cells:
+  0–3 % at best, decompressor ALU may eat it. At 250K+ the tiered path costs −7.4 % (T4) and history
+  reads over PCIe at 30–33 GB/s: 2–3× smaller KV returns that and covers the ~1,590 MiB the 262144
+  route lacks on the card. Prefill can regress — the one-time compressor rides on an already
+  ~130 s / 250K prefill.
+
+Phases, each gated before the next starts:
+
+- [x] RK0 Probe the residual structure before building anything. Dump K/V cells of real long prompts
+      (new example beside `sel_trace.rs`, or an existing trace path), then per layer: distance of each
+      token to its nearest reference set (cosine), residual norm / spectrum after subtracting the
+      reference mean, and simulated bytes (Q8_0 baseline against residual+Q8 / residual+Q4) with
+      reconstruction MSE. Bar to continue: residual at ≤ half the Q8_0 bytes-per-token with
+      reconstruction MSE no worse than the Q8_0 cell against the F16 reference. Numbers into this box.
+      Done 2026-12-21 (`examples/kv_dump` + `tools/kv_residual_probe.py`, card cycle
+      `bench/results/card-cycle-20261221-004217`, 8192 tokens of `long128k.txt`, F16 cache, ctx 65536,
+      stride 32 / top-4 / window 64; the probe's first runs had two bugs of its own — `astype` instead
+      of `view` for f16 bits, and `~ref` instead of `flatnonzero` — fixed, numbers below are the fixed probe):
+      - Global similarity is real but weaker than the paper's story: nearest-reference cosine p50
+        0.10–0.49 (K ≈ 0.13–0.20, V ≈ 0.25–0.49), p90 0.25–0.58; the mean of the top-4 references
+        reaches 0.60–0.82 (V layers up to 0.999 at trunk 19). V planes are globally more similar than
+        K planes in every layer.
+      - Residuals keep 0.60–0.82 of the token norm (||r||/||x||) — much less reduction than the
+        paper's "markedly smaller norms", because our top-M similarity is lower.
+      - The spectrum claim holds: top-8 PCA energy 0.06–0.33 raw against 0.02–0.03 in residuals —
+        reference subtraction does flatten it to near-random.
+      - Bytes and MSE fail the bar as formulated: residual+Q4 is 54.4 % of the Q8_0 bytes (bar ≤ 50 %)
+        and its reconstruction MSE is ~100–200× the Q8_0 cell's (K: 1.1–1.5e-2 against 4.9–7.8e-5;
+        V: 1.1e-3–6.4e-3 against 7.6e-6–4.2e-5). Residual outliers inflate the per-32-block scale.
+      - Verdict: the naive training-free residual+Q4 variant does not beat plain Q8_0 on either axis.
+        The structural premises (flat residual spectrum, V-side global similarity) are confirmed; the
+        paper's own numbers come from its learned MLP compressor, which RK2 covers. Before RK2, a
+        cheap CPU sweep of the reference strategy (top-M 2–8, stride 16–64, window) may find a better
+        training-free point; if it still cannot beat Q8_0 on bytes and MSE together, RK1 is dead and
+        RK2 is the only path.
+      - Sweep done 2026-12-21 (`tools/kv_residual_sweep.py`, 27 configurations: window 32/64/128 ×
+        stride 16/32/64 × top-M 2/4/8, same dump). **No configuration passes the bar.** Bytes are
+        floored by the Q4 residual code itself: 0.537 (stride 64) … 0.559 (stride 16) against the
+        ≤ 0.5 bar — references plus Q4 codes cannot reach half, whatever the reference strategy.
+        MSE improves only marginally with better references (best: window 32, stride 16, top-8 at
+        7.5e-3 median against the 4.5e-5 Q8_0 baseline, ~170× worse; 0/20 planes pass). The one
+        favourable signal: reconstruction direction cosine is 0.996–0.998 against 1.000 for Q8_0 —
+        the element-wise MSE is outlier-driven, and attention reads direction, so the residual
+        representation may still be quality-usable even though it cannot win the byte bar. RK1 as a
+        *bytes* play is dead; it could only live on as a quality experiment (residual+Q4 behind a
+        flag through the KL / `long_quality` gates), which costs kernel work for a likely-negative
+        result. The learned compressor (RK2) is the only remaining path to the paper's byte numbers.
+- [x] RK1 Training-free residual KV — **dead, measured (2026-12-21 sweep)**. The RK0 box's
+      pre-registered rule: "if it still cannot beat Q8_0 on bytes and MSE together, RK1 is dead and
+      RK2 is the only path". `tools/kv_residual_sweep.py` swept 27 reference strategies (windows
+      32/64/128 × strides 16/32/64 × top-M 2/4/8) on the RK0 dump (8192 tokens of `long128k`, the
+      10 trunk attention layers, F16 cells; `bench/results/RK1-20261221/sweep.txt`; the dump itself
+      at `/tmp/mad-card-cycle/kvdump`, volatile). **No configuration passes**: the best bytes ratio
+      is 0.537 (stride 64; the bar is ≤ 0.5 — the uncompressed Q8 reference share alone puts the
+      Q4 residual over the line), the best median MSE is 7.5e-3 against Q8_0's 4.5e-5 (~166×
+      worse), and 0 of 20 planes pass the MSE half at any bytes ratio. Cosine preservation is high
+      (0.996–0.998 against Q8_0's 1.0000) — direction survives the subtraction, element-wise error
+      does not, and the bar is MSE. Residual+Q4 could only live on as a quality experiment (behind
+      a flag through the KL / `long_quality` gates), a likely-negative kernel project, not a bytes
+      win. The structural premises of RK0 hold (flat residual spectrum, V-side global similarity)
+      but top-M similarity (p50 0.10–0.49) is too weak for subtraction to pay bytes. RK2 (the
+      learned MLP compressor, MSE + NTP against a frozen trunk) is the only
+      remaining path — a training-infrastructure project, not a patch; it starts only if the
+      long-context VRAM/PCIe pressure ever demands it (the tiered path's T4 −7.4 % at 250K+ is the
+      only measured pressure point).
+- [ ] RK2 Only if RK1 fails its gates: train the small MLP compressor/decompressor (MSE + NTP,
+      frozen trunk) for Qwen4-35B-A3B; this is the first box that needs training infrastructure.
+- [ ] RK3 Kernel and integration behind a flag (decompression fused into attention reads, MTP cells
+      uncompressed); `spec_equals_plain` acceptance check, KL gate, B7-style run against the local
+      XTX baseline. Claim nothing as a speedup before the protocol run.
+
+---
+
+## WD — Web dashboard for the engine (user request 2026-12-21)
+
+User proposal after the card-cycle TUI-visibility problem: a web dashboard with the same
+statistics the server TUI/HUD shows (VRAM, tok/s, live requests, context fill, power) but
+prettier, optionally with a chat interface and a project-folder picker. Interim fix shipped
+the same day: `tools/card-cycle.sh` restores the route inside a screen (or tmux) session
+`mad-engine`, and `tools/attach-mad-server.sh` reconnects to it (`screen -x`, several
+terminals can watch at once).
+
+- [x] WD0 Scope with the user (2026-12-21): "очень красиво и очень плавно", graphs like the
+      TUI but better, Strata-style; enabled by a separate `--web` flag exactly like `--hud`.
+      Chat + project picker stay parked behind WD1 (WD2).
+- [x] WD1 Stats dashboard (2026-12-21, shipped the same evening): `--web` / `--web-port N` flag
+      (default API port + 1 → :18091 on the 262k route). New `crates/server/src/web.rs`:
+      `/` serves the embedded single-file page (`web/dashboard.html`, `include_str!`, no CDN),
+      `/api/stats` serialises `HudState` + amdgpu sysfs (through the HUD's reader) + a history
+      ring (1200 samples, one push per 400 ms so two tabs share one timeline) as JSON; the page
+      polls at 2 Hz with rAF-eased numbers and canvas charts (decode rate, VRAM, power, busy,
+      temps, context fill, round-time bars, event feed, memory report). Engine core untouched:
+      `hud_state` is built for `--web` even without a terminal; `GpuSysfs`/`Sample` became
+      `pub(crate)`. `cargo test -p server` web+startup green, clippy clean. Verified live:
+      `http://127.0.0.1:18091` 200, stats JSON has gpu/history/events; route restarted via
+      card-cycle with `--web` in `tools/run-qwen4-route-262k.sh`.
+- [ ] WD2 (optional, after WD1) chat UI against the server's OpenAI endpoint with a
+      working-directory picker — the larger surface, gated on WD1.
+
+## RR — Router F32→BF16 repack (Muse patch, applied 2026-12-21)
+
+- [x] `repack_router_bf16` in `model::load` (applied from Muse's patch, after `verify::check`):
+      every `blk.{0..=n_layer}.ffn_gate_inp{,.shexp}.weight` whose F32 elements are all exactly
+      BF16-representable (low 16 mantissa bits zero) is repacked in memory to BF16; `MoeW` accepts
+      F32|BF16 routers (`mv_bf16`/`dq_bf16` already existed).
+- [x] Premise verified 2026-12-21 with the repo's own parser (throwaway example, `Model::open` +
+      element check): **82/82 tensors, 21,579,776/21,579,776 elements (100%) exactly
+      BF16-representable** — the patch is live on this file, not a no-op. (An earlier hand-rolled
+      Python GGUF parser suggested 64% non-representable; it was misaligned — the Rust parser is
+      authoritative.)
+- [x] Effect measured 2026-12-21: device weights 19555.4 → 19514.2 MiB (**−41.2 MiB**, exactly the
+      halving). Greedy hash identical to the pre-patch binary (`05a6049b17b00680`) — lossless as
+      designed. Clean idle probe (server idle, no resident sequence): decode 303.8 tok/s,
+      round_ms 8.0–8.3 — inside the normal 7.7–8.4 band: no regression, no measurable speedup
+      (router traffic is ~1% of bandwidth; the win is VRAM headroom).
+- Note: the repack's startup message doesn't reach `/tmp/mad-engine-server-hud.log` — `ngram::load`
+      runs before the HUD dups stderr, so it lands on the screen tty and the alt-screen wipes it
+      (same for `mad-engine-server: n-gram`). Cosmetic only; the memory report proves the repack.
 
 ---
 

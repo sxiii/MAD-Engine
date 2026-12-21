@@ -3,7 +3,8 @@
 //! move with the usage text's contract — every entry must appear in `args::USAGE` and vice versa.
 
 /// Options that take a value.
-pub(crate) const VALUES: [&str; 45] = [
+pub(crate) const VALUES: [&str; 46] = [
+    "--web-port",
     "--fwsp",
     "--fwsp-journal",
     "--fwsp-max-rows",
@@ -51,7 +52,8 @@ pub(crate) const VALUES: [&str; 45] = [
     "--presence-penalty",
 ];
 /// Options without one.
-pub(crate) const FLAGS: [&str; 19] = [
+pub(crate) const FLAGS: [&str; 20] = [
+    "--web",
     "--spec-tree",
     "--stream-whole",
     "--offline",

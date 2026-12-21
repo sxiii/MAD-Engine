@@ -29,4 +29,6 @@ pub mod rounds;
 pub mod startup;
 pub mod text;
 pub mod tower;
+/// The web stats dashboard (TODO WD1): `--web` serves this on its own port.
+pub mod web;
 pub mod worker;

@@ -62,7 +62,7 @@ impl Mat {
 /// Device addresses and types of one MoE layer's weights.
 #[derive(Clone, Copy, Debug)]
 pub struct MoeW {
-    /// f32 256 × 2048.
+    /// 256 × 2048, F32 in the file, BF16 after the lossless load-time repack.
     pub router: Mat,
     /// 256 experts × 512 × 2048.
     pub gate: Mat,
@@ -93,7 +93,7 @@ impl MoeW {
             Mat::of(t)
         };
         let router = get("ffn_gate_inp", &[2048, 256]);
-        assert_eq!(router.ty, GgmlType::F32);
+        assert!(matches!(router.ty, GgmlType::F32 | GgmlType::BF16));
         MoeW {
             router,
             gate: get("ffn_gate_exps", &[2048, 512, 256]),

@@ -120,6 +120,8 @@ Generation (the defaults are the measured configuration)
   --hud | --no-hud     the control-center screen of the server's own terminal (auto when both stdin
                        and stdout are a terminal, off in a piped route): live tok/s, the session's
                        tokens, the card's telemetry, hotkeys d / g / h / q / x
+  --web                serve the stats dashboard — the same data as --hud with charts — on a second
+                       port, default the API port + 1 (--web-port N to choose it)
 
   -h, --help           this text
   --version            the version
