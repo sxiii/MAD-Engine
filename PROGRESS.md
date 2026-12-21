@@ -165,3 +165,25 @@ only if S5(c) shows the short-context indexer share.
 Docs-only change (`docs/IDEAS.md` + this file); `./check.sh --quick` run before the commit as the
 standing pre-push gate. Untracked local artifacts left as they were: `heat.json` (modified by an
 earlier profiling run) and the `bench/results/card-cycle-20261221-*` directories.
+
+## Addendum 2026-12-21 05:22 — LW2 closed: the ≈ 304K sequence parks and comes back without a refusal
+
+The park half of LW2 (T5's path) ran on the live ctx-307200 route at 05:19, no card cycle needed —
+plain serving requests. Workload: bench/workloads/long304k.txt, 303,852 rendered tokens (the longest
+prompt that fits 307200 with generation headroom; padded from long250k.txt with repetitions of its own
+tail via `mad-engine render` counting, because ~/llama.cpp is gone and build-long128k.py's source-append
+path cannot run — padding is fine here, the test measures park/unpark, not output quality).
+
+Sequence of requests and what /api/stats reported per request:
+- A, the 304K prompt: accepted, prompt_n=303,852, prefill 3830 tok/s (deep-context prefill, vs the
+  ~5100 shallow baseline), 79.7 s, parked=True.
+- B, the qwen-memory side request (8,405 tokens, another system prompt): answered in 2.0 s.
+- C, the 304K prompt again: unparked=True with prefix_n=303,851 — the entire parked sequence was
+  found again and reused, prompt_n=1, answered in 0.4 s.
+requests_failed=0 and error=None throughout; finish=length is the 64-token cap, expected. GTT stayed
+at the resident host-side baseline (≈ 12.4 GB, ±20 MB across idle samples — host-tier KV plus the
+n-gram table), so no growth from the test. With the sizing half (all three windows at or below the
+131072 level, GTT +0, loads accepted), LW2's bar is met and the box is [x].
+
+Next on the recommended list: S5(c) — per-stage trunk_wait profile on long vs reason, the last
+workload under 300.
