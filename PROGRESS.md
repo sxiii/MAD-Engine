@@ -444,3 +444,26 @@ the concurrent AR2 session described at the end of this addendum — not by this
   `heat.json`, `tools/run-qwen4-online-300k.sh` or the `bench/results/card-cycle-*` artifacts were
   touched, staged or reverted. `./check.sh --quick` was run twice — green on the tree as found and
   green with this session's tool change.
+
+---
+
+# Addendum 2026-12-21 (evening): AR2 complete — chunked prefill for AREX-2
+
+Commit `f86a621` (master, unpushed), on top of the decode gates (`4e59dd3`).
+
+- **`prefill35d`**: q35 prompts now route to a dedicated chunked trunk (64-padded) instead of
+  falling back to quiet decode steps. New engine files (`prefill/{args,layout35d,prod35d,gdn35d,
+  attn35d,ffn35d,run35d,build35d}.rs`), new parameterized kernels (`pf_gdn_conv35`,
+  `pf_gdn_delta35` — rank 48 / 48 value heads; `gdn_gnorm` gains the o/y column stride, old paths
+  bit-identical). The 17408-row IQ4_XS gate/up decode in row chunks of the shared w35 scratch
+  (~142.6 MB) behind per-product barriers — `W_BYTES` stays.
+- **Two engine bugs caught by the card gates**: the conv stride (16384 fused, not 10240 — conv
+  read the wrong tokens' projections) and a shared-scratch race (the row-split products serialise
+  behind a barrier after each dec/mul pair; QM3 gives every product its own scratch). Also the
+  40-layer snapshot buffer OOB (q35d writes 64 layers).
+- **Gates** (XTX, `tools/arex2-test.sh prefill`): prefill-vs-steps 16/16 argmax, mean KL 3.6e-7,
+  worst 4.4e-6 over chunks 64/256/512 (16 score positions, 512-token prompt); vs the CPU
+  reference KL 3.6e-5; per-layer residual median 1.0e-4. 512-token prefill: 1.17 s (chunk 512) /
+  2.84 s (8×64). Decode e2e unchanged (32/32, max KL 1.4e-2, 45 tok/s). `./check.sh` ALL OK.
+- **Remaining on AR2**: the server (`crates/server/src/q35.rs`) matches only `qwen35moe` — the
+  dense file does not go through the server yet. Then AR3 (MTP sidecar) and AR4 (PROTOCOL sweep).

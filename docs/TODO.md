@@ -342,8 +342,13 @@ Vulkan draft path costs ~2.4× a plain round; the engine's fused verify should m
     nibble mapping, the conv-window offset and `silu(z)` for q35d, `attn_dense` 6:1 GQA partials,
     the 32-dim M-RoPE (`NROT`). `tokenize`/`render` open the raw GGUF (render needs
     `reasoning_effort` — the template).
-  - [ ] prefill (`Prefill35d`): sizing (gdn/attn/ffn), `record_prefill35d`, `pf_gdn35d`/`pf_attn35d`
-    / `pf_ffn`, the `run.rs` q35d dispatch, `W_BYTES` for the 17408-row IQ4_XS gate/up (~50 MB each).
+  - [x] prefill (commit f86a621): `prefill35d` routes q35 prompts to a 64-padded chunked trunk —
+    parameterized GDN (`pf_gdn_conv35`/`pf_gdn_delta35`), dense attention prep/rounds at 24/4×256,
+    row-split SwiGLU FFN in a shared w35 scratch (no `W_BYTES` growth). Gates: prefill-vs-steps
+    16/16 argmax, worst KL 4.4e-6 over 64/256/512 chunks; vs the reference KL 3.6e-5; 512-token
+    prefill 1.17 s. Decode unchanged.
+  - [ ] server integration: `crates/server/src/q35.rs` matches only `qwen35moe` — the dense file
+    does not go through the server yet (static prefill budget at startup for q35d included).
 - [ ] AR3 `card` `engine`: MTP sidecar as draft model — load the teacher GGUF beside the target
   (DFlash2 drafter loader precedent), `nextn.eh_proj` fusion, verify window over `blk.64`
   (qwen4exp MTP machinery template); acceptance reported through the endpoint.
