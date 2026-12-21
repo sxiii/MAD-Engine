@@ -320,9 +320,16 @@ Vulkan draft path costs ~2.4× a plain round; the engine's fused verify should m
   `mad-engine info` on both local files (target: 64 trunk, mtp:false; sidecar: 64 trunk + MTP,
   18 tensors); `./check.sh` ALL OK. Tokenizer `pre = qwen35` already accepted; `tokenize`/`render`
   still route through `Weights` and refuse — they land with AR2.
-- [ ] AR1 `host` `reference`: CPU forward for `qwen35` dense (template `reference::qwen35`),
-  parity vs `~/llama.cpp-rdna3` (`qwen35.cpp` + build verified loading the file) — KL gate
-  < 2.5e-2, greedy share, per the QM2 recipe.
+- [x] AR1 `host` `reference`: CPU forward for `qwen35` dense **done 2026-12-21, parity passed
+  first run**. `model::qwen35::{Qwen35DenseWeights, Q35DLayer, Q35DFFN}` + `open_dense` (the GDN
+  and attention view bundles reused from qwen35moe — widths from cfg; dense SwiGLU FFN per layer;
+  851-tensor coverage assert). `reference::qwen35dense::{Q35DReference, Q35DState, Q35DOpts}` +
+  `qwen35dense/layers.rs`: plain residual, dense GQA with the **sigmoid** output gate
+  (qwen35.cpp:285), GDN with `silu(z)` (qwen35.cpp:373), dense FFN — every width from the config.
+  Tests: `qwen35dense_smoke.rs` (57 s, full 64-layer walk + cache extension),
+  `qwen35dense_parity.rs` vs `tools/tensor-dump/tensor-dump-rdna3` CPU (`MAD_ENGINE_AREX2`):
+  abc KL 1.70e-3 / cjk KL 1.83e-3 (< 2.5e-2 gate), **top-1 agrees on both** — the QM2 rounding
+  noise class (max_abs 0.38 / 0.30 nats on single logits, distributions match).
 - [ ] AR2 `card` `engine`: GPU decode + prefill — dense FFN matvec at 17408/5120, GDN at 48 value
   heads / inner 6144, dense attention 24/4×256 with swish output gate; `arex2-test.sh` mirroring
   `tools/q35-test.sh`; KL + greedy gates; then `tokenize`/`render` through the new path.

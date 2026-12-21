@@ -11,6 +11,7 @@ pub mod dflash;
 pub mod dump;
 pub mod ops;
 pub mod qwen35;
+pub mod qwen35dense;
 pub mod vit;
 
 mod attn;
