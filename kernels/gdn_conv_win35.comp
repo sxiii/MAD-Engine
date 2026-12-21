@@ -1,0 +1,65 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// GDN causal conv + SiLU + L2 norm of q and k for a verify window of `cols` columns on the `qwen35`
+// dense path (AR3): the qwen4exp form of gdn_conv_win.comp at 10240 conv channels (q 2048 | k 2048 |
+// v 6144), 80 workgroups × 128 threads, one thread per channel. Chain windows only — the tree logic
+// of the qwen4exp kernel is dropped. Same arithmetic per column as gdn_conv.comp: the thread first
+// commits the accepted prefix of the previous window (n = step word 2 columns whose raw conv inputs
+// sit in `store`; win = last 3 of [win | store[0..n))), then computes this window's columns from
+// [win | x_0 .. x_cols-1] and leaves its own raw inputs in `store` for the next commit.
+#include "common.glsl"
+layout(local_size_x = 128) in;
+layout(push_constant, scalar) uniform P {
+    U32Buf step;  // u32[2] = columns of the previous window to commit (0..4)
+    F32Buf qkv;   // f32[cols][stride]: projection outputs, the first 10240 of each column are used
+    F32Buf w;     // f32[4 × 10240], w[k + 4 c]
+    F32Buf win;   // f32[3 × 10240] conv window of the committed sequence, oldest first
+    F32Buf outv;  // out f32[cols][10240]: q (normed) | k (normed) | v
+    F32Buf store; // f32[4][10240]: raw conv inputs, in = previous window, out = this window
+    float eps;
+    uint cols;
+    uint stride;  // floats between the projection columns (= 16384, the qkvz scratch width)
+    uint pad;
+} p;
+const uint CH = 10240u;
+shared float part[16];
+#include "ordered_sum.glsl"
+void main() {
+    uint c = gl_GlobalInvocationID.x;
+    uint n = min(p.step.v[2], 4u);
+    float h[7];
+    h[0] = p.win.v[c]; h[1] = p.win.v[CH + c]; h[2] = p.win.v[2u * CH + c];
+    for (uint i = 0u; i < 4u; i++) {
+        h[3u + i] = i < n ? p.store.v[CH * i + c] : 0.0;
+    }
+    float s[7];
+    s[0] = h[n]; s[1] = h[n + 1u]; s[2] = h[n + 2u];
+    if (n > 0u) {
+        p.win.v[c] = s[0];
+        p.win.v[CH + c] = s[1];
+        p.win.v[2u * CH + c] = s[2];
+    }
+    for (uint i = 0u; i < 4u; i++) {
+        s[3u + i] = 0.0;
+        if (i < p.cols) {
+            s[3u + i] = p.qkv.v[p.stride * i + c];
+            p.store.v[CH * i + c] = s[3u + i];
+        }
+    }
+    for (uint col = 0u; col < p.cols; col++) {
+        float y = 0.0;
+        y += p.w.v[4u * c] * s[col];
+        y += p.w.v[4u * c + 1u] * s[col + 1u];
+        y += p.w.v[4u * c + 2u] * s[col + 2u];
+        y += p.w.v[4u * c + 3u] * s[col + 3u];
+        float u = y / (1.0 + exp(-y));
+        if (gl_WorkGroupID.x < 32u) { // uniform per workgroup: q and k heads (2048 dims each)
+            float ss = subgroupAdd(u * u);
+            if (subgroupElect()) part[4u * col + gl_SubgroupID] = ss;
+            barrier();
+            float tot = ordered_sum(part[4u * col], part[4u * col + 1u], part[4u * col + 2u], part[4u * col + 3u]);
+            u *= 1.0 / sqrt(tot / 128.0 + p.eps / 128.0) / sqrt(128.0);
+        }
+        p.outv.v[CH * col + c] = u;
+    }
+}

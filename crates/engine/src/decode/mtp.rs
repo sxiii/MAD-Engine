@@ -191,7 +191,10 @@ impl<'g> Decoder<'g> {
     /// Call it for every position before the trunk decodes that position — after [`Decoder::reset`], a
     /// [`Decoder::step`], or a window whose accepted columns end at `pos - 1` — or not at all. Draft
     /// cells beyond `pos` are leftovers; the catch-up of the next round rewrites them before use.
-    pub fn draft(
+    ///
+    /// The `qwen35` dense sidecar path ([`super::mtp35`]) reaches this through
+    /// [`Decoder::draft`]'s dispatcher, which routes to `draft35` when a sidecar is installed.
+    pub fn draft_q4(
         &mut self,
         tok: u32,
         pos: u32,

@@ -10,18 +10,46 @@ pub(super) const SNAP_SEL: u64 = SNAP_LAYERS * 32768;
 pub(super) const SNAP_SEL_BYTES: u64 = 2048 + 256;
 pub(super) const SNAP_IQ: u64 = SNAP_SEL + 10 * SNAP_SEL_BYTES;
 pub(super) const SNAP_IQ_BYTES: u64 = 2048;
-const SNAP_BYTES: u64 = SNAP_IQ + 10 * SNAP_IQ_BYTES;
+/// The post-mixer-add residuals (TODO AR3 bisection): one residual per trunk layer, after the
+/// mixer's residual add and before the post-norm + FFN, at `SNAP_MIX + il · 32768`.
+pub(super) const SNAP_MIX: u64 = SNAP_IQ + 10 * SNAP_IQ_BYTES;
+/// The GDN intermediates (TODO AR3 bisection): `SNAP_GDN` = the comma-separated trunk layer
+/// indices to snapshot (read at record time); the k-th listed layer's four buffers go to slot k.
+pub(super) fn snap_gdn_slots() -> Vec<usize> {
+    std::env::var("SNAP_GDN")
+        .ok()
+        .map(|v| v.split(',').filter_map(|x| x.trim().parse().ok()).collect())
+        .unwrap_or_default()
+}
+/// One GDN snapshot slot: conv out 10240 + delta out 6144 + gated-norm out 6144 + mixer out 5120
+/// floats.
+pub(super) const SNAP_GDN_SLOT: u64 = 28_672 * 4;
+pub(super) const SNAP_GDN: u64 = SNAP_MIX + SNAP_LAYERS * 32768;
+const SNAP_BYTES: u64 = SNAP_GDN + 3 * SNAP_GDN_SLOT;
+
+/// The GDN intermediates of one layer (TODO AR3 bisection): the conv output (normed q | k | v),
+/// the delta-rule output, the gated-norm output and the mixer's projection output.
+pub struct GdnSnaps {
+    pub qkv: Vec<f32>,
+    pub o: Vec<f32>,
+    pub y: Vec<f32>,
+    pub out: Vec<f32>,
+}
 
 /// Debug copies of one step ([`Decoder::snapshots`]).
 pub struct Snapshots {
     /// Residual after each trunk layer (the path's count; 40 or 64).
     pub res: Vec<Vec<f32>>,
+    /// Residual after each trunk layer's mixer add (before the post-norm + FFN), TODO AR3 bisection.
+    pub res_mix: Vec<Vec<f32>>,
     /// Per attention layer (3, 7, …, 39): selected indexer blocks, ascending.
     pub sel: Vec<Vec<u32>>,
     /// Per attention layer: the indexer queries [4 heads × 128], normed and rotated, as the score
     /// kernel read them (TODO NR3: with the pooled keys of [`Decoder::cache_read`] the score of every
     /// block can be computed again on the host).
     pub iq: Vec<Vec<f32>>,
+    /// Per `SNAP_GDN` slot: the GDN intermediates of that layer (TODO AR3 bisection).
+    pub gdn: Vec<GdnSnaps>,
 }
 
 impl<'g> Decoder<'g> {
@@ -230,7 +258,37 @@ impl<'g> Decoder<'g> {
                     .collect()
             })
             .collect();
-        Ok(Snapshots { res, sel, iq })
+        let res_mix = (0..self.n_layer)
+            .map(|il| {
+                f((SNAP_MIX + il as u64 * 32768) as usize, 8192)
+                    .into_iter()
+                    .map(f32::from_bits)
+                    .collect()
+            })
+            .collect();
+        let gdn = snap_gdn_slots()
+            .into_iter()
+            .enumerate()
+            .map(|(slot, _il)| {
+                let o = (SNAP_GDN + slot as u64 * SNAP_GDN_SLOT) as usize;
+                let v = |off: usize, n: usize| -> Vec<f32> {
+                    f(o + off, n).into_iter().map(f32::from_bits).collect()
+                };
+                GdnSnaps {
+                    qkv: v(0, 10_240),
+                    o: v(10_240 * 4, 6_144),
+                    y: v(16_384 * 4, 6_144),
+                    out: v(22_528 * 4, 5_120),
+                }
+            })
+            .collect();
+        Ok(Snapshots {
+            res,
+            res_mix,
+            sel,
+            iq,
+            gdn,
+        })
     }
 
     /// Debug (TODO T3): per cache with a slot cache, the slots `attn_promote` has given out since the

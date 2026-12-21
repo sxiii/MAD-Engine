@@ -5,6 +5,7 @@
 //! the drafts are not built for this architecture (their entry points refuse; the server runs
 //! `Depth::Off` and quiet steps for prompts).
 
+use super::debug::{SNAP_GDN, SNAP_GDN_SLOT, snap_gdn_slots};
 use super::*;
 
 /// `DEC_LAYERS` (debug bisection, TODO AR2): the trunk layers [`Decoder::record35`] runs, `def`
@@ -56,6 +57,8 @@ impl<'g> Decoder<'g> {
         }
         let on = |f: &str| !(quiet && (f == "head" || f == "sampler")) && self.records(f);
         let mut cur = 0usize;
+        // Debug (TODO AR3 bisection): the GDN layers whose intermediates go to a SNAP_GDN slot.
+        let gdn_slots = snap_gdn_slots();
         mark!("embed");
         // the embedding fills all four streams; only the first is ever read again
         k.ple.record_embed(&mut r, &self.ple, step, s.res[cur]);
@@ -89,11 +92,55 @@ impl<'g> Decoder<'g> {
                 _ => {}
             }
             r.barrier();
+            // Debug (TODO AR3 bisection): the GDN intermediates after the mixer — the conv output,
+            // the delta output, the gated norm and the mixer output, into the layer's SNAP_GDN slot.
+            if let (Mixer::Gdn(..), Some(sn), Some(slot)) = (
+                &l.mixer,
+                &self.snap,
+                gdn_slots.iter().position(|&x| x == il),
+            ) {
+                let (g, o) = (&s.gdn, SNAP_GDN + slot as u64 * SNAP_GDN_SLOT);
+                r.copy(&self.scratch.buffer, g.qkv - base, sn, o, 10_240 * 4);
+                r.copy(
+                    &self.scratch.buffer,
+                    g.o - base,
+                    sn,
+                    o + 10_240 * 4,
+                    6_144 * 4,
+                );
+                r.copy(
+                    &self.scratch.buffer,
+                    g.y - base,
+                    sn,
+                    o + 16_384 * 4,
+                    6_144 * 4,
+                );
+                r.copy(
+                    &self.scratch.buffer,
+                    s.out - base,
+                    sn,
+                    o + 22_528 * 4,
+                    5_120 * 4,
+                );
+                r.barrier();
+            }
             mark!("residual");
             k.plain
                 .record_add(&mut r, s.res[cur], s.out, s.res[1 - cur]);
             r.barrier();
             cur = 1 - cur;
+            // Debug (TODO AR3 bisection): the residual after the mixer add, into the SNAP_MIX
+            // region — the window's WIN35_MIX_BREAK stop is compared against this.
+            if let Some(sn) = &self.snap {
+                r.copy(
+                    &self.scratch.buffer,
+                    s.res[cur] - base,
+                    sn,
+                    SNAP_MIX + il as u64 * 32768,
+                    32768,
+                );
+                r.barrier();
+            }
             k.plain
                 .record_norm(&mut r, s.res[cur], l.post, s.mixed, self.eps);
             r.barrier();

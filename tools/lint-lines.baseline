@@ -3,11 +3,11 @@
 421 crates/engine/src/decode/prefill/build.rs
 408 crates/engine/src/decode/prefill/layout.rs
 412 crates/engine/src/decode/prefill/moe.rs
-468 crates/engine/src/decode.rs
+481 crates/engine/src/decode.rs
 401 crates/engine/src/decode/window.rs
-464 crates/engine/src/matvec.rs
+468 crates/engine/src/matvec.rs
 409 crates/engine/src/spec/machine.rs
-441 crates/engine/src/weights.rs
+443 crates/engine/src/weights.rs
 595 crates/fwsp-core/src/apply.rs
 572 crates/fwsp-core/src/bin/fwsp.rs
 476 crates/gguf/src/lib.rs
@@ -20,7 +20,7 @@
 650 crates/oqe-conv/src/mapping.rs
 409 crates/plegg/src/lib.rs
 492 crates/server/src/api.rs
-474 crates/server/src/engine_worker.rs
+475 crates/server/src/engine_worker.rs
 431 crates/server/src/engine_worker/run.rs
 1052 crates/server/src/hud.rs
 - crates/tokenizer/src/unicode_data.rs

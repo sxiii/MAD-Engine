@@ -1,0 +1,6 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// y = W x for Q4_0 weights (the AR3 teacher MTP sidecar); decoder in inc/unit_q4_0.glsl.
+#include "common.glsl"
+#include "matvec.glsl"
+#include "unit_q4_0.glsl"

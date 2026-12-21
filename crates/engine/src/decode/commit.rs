@@ -90,14 +90,17 @@ impl<'g> Decoder<'g> {
                         .record_commit(&mut r, w, &s.gdn, self.eps, *st, store, step);
                 }
             }
-            k.ple.record_commit(
-                &mut r,
-                &self.ple,
-                &s.ple,
-                step,
-                self.ple_win,
-                self.ple_store,
-            );
+            if !self.q35 && !self.q35d {
+                // the plain paths carry no PLE history to commit (TODO QM3 / AR3)
+                k.ple.record_commit(
+                    &mut r,
+                    &self.ple,
+                    &s.ple,
+                    step,
+                    self.ple_win,
+                    self.ple_store,
+                );
+            }
             r.barrier_host();
             self.cmd_flush = Some(r.finish()?);
         }

@@ -40,9 +40,14 @@ impl<'g> Decoder<'g> {
         params: Option<&[SampleParams]>,
         tree: bool,
     ) -> Result<Option<gpu::Timings>> {
+        assert!(!self.q35, "qwen35moe: no verify window yet (TODO QM3)");
         assert!(
-            !self.q35 && !self.q35d,
-            "qwen35: no verify window (TODO QM3 / AR2)"
+            !self.q35d || self.mtp35.is_some(),
+            "qwen35 dense: the verify window runs the sidecar's drafts"
+        );
+        assert!(
+            !tree || !self.q35d,
+            "qwen35 dense: no tree windows (TODO AR3)"
         );
         // TODO R3: the tree needs the shipping attention forms — the XP variants are chain-only.
         assert!(
@@ -55,18 +60,30 @@ impl<'g> Decoder<'g> {
             pos as usize + cols <= self.ctx as usize,
             "window beyond the context"
         );
-        assert_eq!(ples.len(), cols * 2048);
+        if self.q35d {
+            assert!(ples.is_empty(), "qwen35 dense: no PLE embeddings");
+        } else {
+            assert_eq!(ples.len(), cols * 2048);
+        }
         assert_eq!(self.awaiting, 0, "accept() the previous window first");
         self.tier_before(tier::TRUNK, pos, cols as u32)?;
         let quiet = params.is_none();
         if quiet && self.cmd_winq[cols - 1].is_none() {
-            self.cmd_winq[cols - 1] = Some(self.record_window(cols as u32, true, false, None)?);
+            self.cmd_winq[cols - 1] = Some(if self.q35d {
+                self.record_window35(cols as u32, true)?
+            } else {
+                self.record_window(cols as u32, true, false, None)?
+            });
         }
-        let log = !quiet && self.elog_tick();
+        let log = !quiet && !self.q35d && self.elog_tick();
         if log {
             self.elog_cmd(cols)?;
         } else if !quiet && self.cmd_win[cols - 1].is_none() {
-            self.cmd_win[cols - 1] = Some(self.record_window(cols as u32, false, false, None)?);
+            self.cmd_win[cols - 1] = Some(if self.q35d {
+                self.record_window35(cols as u32, false)?
+            } else {
+                self.record_window(cols as u32, false, false, None)?
+            });
         }
         let tw = std::time::Instant::now();
         // SAFETY: the GPU is idle between steps (run waits for completion).

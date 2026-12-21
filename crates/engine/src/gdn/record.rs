@@ -18,6 +18,7 @@ mod conv;
 #[cfg(feature = "kernel-tuning")]
 mod grid;
 mod win;
+mod win35;
 #[cfg(feature = "kernel-tuning")]
 use grid::Grid;
 
@@ -28,6 +29,11 @@ pub struct GdnKernels {
     pub(crate) norm_silu: Kernel,
     pub(crate) conv_win: Kernel,
     pub(crate) delta_win: Kernel,
+    /// The `qwen35` dense verify-window kernels (TODO AR3): conv + delta + store copy at 10240
+    /// channels / 48 heads / rank 48.
+    pub(crate) conv_win35: Kernel,
+    pub(crate) delta_win35: Kernel,
+    pub(crate) store_win35: Kernel,
     /// The fused conv+beta/alpha kernel, one pipeline per column count (1..=4); empty unless
     /// `GDN_CONV_BA` is on (the GDN fusion set's piece 2, [`conv::fuse_ba`]).
     pub(crate) conv_ba: Vec<Kernel>,
@@ -60,6 +66,9 @@ impl GdnKernels {
             norm_silu: gpu.kernel("gdn_gnorm", kernels::GDN_GNORM, 32, &[0, 1])?,
             conv_win: gpu.kernel("gdn_conv_win", kernels::GDN_CONV_WIN, 32, &[])?,
             delta_win: gpu.kernel("gdn_delta_win", kernels::GDN_DELTA_WIN, 32, &[])?,
+            conv_win35: gpu.kernel("gdn_conv_win35", kernels::GDN_CONV_WIN35, 32, &[])?,
+            delta_win35: gpu.kernel("gdn_delta_win35", kernels::GDN_DELTA_WIN35, 32, &[])?,
+            store_win35: gpu.kernel("gdn_store_win35", kernels::GDN_STORE_WIN35, 32, &[])?,
             conv_ba,
             lora: crate::lora::LoraKernels::new(gpu)?,
         };
@@ -229,6 +238,44 @@ impl GdnKernels {
         store: &GdnStore,
         step: u64,
     ) {
+        if w.q35d {
+            // TODO AR3: the dense path's lazy commit (10240 channels, rank 48, the store's conv
+            // output at 10240 floats a row)
+            r.dispatch(
+                &self.conv_win35,
+                [80, 1, 1],
+                &ConvWinArgs {
+                    step,
+                    qkv: s.qkvz,
+                    w: w.conv,
+                    win: GdnGeom::Q35D.win(state),
+                    out: s.qkv,
+                    store: store.raw,
+                    eps,
+                    cols: 0,
+                    stride: 16_384,
+                    pad: 0,
+                },
+            );
+            r.dispatch(
+                &self.delta_win35,
+                [4, 48, 1],
+                &DeltaWinArgs {
+                    s: state,
+                    step,
+                    qkv: s.qkv,
+                    ba: s.ba,
+                    st_qkv: store.qkv,
+                    st_ba: store.ba,
+                    dt_bias: w.dt_bias,
+                    a: w.a,
+                    o: s.o,
+                    cols: 0,
+                    pad: 0,
+                },
+            );
+            return;
+        }
         r.dispatch(
             &self.conv_win,
             [64, 1, 1],
@@ -280,6 +327,9 @@ impl GdnKernels {
             self.norm_silu,
             self.conv_win,
             self.delta_win,
+            self.conv_win35,
+            self.delta_win35,
+            self.store_win35,
         ] {
             gpu.destroy_kernel(k);
         }

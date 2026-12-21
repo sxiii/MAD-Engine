@@ -36,6 +36,8 @@ impl Kernels {
         self.plain.destroy(g);
         self.dense.destroy(g);
         g.destroy_kernel(self.mtp_in);
+        g.destroy_kernel(self.mtp_in35);
+        g.destroy_kernel(self.mtp_kv35);
         g.destroy_kernel(self.gather);
     }
 }

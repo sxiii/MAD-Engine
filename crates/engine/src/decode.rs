@@ -47,7 +47,7 @@ mod debug;
 #[cfg(feature = "qsa-trace")]
 pub mod qsa_trace;
 pub use debug::Snapshots;
-use debug::{SNAP_IQ, SNAP_IQ_BYTES, SNAP_SEL, SNAP_SEL_BYTES};
+use debug::{SNAP_IQ, SNAP_IQ_BYTES, SNAP_MIX, SNAP_SEL, SNAP_SEL_BYTES};
 mod experts;
 pub use experts::{ExpertIds, Heat};
 mod memory;
@@ -55,8 +55,11 @@ mod mixer;
 pub use memory::MemoryReport;
 mod mtp;
 use mtp::MtpRun;
+mod mtp35;
+mod mtp35d;
 mod pair;
 mod strace;
+mod window35;
 pub use pair::DraftAsk;
 mod record35;
 mod shortlist;
@@ -116,6 +119,10 @@ struct Kernels {
     /// The `qwen35moe` plain residual (norm and add) and dense attention (TODO QM3).
     plain: crate::plain::Plain,
     dense: crate::dense::Dense,
+    /// The teacher MTP sidecar's kernels (TODO AR3): `mtp_in35` (norms + concat) and `mtp_kv35`
+    /// (the fill's K/V cell append) at the dense geometry.
+    mtp_in35: Kernel,
+    mtp_kv35: Kernel,
 }
 
 /// Draft-head shortlist (TODO 6.2): the LM-head rows of the tokens the drafter may propose, gathered
@@ -313,6 +320,9 @@ pub struct Decoder<'g> {
     n_layer: usize,
     /// f32 [2048] `output_norm`, the head's input norm on the `qwen35moe` path; 0 otherwise.
     out_norm: u64,
+    /// The teacher MTP sidecar (TODO AR3, `mtp35::Sidecar35`): the draft model of the `qwen35`
+    /// dense path; `None` = plain decoding, the verify window and [`Decoder::draft`] refuse.
+    mtp35: Option<crate::mtp35::Sidecar35>,
 }
 
 /// Host time inside the decoder that [`gpu::HostClock`] does not show (TODO B4). Cumulative over the
@@ -366,6 +376,9 @@ impl<'g> Decoder<'g> {
         g.free(self.step);
         if let Some(b) = self.mpos.take() {
             g.free(b);
+        }
+        if let Some(sc) = self.mtp35.take() {
+            sc.destroy(g);
         }
         g.free(self.wscratch.buffer);
         for s in self.slots.drain(..) {

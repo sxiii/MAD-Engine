@@ -1,0 +1,55 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// K/V cells of the teacher MTP sidecar's nextn attention for a prompt token (AR3): the prefill fill
+// writes the sidecar cache without the block's attention, the same cells [`Dense`] prep would append.
+// 4 workgroups (one per kv head) × 256 threads: K[pos][j] = f16(rope(rms_norm(kf[256j ..]) · k_norm)),
+// V[pos][j] = f16(vf[256j ..]) — the K branch of attn_prep.comp at NROT = 32, F16 cells only.
+#include "common.glsl"
+#include "rope.glsl"
+layout(local_size_x = 256) in;
+layout(buffer_reference, scalar, buffer_reference_align = 2) volatile buffer F16Vol { float16_t v[]; };
+layout(push_constant, scalar) uniform P {
+    U32Buf step;   // u32[0] = position of the token
+    F32Buf kf;     // f32[1024] raw key projections
+    F32Buf vf;     // f32[1024] raw value projections
+    F32Buf kn;     // f32[256] key norm
+    uint64_t kc;   // f16 [cell][2][256]
+    uint64_t vc;
+    float eps;
+    float rope_scale;
+    uint pad;
+} p;
+const uint NKV = 4;
+shared float red[8];
+shared float xs[256];
+float group_sum(float v) {
+    v = subgroupAdd(v);
+    if (subgroupElect()) red[gl_SubgroupID] = v;
+    barrier();
+    float s = 0.0;
+    for (uint i = 0u; i < 8u; i++) s += red[i];
+    barrier();
+    return s;
+}
+// rms_norm(x) · gamma over 256 values, then RoPE over the first 32 dims (pairs m, m + 16)
+float norm_rope(float x, float gamma, uint i) {
+    float ss = group_sum(x * x);
+    float y = x * (1.0 / sqrt(ss / 256.0 + p.eps)) * gamma;
+    xs[i] = y;
+    barrier();
+    float r = y;
+    if (i < 16u) r = y * rope_c[i] - xs[i + 16u] * rope_s[i];
+    else if (i < 32u) r = xs[i - 16u] * rope_s[i - 16u] + y * rope_c[i - 16u];
+    barrier();
+    return r;
+}
+void main() {
+    uint j = gl_WorkGroupID.x, i = gl_LocalInvocationIndex;
+    uint pos = p.step.v[0];
+    rope_table(pos, p.rope_scale);
+    float y = norm_rope(p.kf.v[256u * j + i], p.kn.v[i], i);
+    float v = p.vf.v[256u * j + i];
+    uint o = (pos * NKV + j) * 256u + i;
+    F16Vol(p.kc).v[o] = float16_t(y);
+    F16Vol(p.vc).v[o] = float16_t(v);
+}

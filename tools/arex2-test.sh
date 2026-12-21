@@ -4,6 +4,7 @@
 #   tools/arex2-test.sh host     — build + host-only tests (weight views, config, CPU reference); no card
 #   tools/arex2-test.sh card     — AR2 gates: arex2_e2e greedy + KL vs the CPU reference (card cycle)
 #   tools/arex2-test.sh prefill  — AR2 prefill gates: prefill-vs-steps + vs the CPU reference (card cycle)
+#   tools/arex2-test.sh mtp      — AR3 gates: MTP sidecar drafts — greedy parity + acceptance (card cycle)
 #   tools/arex2-test.sh regress  — qwen4exp engine suite must stay green (card cycle)
 #   tools/arex2-test.sh baseline — llama.cpp baseline for AREX-2 (card cycle, tools/arex2-baseline.sh)
 #   tools/arex2-test.sh all      — host, then card + regress
@@ -13,7 +14,8 @@
 # when the card is wedged), runs the command, and restores the route. Never run the
 # card stages against a loaded card directly.
 #
-# Env: AREX2_GGUF (default the IQ4_XS file), E2E_AREX2_N (generated tokens, default 32),
+# Env: AREX2_GGUF (default the IQ4_XS file), AREX2_MTP (default the teacher sidecar file),
+# E2E_AREX2_N (generated tokens, default 32),
 # AREX2_TIMEOUT (card-cycle timeout per command, default 3600), AREX2_DETACH=1 to run the
 # cycle in the background (state and logs in /tmp/mad-card-cycle, wake hook fires on done).
 set -euo pipefail
@@ -24,6 +26,7 @@ export MAD_ENGINE_AREX2="$GGUF"
 export AREX2_GGUF="$GGUF"
 N="${E2E_AREX2_N:-32}"
 TIMEOUT="${AREX2_TIMEOUT:-3600}"
+MTP="${AREX2_MTP:-$HOME/ai-models/arex2/mtp-BAAI_AREX-2-teacher-Q4_0.gguf}"
 
 need_file() {
     [ -f "$GGUF" ] || { echo "no model at $GGUF (set AREX2_GGUF)" >&2; exit 1; }
@@ -64,6 +67,14 @@ prefill() {
         cargo test -p engine --release --test arex2_prefill -- --ignored --nocapture --test-threads=1
 }
 
+mtp() {
+    need_file
+    [ -f "$MTP" ] || { echo "no teacher sidecar at $MTP (set AREX2_MTP)" >&2; exit 1; }
+    echo "== AREX-2 MTP sidecar gates: greedy parity + acceptance (depth ${MTP_AREX2_DEPTH:-2})"
+    cycle env "MAD_ENGINE_AREX2=$GGUF" "MAD_ENGINE_MTP=$MTP" \
+        cargo test -p engine --release --test arex2_mtp -- --ignored --nocapture --test-threads=1
+}
+
 bisect() {
     need_file
     echo "== AREX-2 per-layer bisection (DEC_LAYERS prefixes vs the reference)"
@@ -85,6 +96,7 @@ case "${1:-all}" in
 host) host ;;
 card) card ;;
 prefill) prefill ;;
+mtp) mtp ;;
 bisect) bisect ;;
 regress) regress ;;
 baseline) baseline ;;

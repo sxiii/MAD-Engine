@@ -72,6 +72,8 @@ impl<'g> Decoder<'g> {
             smp: Sampler::new(gpu)?,
             ple: PleKernels::new(gpu)?,
             mtp_in: gpu.kernel("mtp_in", kernels::MTP_IN, 32, &[])?,
+            mtp_in35: gpu.kernel("mtp_in35", kernels::MTP_IN35, 32, &[])?,
+            mtp_kv35: gpu.kernel("mtp_kv35", kernels::MTP_KV35, 32, &[])?,
             gather: gpu.kernel("gather_rows", kernels::GATHER_ROWS, 32, &[])?,
             nan: gpu.kernel("nan_check", kernels::NAN_CHECK, 32, &[])?,
             plain: crate::plain::Plain::new(gpu, if w.q35d { 20 } else { 8 })?,
@@ -208,10 +210,8 @@ impl<'g> Decoder<'g> {
             total += n.next_multiple_of(256);
             Ok(0)
         })?;
-        let store_bytes: u64 = GdnStore::BYTES
-            .iter()
-            .map(|b| b.next_multiple_of(256))
-            .sum();
+        let store_sz = GdnStore::bytes(w.q35d);
+        let store_bytes: u64 = store_sz.iter().map(|b| b.next_multiple_of(256)).sum();
         total += n_gdn * store_bytes + STORE_BYTES;
         let mut wscratch = arena(total)?;
         let ws = Scratch::alloc(&sz, MAX_COLS as u64, &mut |n| {
@@ -231,9 +231,9 @@ impl<'g> Decoder<'g> {
                 None
             } else {
                 Some(GdnStore {
-                    raw: wscratch.alloc(GdnStore::BYTES[0])?.addr,
-                    qkv: wscratch.alloc(GdnStore::BYTES[1])?.addr,
-                    ba: wscratch.alloc(GdnStore::BYTES[2])?.addr,
+                    raw: wscratch.alloc(store_sz[0])?.addr,
+                    qkv: wscratch.alloc(store_sz[1])?.addr,
+                    ba: wscratch.alloc(store_sz[2])?.addr,
                 })
             });
         }
@@ -319,6 +319,7 @@ impl<'g> Decoder<'g> {
             q35: w.q35,
             q35d: w.q35d,
             n_layer,
+            mtp35: None,
             out_norm: if w.q35 || w.q35d {
                 Self::q35_vec(w, "output_norm.weight", if w.q35d { 5120 } else { 2048 })
             } else {

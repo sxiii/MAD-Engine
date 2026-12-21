@@ -152,7 +152,7 @@ pub(super) struct Prefill {
     /// the chunk differs from token-by-token decoding only by the order of f32 sums.
     exact: bool,
     /// Position and token ids (BAR).
-    pstep: Buffer,
+    pub(crate) pstep: Buffer,
     /// f32[PF_MAX][2048] host-gathered PLE embeddings (BAR).
     ple_emb: Buffer,
     a: Addrs,

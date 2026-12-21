@@ -1,0 +1,21 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// K/V store copy of a `qwen35` dense verify window (AR3): this window's delta-rule inputs (the conv
+// output q | k | v f32[cols][10240] and the beta / alpha logits f32[cols][96]) into the layer's
+// commit store, for the next window's lazy commit. Runs after gdn_delta_win35 has read the old
+// store (the barrier between the two dispatches). 80 workgroups × 128 threads.
+#include "common.glsl"
+layout(local_size_x = 128) in;
+layout(push_constant, scalar) uniform P {
+    F32Buf qkv;    // f32[cols][10240] conv output of this window
+    F32Buf ba;     // f32[cols][96]
+    F32Buf st_qkv; // out f32[4][10240]
+    F32Buf st_ba;  // out f32[4][96]
+    uint cols;
+    uint pad;
+} p;
+void main() {
+    uint k = gl_GlobalInvocationID.x, col = gl_WorkGroupID.y;
+    p.st_qkv.v[10240u * col + k] = p.qkv.v[10240u * col + k];
+    if (k < 96u) p.st_ba.v[96u * col + k] = p.ba.v[96u * col + k];
+}

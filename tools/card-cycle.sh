@@ -162,6 +162,14 @@ rc=0
                     *--hud*) ;;
                     *) CAPTURED_CMD="$CAPTURED_CMD --hud" ;;
                 esac
+                # the stats dashboard (--web, a second port at the API port + 1) so the web UI is
+                # up after an auto-restore too (user request 2026-12-21); append only when the
+                # captured cmdline lacks it — args.rs rejects duplicate options, and `--web-port`
+                # must not count as `--web` (the token match needs the trailing space).
+                case " $CAPTURED_CMD " in
+                    *" --web "*) ;;
+                    *) CAPTURED_CMD="$CAPTURED_CMD --web" ;;
+                esac
                 RESTORE_CMD="set -a; . '$STATE/restore-env'; set +a; $CAPTURED_CMD"
             else
                 RESTORE_CMD="sh '$DEFAULT_RESTORE'"

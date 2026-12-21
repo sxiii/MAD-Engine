@@ -144,6 +144,18 @@ pub fn deq_q6_k(b: &[u8], y: &mut [f32]) {
     }
 }
 
+/// Q4_0 block (18 B): f16 d, 16 B nibbles; y = d · (q − 8), the low nibble of each byte the earlier
+/// weight (the AR3 teacher MTP sidecar's block weights).
+pub fn deq_q4_0(b: &[u8], y: &mut [f32]) {
+    for (blk, out) in b.chunks_exact(18).zip(y.chunks_exact_mut(32)) {
+        let d = f16_to_f32(rd16(blk, 0));
+        for j in 0..16 {
+            out[j] = d * ((blk[2 + j] & 0xf) as f32 - 8.0);
+            out[j + 16] = d * ((blk[2 + j] >> 4) as f32 - 8.0);
+        }
+    }
+}
+
 /// IQ4_NL block (18 B): f16 d, 16 B nibbles; first 16 outputs from low nibbles, next 16 from high.
 pub fn deq_iq4_nl(b: &[u8], y: &mut [f32]) {
     for (blk, out) in b.chunks_exact(18).zip(y.chunks_exact_mut(32)) {
@@ -280,6 +292,7 @@ pub fn dequantize(ty: GgmlType, b: &[u8], y: &mut [f32]) {
             }
         }
         GgmlType::Q8_0 => deq_q8_0(b, y),
+        GgmlType::Q4_0 => deq_q4_0(b, y),
         GgmlType::Q4_K => deq_q4_k(b, y),
         GgmlType::Q5_K => deq_q5_k(b, y),
         GgmlType::Q6_K => deq_q6_k(b, y),

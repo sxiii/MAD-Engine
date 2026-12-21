@@ -108,7 +108,9 @@ pub fn load_experts(
 }
 
 mod serving;
+mod sidecar;
 pub use serving::{load_reserved, load_serving};
+pub use sidecar::load_mtp_sidecar;
 
 /// Consume an admitted placement without picking BAR or layer IDs a second time.
 pub(crate) fn upload_plan(

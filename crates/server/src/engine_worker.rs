@@ -24,6 +24,7 @@ mod request;
 pub mod resources;
 mod run;
 pub mod run35;
+mod run35spec;
 pub(crate) mod snapshot;
 mod uma;
 

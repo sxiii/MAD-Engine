@@ -149,7 +149,26 @@ pub struct GdnStore {
 
 impl GdnStore {
     pub const BYTES: [u64; 3] = [4 * 8192 * 4, 4 * 8192 * 4, 4 * 64 * 4];
+    /// The `qwen35` dense store (TODO AR3): 10240 conv channels, 96 beta / alpha logits.
+    pub const BYTES35: [u64; 3] = [4 * 10_240 * 4, 4 * 10_240 * 4, 4 * 96 * 4];
+    /// The store bytes of a path.
+    pub fn bytes(q35d: bool) -> [u64; 3] {
+        if q35d { Self::BYTES35 } else { Self::BYTES }
+    }
 }
+
+/// The q35d window store copy's arguments (`gdn_store_win35.comp`, TODO AR3).
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub(crate) struct StoreWin35Args {
+    pub(crate) qkv: u64,
+    pub(crate) ba: u64,
+    pub(crate) st_qkv: u64,
+    pub(crate) st_ba: u64,
+    pub(crate) cols: u32,
+    pub(crate) pad: u32,
+}
+unsafe impl Args for StoreWin35Args {}
 
 /// Step-buffer word that holds the number of columns of the previous window to commit.
 pub const STEP_COMMIT_WORD: u64 = 2;

@@ -91,10 +91,23 @@ pub fn guard(args: &[String], opt: &mut Options, arch: &str) -> Result<(), Strin
                 .into(),
         );
     }
-    if opt.depth.drafts() > 0 {
-        eprintln!("mad-engine-server: --spec forced off, {arch} carries no MTP block");
+    // TODO AR3: the dense file drafts through the teacher MTP sidecar (--mtp-sidecar); the moe
+    // file carries no block of its own and stays plain
+    let sidecar = opt.mtp_sidecar.is_some();
+    if opt.depth.drafts() > 0 && !(arch == "qwen35" && sidecar) {
+        eprintln!(
+            "mad-engine-server: --spec forced off, {arch} carries no MTP block{}",
+            if arch == "qwen35" {
+                " (pass --mtp-sidecar FILE to draft)"
+            } else {
+                ""
+            }
+        );
     }
-    opt.depth = engine::spec::Depth::Off;
+    if arch != "qwen35" || !sidecar {
+        opt.depth = engine::spec::Depth::Off;
+    }
+    opt.tree = false; // the dense sidecar drafts chain windows only
     opt.suffix = None;
     opt.shortlist = 0;
     opt.hot = opt.ctx; // untiered: the dense path reads the whole cache on the card

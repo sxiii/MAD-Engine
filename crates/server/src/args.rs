@@ -99,6 +99,8 @@ Generation (the defaults are the measured configuration)
   --kv-hot N           GPU ring tokens per sequence at --ctx 262144. Multiple of 1024
                        from 4096 to 261120. Larger rings require more VRAM.
   --spec N             draft tokens per round, 0 to 3 (2)
+  --mtp-sidecar FILE   teacher MTP GGUF of the qwen35 dense AREX-2 file: the draft model --spec runs
+                       on (the dense path carries no MTP block of its own; without it --spec stays off)
   --depth-long N       prompts longer than N tokens run at depth 3 (0 = off; TODO I2's measured
                        win on long-form code — the tokens cannot move, the acceptance rule is
                        depth-independent)

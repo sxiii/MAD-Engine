@@ -62,12 +62,12 @@ pub struct Dense {
     /// The prefill records it for a whole chunk's columns (grid y = column, TODO QM3).
     pub(crate) prep: [Kernel; 2],
     /// `attn_dense`, `[F16 cache, Q8_0 cache]`.
-    attn: [Kernel; 2],
+    pub(crate) attn: [Kernel; 2],
     /// `attn_combine` at the path's head count and strides (the `qwen35` dense path: 24 heads,
     /// qf 12288, o 6144; TODO AR2).
-    combine: Kernel,
+    pub(crate) combine: Kernel,
     /// The `qwen35` dense geometry (AREX-2, TODO AR2): 24 q / 4 kv heads, hidden 5120.
-    q35d: bool,
+    pub(crate) q35d: bool,
 }
 
 impl Dense {
@@ -118,7 +118,7 @@ impl Dense {
     }
 
     /// The path's widths: hidden, q / kv projection rows, kv head count, q head count.
-    fn widths(&self) -> (u32, u32, u32, u32, u32) {
+    pub(crate) fn widths(&self) -> (u32, u32, u32, u32, u32) {
         if self.q35d {
             (5120, 12_288, 1024, 4, 24)
         } else {
@@ -299,11 +299,11 @@ impl Dense {
 /// The `attn_combine` arguments (its struct is crate-private to [`crate::attn`]).
 #[repr(C)]
 #[derive(Clone, Copy)]
-struct CombineArgs {
-    part: u64,
-    qf: u64,
-    o: u64,
-    nch: u32,
-    pad: u32,
+pub(crate) struct CombineArgs {
+    pub(crate) part: u64,
+    pub(crate) qf: u64,
+    pub(crate) o: u64,
+    pub(crate) nch: u32,
+    pub(crate) pad: u32,
 }
 unsafe impl Args for CombineArgs {}

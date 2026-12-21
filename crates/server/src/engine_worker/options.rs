@@ -56,6 +56,9 @@ pub struct Options {
     pub host_expert_layers: usize,
     /// LoRA adapter GGUF applied on top of the model (`--lora`); `None` = the plain model.
     pub lora: Option<std::path::PathBuf>,
+    /// Teacher MTP sidecar GGUF of the `qwen35` dense path (`--mtp-sidecar`, TODO AR3); `None` =
+    /// plain decoding (the q35 guard forces `--spec` off without it).
+    pub mtp_sidecar: Option<std::path::PathBuf>,
     pub placement: super::placement::Placement,
     /// Append one JSON line per generation round to this file (TODO B6); `None` = off.
     pub round_log: Option<std::path::PathBuf>,
@@ -136,6 +139,7 @@ impl Options {
             host_cache_budget: None,
             host_expert_layers: 0,
             lora: None,
+            mtp_sidecar: None,
             placement: Default::default(),
             round_log: None,
             token_log: None,

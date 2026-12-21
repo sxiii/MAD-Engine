@@ -1,0 +1,42 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// MTP sidecar input (AR3): e = dequant(token_embd[tok]) (Q5_K at 5120 = 20 super-blocks, 3520 B a
+// row); cat = [rms(e) · enorm ; rms(h) · hnorm] f32[10240], the input of the teacher nextn block's
+// eh_proj. One workgroup of 256 threads × 20 values; tok is read from a u32 address (the step buffer,
+// or the previous draft's sampler output, so drafts chain without the host). Same arithmetic as
+// mtp_in.comp at the 2048 width, single stream.
+#include "common.glsl"
+layout(local_size_x = 256) in;
+layout(push_constant, scalar) uniform P {
+    U32Buf tok;    // u32[1]
+    U8Buf emb;     // token_embd, 3520 B per row (Q5_K)
+    F32Buf enorm;  // f32[5120]
+    F32Buf hnorm;  // f32[5120]
+    F32Buf h;      // f32[5120] hidden row of the position before (zeros at position 0)
+    F32Buf cat;    // out f32[10240]
+    float eps;
+    uint pad;
+    uint row_bytes;
+    uint rows;      // embedding rows (token bound)
+} p;
+#include "mtp_input.glsl"
+void main() {
+    uint t = gl_LocalInvocationIndex;
+    uint64_t row = uint64_t(p.emb) + uint64_t(emb_tok(p.tok.v[0], p.rows)) * uint64_t(p.row_bytes);
+    float e[20], hv[20];
+    float se = 0.0, sh = 0.0;
+    [[unroll]] for (uint j = 0u; j < 20u; j++) {
+        uint i = t + 256u * j;
+        e[j] = q5k(row, i);
+        hv[j] = p.h.v[i];
+        se += e[j] * e[j];
+        sh += hv[j] * hv[j];
+    }
+    float re = 1.0 / sqrt(wg_sum(se) / 5120.0 + p.eps);
+    float rh = 1.0 / sqrt(wg_sum(sh) / 5120.0 + p.eps);
+    [[unroll]] for (uint j = 0u; j < 20u; j++) {
+        uint i = t + 256u * j;
+        p.cat.v[i] = e[j] * re * p.enorm.v[i];
+        p.cat.v[5120u + i] = hv[j] * rh * p.hnorm.v[i];
+    }
+}

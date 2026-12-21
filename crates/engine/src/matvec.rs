@@ -48,10 +48,11 @@ pub struct MvArgs {
 }
 unsafe impl Args for MvArgs {}
 
-pub const TYPES: [GgmlType; 7] = [
+pub const TYPES: [GgmlType; 8] = [
     GgmlType::F32,
     GgmlType::BF16,
     GgmlType::Q8_0,
+    GgmlType::Q4_0,
     GgmlType::Q4_K,
     GgmlType::Q5_K,
     GgmlType::Q6_K,
@@ -64,6 +65,8 @@ pub fn unit_weights(ty: GgmlType) -> u64 {
         GgmlType::F32 => 4,
         GgmlType::BF16 => 8,
         GgmlType::Q8_0 => 64,
+        // AR3: the teacher MTP sidecar's Q4_0 block is 32 weights
+        GgmlType::Q4_0 => 32,
         GgmlType::Q4_K | GgmlType::Q5_K => 64,
         GgmlType::Q6_K | GgmlType::IQ4_XS => 16,
         // MAD-FWSP: 16 весов = один срез кодовых слов; gs выводится шейдером из row_bytes
@@ -220,6 +223,7 @@ impl MatVec {
             GgmlType::F32 => ("mv_f32", kernels::MV_F32),
             GgmlType::BF16 => ("mv_bf16", kernels::MV_BF16),
             GgmlType::Q8_0 => ("mv_q8_0", kernels::MV_Q8_0),
+            GgmlType::Q4_0 => ("mv_q4_0", kernels::MV_Q4_0),
             GgmlType::Q4_K => ("mv_q4_k", kernels::MV_Q4_K),
             GgmlType::Q5_K => ("mv_q5_k", kernels::MV_Q5_K),
             GgmlType::Q6_K => ("mv_q6_k", kernels::MV_Q6_K),

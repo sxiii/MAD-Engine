@@ -87,6 +87,38 @@ pub fn run(
         dw.free(&g);
         return refuse(&rx, internal(e), &stopped);
     }
+    // the teacher MTP sidecar (TODO AR3): --mtp-sidecar turns --spec on for the dense file
+    let mut sidecar = None;
+    if let Some(p) = &opt.mtp_sidecar {
+        let r = model::gguf::Model::open(p)
+            .map_err(|e| Failure::Internal(format!("cannot open sidecar {p:?}: {e}")))
+            .and_then(|m| {
+                engine::weights::load_mtp_sidecar(&g, &m)
+                    .map(|(sw, rep)| (m, sw, rep))
+                    .map_err(internal)
+            })
+            .and_then(|(m, sw, rep)| {
+                dec.set_mtp_sidecar(&sw)
+                    .map_err(internal)
+                    .map(|()| (m, sw, rep))
+            });
+        match r {
+            Ok((m, sw, rep)) => {
+                eprintln!(
+                    "engine: MTP sidecar {} ({} tensors in {:.1} s)",
+                    p.display(),
+                    rep.tensors,
+                    rep.upload_s
+                );
+                sidecar = Some((m, sw));
+            }
+            Err(f) => {
+                dec.destroy();
+                dw.free(&g);
+                return refuse(&rx, f, &stopped);
+            }
+        }
+    }
     loaded.store(true, Ordering::Release);
     eprintln!("engine: q35 loaded");
     hud::update(&opt.hud, |s| {
@@ -118,6 +150,9 @@ pub fn run(
             }
             Command::Unload { done, .. } => {
                 dec.destroy();
+                if let Some((_, sw)) = sidecar.take() {
+                    sw.free(&g);
+                }
                 dw.free(&g);
                 loaded.store(false, Ordering::Release);
                 let _ = done.send(());
@@ -200,6 +235,11 @@ fn serve_req(
     if n == 0 {
         sink.finish(Err(Failure::Unavailable("empty prompt".into())));
         return Ok(());
+    }
+    // TODO AR3: the sidecar's drafts run the spec loop beside the plain one
+    if opt.depth.drafts() > 0 && dec.mtp_sidecar() {
+        return super::run35spec::serve(dec, req, sink, cancel, eog, opt, queue_s, load_s, ples_w)
+            .map_err(|f| gpu::Error::Missing(format!("{f:?}")));
     }
     let seed = req.seed.unwrap_or_else(|| {
         std::time::SystemTime::now()

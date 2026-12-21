@@ -17,7 +17,13 @@ impl<'g> Decoder<'g> {
     /// the residual `res` [n][8192]. The bisection env stops mirror `record_prefill35`'s:
     /// `PF_LAYERS`, `PF_UNTIL_GDN`, `PF_GDN_STAGE` and `PF_MIX_BREAK` (here: stop before layer
     /// li's FFN).
-    fn record_prefill35d(&self, pf: &Prefill, n: u32, nr: u32) -> Result<(Commands<'g>, u64)> {
+    fn record_prefill35d(
+        &self,
+        pf: &Prefill,
+        n: u32,
+        nr: u32,
+        mtp: bool,
+    ) -> Result<(Commands<'g>, u64)> {
         let a = &pf.a;
         let mut r: Recorder<'g> = if self.span && !self.timed {
             self.gpu.record_span()?
@@ -88,6 +94,10 @@ impl<'g> Decoder<'g> {
                 .record_add_cols(&mut r, res, a.out, res, RES35D, D35D, RES35D, n);
             r.barrier();
         }
+        if mtp {
+            // the sidecar cache cells of the chunk's tokens (TODO AR3)
+            self.pf_mtp35d(&mut r, pf, nr, res);
+        }
         r.barrier_host();
         Ok((r.finish()?, res))
     }
@@ -107,7 +117,10 @@ impl<'g> Decoder<'g> {
         mtp: bool,
         images: &[(usize, &[f32])],
     ) -> Result<Option<gpu::Timings>> {
-        assert!(!mtp, "qwen35 dense: no MTP block (TODO AR2)");
+        assert!(
+            !mtp || self.mtp35.is_some(),
+            "qwen35 dense: the prefill fill needs the MTP sidecar"
+        );
         assert!(
             images.is_empty(),
             "qwen35 dense: no image cells yet (TODO AR2)"
@@ -155,12 +168,27 @@ impl<'g> Decoder<'g> {
                 b[o..o + 4].copy_from_slice(&(pos + rb * att_round()).to_le_bytes());
             }
         }
-        let rec = self.record_prefill35d(&pf, n, nr);
+        if mtp {
+            // the positions `mtp_kv35` reads, one per chunk token (TODO AR3)
+            let sc = self.mtp35.as_mut().unwrap();
+            // SAFETY: the GPU is idle between submissions.
+            let pb = unsafe { sc.pos35.bytes_mut() };
+            for t in 0..nr as usize {
+                pb[4 * t..4 * t + 4].copy_from_slice(&(pos + t as u32).to_le_bytes());
+            }
+        }
+        let rec = self.record_prefill35d(&pf, n, nr, mtp);
         let run = rec.and_then(|(cmd, res)| Ok((self.gpu.run(&cmd)?, res)));
         self.pf = Some(pf);
         let (t, res) = run?;
         self.pf_last = (nr, res);
-        self.h_src = HSrc::Lost;
+        if mtp {
+            // the sidecar cache now holds the cells of positions `< pos + nr`
+            self.mtp_pos = pos + nr;
+            self.h_src = HSrc::Chunk { next: pos + nr };
+        } else {
+            self.h_src = HSrc::Lost;
+        }
         Ok(t)
     }
 }

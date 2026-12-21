@@ -185,6 +185,7 @@ impl Flags<'_> {
         opt.expert_heat = self.arg("--expert-heat").map(std::path::PathBuf::from);
         opt.expert_windows = self.arg("--expert-windows").map(std::path::PathBuf::from);
         opt.lora = self.arg("--lora").map(std::path::PathBuf::from);
+        opt.mtp_sidecar = self.arg("--mtp-sidecar").map(std::path::PathBuf::from);
         if let Some(c) = self.arg("--prefill-chunk") {
             let n: u32 = c
                 .parse()
