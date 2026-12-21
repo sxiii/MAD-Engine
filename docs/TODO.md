@@ -2005,6 +2005,16 @@ and LM head are the target's.
   server read 1.7 % low, the second as before), qwen-patch 332.4 → 332.2; mean −0.11 %.
 - [x] DF8 Not built: MTP's first token as a second anchor for DFlash2 (DMTP, arXiv 2611.37561) needs
   retrained drafter weights. Note only, revisit if such weights are published for this model.
+  *2026-12-21 note (the twenty-seventh web pass, `docs/IDEAS.md` item 158): the condition is met on
+  paper — two drafters for this target are published since (DMTP/Piggy12, mean accepted length 3.55,
+  and Tencent's `Qwen4-35B-A3B-DSpine2-b8`, 0.6B, apache-2.0, 4.02 overall and 5.12 at 64–128K,
+  against native MTP's 2.50 in the same table). MAD's own native-MTP measurement (2.29–2.40 committed
+  tokens per round) sits within 4 % of that table's MTP column, so the table's +61 % is worth pricing;
+  the projection with today's round costs lands at 362–425 tok/s on `long`, not 600 (item 162). **No
+  box is opened** — the cheap first step is DF3's own instrument (a CPU reference of the drafter
+  replayed through `examples/dflash_taps` / `examples/dflash_replay` on the recorded positions, which
+  is what killed DFlash2 before any GPU work), and no DSpine2 GGUF exists yet (safetensors, MLX and
+  NVFP4 conversions only). The user decides whether the section reopens.
 
 ---
 

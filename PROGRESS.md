@@ -346,3 +346,101 @@ Commits `19d1334` (the q35d decode path) + `4e59dd3` (the gate fixes), master un
 - **Next: AR2 prefill** (`Prefill35d`): sizing for d 5120 / 64 layers, `pf_gdn35d`/`pf_attn35d`/
   `pf_ffn`, the `run.rs` q35d dispatch; `W_BYTES` must grow for the 17408-row IQ4_XS gate/up
   (~50 MB per matrix). AR3 (MTP sidecar) and AR4 (PROTOCOL sweep) follow.
+
+---
+
+# Addendum 2026-12-21 11:25 — the twenty-seventh web pass: the depth question closes from upstream, one drafter lead opens, the 600 target is priced
+
+The user asked for the repository's state, a web search for what could push Qwen4-35B-A3B toward
+600 tok/s on this engine, the ideas written down, the safe ones implemented, and the work committed.
+The window is ≈04:25→10:25 UTC 12-21. **This pass changed no crate code, ran no engine with a model
+and touched no card** — the serving route stayed up (93 % VRAM at the start and at the end of the
+pass) and no `tools/card-cycle.sh` cycle was needed: nothing in the window is a lever that can be
+measured without one, and the one code change is a host-only Python tool. (The card *was* cycled by
+the concurrent AR2 session described at the end of this addendum — not by this pass.)
+
+## What shipped
+
+- **`tools/draft-table.py --verify-cost MS,MS,…`** (the session's only code change, host-only). The
+  depth table's weak term was its fitted `verify = v0 + vc × width` — the tool's own docstring warns
+  that the linear term underestimates deep windows (HybridSpec's +71 % from length 4 to 16 on a
+  GDN+MoE hybrid). The new flag takes the **measured** per-width verify cost (the `window_ab` /
+  `round_profile` widths, e.g. `5.70,6.85,7.70,9.40`), prints it in the header with the caveat that
+  it is another run's curve, marks every row's cost as measured or fitted, falls back to the fit past
+  the last width, warns on a non-monotone curve instead of failing, marks the predicted best depth and
+  prints item 69's transfer rule with it. This is jukofyork's `BATCH_PP` cost-table selector from
+  llama.cpp #27210 (IDEAS item 156) fed from MAD's own widths instead of a batched bench.
+  Verified on `bench-local-rounds.jsonl` (1,236 MTP rounds, 30 % margin-censored): with the fit the
+  best depth is 2 at 291.0 tok/s, with the measured curve it is 2 at 301.4 tok/s; the error paths
+  (`--verify-cost x`, a non-monotone curve, `--verify-cost` under `MEASURED`) were exercised.
+  `./check.sh --quick` green before the commit (file-length + fmt + clippy + quick tests).
+- **`docs/IDEAS.md`, the twenty-seventh pass, items 156–163** — the window's findings, each checked
+  against the records and, where it touches a kernel, against the tree.
+- **`docs/TODO.md`, a note under DF8** — DF3's reopen condition ("new drafter weights … for this
+  model") is met on paper by two published drafters; **no box opened**, the note says what the cheap
+  first step is and leaves the decision to the user.
+
+## What the window held
+
+- **Item 156 — the adaptive-depth question closes from the upstream side.** llama.cpp #27210
+  (`--spec-type draft-mtp-adaptive`, stew675) is a climb/drop-pressure state machine, and its author
+  says on this exact model: *"I do not recommend using adaptive MTP with Qwen4-35B-A3B … works best
+  with a fixed MTP with a maximum depth of just 2."* MAD measured the same conclusion on the card and
+  closed I1 on 2026-12-16 (`--spec-adaptive` never fired, tokens bit-identical, +0.25 % noise), and
+  serves `--spec 2 --margins 0.5,1`. The thread's other half — jukofyork's offline per-width cost
+  table — is what `tools/draft-table.py` has been since the twelfth pass, now fed measured costs.
+- **Item 158 — one real lead: Tencent's `Qwen4-35B-A3B-DSpine2-b8`** (0.6B, apache-2.0, HF, 12-18).
+  Its card table puts native MTP at 2.50 mean accepted tokens per verification step and DSpine2 at
+  4.02 (5.12 at 64–128K; code editing 4.82, tool calling 4.73) — and MAD's own native-MTP measurement
+  (2.29–2.40 committed tokens per round) is within 4 % of that MTP column, so the table is calibrated
+  against this engine. Priced with today's round costs (2.48 tokens in 7.79 ms = 318 tok/s on `long`,
+  a DFlash2-class draft step +1.6 ms, MAD's 4-column window capping an 8-block prefix at ≈3.4):
+  **362–425 tok/s, +14–33 %, not 600**. The counterweight is recorded too: MAD replayed the previous
+  generation (DFlash2, claimed 3.07–3.22) on its own generated texts and measured 0.84–1.99 leading
+  proposals confirmed of 7, and on the GPU it lost on all four workloads. The cheap first step is
+  therefore DF3's instrument, not a build — a CPU reference replayed through `examples/dflash_taps` /
+  `examples/dflash_replay`; and no DSpine2 GGUF exists yet (safetensors, MLX, NVFP4 only).
+- **Item 162 — the answer to the 600 target.** 600 tok/s is 1.67 ms per token; MAD's round is 7.79 ms
+  with 2.48 committed tokens, so 600 needs ≈4.7 committed tokens in the same round. The kernel theme
+  is closed (`trunk_wait` ≈90 %, the K-series exhausted the mechanism space), R3's tree is worth
+  +3.5 % committed tokens and depth 3 pays −6 % on `long`. Every ≥600 number for this model in the
+  window is one of three shapes MAD does not have: a much faster card at batch 1 (ninfer's RTX 5090,
+  1,288.6 tok/s at C = 1 with a K = 7 DFlash2), concurrency (Backboard's 114,662 tok/s aggregate), or
+  expert caching on a small card (Junie's 167 tok/s on a 12 GB 4070 SUPER).
+- **Items 159–161 — pricing and four closed classes.** RDNA-FAST (a new same-card-class RDNA3 engine,
+  pushed in-window) answers this model at 90–94 tok/s against MAD's 310–340 and its own negative
+  result — drafting a MoE cost the target 6 % because *the drafter's head competes for the same
+  experts* — is the eighth statement of the unique-experts premise. Strata-rdna3 #46's four projects
+  (Engine Tuning Kit, RDNA-FAST, rocWMMA, T0-GPU) are MAD's workflow already: `window_ab` interleaves
+  configs in one process and `tools/shaderstats.sh` screens VGPRs/spills without the card, and
+  `research/11` puts the host stall at 0.1–0.3 % of a round, so T0-GPU's dispatch edge has no share.
+  Four llama.cpp bug classes were cross-checked against the tree as **already satisfied by
+  construction**: the mapped/pinned-KV family (MAD is VRAM-resident), the f32 softmax normalizer
+  (#35382 — MAD's sampler is an exact u64-key top-k with no vocab-wide normalizer), Vulkan
+  infinities needing strict handling (#35044 — MAD's kernels carry none), and large-angle RoPE trig
+  (#35234 — `kernels/inc/rope.glsl` reduces the angle in double and matches the reference bit for
+  bit, which is why MAD's needles pass to 250K where an f32-trig Vulkan backend breaks past 103K).
+  #33992's `kv_rows` and #33993's indexer tile price mechanisms MAD already ships (`attn_sparse`,
+  `attn_score_win`).
+- **Nulls:** Strata (12-20 23:42), stew675 (the Quark merge), IdioticRemi (docs-only), sinference
+  (nothing past #62), rdna3-qwen4-opt (unchanged since 12-07), arXiv (empty), HF daily papers (no
+  hit), three DDG sweeps (standing hits only).
+
+## Not done / next
+
+- The plan is unchanged: **R3 tree gates → S5(c)**, with item 96's QSA short-prefix bypass ahead of R3
+  only if S5(c) shows the short-context indexer share. Both need the card.
+- **The DSpine2 decision is the user's** (IDEAS item 158, the DF8 note): if the section reopens, the
+  first step is the CPU replay of the drafter on recorded positions, then a GGUF conversion.
+- **The 600 target has no lever on this card in the records or in this window** (item 162). The
+  records' own stop rule applies: when optimisation stops moving the endpoint number, measure the next
+  bottleneck rather than chase the number.
+- **A concurrent session is working in this repository.** While this pass ran it committed the AREX-2
+  decode gates (`4e59dd3`, `f366a1f` — the `GdnW::z_ty` fix, 46 tok/s, greedy 32/32 + 31/32) and is
+  mid-flight on the AR2 prefill (`Prefill35d`: `crates/engine/src/decode/prefill{.rs,/gdn.rs,/args.rs}`,
+  `kernels/pf_gdn_{conv,delta}35.comp`, `kernels/inc/{pf_gdn_delta35,gdn_gnorm}.glsl`, all uncommitted
+  at 11:33). This session **staged and committed only its own four files** (`PROGRESS.md`,
+  `docs/IDEAS.md`, `docs/TODO.md`, `tools/draft-table.py`); none of the AR2 files, the local
+  `heat.json`, `tools/run-qwen4-online-300k.sh` or the `bench/results/card-cycle-*` artifacts were
+  touched, staged or reverted. `./check.sh --quick` was run twice — green on the tree as found and
+  green with this session's tool change.

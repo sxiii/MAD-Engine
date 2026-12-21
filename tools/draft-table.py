@@ -32,6 +32,16 @@ This tool turns those files into the table, without the card:
         reproduces it at unchanged acceptance, and HybridSpec's super-linear GDN+MoE
         verify growth means the linear vc term underestimates deep windows.
 
+        --verify-cost MS,MS,... replaces that fitted term with the measured one:
+        one verify-window cost per width, in ms, starting at width 1 (the
+        `window_ab` / `round_profile` widths, e.g. "5.70,6.85,7.70,9.40"). Widths
+        past the list fall back to the linear fit and are flagged. Use this when
+        the log's own widths are narrow or its build differs from the one whose
+        window cost was measured: the cost curve is then from another run, so the
+        row says which depths carry a measured cost and which a fitted one, and
+        the two are not on the same clock. R3's depth question and I2's are asked
+        of this table (docs/IDEAS.md twenty-seventh pass, item 158).
+
     tools/draft-table.py MEASURED DIR [DIR ...]
         The measured half: for every bench-results directory, group the endpoint
         rows by prompt × spec depth (depth from the file name — `spec<N>`,
@@ -81,7 +91,27 @@ def least_squares(xs, ys):
     return a, b, (1.0 - ss_res / ss_tot) if ss_tot > 0 else 1.0
 
 
-def predict(paths, d_max=None):
+def parse_vcost(text):
+    """`--verify-cost` → the per-width verify cost in ms, width 1 first. Empty list = fit."""
+    out = []
+    for part in (text or "").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        try:
+            v = float(part)
+        except ValueError:
+            raise SystemExit(f"--verify-cost: {part!r} is not a number in ms")
+        if not v > 0.0:
+            raise SystemExit(f"--verify-cost: {v} ms is not a positive cost")
+        out.append(v)
+    if len(out) > 1 and any(b < a for a, b in zip(out, out[1:])):
+        print("# note: the verify-cost curve is not monotone — a narrow window cheaper than a "
+              "wider one is possible, but check the two runs' conditions", file=sys.stderr)
+    return out
+
+
+def predict(paths, d_max=None, vcost=None):
     mtp, suffix, plain, bad = [], 0, 0, 0
     for path, lineno, r in read_rows(paths):
         if r.get("type") == "env" or "round_ms" not in r:
@@ -149,23 +179,40 @@ def predict(paths, d_max=None):
           f"margin-gate-censored {censored} ({100.0 * censored / len(mtp):.0f} %)")
     print(f"# fit: draft step {draft_step:.3} ms, verify = {v0:.3} + {vc:.3} × width ms "
           f"(r² {r2:.3}), host overhead {host:.3} ms")
+    if vcost:
+        curve = ", ".join(f"w{d} {c:.3f}" for d, c in enumerate(vcost, 1))
+        print(f"# verify cost: measured curve [{curve}] ms — widths past {len(vcost)} fall back "
+              f"to the fit above; the curve is another run's, not this log's")
     print(f"# measured over these rounds: {measured_tok / measured_ms * 1e3:.1f} tok/s "
           f"({measured_tok} tokens / {measured_ms:.0f} ms)")
     print(f"{'depth':>5} {'tokens/round':>12} {'round ms':>9} {'tok/s':>7}  note")
+    rows, best, best_v = [], None, -1.0
     for d in range(1, top + 1):
         tok = tokens(d)
-        ms = d * draft_step + max(v0 + vc * d, 0.0) + host
-        if tok is None:
-            print(f"{d:>5} {'—':>12} {ms:>9.3f} {'—':>7}  drafts never observed at this count")
-            continue
-        note = []
-        if d in emp:
-            note.append("empirical")
+        if vcost and d <= len(vcost):
+            vms, cost_note = vcost[d - 1], "measured cost"
         else:
-            note.append("modelled (chain)")
+            vms, cost_note = max(v0 + vc * d, 0.0), "fitted cost"
+        ms = d * draft_step + vms + host
+        if tok is None:
+            rows.append((d, None, ms, "drafts never observed at this count"))
+            continue
+        note = ["empirical" if d in emp else "modelled (chain)", cost_note]
         if d > v_max:
-            note.append("past observed width — linear vc may underestimate (HybridSpec)")
-        print(f"{d:>5} {tok:>12.3f} {ms:>9.3f} {1e3 * tok / ms:>7.1f}  {'; '.join(note)}")
+            note.append("past observed width" + ("" if vcost and d <= len(vcost)
+                                                 else " — linear vc may underestimate (HybridSpec)"))
+        rows.append((d, tok, ms, "; ".join(note)))
+        if 1e3 * tok / ms > best_v:
+            best, best_v = d, 1e3 * tok / ms
+    for d, tok, ms, note in rows:
+        if tok is None:
+            print(f"{d:>5} {'—':>12} {ms:>9.3f} {'—':>7}  {note}")
+        else:
+            mark = f"  ← best d={best}" if d == best else ""
+            print(f"{d:>5} {tok:>12.3f} {ms:>9.3f} {1e3 * tok / ms:>7.1f}  {note}{mark}")
+    if best is not None:
+        print(f"# predicted best depth {best} at {best_v:.1f} tok/s — item 69's transfer rule: "
+              f"a predicted gain is not a tok/s gain until a bench run reproduces it")
     return 0
 
 
@@ -236,9 +283,15 @@ def main():
     ap.add_argument("mode", choices=["PREDICT", "MEASURED"],
                     help="PREDICT: draft-length table from free-run round logs; "
                          "MEASURED: aggregate per-depth endpoint sweeps")
+    ap.add_argument("--verify-cost", metavar="MS,MS,...", default=None,
+                    help="PREDICT: the measured verify-window cost per width in ms, width 1 "
+                         "first (e.g. 5.70,6.85,7.70,9.40); widths past the list use the fit")
     ap.add_argument("paths", nargs="+", help="round-log JSONL files, or bench-results directories")
     args = ap.parse_args()
-    return predict(args.paths) if args.mode == "PREDICT" else measured(args.paths)
+    if args.mode == "MEASURED" and args.verify_cost:
+        ap.error("--verify-cost belongs to PREDICT")
+    return (predict(args.paths, vcost=parse_vcost(args.verify_cost))
+            if args.mode == "PREDICT" else measured(args.paths))
 
 
 if __name__ == "__main__":
