@@ -5,6 +5,8 @@
 //! are the plan's round figures.
 //! `cargo test -p engine --release --test memory -- --ignored --nocapture`
 //! `cargo test -p engine --release --test memory plan_sizes -- --nocapture` prints the plan (no GPU).
+//! The long-window sizes of TODO section LW run through `footprint_one` with `MEM_CONFIG=lw`
+//! (LW2): `MEM_CONFIG=lw cargo test -p engine --release --test memory footprint_one -- --ignored --exact --nocapture`.
 
 use engine::attn::{AttnCache, AttnKernels, AttnScratch};
 use engine::decode::Decoder;
@@ -27,8 +29,13 @@ fn gtt_used() -> u64 {
 }
 
 /// Per-sequence buffers of `research/05` §3–§5 for one configuration, as (name, bytes) on heap 0.
+/// Above 131072 the attention row is the tiered cache's card side (TODO T2): the ring of `kv_hot`
+/// cells plus the slot cache; the history lies in host memory and is not a heap-0 buffer. At or
+/// below 131072 `kv_hot == ctx` and this is `AttnCache::bytes` unchanged.
 fn plan(ctx: u32, q8: bool) -> Vec<(&'static str, u64)> {
-    let attn = AttnCache::bytes(ctx, q8);
+    let hot = engine::attn::kv_hot(ctx, q8);
+    let attn = AttnCache::bytes_hot(ctx, q8, hot)
+        + AttnCache::slot_bytes(ctx, q8, engine::attn::kv_slots(ctx, hot));
     let attn_scratch: u64 = AttnScratch::bytes(ctx).iter().sum();
     vec![
         ("attention caches (10 trunk + MTP)", 11 * attn),
@@ -45,6 +52,14 @@ fn plan(ctx: u32, q8: bool) -> Vec<(&'static str, u64)> {
 const CONFIGS: [(&str, u32, bool); 2] = [
     ("131072 + q8_0 KV (serving)", 131072, true),
     ("65536 + F16 KV (parity)", 65536, false),
+];
+
+/// The long-window sizes of TODO section LW (user request 2026-12-11), Q8_0. `plan` sizes their
+/// attention row tiered (the ring plus the slot cache), so this is the card side of LW2.
+const LW_CONFIGS: [(&str, u32, bool); 3] = [
+    ("307200 + q8_0 KV (lw)", 307200, true),
+    ("524288 + q8_0 KV (lw)", 524288, true),
+    ("1048576 + q8_0 KV (lw)", 1048576, true),
 ];
 
 /// The plan of both configurations, without the GPU.
@@ -219,7 +234,11 @@ fn footprint_one() {
     let ak = AttnKernels::new(&g).unwrap();
     let step = g.buffer(Heap::Bar, MIB).unwrap();
 
-    for (label, ctx, q8) in CONFIGS.into_iter().filter(|c| c.0.contains(cfg.as_str())) {
+    for (label, ctx, q8) in CONFIGS
+        .into_iter()
+        .chain(LW_CONFIGS)
+        .filter(|c| c.0.contains(cfg.as_str()))
+    {
         let items = plan(ctx, q8);
         let total: u64 = items.iter().map(|i| i.1).sum();
         // pack into ≤ 2 GiB arenas, then touch every byte
@@ -294,7 +313,12 @@ fn tier_sizes() {
         "KV_SLOTS changes the plan"
     );
     // the slot cache of 4,096 blocks per cache (TODO T3) comes out of the ring: 17.3–18.0 MiB
-    for (ctx, hot) in [(262144u32, 106496u32), (524288, 90112), (1048576, 59392)] {
+    for (ctx, hot) in [
+        (307200u32, 103424u32),
+        (262144, 106496),
+        (524288, 90112),
+        (1048576, 59392),
+    ] {
         assert_eq!(kv_hot(ctx, true), hot, "ring at {ctx}");
         assert!(hot >= HOT_MIN && hot % 1024 == 0);
         let slots = engine::attn::kv_slots(ctx, hot);
