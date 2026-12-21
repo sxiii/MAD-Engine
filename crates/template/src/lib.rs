@@ -147,12 +147,16 @@ impl ChatTemplate {
         effort: Option<Effort>,
         add_generation_prompt: bool,
     ) -> Result<String, String> {
-        let (enable_thinking, reasoning_effort) = match effort {
-            None => (true, None),
-            Some(Effort::Off) => (false, None),
-            Some(Effort::Low) => (true, Some("low")),
-            Some(Effort::High) => (true, Some("high")),
-            Some(Effort::XHigh) => (true, Some("xhigh")),
+        let enable_thinking = !matches!(effort, Some(Effort::Off));
+        // llama.cpp leaves `reasoning_effort` UNSET when the request names none (and erases it
+        // for "none"/off), so a template's `reasoning_effort|default('xhigh')` fires — passing
+        // null instead would defeat `default` and raise in templates that validate the value
+        // (the AREX-2 qwen35 template does exactly that).
+        let reasoning_effort = match effort {
+            None | Some(Effort::Off) => Value::UNDEFINED,
+            Some(Effort::Low) => Value::from_safe_string("low".to_string()),
+            Some(Effort::High) => Value::from_safe_string("high".to_string()),
+            Some(Effort::XHigh) => Value::from_safe_string("xhigh".to_string()),
         };
         let tools = match tools {
             Some(Json::Array(a)) if !a.is_empty() => Value::from_serialize(tools.unwrap()),
