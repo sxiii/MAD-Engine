@@ -2601,4 +2601,63 @@ and stay out of it, as do the untracked `bench/results/*` dirs and `heat.json`.
 - Item 158 (DSpine2) keeps its conversion-first note; no GGUF yet.
 - The arXiv API stays on the source list despite the fourth 0-byte answer; retry next pass.
 - The AR3 WIP in the tree (MTP sidecar for the dense AREX-2 file) is the concurrent session's; its
-  gates and commit are not part of this session.
+  gates and commit are not part of this session.# PROGRESS — 2026-12-21 session: thirty-fifth web pass — the Vulkan FP8-KV FA PR prices the KV-quant family with no gain on MAD's card class, the ngram-mod tag check and the hybrid-checkpoint server fix close against MAD's exactness rule and own-server design, GDN-2 and the quivent MTP notebook land as architecture-side and R3-corroborating reads, no engine code changed
+
+The user asked for a fresh survey against the 600 tok/s goal. The thirty-fifth pass ran after the
+thirty-fourth pass's sources (~18:25 UTC 12-21): the llama.cpp issue/PR lists updated in-window
+(#35447, #35446, #35445, #35443, #35439, #35384, #35377, #35020, #34105, #33856, #33394, #32486,
+#30715, #25592, #21452, #12557), the full read of the three bodies that could matter (#35377,
+#33856, #25592), the standing commit/PR APIs (Niko1221/Strata, stew675/llama.cpp,
+sasasin/sinference, Theblackcat98/rdna3-qwen4-opt, cennac/Strata-rdna3,
+Sikianri/qwen4-35b-a3b-rdna3), the `qwen4exp` repo search, the HF `DSpine2` model search, the
+arXiv API (0 bytes — sixth consecutive flake) with a direct fetch of the GDN-2 abstract page, the
+quivent/qwen-mtp-research README, the HF daily papers (50 entries) and three DDG sweeps. Findings
+are written to `docs/IDEAS.md` as the thirty-fifth pass (items 207–210).
+
+## Result: no crate code changed, by design
+
+- **PR #35377** (Vulkan FP8 KV Flash Attention, full body read) — the PR's own structure prices it
+  against MAD twice over: on devices without native FP8 hardware (MAD's RX 7900 XTX, gfx1100) it
+  converts to fp16 and runs the existing fp16 FA shaders — zero decode gain — and the native-FP8
+  branch (R9700 table: tg64 at 32768 cache 55.7→67.7 tok/s) carries the body's own accuracy cost,
+  which the KL-gate rule forbids on top. The KV-quant family stays closed (item 11, X). Item 207.
+- **#33856 and #25592** (full bodies read) — the ngram-mod 32-bit tag check is redundant under
+  MAD's verify-every-draft exactness rule (a wrong link costs one rejected round, and item 184
+  already priced the model-free ngram class); the hybrid/recurrent checkpoint fix is the
+  llama.cpp server/session surface, and MAD serves its own batch-1 route without context-shifting.
+  Item 208.
+- **GDN-2 (arXiv 2605.22791) and quivent/qwen-mtp-research** — GDN-2's channel-wise erase/write
+  gates and chunkwise WY are architecture/training-side; the parked WY item (5) is about a
+  bit-exact scan of the shipped form. The quivent notebook (Qwen3.5-27B, last push 2026-08-11,
+  pre-fix measurements invalidated by its own cache bug) corroborates the R3 tree shape from the
+  outside — tree-fork verify, per-branch `id_last`, rollback batching — and joins the R3
+  reference list next to LiteTree (item 198); nothing reopens. Item 209.
+- **The batch and the nulls** — the SYCL/Metal/OpenCL/tooling/hardening carry-overs price as
+  items 200/205; the three DDG sweeps are the under-VRAM pricing band, GDN-2 and the MTP-docs
+  band; arXiv 0 bytes a sixth time (the direct abstract fetch worked, the query stays), DSpine2
+  still GGUF-less, `qwen4exp` still urakozz-topped, every standing repo unchanged. Item 210.
+
+Nothing in the window was safe to write into the engine: the two full-read PRs price closed
+families against MAD's own structure, the checkpoint fix is a surface MAD does not have, and the
+two design reads are context and R3 corroboration. No `patches/` file was needed — there is no
+design to draft for a mechanism MAD already carries or a family the records closed. **The 600
+goal's arithmetic stands as item 162 priced it** (≈4.7 committed tokens in the 7.8 ms round) and
+the plan stands unchanged (**R3 tree → S5(c)**). No GPU touched, the serving route stayed up, the
+engine never ran with a model.
+
+## Gates and git
+
+`cargo check --workspace` run on the working tree before this commit, and the three lints
+(`lint-lines`, `lint-mods`, `lint-server-flags`) run; the working tree's uncommitted engine edits
+are the concurrent AR3 session's MTP-sidecar WIP and stay out of this docs-only commit
+(`docs/IDEAS.md`, `docs/PROGRESS.md`, this file), as do the untracked `bench/results/*` dirs,
+`heat.json` and the rest of the WIP.
+
+## Not done / next
+
+- The plan is unchanged: **R3 tree → S5(c)**; item 209's quivent tree/rollback variants join the
+  R3 design's external-reference list.
+- Item 158 (DSpine2) keeps its conversion-first note; no GGUF yet.
+- The arXiv API stays on the source list despite the sixth 0-byte answer; retry next pass.
+- The AR3 WIP in the tree (MTP sidecar for the dense AREX-2 file) is the concurrent session's;
+  its gates and commit are not part of this session.
