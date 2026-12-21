@@ -1,0 +1,71 @@
+# card cycle 20261221-040218 | timeout 3600s | cmd: set -a; . /tmp/mad-card-cycle/restore-env; set +a; cd /home/sn/ai-models/MAD-Engine && for cfg in "307200 + q8_0 KV (lw)" "524288 + q8_0 KV (lw)" "1048576 + q8_0 KV (lw)"; do echo "=== $cfg ==="; MEM_CONFIG="$cfg" ./target/release/deps/memory-4ae961a701b8f0b3 footprint_one --exact --ignored --nocapture || { echo "FAILED: $cfg"; break; }; done
+killed mad-engine-server
+VRAM after kill: 1014591488 bytes (bar 3221225472)
+# --- command ---
+=== 307200 + q8_0 KV (lw) ===
+
+running 1 test
+mad-engine: AMD Radeon RX 7900 XTX (RADV NAVI31), radv Mesa 27.0.0-devel (git-a2dd41eb6f) (driver 0x6863063), glslang Glslang Version: 11:16.6.0
+mad-engine: OS=linux Vulkan driver=MESA_RADV prefill=cooperative
+before load: heap 0 budget 22.93 GiB, usage 0.00 GiB (desktop + this process), GTT 86 MiB
+
+307200 + q8_0 KV (lw): per-sequence buffers 1.923 GiB
+  attention caches (10 trunk + MTP)      1577.1 MiB
+  GDN states + conv windows (30)           62.8 MiB
+  GDN replay buffers                        6.0 MiB
+  PLE conv window                           0.3 MiB
+  decode activations                        8.9 MiB
+  logits + sampler                          2.0 MiB
+  verify window                            32.0 MiB
+  prefill scratch                         280.1 MiB
+  heap 0: usage 21.020 GiB of budget 22.951 GiB → free 1.930 GiB (margin 0.25 GiB: met); BAR free 0.108 GiB; GTT +0 MiB since start
+test footprint_one ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.78s
+
+=== 524288 + q8_0 KV (lw) ===
+
+running 1 test
+mad-engine: AMD Radeon RX 7900 XTX (RADV NAVI31), radv Mesa 27.0.0-devel (git-a2dd41eb6f) (driver 0x6863063), glslang Glslang Version: 11:16.6.0
+mad-engine: OS=linux Vulkan driver=MESA_RADV prefill=cooperative
+before load: heap 0 budget 22.95 GiB, usage 0.00 GiB (desktop + this process), GTT 86 MiB
+
+524288 + q8_0 KV (lw): per-sequence buffers 1.919 GiB
+  attention caches (10 trunk + MTP)      1573.2 MiB
+  GDN states + conv windows (30)           62.8 MiB
+  GDN replay buffers                        6.0 MiB
+  PLE conv window                           0.3 MiB
+  decode activations                        9.1 MiB
+  logits + sampler                          2.0 MiB
+  verify window                            32.0 MiB
+  prefill scratch                         280.1 MiB
+  heap 0: usage 21.017 GiB of budget 22.967 GiB → free 1.950 GiB (margin 0.25 GiB: met); BAR free 0.108 GiB; GTT +0 MiB since start
+test footprint_one ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.78s
+
+=== 1048576 + q8_0 KV (lw) ===
+
+running 1 test
+mad-engine: AMD Radeon RX 7900 XTX (RADV NAVI31), radv Mesa 27.0.0-devel (git-a2dd41eb6f) (driver 0x6863063), glslang Glslang Version: 11:16.6.0
+mad-engine: OS=linux Vulkan driver=MESA_RADV prefill=cooperative
+before load: heap 0 budget 22.97 GiB, usage 0.00 GiB (desktop + this process), GTT 86 MiB
+
+1048576 + q8_0 KV (lw): per-sequence buffers 1.936 GiB
+  attention caches (10 trunk + MTP)      1580.1 MiB
+  GDN states + conv windows (30)           62.8 MiB
+  GDN replay buffers                        6.0 MiB
+  PLE conv window                           0.3 MiB
+  decode activations                        9.6 MiB
+  logits + sampler                          2.0 MiB
+  verify window                            32.0 MiB
+  prefill scratch                         289.8 MiB
+  heap 0: usage 21.033 GiB of budget 22.967 GiB → free 1.933 GiB (margin 0.25 GiB: met); BAR free 0.108 GiB; GTT +0 MiB since start
+test footprint_one ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.81s
+
+# --- command rc=0 ---
+# --- restore ---
+No screen session found.
+restore served on :18090

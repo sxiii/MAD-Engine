@@ -99,3 +99,23 @@ restart. Two changes make that class of outage self-healing:
 Verified: `sh -n` clean on both scripts, `screen -L -Logfile` confirmed to write the log file,
 ./check.sh --quick ALL OK. The watchdog is the net under card-cycle's restore; the cycle remains
 the only sanctioned way to touch the card.
+
+## Addendum 2026-12-21 04:12 — LW2 sizing half measured: all three long windows fit the card
+
+The LW2 footprint run (cycle 20261221-040218, one child process per size after harness fix 99325f3):
+307200 → 1.923 GiB per-sequence, 524288 → 1.919 GiB, 1048576 → 1.936 GiB — all at or below the
+131072 level, margin met (0.25 GiB) at each, heap 0 free 1.93–1.95 GiB of 22.93–22.97 GiB budget,
+GTT +0 MiB since start, BAR free 0.108 GiB, every load accepted beside the desktop. The first
+attempt (0350) ran all three sizes in one footprint_one process and died OutOfBudget at 524288
+(need 562184192, free 367190016) — amdgpu does not reclaim the freed arenas within a process,
+which is exactly what the one-child-per-config pattern exists for.
+
+Protocol smokes around the cycle: pre (04:01, route up ~9 min) long 333.7 / reason 307.0 /
+prefill 5145.8 / 3547.7; post on the fresh route (04:03, ~1 min up) dipped 3–4%; repeat at
+04:09 (route up 7.5 min) back at baseline — long 333.2 / reason 309.6 / prefill 5152.7 /
+3637.7 — the 04:03 dip is the known cold-host-cache transient, same resolution as the 03:38
+observation. LW2's remaining step: the ≈ 307K park (T5's path) without a refusal.
+
+Also live-verified this session: the card-cycle restore dedup fix held (captured cmdline without
+--hud got exactly one --hud appended; route served in ~20 s off the warm page cache) and the
+route-watchdog stayed quiet through both cycles' pending windows (two cycles ran while it was up).

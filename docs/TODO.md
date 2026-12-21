@@ -321,6 +321,16 @@ columns); at 1,048,576 that is 32 KB per column — 64 KB of bitmaps plus the wa
 - [ ] LW2 `card` Sizing on the card. `full_footprint` at the three sizes (Q8_0): card bytes at or
   below the 131072 level, GTT +0, the load accepted beside the desktop; one park of a ≈ 307K
   sequence (T5's path) without a refusal. Bar: no GTT growth, no refused load.
+  **Partial 2026-12-21 (sizing half done): all three sizes measured through tools/card-cycle.sh,
+  one child process per size (bench/results/card-cycle-20261221-040218/cycle.log): 307200 →
+  1.923 GiB per-sequence, 524288 → 1.919 GiB, 1048576 → 1.936 GiB — all at or below the 131072
+  level (1.923 GiB), margin met (0.25 GiB) at each, heap 0 free 1.93–1.95 GiB, GTT +0 MiB since
+  start, BAR free 0.108 GiB, loads accepted beside the desktop (budget 22.93–22.97 GiB). The
+  first attempt (0350) put all three sizes in one footprint_one process and the 524288 config
+  went OutOfBudget after the first config's arenas were freed but not reclaimed — the harness
+  now spawns one child per size (99325f3). Post-cycle smoke at 04:03 on the fresh route dipped
+  3–4% (the known cold-host-cache transient); confirming repeat. Remaining: the ≈ 307K park
+  (T5's path) without a refusal.**
 - [ ] LW3 `card` Decode at depth. `round_profile` widths 2 / 3 at 307,200 / 524,288 / 1,048,576
   with the attn family share, and DC2 block B's endpoint probes at each depth. Bar: ≤ ≈ 13 ms per
   round at 1,048,576, else the score scan gates the route (DC6, `ATTN_SCORE_WIN`).
