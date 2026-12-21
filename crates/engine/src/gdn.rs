@@ -63,6 +63,9 @@ pub(crate) struct NormArgs {
     pub(crate) ba: u64,
     pub(crate) st_qkv: u64,
     pub(crate) st_ba: u64,
+    /// Floats between the columns of `o` and of `y` (a prefill chunk; the step's single column
+    /// ignores it — 4096 for `qwen35moe` / `qwen4exp`, 6144 for the `qwen35` dense path, TODO AR2).
+    pub(crate) os: u32,
 }
 
 #[repr(C)]

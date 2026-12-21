@@ -121,6 +121,7 @@ impl GdnKernels {
                     ba: s.ba + c0 * 64 * 4,
                     st_qkv: q.store.qkv,
                     st_ba: q.store.ba,
+                    os: 4096,
                 },
             );
         }

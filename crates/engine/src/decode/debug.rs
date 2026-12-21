@@ -2,9 +2,11 @@
 
 use super::*;
 
-/// Snapshot buffer layout: 40 residuals of 32 KiB, then 10 × (u32[512] blocks + u32 count, padded),
-/// then 10 × f32[512] indexer queries.
-pub(super) const SNAP_SEL: u64 = 40 * 32768;
+/// Snapshot buffer layout: one residual of 32 KiB per trunk layer (64 slots: the `qwen35` dense
+/// path runs 64 layers, TODO AR2 — the reader takes the path's count), then 10 × (u32[512] blocks
+/// + u32 count, padded), then 10 × f32[512] indexer queries.
+pub(super) const SNAP_LAYERS: u64 = 64;
+pub(super) const SNAP_SEL: u64 = SNAP_LAYERS * 32768;
 pub(super) const SNAP_SEL_BYTES: u64 = 2048 + 256;
 pub(super) const SNAP_IQ: u64 = SNAP_SEL + 10 * SNAP_SEL_BYTES;
 pub(super) const SNAP_IQ_BYTES: u64 = 2048;
@@ -12,7 +14,7 @@ const SNAP_BYTES: u64 = SNAP_IQ + 10 * SNAP_IQ_BYTES;
 
 /// Debug copies of one step ([`Decoder::snapshots`]).
 pub struct Snapshots {
-    /// Residual [4 × 2048] after each of the 40 layers.
+    /// Residual after each trunk layer (the path's count; 40 or 64).
     pub res: Vec<Vec<f32>>,
     /// Per attention layer (3, 7, …, 39): selected indexer blocks, ascending.
     pub sel: Vec<Vec<u32>>,
@@ -193,7 +195,7 @@ impl<'g> Decoder<'g> {
         Ok(())
     }
 
-    /// Debug: residual after each of the 40 layers, and per attention layer the selected blocks
+    /// Debug: residual after each trunk layer, and per attention layer the selected blocks
     /// (ascending; all blocks when there are at most 512) and the indexer queries of the last step.
     pub fn snapshots(&self) -> Result<Snapshots> {
         let sn = self.snap.as_ref().expect("snapshots not enabled");
@@ -205,7 +207,7 @@ impl<'g> Decoder<'g> {
                 .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
                 .collect()
         };
-        let res = (0..N_LAYER)
+        let res = (0..self.n_layer)
             .map(|il| {
                 f(il * 32768, 8192)
                     .into_iter()

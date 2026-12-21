@@ -19,26 +19,38 @@ use crate::gemm::{self, Gemm};
 use crate::moe::{CombineArgs as MoeCombineArgs, FF, N_USED, RouteArgs, SwigluArgs};
 use crate::ple::EmbedArgs;
 
+mod args;
+use args::*;
+// the prefill gather args shadow `decode`'s shortlist ones of the same name
+use args::GatherArgs;
 mod chunk;
 mod format;
 pub use format::*;
 mod layout;
+mod layout35d;
+use layout35d::*;
 mod run;
 mod run35; // the qwen35moe plain-residual graph (TODO QM3)
+mod run35d; // the qwen35 dense plain-residual graph (TODO AR2)
 #[cfg(test)]
 mod tune;
 use layout::*;
 mod attn;
 mod attn35;
+mod attn35d;
 mod build;
+mod build35d;
 pub use layout::PrefillPlan;
+mod ffn35d;
 mod gdn;
+mod gdn35d;
 mod image;
 mod mixer;
 mod moe;
 mod mtp;
 mod pair;
 mod ple;
+mod prod35d;
 
 use format::att_round; // attention columns per round (`ATT_ROUND`, format.rs)
 /// Bytes of one half of the decoded-weight scratch (largest set: GDN qkvz + beta/alpha).
@@ -50,220 +62,6 @@ const PS_ROUND: u64 = (4 * (1 + PF_MAX as u64)).next_multiple_of(16);
 const EXACT_MAX: u32 = 64;
 /// MTP fills its own cache in tiles after the trunk has finished the outer chunk.
 const MTP_TILE: u32 = 1024;
-
-macro_rules! args {
-    ($name:ident { $($f:ident : $t:ty),* $(,)? }) => {
-        #[repr(C)]
-        #[derive(Clone, Copy)]
-        struct $name { $($f: $t),* }
-        unsafe impl Args for $name {}
-    };
-}
-args!(PreArgs {
-    res: u64,
-    outv: u64,
-    inj: u64,
-    gamma: u64,
-    res_out: u64,
-    xn: u64,
-    scale: u64,
-    xn32: u64,
-    xn_lo: u64,
-    eps: f32,
-    pad: u32
-});
-args!(MidArgs {
-    li: u64,
-    lo: u64,
-    inj: u64,
-    lo32: u64,
-    lo_lo: u64,
-    stride: u32,
-    nseg: u32,
-    seg: u32,
-    pad: u32
-});
-args!(PostArgs {
-    res: u64,
-    scale: u64,
-    gamma: u64,
-    g: u64,
-    mixed: u64,
-    mixed16: u64,
-    mixed_lo: u64
-});
-args!(UpMixArgs {
-    a: u64,
-    b: u64,
-    res: u64,
-    scale: u64,
-    gamma: u64,
-    mixed: u64,
-    mixed16: u64,
-    n: u32,
-    n_pad: u32
-});
-args!(ExpGuArgs {
-    wg: u64,
-    wu: u64,
-    w_stride: u64,
-    items: u64,
-    b: u64,
-    h: u64,
-    row_bytes: u32,
-    k: u32,
-    rows: u32,
-    pad: u32
-});
-args!(CombArgs {
-    res: u64,
-    outv: u64,
-    inj: u64
-});
-args!(ConvArgs {
-    qkv: u64,
-    w: u64,
-    win: u64,
-    outv: u64,
-    eps: f32,
-    stride: u32
-});
-args!(DeltaArgs {
-    s: u64,
-    qkv: u64,
-    ba: u64,
-    dt_bias: u64,
-    a: u64,
-    o: u64,
-    n: u32,
-    ba_stride: u32,
-    n_all: u32,
-    pad: u32
-});
-#[cfg(feature = "kernel-tuning")]
-args!(PrepDeltaArgs {
-    s: u64,
-    qkv: u64,
-    ba: u64,
-    dt_bias: u64,
-    a: u64,
-    o: u64,
-    scr: u64,
-    n: u32,
-    ba_stride: u32,
-    n_all: u32,
-    pad: u32,
-});
-args!(PleMixArgs {
-    key: u64,
-    value: u64,
-    res: u64,
-    nk: u64,
-    nq: u64,
-    nc: u64,
-    vs: u64,
-    xs: u64,
-    eps: f32,
-    pad: u32
-});
-args!(PleConvArgs {
-    xs: u64,
-    vs: u64,
-    cw: u64,
-    res: u64
-});
-args!(SortArgs {
-    ids: u64,
-    pair_of_slot: u64,
-    slot_of_pair: u64,
-    items: u64,
-    slots: u32,
-    max_pairs: u32,
-    max_items: u32,
-    pad: u32
-});
-args!(GatherArgs {
-    x: u64,
-    slot_of_pair: u64,
-    dst: u64,
-    lo: u64,
-    stride: u32,
-    pairs: u32,
-    kg: u32,
-    pad: u32
-});
-args!(ExpArgs {
-    w: u64,
-    w_stride: u64,
-    items: u64,
-    b: u64,
-    c: u64,
-    row_bytes: u32,
-    k: u32,
-    c_stride: u32,
-    pad: u32,
-    b_lo: u64
-});
-args!(ExpIArgs {
-    w: u64,
-    w_stride: u64,
-    items: u64,
-    b: u64,
-    c: u64,
-    row_bytes: u32,
-    k: u32,
-    c_stride: u32,
-    pad: u32,
-    b_lo: u64,
-    s: u64
-});
-args!(DqIArgs {
-    w: u64,
-    dst: u64,
-    par: u64,
-    row_bytes: u32,
-    rows: u32,
-    rows_pad: u32,
-    kg: u32,
-    r: u32,
-    pad: u32
-});
-args!(MulIArgs {
-    a: u64,
-    b: u64,
-    c: u64,
-    m: u32,
-    n: u32,
-    k: u32,
-    c_stride: u32,
-    par: u64,
-    b_lo: u64,
-    s: u64
-});
-args!(SubsumArgs {
-    x: u64,
-    dst: u64,
-    stride: u32,
-    pairs: u32,
-    nb: u32,
-    pad: u32
-});
-args!(MtpInArgs {
-    tok: u64,
-    emb: u64,
-    enorm: u64,
-    hnorm: u64,
-    h: u64,
-    cat: u64,
-    eps: f32,
-    pad: u32,
-    first_h: u64,
-    cat_lo: u64,
-    // MAD-FWSP: embedding row config + token bound (fault guard in pf_mtp_in.comp)
-    row_bytes: u32,
-    emb_bits: u32,
-    rows: u32
-});
 
 /// Scratch addresses. The sublayer families share one region (only one of them is alive at a time).
 struct Addrs {

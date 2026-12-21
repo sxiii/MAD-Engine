@@ -195,6 +195,7 @@ impl GdnKernels {
                 ba: 0,
                 st_qkv: 0,
                 st_ba: 0,
+                os: inner as u32,
             },
         );
         r.barrier();

@@ -22,6 +22,9 @@ layout(push_constant, scalar) uniform P {
     F32Buf ba;
     F32Buf st_qkv;
     F32Buf st_ba;
+    // qwen35 dense (TODO AR2): the o / y floats per column (4096 for the defaults, 6144 for
+    // AREX-2). The step's single column ignores it.
+    uint os;
 } p;
 #ifdef TUNE_GNORM
 shared float part[WG / 32u];
@@ -34,7 +37,7 @@ shared float part[4];
 layout(constant_id = 1) const uint SILU = 0;
 void main() {
     uint k = gl_GlobalInvocationID.x, col = gl_WorkGroupID.y;
-    float v = p.o.v[4096u * col + k];
+    float v = p.o.v[p.os * col + k];
     float ss = subgroupAdd(v * v);
     if (subgroupElect()) part[gl_SubgroupID] = ss;
     barrier();
@@ -47,7 +50,7 @@ void main() {
     float sc = 1.0 / sqrt(tot / 128.0 + p.eps);
     float zz = p.z.v[p.zs * col + k];
     float gate = SILU != 0u ? zz / (1.0 + exp(-zz)) : 1.0 / (1.0 + exp(-zz));
-    p.y.v[4096u * col + k] = v * sc * p.gamma.v[DIM] * gate;
+    p.y.v[p.os * col + k] = v * sc * p.gamma.v[DIM] * gate;
     if (uint64_t(p.st_qkv) != 0ul) {
         p.st_qkv.v[8192u * col + k] = p.qkv.v[8192u * col + k];
         p.st_qkv.v[8192u * col + 4096u + k] = p.qkv.v[8192u * col + 4096u + k];

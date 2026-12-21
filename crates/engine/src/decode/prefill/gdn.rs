@@ -311,6 +311,7 @@ impl<'g> Decoder<'g> {
                 ba: 0,
                 st_qkv: 0,
                 st_ba: 0,
+                os: 4096,
             },
         );
         r.barrier();

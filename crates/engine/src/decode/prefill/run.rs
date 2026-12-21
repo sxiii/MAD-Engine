@@ -159,9 +159,14 @@ impl<'g> Decoder<'g> {
         mtp: bool,
         images: &[(usize, &[f32])],
     ) -> Result<Option<gpu::Timings>> {
-        if self.q35 {
-            // the plain-residual arch records its own graph (TODO QM3): no HC / PLE / MTP / images
-            return self.prefill35(toks, pos, ples, mtp, images);
+        if self.q35 || self.q35d {
+            // the plain-residual arches record their own graph (TODO QM3 / AR2): no HC / PLE /
+            // MTP / images; the dense 27B (`qwen35`) has its own geometry (`run35d.rs`)
+            return if self.q35d {
+                self.prefill35d(toks, pos, ples, mtp, images)
+            } else {
+                self.prefill35(toks, pos, ples, mtp, images)
+            };
         }
         if gpu::window_prefill() {
             return Err(gpu::Error::Missing(
@@ -343,11 +348,11 @@ impl<'g> Decoder<'g> {
             ));
         }
         if self.pf.is_none() {
-            self.pf = Some(Box::new(Prefill::new(
-                self.gpu,
-                self.ctx,
-                self.kv_hot().unwrap_or(0),
-            )?));
+            self.pf = Some(Box::new(if self.q35d {
+                Prefill::new35d(self.gpu, self.ctx)?
+            } else {
+                Prefill::new(self.gpu, self.ctx, self.kv_hot().unwrap_or(0))?
+            }));
         }
         Ok(())
     }

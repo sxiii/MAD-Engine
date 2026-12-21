@@ -1,0 +1,42 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// Prefill GDN conv of the `qwen35` dense path (TODO AR2): `pf_gdn_conv.comp` at the AREX-2
+// geometry — 10240 channels (q 2048 | k 2048 | v 6144), the window and the output at their own
+// strides. Causal conv (kernel 4) + SiLU + L2 norm of every 128-wide q / k head (the first 32
+// workgroups), same formula as `gdn_conv.comp`. Grid (80, T): one 128-channel head per workgroup,
+// thread = channel c. Token t reads the raw projections of tokens t-3 .. t; those before the chunk
+// come from the layer's conv window (3 × 10240, oldest first).
+#include "common.glsl"
+layout(local_size_x = 128) in;
+layout(push_constant, scalar) uniform P {
+    F32Buf qkv;   // f32[T][stride]: projection outputs, the first 10240 of each token are used
+    F32Buf w;     // f32[4 × 10240], w[k + 4 c]
+    F32Buf win;   // f32[3 × wstride]
+    F32Buf outv;  // out f32[T][ostride]: normed q | normed k | v
+    float eps;
+    uint stride;
+    uint wstride;
+    uint ostride;
+} p;
+shared float part[4];
+float raw(int u, uint c) {
+    return u >= 0 ? p.qkv.v[p.stride * uint(u) + c] : p.win.v[uint(3 + u) * p.wstride + c];
+}
+void main() {
+    uint c = gl_GlobalInvocationID.x;
+    int t = int(gl_WorkGroupID.y);
+    float y = 0.0;
+    y += p.w.v[4u * c] * raw(t - 3, c);
+    y += p.w.v[4u * c + 1u] * raw(t - 2, c);
+    y += p.w.v[4u * c + 2u] * raw(t - 1, c);
+    y += p.w.v[4u * c + 3u] * raw(t, c);
+    float u = y / (1.0 + exp(-y));
+    if (gl_WorkGroupID.x < 32u) { // uniform per workgroup: the q | k heads
+        float ss = subgroupAdd(u * u);
+        if (subgroupElect()) part[gl_SubgroupID] = ss;
+        barrier();
+        float tot = part[0] + part[1] + part[2] + part[3];
+        u *= 1.0 / sqrt(tot / 128.0 + p.eps / 128.0) / sqrt(128.0);
+    }
+    p.outv.v[p.ostride * uint(t) + c] = u;
+}

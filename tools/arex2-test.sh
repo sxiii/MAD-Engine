@@ -3,6 +3,7 @@
 #
 #   tools/arex2-test.sh host     — build + host-only tests (weight views, config, CPU reference); no card
 #   tools/arex2-test.sh card     — AR2 gates: arex2_e2e greedy + KL vs the CPU reference (card cycle)
+#   tools/arex2-test.sh prefill  — AR2 prefill gates: prefill-vs-steps + vs the CPU reference (card cycle)
 #   tools/arex2-test.sh regress  — qwen4exp engine suite must stay green (card cycle)
 #   tools/arex2-test.sh baseline — llama.cpp baseline for AREX-2 (card cycle, tools/arex2-baseline.sh)
 #   tools/arex2-test.sh all      — host, then card + regress
@@ -56,6 +57,13 @@ card() {
         cargo test -p engine --release --test arex2_e2e -- --ignored --nocapture
 }
 
+prefill() {
+    need_file
+    echo "== AREX-2 prefill gates: chunked prefill vs quiet steps and the CPU reference"
+    cycle env "MAD_ENGINE_AREX2=$GGUF" "AREX2_GGUF=$GGUF" \
+        cargo test -p engine --release --test arex2_prefill -- --ignored --nocapture --test-threads=1
+}
+
 bisect() {
     need_file
     echo "== AREX-2 per-layer bisection (DEC_LAYERS prefixes vs the reference)"
@@ -76,9 +84,10 @@ baseline() {
 case "${1:-all}" in
 host) host ;;
 card) card ;;
+prefill) prefill ;;
 bisect) bisect ;;
 regress) regress ;;
 baseline) baseline ;;
 all) host; card; regress ;;
-*) echo "usage: $0 {host|card|bisect|regress|baseline|all}" >&2; exit 2 ;;
+*) echo "usage: $0 {host|card|prefill|bisect|regress|baseline|all}" >&2; exit 2 ;;
 esac

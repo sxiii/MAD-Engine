@@ -1,0 +1,4 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// The `qwen35` dense prefill delta rule (TODO AR2); the tuning builds keep the shipping pipeline.
+#include "pf_gdn_delta35.glsl"
