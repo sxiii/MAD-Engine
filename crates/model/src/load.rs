@@ -198,12 +198,13 @@ impl Weights {
     ) -> Result<Weights> {
         let cfg = Config::from_gguf(&model)?;
         if cfg.arch != Arch::Qwen4Exp {
-            // TODO QM3: qwen35moe is served by the GPU engine from its raw `gguf::Model` (the
-            // engine's weight views read the separate GDN / attention tensors); these `Weights`
-            // are the qwen4exp view set and cannot describe it.
+            // TODO QM3 / AR: qwen35moe and qwen35 (AREX-2) are (or will be) served by the GPU
+            // engine from their own paths reading the raw `gguf::Model`; these `Weights` are the
+            // qwen4exp view set and cannot describe them.
             return Err(Error(format!(
-                "{}: {} is served by the engine's qwen35moe path (TODO QM3), not by `model::Weights`",
+                "{}: {} is not served by `model::Weights` (TODO QM3 / AR, arch {})",
                 model.kv_str("general.name").unwrap_or_default(),
+                cfg.arch.prefix(),
                 cfg.arch.prefix()
             )));
         }

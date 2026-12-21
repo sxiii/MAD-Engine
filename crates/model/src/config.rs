@@ -8,12 +8,16 @@
 use super::*;
 
 /// The GGUF architectures this crate can read. The GPU engine currently serves only
-/// [`Arch::Qwen4Exp`]; [`Arch::Qwen35Moe`] parses so the CLI and tooling can inspect it, and
-/// [`Weights::from_gguf`] refuses it until the engine port lands (TODO QM section).
+/// [`Arch::Qwen4Exp`]; [`Arch::Qwen35Moe`] and [`Arch::Qwen35Dense`] parse so the CLI and tooling
+/// can inspect them, and [`Weights::from_gguf`] refuses them until their engine ports land
+/// (TODO QM / AR sections).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Arch {
     Qwen4Exp,
     Qwen35Moe,
+    /// Dense Qwen3.8-27B family (`qwen35`): AREX-2 (BAAI) — GDN + full-attention hybrid with a
+    /// dense FFN, no MoE, no PLE, no indexer, no hyper-connections, and no MTP block in the file.
+    Qwen35Dense,
 }
 
 impl Arch {
@@ -21,6 +25,7 @@ impl Arch {
         match self {
             Arch::Qwen4Exp => "qwen4exp",
             Arch::Qwen35Moe => "qwen35moe",
+            Arch::Qwen35Dense => "qwen35",
         }
     }
 }
@@ -38,10 +43,12 @@ pub struct Config {
     pub rope_sections: [usize; 4],
     pub rope_freq_base: f64,
     pub rms_eps: f32,
-    pub n_expert: usize,            // 256
-    pub n_expert_used: usize,       // 8
-    pub expert_ff: usize,           // 512
-    pub shared_ff: usize,           // 512
+    pub n_expert: usize,      // 256
+    pub n_expert_used: usize, // 8
+    pub expert_ff: usize,     // 512
+    pub shared_ff: usize,     // 512
+    /// Plain `feed_forward_length` (dense FFN width); 0 for the MoE files, 17408 for AREX-2.
+    pub ffn: usize,
     pub ssm_conv_kernel: usize,     // 4
     pub ssm_state: usize,           // 128 (head dim of the delta net)
     pub ssm_groups: usize,          // 16 key heads
@@ -106,9 +113,10 @@ impl Config {
         let arch = match m.kv_str("general.architecture")? {
             "qwen4exp" => Arch::Qwen4Exp,
             "qwen35moe" => Arch::Qwen35Moe,
+            "qwen35" => Arch::Qwen35Dense,
             other => {
                 return Err(Error(format!(
-                    "architecture {other}, expected qwen4exp or qwen35moe"
+                    "architecture {other}, expected qwen4exp, qwen35moe or qwen35"
                 )));
             }
         };
@@ -118,7 +126,8 @@ impl Config {
         // The UD files of qwen35moe carry no draft block; qwen4exp always has exactly one.
         let nextn = match a("nextn_predict_layers") {
             Ok(v) => v as usize,
-            Err(_) if arch == Arch::Qwen35Moe => 0,
+            // The qwen35moe UD files and the AREX-2 release carry no draft block.
+            Err(_) if matches!(arch, Arch::Qwen35Moe | Arch::Qwen35Dense) => 0,
             Err(e) => return Err(e.into()),
         };
         let n_layer_total = block_count;
@@ -201,16 +210,41 @@ impl Config {
             ],
             rope_freq_base: m.kv_f64(&format!("{p}.rope.freq_base"))?,
             rms_eps: m.kv_f64(&format!("{p}.attention.layer_norm_rms_epsilon"))? as f32,
-            n_expert: a("expert_count")? as usize,
-            n_expert_used: a("expert_used_count")? as usize,
-            expert_ff: a("expert_feed_forward_length")? as usize,
-            shared_ff: a("expert_shared_feed_forward_length")? as usize,
+            // AREX-2 (`qwen35`) is dense: no expert keys in the file, its FFN width is the
+            // plain `feed_forward_length`.
+            n_expert: if arch == Arch::Qwen35Dense {
+                0
+            } else {
+                a("expert_count")? as usize
+            },
+            n_expert_used: if arch == Arch::Qwen35Dense {
+                0
+            } else {
+                a("expert_used_count")? as usize
+            },
+            expert_ff: if arch == Arch::Qwen35Dense {
+                0
+            } else {
+                a("expert_feed_forward_length")? as usize
+            },
+            shared_ff: if arch == Arch::Qwen35Dense {
+                0
+            } else {
+                a("expert_shared_feed_forward_length")? as usize
+            },
+            ffn: opt("feed_forward_length"),
             ssm_conv_kernel: opt("ssm.conv_kernel"),
             ssm_state: opt("ssm.state_size"),
             ssm_groups: opt("ssm.group_count"),
             ssm_dt_rank: opt("ssm.time_step_rank"),
             ssm_inner: opt("ssm.inner_size"),
-            hc: opt("hyper_connection.count").max(if arch == Arch::Qwen35Moe { 1 } else { 0 }),
+            hc: opt("hyper_connection.count").max(
+                if matches!(arch, Arch::Qwen35Moe | Arch::Qwen35Dense) {
+                    1
+                } else {
+                    0
+                },
+            ),
             hc_rank: opt("hyper_connection.low_rank"),
             idx_heads: opt("attention.indexer.head_count"),
             idx_head_dim: opt("attention.indexer.key_length"),
@@ -246,24 +280,41 @@ impl Config {
 
     /// Each architecture supports exactly one shape. Fail loudly on anything else.
     fn check(&self) -> Result<()> {
+        let dense = self.arch == Arch::Qwen35Dense;
         let mut expect = vec![
-            ("n_embd", self.n_embd, 2048),
-            ("n_layer", self.n_layer, 40),
-            ("n_head", self.n_head, 16),
-            ("n_head_kv", self.n_head_kv, 2),
+            ("n_embd", self.n_embd, if dense { 5120 } else { 2048 }),
+            ("n_layer", self.n_layer, if dense { 64 } else { 40 }),
+            ("n_head", self.n_head, if dense { 24 } else { 16 }),
+            ("n_head_kv", self.n_head_kv, if dense { 4 } else { 2 }),
             ("head_dim", self.head_dim, 256),
             ("rope_dims", self.rope_dims, 64),
-            ("n_expert", self.n_expert, 256),
-            ("n_expert_used", self.n_expert_used, 8),
-            ("expert_ff", self.expert_ff, 512),
-            ("shared_ff", self.shared_ff, 512),
             ("ssm_conv_kernel", self.ssm_conv_kernel, 4),
             ("ssm_state", self.ssm_state, 128),
             ("ssm_groups", self.ssm_groups, 16),
-            ("ssm_dt_rank", self.ssm_dt_rank, 32),
-            ("ssm_inner", self.ssm_inner, 4096),
+            ("ssm_dt_rank", self.ssm_dt_rank, if dense { 48 } else { 32 }),
+            ("ssm_inner", self.ssm_inner, if dense { 6144 } else { 4096 }),
             ("vocab", self.vocab, 248320),
         ];
+        if dense {
+            // AREX-2: dense FFN, no MoE / PLE / indexer / hyper-connections / in-file MTP.
+            // n_layer_total is not pinned: the release file carries 64 blocks, while the
+            // community MTP sidecars (tieubaoca) ship the same 64 trunk + one `nextn` block.
+            expect.extend_from_slice(&[
+                ("ffn", self.ffn, 17408),
+                ("hc", self.hc, 1),
+                ("hc_rank", self.hc_rank, 0),
+                ("idx_top_k", self.idx_top_k, 0),
+                ("compress_ratio", self.compress_ratio, 0),
+                ("ple_layer", self.ple_layer, 0),
+            ]);
+        } else {
+            expect.extend_from_slice(&[
+                ("n_expert", self.n_expert, 256),
+                ("n_expert_used", self.n_expert_used, 8),
+                ("expert_ff", self.expert_ff, 512),
+                ("shared_ff", self.shared_ff, 512),
+            ]);
+        }
         if self.arch == Arch::Qwen4Exp {
             expect.extend_from_slice(&[
                 ("n_layer_total", self.n_layer_total, 41),
@@ -278,7 +329,7 @@ impl Config {
                 ("ple_heads_per_ngram", self.ple_heads_per_ngram, 8),
                 ("ple_dim", self.ple_dim, 128),
             ]);
-        } else {
+        } else if self.arch == Arch::Qwen35Moe {
             // Qwen3.6-35B-A3B: the UD file has no MTP block; an MTP-GGUF file adds it back.
             expect.push(("n_layer_total", self.n_layer_total, 40));
             expect.push(("hc", self.hc, 1));

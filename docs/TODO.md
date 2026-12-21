@@ -295,6 +295,43 @@ symlink).
       inside this class — so LW3/LW4's deep runs are dangerous runs by the QM5 rule and each starts
       with the perf smoke.**
 
+## AR — AREX-2 (`qwen35` dense 27B) as a third model (user request 2026-12-21)
+
+The user asked for AREX-2 (BAAI, Qwen3.8-27B base) at 100–200 tok/s. Spec, tensor map, the local
+files and the llama.cpp baseline: `research/14`. The release file carries **no MTP weights**
+(config declares one layer, weights are not shipped) — confirmed by the header dump; the community
+MTP sidecars are the draft source. Files in `~/ai-models/arex2/`: bartowski IQ4_XS target
+(15.24 GB), tieubaoca teacher MTP sidecar (2.17 GB, trained on AREX-2); the 0.20 GB
+`pi-3epoch-shared` sidecar has no embd/head and cannot load as `--model-draft` — dropped.
+
+llama.cpp Vulkan baseline measured 2026-12-21 (`tools/arex2-baseline.sh`,
+`bench/results/card-cycle-20261221-074102/`, `server-*.log` in the repo root): plain
+**21.7–22.4 tok/s** (46 ms/token ≈ 34 % of bandwidth — overhead-bound, the engine's room),
++ teacher MTP n-max 2: 19.7–25.2 tok/s with acceptance 0.56–0.90 and mean len 2.1–2.8 (the
+Vulkan draft path costs ~2.4× a plain round; the engine's fused verify should make the draft
+~free: +0.6 GB on 15.2 GB). Budget: ~30 tok/s plain in-engine, **~75–105 tok/s with depth-2 MTP**;
+200 tok/s is below the bandwidth floor for a dense file and stays off the table.
+
+- [x] AR0 `host` `model`: `Arch::Qwen35Dense` parses `qwen35` — done 2026-12-21.
+  `Config::from_gguf` accepts the arch (no expert keys → `n_expert` 0, new `Config::ffn` field
+  from `feed_forward_length`), `check()` pins the AREX-2 shape (5120 / 64 / 24÷4×256 / GDN 48×128
+  rank-48 inner-6144 / vocab 248320) and does not pin `n_layer_total` so the 65-block sidecar
+  parses with `has_mtp()`. `Weights::from_gguf` refuses with a loud AR error. Verified:
+  `mad-engine info` on both local files (target: 64 trunk, mtp:false; sidecar: 64 trunk + MTP,
+  18 tensors); `./check.sh` ALL OK. Tokenizer `pre = qwen35` already accepted; `tokenize`/`render`
+  still route through `Weights` and refuse — they land with AR2.
+- [ ] AR1 `host` `reference`: CPU forward for `qwen35` dense (template `reference::qwen35`),
+  parity vs `~/llama.cpp-rdna3` (`qwen35.cpp` + build verified loading the file) — KL gate
+  < 2.5e-2, greedy share, per the QM2 recipe.
+- [ ] AR2 `card` `engine`: GPU decode + prefill — dense FFN matvec at 17408/5120, GDN at 48 value
+  heads / inner 6144, dense attention 24/4×256 with swish output gate; `arex2-test.sh` mirroring
+  `tools/q35-test.sh`; KL + greedy gates; then `tokenize`/`render` through the new path.
+- [ ] AR3 `card` `engine`: MTP sidecar as draft model — load the teacher GGUF beside the target
+  (DFlash2 drafter loader precedent), `nextn.eh_proj` fusion, verify window over `blk.64`
+  (qwen4exp MTP machinery template); acceptance reported through the endpoint.
+- [ ] AR4 `card` `bench`: PROTOCOL.md sweep vs the 2026-12-21 baseline; the 100 tok/s claim or
+  its absence, measured, 5 seeds.
+
 ## LW — Long windows 307,200 / 524,288 / 1,048,576 (user request 2026-12-11)
 
 The user asked for 300K / 500K / 1M context. The model is trained at 1,048,576 (`research/00`, GGUF

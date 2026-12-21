@@ -99,6 +99,7 @@ mod tests {
             n_expert_used: 8,
             expert_ff: 512,
             shared_ff: 512,
+            ffn: 0,
             ssm_conv_kernel: 4,
             ssm_state: 128,
             ssm_groups: 16,
