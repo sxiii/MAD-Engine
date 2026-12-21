@@ -291,3 +291,33 @@ prefill is ~700 s of sustained load — inside the hang class — so the LW3 ret
 starts with the perf smoke, runs under the saver, and any hang now captures itself. The 1047424
 tail depth is the fix for the earlier `chunk beyond the context` panic: the prefill rounds its last
 chunk up to a multiple of 64, so a depth equal to ctx overshoots by up to 63 tokens.
+
+---
+
+# Addendum 2026-12-21 (late): AR0 + AR1 — AREX-2 (`qwen35` dense) port started
+
+Handoff for the next session (user request 2026-12-21: run BAAI/AREX-2 at 100–200 tok/s;
+spec `research/14-arex2-spec.md`, boxes AR0–AR4 in `docs/TODO.md`).
+
+- **Done and committed** (master, unpushed): `4b3c372` AR0 — `Arch::Qwen35Dense` parses
+  `qwen35`; `mad-engine info` reads both local files. `65f930d` AR1 — CPU reference
+  (`reference::qwen35dense`) with llama.cpp parity passed first run: abc KL 1.70e-3, cjk
+  KL 1.83e-3 (gate 2.5e-2), top-1 agrees; `./check.sh` ALL OK.
+- **Local files**: `~/ai-models/arex2/` — bartowski IQ4_XS target (15.24 GB, env
+  `MAD_ENGINE_AREX2`), tieubaoca teacher MTP sidecar (2.17 GB, trained on AREX-2), plus a
+  dropped `pi-3epoch-shared` sidecar (no embd/head, cannot load as `--model-draft`).
+- **Measured baseline** (llama.cpp Vulkan via `tools/arex2-baseline.sh`,
+  `bench/results/card-cycle-20261221-074102/`): plain 21.7–22.4 tok/s (34 % of bandwidth —
+  overhead-bound, the engine's room); teacher MTP n-max 2 at acceptance 0.56–0.90, mean len
+  2.1–2.8. In-engine budget: ~30 tok/s plain, ~75–105 tok/s with depth-2 MTP (AR3); 200 is
+  below the dense bandwidth floor and stays off the table.
+- **Next: AR2** (GPU decode + prefill). Integration points: the qwen35moe path's ~15 engine
+  files (`weights.rs` `DeviceWeights`, `q35.rs`, `gdn.rs`, `dense.rs`, `decode/record35.rs`,
+  `decode/prefill/run35.rs`, `attn35` branches). Known risks: GDN kernel grid baked (4,32) for
+  rank-32 vs AREX-2's rank-48 / inner-6144; dense FFN 17408×5120 matvec; card runs only through
+  `tools/card-cycle.sh`. Tooling ready: `tools/q35-test.sh {host,card,bisect,regress}` pattern,
+  parity tool `tools/tensor-dump/tensor-dump-rdna3`, reference `Q35DReference` for bisection.
+- **Card hygiene this session**: three `arex2-baseline.sh` cycles ran clean; the route
+  (`mad-engine-server`, ctx 307200, spec 2) was restored after each. Disk: ~31 GB free after
+  the cargo-target cleanup (19 GB freed from `MAD-Engine/target/debug`, `MAD-MiniCPM`,
+  `MAD-Orchestra`, `Crimson` targets).
