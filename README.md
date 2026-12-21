@@ -228,11 +228,15 @@ export MAD_ENGINE_MODEL=/path/to/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf
 # No GPU needed: prints the model configuration if the files are found and are the right ones.
 target/release/mad-engine info
 
-# The server. Nothing touches the GPU until the first chat request, which loads the model.
-target/release/mad-engine-server --port 8090 --ctx 131072
+# The default route: the TUI. It reuses the local engine on 127.0.0.1:8090 when one is
+# running and starts one when none is; nothing touches the GPU until the first request.
+target/release/mad-engine
+
+# The same engine headless, for API clients (the curl below):
+target/release/mad-engine server --port 8090 --ctx 131072
 
 # ...or with a LoRA adapter on top (one adapter per server; see "Improvements over upstream")
-target/release/mad-engine-server --port 8090 --ctx 131072 --lora /path/to/adapter.gguf
+target/release/mad-engine server --port 8090 --ctx 131072 --lora /path/to/adapter.gguf
 ```
 
 ```sh
@@ -422,7 +426,7 @@ Steps:
 7. After my go-ahead, check the upload:
    `cargo test --release -p engine --test load -- --ignored --nocapture`
    It must end with "mismatches []".
-8. Start `target/release/mad-engine-server --port 8090 --ctx 131072` in the background, wait for
+8. Start `target/release/mad-engine server --port 8090 --ctx 131072` in the background, wait for
    it to listen, send one chat completion with curl, and show me the answer and the `timings`
    block (tokens per second). Check `journalctl -k` for amdgpu messages afterwards.
 9. Summarise: versions found, load time, decode speed, anything that differed from the README.

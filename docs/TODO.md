@@ -5259,7 +5259,13 @@ costs ≈ 1.1e-2 mean KL against the float oracle; F16 does not fit at 131072).
   with the spread; into `research/00`. (old 9.3)
   **Void 2026-12-09 (user), not run:** no further comparison with llama.cpp — the engine is ahead on every
   measured point; the work is its own speed. Later numbers compare against the engine's own previous run.
-- [ ] G5 `host` `mad-engine` as the default route once G1–G3 pass (G4 is void). (old 9.6)
+- [x] G5 `host` `mad-engine` as the default route once G1–G3 pass (G4 is void). (old 9.6)
+  **Done 2026-12-21 (host only): the README's quick start and the agent-install checklist now lead
+  with `mad-engine` — bare it opens the TUI and reuses or starts the local engine on 127.0.0.1:8090
+  (the launcher validates a listener before it ever spawns one, so a running route is never doubled);
+  headless is `mad-engine server`, the companion exec of `mad-engine-server` with the same options.
+  The benchmark and tools/ sections keep the direct server binary — a frozen protocol wants the
+  binary, not the route. G1–G3 are [x] and G4 void, the box's own condition.**
 
 ## IN — From experiment to installable engine (user request 2026-12-10, public issue #1; the boxes were U1–U10 until 2026-12-16, renamed to free the letter U the console control center uses — `bench/results/U10-*` keeps its name)
 

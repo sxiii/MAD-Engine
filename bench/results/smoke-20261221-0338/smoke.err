@@ -1,0 +1,22 @@
+warm-up: 0.34 s
+copy seed 1: 1307 + 0 cached prompt tokens, 512 tokens at 311.2 tok/s inside · 267.1 outside (length), drafts 298/372, wall 1.92 s
+copy seed 2: 1307 + 0 cached prompt tokens, 512 tokens at 291.2 tok/s inside · 254.4 outside (length), drafts 280/378, wall 2.01 s
+copy seed 3: 1307 + 0 cached prompt tokens, 512 tokens at 312.7 tok/s inside · 270.4 outside (length), drafts 300/370, wall 1.89 s
+long seed 1: 19505 + 0 cached prompt tokens, 512 tokens at 336.6 tok/s inside · 96.0 outside (length), drafts 324/347, wall 5.33 s
+long seed 2: 19505 + 0 cached prompt tokens, 512 tokens at 332.6 tok/s inside · 95.5 outside (length), drafts 322/357, wall 5.36 s
+long seed 3: 19505 + 0 cached prompt tokens, 512 tokens at 303.9 tok/s inside · 93.0 outside (length), drafts 301/373, wall 5.51 s
+reason seed 1: 407 + 0 cached prompt tokens, 512 tokens at 322.2 tok/s inside · 300.9 outside (length), drafts 306/364, wall 1.70 s
+reason seed 2: 407 + 0 cached prompt tokens, 512 tokens at 307.7 tok/s inside · 288.3 outside (length), drafts 295/376, wall 1.78 s
+reason seed 3: 407 + 0 cached prompt tokens, 512 tokens at 288.0 tok/s inside · 270.8 outside (length), drafts 278/393, wall 1.89 s
+
+decode tok/s inside (the engine) / outside (wall over tokens), min / p10 / median / p90 / max over 3 seeds; round ms p10 / median / p90:
+  copy               291.2 / 295.2 / 311.2 / 312.4 / 312.7   outside 254.4 / 256.9 / 267.1 / 269.8 / 270.4   rounds 7.03 / 7.83 / 8.09 ms
+  copy               prefill tok/s 4838.1 / 4897.0 / 5132.8 / 5156.4 / 5162.3   TTFT ms 261.8 / 262.1 / 263.1 / 275.7 / 278.8   cached 0.0
+                     host µs per round: ple 4.1 · params 0.3 · write 1.3 · sync 0.3 · draft_submit 7.0 · draft_wait 728.5 · draft_host 0.7 · trunk_submit 7.2 · trunk_wait 6896.3 · trunk_host 0.7 · readback 14.1 · compare 0.3 · commit 0.2 · stream 2.3 · ckpt 0.0 · stamps 0.0 · other 0.6 · round 7664.0
+  long               303.9 / 309.6 / 332.6 / 335.8 / 336.6   outside 93.0 / 93.5 / 95.5 / 95.9 / 96.0   rounds 7.41 / 8.16 / 8.41 ms
+  long               prefill tok/s 5111.6 / 5112.0 / 5113.5 / 5120.6 / 5122.4   TTFT ms 3816.6 / 3817.9 / 3823.1 / 3824.4 / 3824.7   cached 0.0
+                     host µs per round: ple 4.3 · params 0.3 · write 1.3 · sync 0.2 · draft_submit 7.2 · draft_wait 779.8 · draft_host 0.7 · trunk_submit 7.3 · trunk_wait 7238.9 · trunk_host 0.8 · readback 14.5 · compare 0.3 · commit 0.2 · stream 2.4 · ckpt 0.0 · stamps 0.0 · other 0.7 · round 8059.0
+  reason             288.0 / 292.0 / 307.7 / 319.3 / 322.2   outside 270.8 / 274.3 / 288.3 / 298.4 / 300.9   rounds 7.01 / 7.83 / 8.06 ms
+  reason             prefill tok/s 3624.2 / 3628.4 / 3645.2 / 3646.3 / 3646.6   TTFT ms 119.0 / 119.2 / 119.7 / 119.8 / 119.8   cached 0.0
+                     host µs per round: ple 4.0 · params 0.3 · write 1.5 · sync 0.3 · draft_submit 6.0 · draft_wait 727.0 · draft_host 0.6 · trunk_submit 6.7 · trunk_wait 6895.4 · trunk_host 0.5 · readback 14.1 · compare 0.2 · commit 0.2 · stream 1.8 · ckpt 0.0 · stamps 0.0 · other 0.5 · round 7659.2
+wrote bench/results/smoke-20261221-0338/smoke.jsonl

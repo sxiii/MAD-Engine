@@ -51,3 +51,27 @@ never ran with a model in this session; the card was not touched at all (the ser
 - QM5 devcoredump capture still needs the user's sudo saver on the next hang.
 - Untracked local artifacts left as they were: `heat.json` (modified by an earlier profiling run)
   and the `bench/results/card-cycle-20261221-*` directories — not part of this session's work.
+## Addendum 2026-12-21 03:45 — second session of the day: G5 closed, the prefill observation resolved
+
+- **G5 closed (host only)**: the README's quick start and the agent-install checklist now lead with
+  `mad-engine` — bare it opens the TUI and reuses or starts the local engine on 127.0.0.1:8090
+  (the launcher validates a listener before spawning, a running route is never doubled), headless is
+  `mad-engine server` (the companion exec, same options). G1–G3 are [x], G4 void — the box's own
+  condition. Benchmark/tools sections keep the direct server binary: a frozen protocol wants the
+  binary, not the route.
+- **The prefill observation of 03:24 is resolved — no regression, a fresh-route transient.** The
+  03:38 smoke on the same route after ~15 min of serving (the user's own testing): prefill medians
+  copy 5132.8 / long 5113.5 / reason 3645.2 tok/s and copy TTFT 263.1 ms — back at the 03:17
+  baseline (5165 / 5152 / 3650, TTFT 266) instead of the fresh-route 4823–4844 / 3421–3530. The
+  4–6 % dip was the cold host-file-cache / PLE-warm state right after the restart (the same effect
+  `tools/bench-prefill.sh` warms for before measuring), not today's commits and not the `--hud` tty.
+  Decode unchanged in the same smoke (copy 311.2 / long 332.6 / reason 307.7, trunk_wait
+  6896 / 7239 / 6895 µs). `bench/results/smoke-20261221-0338/`.
+- **WD2 verified live** (the parallel session's commit 4f31a05 left it "not verified live — the
+  running route has no --web"): the 03:35 card cycle had already brought the route up on the 03:33
+  WD2 build with `--web`; a real completion through `:18091/api/v1/chat/completions` answered
+  (reasoning_content streamed, finish_reason length at max_tokens 16 — the route works).
+- Vector sweep for the user's "ещё векторы" request: O2 and the GDN fusion set were already closed
+  by measurement (2026-12-19), the MVR_DEDUP re-pair closed with no win (docs/PROGRESS.md step 2),
+  and S5's mechanism space is exhausted per its own record — the genuinely open items are LW2–LW5
+  (card), QM5 (needs the user's sudo) and R3 (project).
