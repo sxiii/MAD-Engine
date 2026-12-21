@@ -152,8 +152,17 @@ rc=0
             elif [ -s "$STATE/restore-cmdline" ]; then
                 # bring the killed route back with its own arguments and engine env; --hud so the
                 # control center draws inside the screen session (auto-detection needs a TTY, and
-                # `screen -dmS` is detached) — user request 2026-12-21
-                RESTORE_CMD="set -a; . '$STATE/restore-env'; set +a; $(head -1 "$STATE/restore-cmdline") --hud"
+                # `screen -dmS` is detached) — user request 2026-12-21. Append --hud only when the
+                # captured cmdline lacks it: args.rs rejects duplicate options ('duplicate --hud'),
+                # and every captured cmdline ends with --hud after the first restored cycle, so
+                # appending blindly killed the restore (2026-12-21 03:46 outage: route stayed
+                # down until a manual restart).
+                CAPTURED_CMD=$(head -1 "$STATE/restore-cmdline")
+                case " $CAPTURED_CMD " in
+                    *--hud*) ;;
+                    *) CAPTURED_CMD="$CAPTURED_CMD --hud" ;;
+                esac
+                RESTORE_CMD="set -a; . '$STATE/restore-env'; set +a; $CAPTURED_CMD"
             else
                 RESTORE_CMD="sh '$DEFAULT_RESTORE'"
             fi
@@ -168,8 +177,12 @@ rc=0
             # Clear a stale session of the same name first, or screen/tmux duplicates it.
             screen -S mad-engine -X quit 2>/dev/null
             tmux kill-session -t mad-engine 2>/dev/null
+            # -L -Logfile: keep a file copy of the restore output beside cycle.log (the screen
+            # branch used to leave no log, so a failed restore only said "see restore.log" for a
+            # file that did not exist — 2026-12-21 incident).
             if command -v screen >/dev/null 2>&1; then
-                screen -dmS mad-engine sh -c "exec 9>&-; $RESTORE_CMD"
+                screen -dmS mad-engine -L -Logfile "$LOGDIR/restore.log" \
+                    sh -c "exec 9>&-; $RESTORE_CMD"
             elif command -v tmux >/dev/null 2>&1; then
                 tmux new-session -ds mad-engine sh -c "exec 9>&-; $RESTORE_CMD"
             else

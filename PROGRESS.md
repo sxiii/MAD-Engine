@@ -75,3 +75,27 @@ never ran with a model in this session; the card was not touched at all (the ser
   by measurement (2026-12-19), the MVR_DEDUP re-pair closed with no win (docs/PROGRESS.md step 2),
   and S5's mechanism space is exhausted per its own record — the genuinely open items are LW2–LW5
   (card), QM5 (needs the user's sudo) and R3 (project).
+
+## Addendum 2026-12-21 04:00 — bulletproof route restart: card-cycle restore fix + watchdog
+
+The 03:46 outage (cycle 20261221-034622): the captured route cmdline already ended `--hud --web`
+(it came from a prior restore), card-cycle.sh appended another `--hud` unconditionally, args.rs
+rejected it (`duplicate --hud`), the server never started, and the route stayed down until a manual
+restart. Two changes make that class of outage self-healing:
+
+- **tools/card-cycle.sh**: the restore appends `--hud` only when the captured cmdline lacks it
+  (same case-check the temporary /tmp/mad-web-restore.sh used); the screen branch now logs the
+  restore output to `$LOGDIR/restore.log` via `screen -L -Logfile`, so "see restore.log" always
+  points at a real file (it pointed at a nonexistent one in the 03:46 incident).
+- **tools/route-watchdog.sh** (new): a Goose-independent restart loop, run once per login as
+  `screen -dmS mad-watchdog tools/route-watchdog.sh`. Every 10 s it checks :18090/v1/models; when
+  the port is down it restarts the route from /tmp/mad-card-cycle/restore-cmdline + restore-env.
+  It never fights a sanctioned cycle: it stays quiet while /tmp/mad-card-cycle/pending exists, never
+  launches while a mad-engine-server process exists (may still be loading), waits for VRAM to free
+  before launching, and cools down 60 s after a fast failure (<30 s uptime = bad args/OOM). Started
+  live at 03:59 (idle while the route serves — no GPU touched); the pgrep guard was dry-tested
+  against the live route with a fake port/state.
+
+Verified: `sh -n` clean on both scripts, `screen -L -Logfile` confirmed to write the log file,
+./check.sh --quick ALL OK. The watchdog is the net under card-cycle's restore; the cycle remains
+the only sanctioned way to touch the card.
