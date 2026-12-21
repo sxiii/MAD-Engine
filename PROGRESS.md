@@ -1,36 +1,35 @@
-# PROGRESS — 2026-12-21 session: twenty-first web pass, no engine code changed
+# PROGRESS — 2026-12-21 session: twenty-second web pass, no engine code changed
 
-A web survey for the 600 tok/s goal after the twentieth pass's sources (~2026-12-20 22:30 UTC):
+A web survey for the 600 tok/s goal after the twenty-first pass's sources (~00:25 UTC 12-21):
 the in-window llama.cpp issue and PR list, the stew675 release API and commit list (still r578,
-last commit 13:02 UTC pre-window), the `qwen4exp` repo search by push date (no in-window push),
-the sinference PR list (nothing past #62), two arXiv queries (both empty) and two DDG sweeps — the
-second of which surfaced the pre-window items (#35145, #28777) and the ecosystem hits (Strata
-#9006, tintero #37, rdna-boosts #440), closed out here. Findings are written to `docs/IDEAS.md`
-as the twenty-first pass (items 126–131); the previous session's report moved to `docs/PROGRESS.md`.
+last commit 12-20 12:57 UTC pre-window), the `qwen4exp` repo search by push date (no in-window
+push), the sinference repo state (nothing past #62), two arXiv queries (both empty), four DDG
+sweeps and one re-check of IdioticRemi/qwen-rdna3-exp. Findings are written to `docs/IDEAS.md`
+as the twenty-second pass (items 132–136); the previous session's report moved to
+`docs/PROGRESS.md`.
 
 ## Result: no crate code changed, by design
 
 Everything in the window is n/a, evidence or ecosystem:
 
-- **#35145 (coopmat2 f32-acc large-tile VGPR spill → intermittent device-lost on NV drivers)** —
-  the same failure class MAD's `tools/shaderstats.sh` static-ISA audit gates against
-  (`VGPR_SPILLS = 0`); external pricing of a gate MAD already runs, on MAD's side of the
-  device-class line (gfx1100/RADV, hand-written kernels). Item 126.
-- **#33817 (Vulkan MoE cache above the device buffer-size limit)** — the item-62 residency-triage
-  family once more; MAD is fully VRAM-resident (21,306 MiB load, 657 MiB spare) with a measured
-  load-time buffer plan. Item 127.
-- **#28777 (DFlash2 draft × `--split-mode tensor` assert)** — multi-GPU CUDA server speculation;
-  MAD is one sequence on one card with its own in-process MTP draft. Item 128.
-- **#35340 (Olmicro, GDN value heads 2× key heads)** — a second-arch generalisation; MAD ships
-  exactly one model. Item 129.
-- **Strata #9006 (stock-engine adapt settings +12–20 % decode at 125K–250K on XTX)** — Strata's
-  PCIe expert-admission knobs, the residency family on the reference engine; MAD has no PCIe
-  expert path at 131072, and the report's negatives echo MAD's K9/N3/B4 closures. Item 130.
-- **The in-window batch plus the pre-window sweep hits** (tintero #37 grouped-verify pricing,
-  rdna-boosts #440 slab interaction, #28843 generic-tile tuning) — swept in one line, item 131.
+- **#35346 (Vulkan graph-optimizer fix pinning ADD→RMS_NORM adjacency)** — the upstream fix for
+  #35330, closing item 120's loop: the fusion-adjacency break was real enough to ship a fix for,
+  and MAD's static command-buffer construction carries the same invariant by design. Item 132.
+- **#35301 (MoE-cache warmup at load)** — the item-62 residency-triage family once more (fifth
+  member); MAD is fully VRAM-resident, there is no expert cache to warm. Item 133.
+- **#35344 (`-cts` recurrent-state quantization extended to Nemotron-H)** — state-cache
+  quantization on another arch's ggml kernels; MAD's GDN state is hand-written and KL-gated.
+  Item 134.
+- **#35343 (CUDA `--moe-cache-fit` + `--mmproj` OOM) plus the in-window batch** (#35347 op guard,
+  #35341 RISC-V, the 01:01–01:03 mass-update of ~20 old issues) — residency family, wrong ISAs,
+  ggml/host layers; swept in one line. Item 135.
+- **The pre-window sweep hits** (SpecMoE/SP-MoE offload-prefetch papers, the AGI Hunt batch-1
+  HBM-bandwidth post, the ramgpt Gemma-4 fusion article) — ecosystem pricing of the residency
+  rule, the bandwidth-bound ceiling and Vulkan fusion MAD already ships. Item 136.
 
-One re-check with no delta: IdioticRemi/qwen-rdna3-exp's 12-20 14:45 UTC push is docs-only
-(Vulkan limits note); item 42 stands.
+The window's nulls: stew675 still r578, sinference nothing past #62, no `qwen4exp` repo push
+in-window, arXiv empty for both queries, both RDNA3-targeted DDG sweeps returned nothing new, and
+qwen-rdna3-exp's top commit is unchanged (docs-only, 12-20 14:45 UTC) — item 42 stands.
 
 Nothing in the window was safe to write into the tree today. The plan stands: R3 tree → S5(c),
 I2 parked, item 96's bypass gated on S5(c). No GPU touched, the engine never ran with a model;

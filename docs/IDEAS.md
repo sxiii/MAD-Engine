@@ -1077,3 +1077,43 @@ list (API); arXiv API (empty × 2); DDG sweeps ("Qwen4-35B-A3B decode tok/s Vulk
 optimization December 2026" — no results, "Vulkan coopmat2 register spill device lost RDNA3 matmul
 tile", "speculative decoding MoE expert bandwidth 600 tokens per second December 2026" — no
 results, "MTP draft tree verification MoE unique experts bandwidth RDNA3 gfx1100").
+
+## Twenty-second pass, 2026-12-21 (window ≈00:25→01:30 UTC 12-21: the #35330 fusion-adjacency fix lands upstream, a MoE-cache warmup PR, a Nemotron-H state-quant extension, a CUDA moe-cache-fit OOM; SpecMoE/SP-MoE and the batch-1 bandwidth post closed out from before the window)
+
+The sweep window is everything after the twenty-first pass's sources (~00:25 UTC 12-21): the
+llama.cpp issue and PR lists filtered to in-window updates (#35346, #35301, #35344, #35343,
+#35347, #35341 plus the mass-updated old-issue batch below), the stew675 release API and commit
+list (still r578, last commit 12-20 12:57 UTC pre-window — item 94 stands), the `qwen4exp` repo
+search by push date (no in-window push; urakozz's 12-20 19:54 push is item 111, sasasin/sinference
+12-19 17:22), the sinference PR list (nothing past #62), two arXiv queries (both empty) and four
+DDG sweeps — whose useful hits (SpecMoE/SP-MoE, the AGI Hunt batch-1 bandwidth post, the ramgpt
+fusion article) are closed out here. Five items:
+
+| # | Idea (source) | Records / rules say | Verdict |
+| --- | --- | --- | --- |
+| 132 | **llama.cpp #35346** (open PR, 12-21 00:56): the Vulkan graph optimizer's second pass could insert a view/FILL node between an `ADD` and the `RMS_NORM` that consumes it, breaking the `ADD_RMS_NORM_PARTIALS` fusion and changing decode outputs; the PR keeps `ADD` (with any chained epilogue anchored at it) adjacent to its consuming `RMS_NORM` through both `ggml_vk_graph_optimize` passes — the upstream fix for #35330, item 120 | Item 120's adjacency rule closed the loop from the other side: the fusion-adjacency break was real enough that upstream shipped a fix, and the fix's shape — pin the fused pair, never move either node across the boundary — is exactly the invariant MAD's static command-buffer construction carries by design (no optimizer pass exists to violate it). The bit-identity family (item 5's WY/GDN parking line) gains its first upstream code fix | **n/a; recorded as item 120's closure**; no code |
+| 133 | **llama.cpp #35301** (open PR, 12-21 01:14): MoE-cache warmup at model load (`LLAMA_MOE_CACHE_WARMUP=0` to disable, fixes #35207) — pre-populates the `llama-moe-cache` expert cache so the first long prompt does not pay cold-cache TTFT; the author's own crossover note says the warmup only pays when the first prompt is non-trivial | The item-62 residency-triage family once more (after #35306 item 114, #34174 item 122, #33817 item 127, #35343 below): cache-warming work for the host/offloaded MoE cache tier. MAD is fully VRAM-resident by design — the 131072 load fits at 21,306 MiB with 657 MiB spare — every expert is already on the card at load, there is no cache to warm | **n/a; recorded**; the residency family stays closed on MAD's side |
+| 134 | **llama.cpp #35344** (open PR, 12-21 01:02): extend #35257's compacted recurrent-state cache (`-cts` f16/q8_0) from its first arches to Nemotron-H / Nemotron-H-MoE (Mamba-2 hybrids) — the `ggml_ssm_scan` kernels require F32 inputs, so the read path casts stored state back and the two arches come off the fail-closed list | A recurrent-state-quantization extension on another arch's ggml kernels. MAD's GDN layers (state 128, 16 groups, rank 32) are read and written by its own hand-written kernels in the fixed precision the KL gate holds; there is no `-cts`-style state cache type to extend, and Nemotron-H is a second arch (the one-model rule). Recorded on the evidence side: state-cache quantization keeps being probed in the ecosystem, which is context for any future MAD GDN-state precision question — through the KL gate, never as a default | **n/a; recorded** |
+| 135 | **The in-window batch**: #35343 (open, 12-21 01:19) `--moe-cache-fit` + `--mmproj` → cudaMalloc OOM in llama-server on CUDA with `--cpu-moe` (the residency family again, CUDA side, sixth member); #35347 (open, 01:16) `ggml_get_rows_back` reads past the gradient tensor when `b` has more elements — a backend-op guard bug in the ggml op surface MAD does not have; #35341 (open, 00:28) RISC-V SpacemiT K3 stack smashing in `llama_context::decode` on the A100/IME2 path (wrong ISA); and the 01:01–01:03 UTC mass-update batch of ~20 old issues (server /props KV-pool reporting, backend-meta `set_rows` mirrored-view assert, `n_keep=INT32_MAX` KV wipe, Hangul tokenizer, diffusion-gemma request, Qwen3.8-27B 256K benchmark, ROCm fattn SIGSEGV, gfx1200 NaN, and the rest) all touched within two minutes — a triage/label pass, not new content | CUDA/backend/host/tooling layers, wrong ISAs, or families the records already close; the mass batch carries no in-window information | **swept in one line**; nothing transfers |
+| 136 | **The pre-window sweep hits, new to the records**: SpecMoE / SP-MoE (Nov 2025 — speculative decoding with pipelined expert prefetch and batched I/O against the bandwidth bottleneck, built on expert offloading) and MoE-Spec resurfacing in the same sweep (already item 14); the AGI Hunt "Speculative Decoding Peaks at Batch 1" post (2026-11-03 — batch-1 H100 Qwen3-30B FP8: MoE kernels 45–49 % of peak HBM bandwidth while attention sits at 22–25 %); ramgpt.org's "Why a Small Vulkan Fusion Gave Gemma 4 About 4 %" (Sep 2026, PR #28024's rms_norm fusion) | SpecMoE/SP-MoE are the offload-prefetch class — n/a by the item-62 residency rule (no PCIe expert path to prefetch on a VRAM-resident single card). The AGI Hunt numbers are external pricing of exactly the bandwidth-bound shape `research/00`'s ceiling analysis computes (361 tok/s at 100 % BW; real engines at 25–37 %) and of the batch-1 premise R3/O2 gate on. The ramgpt article is ecosystem pricing of Vulkan graph fusion — MAD ships its own fused shapes by construction | **recorded as ecosystem pricing**; nothing transfers |
+
+The window's nulls: stew675 still r578 (last commit 12-20 12:57 UTC pre-window), sinference nothing
+past #62, no `qwen4exp` repo push in-window, arXiv empty for both `Qwen4-35B-A3B` and
+MoE-speculative queries, and both RDNA3-targeted DDG sweeps ("Qwen4-35B-A3B decode tok/s Vulkan
+RDNA3 gfx1100 optimization December 2026" and "RX 7900 XTX gfx1100 Qwen4 MoE inference
+optimization Vulkan December 2026") returned nothing — standing hits only. One re-check with no
+delta: IdioticRemi/qwen-rdna3-exp's top commit is still the 12-20 14:45 UTC docs-only merge;
+item 42 stands.
+
+Net effect of the twenty-second pass: no new shippable lever — the plan stands unchanged
+(**R3 tree → S5(c)**), with I2 parked pending its A/B and item 96's QSA short-prefix bypass ahead
+of R3's gates only if S5(c) shows the short-context indexer share. Item 132 is worth keeping as
+the closure of item 120's adjacency rule with an upstream fix; no crate code changed.
+
+Sources: llama.cpp issues/PRs #35346, #35301, #35344, #35343, #35347, #35341 and the in-window
+issue list (API + bodies); stew675 release + commit API; sinference repo state; GitHub repo search
+`qwen4exp` by push date; IdioticRemi/qwen-rdna3-exp commit list (API); arXiv API (empty × 2);
+DDG sweeps ("llama.cpp vulkan graph_optimize RMS_NORM fusion adjacency fix", "speculative
+decoding MoE expert cache bandwidth optimization December 2026", "Qwen4-35B-A3B decode tok/s
+Vulkan RDNA3 gfx1100 optimization December 2026" — no results, "RX 7900 XTX gfx1100 Qwen4 MoE
+inference optimization Vulkan December 2026" — no results).
