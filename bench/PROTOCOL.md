@@ -40,6 +40,16 @@ Use the settings from the 2026-12-04 baseline sweep below to compare the two ser
 7. Micro-benchmarks (kernels): GPU timestamps, 1 s warm-up minimum, ≥ 7 samples, fresh process per group,
    clocks pinned (see `spike/RESULTS.md` for the harness).
 
+## Perf smoke before dangerous runs
+
+Before any run that risks GPU state — the QM5 devcoredump capture, a sustained-load soak, a bisect
+rerun of the reset class, or any cycle whose failure mode is a wedged card — run
+`bash tools/perf-smoke.sh` against the live route first (3 seeds, copy / long / reason, about a
+minute; results under `bench/results/smoke-<stamp>/`). It is the canary and the "before" snapshot:
+if decode tok/s or acceptance already sit below the previous smoke, investigate before proceeding.
+After the dangerous run, repeat the smoke and compare. It measures the serving configuration, not
+the frozen-baseline protocol, so the route must be up; it never replaces `tools/bench-b7.sh`.
+
 ## Frozen baseline (TODO B7)
 
 `bash tools/bench-b7.sh` after `llm down` (it refuses a running llama-swap or more than 3 GiB of VRAM; it

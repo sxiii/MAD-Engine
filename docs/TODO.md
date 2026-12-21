@@ -273,8 +273,12 @@ symlink).
       junction 83–86 °C under load. Same class as the README's warning and the 2026-12-20
       gnome-shell incident. Next: devcoredump capture on the next hang (needs the user to run the
       saver with sudo — the kernel drops the dump after 5 min), and a sustained-load soak
-      (full-trunk prefill repeated) to find the threshold; q35 deep prefill stays unverified past
-      ~64K until then.
+      (full-trunk prefill repeated) to find the threshold; both are dangerous runs, so each starts
+      with the perf smoke of `bench/PROTOCOL.md` ("Perf smoke before dangerous runs",
+      `tools/perf-smoke.sh`); the 2026-12-21 03:17 smoke is the before-snapshot (decode median
+      copy 312 / long 333 / reason 310 tok/s, trunk_wait 6876–7224 µs,
+      `bench/results/smoke-20261221-0317/`). q35 deep prefill stays unverified past ~64K until
+      then.
 
 ## LW — Long windows 307,200 / 524,288 / 1,048,576 (user request 2026-12-11)
 

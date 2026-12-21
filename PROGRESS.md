@@ -39,6 +39,14 @@ twenty-third web pass into `docs/PROGRESS.md`.
 - **Lint fixes on the incoming code**: `load.rs` `manual_is_multiple_of`, `kv_dump.rs` operator
   precedence, `cargo fmt --all` — gates green before commit.
 
+- **Perf smoke before dangerous runs** (user suggestion, same session): `tools/perf-smoke.sh` +
+  the rule in `bench/PROTOCOL.md` — before any run that risks GPU state (QM5 devcoredump capture,
+  soak, bisect rerun), take a 3-seed `bench-endpoint` smoke against the live route as canary and
+  "before" snapshot; repeat after. First recorded smoke `bench/results/smoke-20261221-0317/`:
+  decode median copy 312 / long 333 / reason 310 tok/s, prefill 5153 (long), trunk_wait
+  6876–7224 µs — matches the R3 trunk measurement (7221 µs), no regression from today's commits;
+  two runs agree within ~1 tok/s. The QM5 box's next steps now reference it.
+
 ## Incidents
 
 - **Duplicate bisect run**: I relaunched `q35-needle-bisect2.sh` without re-reading the whole QM5
