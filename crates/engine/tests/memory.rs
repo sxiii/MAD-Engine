@@ -5,8 +5,9 @@
 //! are the plan's round figures.
 //! `cargo test -p engine --release --test memory -- --ignored --nocapture`
 //! `cargo test -p engine --release --test memory plan_sizes -- --nocapture` prints the plan (no GPU).
-//! The long-window sizes of TODO section LW run through `footprint_one` with `MEM_CONFIG=lw`
-//! (LW2): `MEM_CONFIG=lw cargo test -p engine --release --test memory footprint_one -- --ignored --exact --nocapture`.
+//! The long-window sizes of TODO section LW (LW2) run one child per size through `full_footprint`
+//! (each label as `MEM_CONFIG`); `MEM_CONFIG=lw` alone runs all three in one process, which is a
+//! quick check only — the measured path is one process per size.
 
 use engine::attn::{AttnCache, AttnKernels, AttnScratch};
 use engine::decode::Decoder;
@@ -189,11 +190,22 @@ fn memory_report_lines() {
 }
 
 /// Runs each configuration in its own process: amdgpu releases freed buffers lazily, and a second
-/// configuration allocated in the same process went to GTT (measured: +1452 MiB).
+/// configuration allocated in the same process went to GTT (measured: +1452 MiB). The LW sizes
+/// get their own child each too — the 2026-12-21 LW2 run put all three in one process and the
+/// second config went OutOfBudget (need 562184192, free 367190016 at memory.rs arena alloc)
+/// after the first one's arenas were freed but not reclaimed. A full label matches exactly one
+/// config in footprint_one's filter; `MEM_CONFIG=lw` still runs all three in one process for
+/// quick manual checks, but it is not the measuring path.
 #[test]
 #[ignore = "needs the GPU"]
 fn full_footprint() {
-    for cfg in ["serving", "parity"] {
+    for cfg in [
+        "serving",
+        "parity",
+        "307200 + q8_0 KV (lw)",
+        "524288 + q8_0 KV (lw)",
+        "1048576 + q8_0 KV (lw)",
+    ] {
         let o = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["footprint_one", "--exact", "--ignored", "--nocapture"])
             .env("MEM_CONFIG", cfg)
