@@ -30,8 +30,10 @@ mkdir -p "$OUT"
 # the build runs on Ubuntu 24.04 because linuxdeploy and appimagetool ship as AppImages themselves,
 # and an AppImage without FUSE (containers have none) runs with --appimage-extract-and-run
 "$RUNNER" run --rm -v "$PWD":/src:ro -v "$OUT":/out -e VERSION="$VERSION" ubuntu:24.04 bash -euc '
+    # libsqlite3-0 is not bundled, but the verification run of the AppImage needs it: the CLI
+    # carries a DT_NEEDED on it and every AppImage-capable distro ships the library anyway
     apt-get update -qq && apt-get install -y -qq --no-install-recommends \
-        curl ca-certificates xz-utils file >/dev/null
+        curl ca-certificates xz-utils file libsqlite3-0 >/dev/null
     url="https://github.com/sxiii/MAD-Engine/releases/download/v${VERSION}/mad-engine-v${VERSION}-x86_64-linux.tar.xz"
     # a freshly created release can 404 intermittently while GitHub propagates its assets
     for try in 1 2 3 4 5 6; do
@@ -92,6 +94,10 @@ DESKTOP
   </g>
 </svg>
 SVG
+
+    # appimagetool wants a .DirIcon at the top level; the icon the deploy placed is an SVG, so
+    # link it rather than shipping a second PNG copy
+    ln -s usr/share/icons/hicolor/scalable/apps/mad-engine.svg "$appdir"/.DirIcon
 
     export ARCH=x86_64
     # --exclude-library: linuxdeploy deploys every DT_NEEDED soname it can find, and the CLI
