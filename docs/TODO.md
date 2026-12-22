@@ -347,11 +347,13 @@ Vulkan draft path costs ~2.4× a plain round; the engine's fused verify should m
     row-split SwiGLU FFN in a shared w35 scratch (no `W_BYTES` growth). Gates: prefill-vs-steps
     16/16 argmax, worst KL 4.4e-6 over 64/256/512 chunks; vs the reference KL 3.6e-5; 512-token
     prefill 1.17 s. Decode unchanged.
-  - [ ] server integration: `crates/server/src/q35.rs` matches only `qwen35moe` — the dense file
-    does not go through the server yet (static prefill budget at startup for q35d included).
-- [ ] AR3 `card` `engine`: MTP sidecar as draft model — load the teacher GGUF beside the target
-  (DFlash2 drafter loader precedent), `nextn.eh_proj` fusion, verify window over `blk.64`
-  (qwen4exp MTP machinery template); acceptance reported through the endpoint.
+  - [x] server integration (commit 1d5795c): the dense AREX-2 serves through the q35 route —
+    q35.rs dispatch accepts qwen35, run35 opens the dense view set, /v1/models reports the real
+    arch; smoke `tools/arex2-server-smoke.sh` green (boot, /health, chat + SSE, card cycle).
+- [x] AR3 `card` `engine`: MTP sidecar as draft model — done 2026-12-21 (commit 09ab1a0): the
+  teacher GGUF loads beside the target (`--mtp-sidecar`), the draft parity gate passes at
+  acceptance 0.605 vs the 0.5 floor (llama.cpp draft-mtp reference 0.619 on the same prompts,
+  identical greedy streams); acceptance reported through the endpoint.
 - [ ] AR4 `card` `bench`: PROTOCOL.md sweep vs the 2026-12-21 baseline; the 100 tok/s claim or
   its absence, measured, 5 seeds.
 

@@ -21,6 +21,8 @@ bench/results/*/*.rgp
 tools/tensor-dump/vision-dump
 tools/tensor-dump/dflash-dump
 .opencode
+# agent-harness state (pi): live per-session config of the running agent
+.pi/
 # the run's own data files (bench-endpoint JSONL rows): local only, their metadata is tracked
 bench/results/*/*.jsonl
 # bench-endpoint runs written to the repo root (README's --out example): data files, local only
