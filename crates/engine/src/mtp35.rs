@@ -124,6 +124,9 @@ impl MtpW35d {
                 v: mat("blk.64.attn_v.weight", GgmlType::Q4_0, &[5120, 1024]),
                 out: mat("blk.64.attn_output.weight", GgmlType::Q4_0, &[6144, 5120]),
                 out_lora: None,
+                q_lora: None,
+                k_lora: None,
+                v_lora: None,
                 iq: Mat {
                     ty: GgmlType::F32,
                     addr: 0,

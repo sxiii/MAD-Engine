@@ -179,6 +179,10 @@ pub struct AttnW {
     pub out: Mat,
     /// The adapter matrix for `out`, if the loaded LoRA has one.
     pub out_lora: Option<crate::lora::LoraMat>,
+    /// The adapter matrices for `q`, `k` and `v`, if the loaded LoRA has them.
+    pub q_lora: Option<crate::lora::LoraMat>,
+    pub k_lora: Option<crate::lora::LoraMat>,
+    pub v_lora: Option<crate::lora::LoraMat>,
     /// 512 × 2048 (indexer queries, 4 × 128)
     pub iq: Mat,
     /// 128 × 2048 (indexer raw key)
@@ -226,6 +230,9 @@ impl AttnW {
             v: mat("attn_v.weight", &[2048, 512]),
             out: mat("attn_output.weight", &[4096, 2048]),
             out_lora: crate::lora::dense(w, &format!("blk.{il}.attn_output.weight"), 4096, 2048),
+            q_lora: crate::lora::dense(w, &format!("blk.{il}.attn_q.weight"), 2048, 8192),
+            k_lora: crate::lora::dense(w, &format!("blk.{il}.attn_k.weight"), 2048, 512),
+            v_lora: crate::lora::dense(w, &format!("blk.{il}.attn_v.weight"), 2048, 512),
             iq: mat("indexer.q_proj.weight", &[2048, 512]),
             ik: mat("indexer.k_proj.weight", &[2048, 128]),
             q_norm: f32t("attn_q_norm.weight", 256),

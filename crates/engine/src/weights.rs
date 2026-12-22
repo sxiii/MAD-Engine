@@ -107,8 +107,10 @@ pub fn load_experts(
     load_serving(gpu, model, reserve, layers, true, &|| false)
 }
 
+mod adapter;
 mod serving;
 mod sidecar;
+pub use adapter::load_adapter;
 pub use serving::{load_reserved, load_serving};
 pub use sidecar::load_mtp_sidecar;
 
@@ -203,29 +205,6 @@ fn allocate_and_upload<A, T>(
     })();
     let out = result.inspect_err(|_| arenas.drain(..).for_each(release))?;
     Ok((arenas, out))
-}
-
-/// Loads a LoRA adapter GGUF (`adapter.type = "lora"`) into device arenas for [`DeviceWeights::merge`].
-/// The whole adapter is small (tens of MB of f16); no BAR or host placement is involved.
-pub fn load_adapter(gpu: &Gpu, model: &Model) -> Result<DeviceWeights> {
-    match model.kv("adapter.type") {
-        Some(gguf::Value::Str(s)) if s == "lora" => {}
-        _ => {
-            return Err(gpu::Error::Missing(
-                "not a LoRA adapter: adapter.type is missing or not \"lora\"".into(),
-            ));
-        }
-    }
-    let p = plan(model);
-    let mut need = p.bytes(Heap::Device);
-    if gpu.heap_index(Heap::Bar)? == gpu.heap_index(Heap::Device)? {
-        need += p.bytes(Heap::Bar);
-    }
-    gpu.check_budget(Heap::Device, need, 0)?;
-    let (mut dw, _) = upload_plan(gpu, model, p, &|| false)?;
-    dw.lora_alpha = model.kv_f64("adapter.lora.alpha").unwrap_or(1.0) as f32;
-    // a LoRA adapter is always a qwen4exp file; the merge keeps the base model's discriminator
-    Ok(dw)
 }
 
 fn upload(

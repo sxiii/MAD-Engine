@@ -103,6 +103,20 @@ fn check(name: &str, got: &[f32], want: &[f32], scale: f32) {
 #[ignore = "needs the GPU"]
 fn dense_columns() {
     let (k, rows, rank, slots, scale) = (4096usize, 2048usize, 2usize, 3usize, 1.0f32);
+    dense_case(k, rows, rank, slots, scale);
+}
+
+/// The same at the engine's rank ceiling (32): the kernel's reduction arrays and
+/// registers grow with it, and an adapter trained at r=32 must land.
+#[test]
+#[ignore = "needs the GPU"]
+fn dense_columns_rank32() {
+    let (k, rows, rank, slots, scale) = (2048usize, 8192usize, 32usize, 4usize, 2.0f32);
+    dense_case(k, rows, rank, slots, scale);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn dense_case(k: usize, rows: usize, rank: usize, slots: usize, scale: f32) {
     let g = Gpu::new().unwrap();
     let lk = LoraKernels::new(&g).unwrap();
     let mut st = Staging::new(&g, 1 << 22).unwrap();

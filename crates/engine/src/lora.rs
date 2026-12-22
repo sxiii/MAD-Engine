@@ -1,5 +1,6 @@
-//! LoRA adapters: `y += scale · B (Aᵀ x)` recorded after the plain `y = W x` of the four targeted
-//! matrices (`attn_output`, `ssm_out`, `ffn_down_shexp`, `ffn_down_exps`). The adapter GGUF carries
+//! LoRA adapters: `y += scale · B (Aᵀ x)` recorded after the plain `y = W x` of the targeted
+//! matrices (`attn_q`, `attn_k`, `attn_v`, `attn_output`, `ssm_out`, `ffn_down`, `ffn_down_shexp`,
+//! `ffn_down_exps`). The adapter GGUF carries
 //! f16 `….weight.lora_a` / `….weight.lora_b` tensors next to the base model's own; [`weights::load_adapter`]
 //! uploads them into the same [`DeviceWeights`], and the weight structs pick them up by name, so a
 //! layer without an adapter tensor keeps its plain product. One kernel (`kernels/lora.comp`) serves
@@ -7,6 +8,44 @@
 
 use crate::weights::DeviceWeights;
 use gpu::{Args, Gpu, Kernel, Recorder, Result, kernels};
+
+/// The base-matrix stems an adapter may target (the `lora_a/b` lookup names the
+/// weight structs read); [`weights::load_adapter`] refuses any other pair so an
+/// adapter's tensors are never silently ignored.
+pub const TARGETS: &[&str] = &[
+    "attn_q",
+    "attn_k",
+    "attn_v",
+    "attn_output",
+    "ssm_out",
+    "ffn_down",
+    "ffn_down_shexp",
+    "ffn_down_exps",
+];
+
+/// The adapter's tensor names whose base is not in [`TARGETS`] — the list
+/// [`weights::load_adapter`] refuses an adapter over (an ignored target is
+/// silent corruption; an unknown one is an error).
+pub fn unknown_targets(w: &gguf::Model) -> Vec<String> {
+    let mut unknown: Vec<String> = Vec::new();
+    for t in w.tensors() {
+        let Some(base) = t
+            .name
+            .strip_suffix(".lora_a")
+            .or_else(|| t.name.strip_suffix(".lora_b"))
+        else {
+            continue;
+        };
+        let stem = base.rsplit_once('.').map_or(base, |(_, last)| {
+            last.rsplit_once(".weight").map_or(last, |(_, s)| s)
+        });
+        if !TARGETS.contains(&stem) {
+            unknown.push(t.name.clone());
+        }
+    }
+    unknown.sort_unstable();
+    unknown
+}
 
 /// Push-constant block of `lora.comp` (96 bytes); strides in bytes, `x`/`y` strides in floats.
 #[repr(C)]
@@ -103,8 +142,8 @@ fn check(w: &DeviceWeights, a: &DeviceTensor, b: &DeviceTensor, k: u64, rows: u6
     let rank = b.dims[0];
     assert_eq!(b.dims[1], rows, "{}: B output dim", b.name);
     assert!(
-        (1..=8).contains(&rank),
-        "{}: rank {rank} out of 1..=8",
+        (1..=32).contains(&rank),
+        "{}: rank {rank} out of 1..=32",
         a.name
     );
     assert!(

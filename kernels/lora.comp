@@ -21,14 +21,15 @@ layout(push_constant, scalar) uniform P {
     uint32_t x_div;     // slots per input step, 0 = 1
     uint32_t k;
     uint32_t rows;
-    uint32_t rank;
+    uint32_t rank;      // 1..=32 (engine::lora::check)
     uint32_t slots;
     float scale;        // alpha / rank
     uint32_t pad;
 } p;
 
-shared float red[64];
-shared float z[8];
+// One reduction slot per rank (up to 32) × 8 subgroups; the per-rank sums.
+shared float red[256];
+shared float z[32];
 
 void main() {
     uint b = gl_WorkGroupID.y;
@@ -40,7 +41,7 @@ void main() {
     F32Buf X = F32Buf(xb);
     F32Buf Y = F32Buf(p.y + uint64_t(b) * uint64_t(p.y_stride) * 4u);
     uint t = gl_LocalInvocationIndex;
-    float acc[8];
+    float acc[32];
     for (uint r = 0u; r < p.rank; r++) acc[r] = 0.0;
     for (uint i = t; i < p.k; i += 256u) {
         float xv = X.v[i];

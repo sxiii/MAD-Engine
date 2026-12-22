@@ -19,6 +19,10 @@ path = "src/bin/oqe_convert_plan.rs"
 name = "gguf-dump"
 path = "src/bin/gguf_dump.rs"
 
+[[bin]]
+name = "lora-conv"
+path = "src/bin/lora_conv.rs"
+
 [dependencies]
 serde_json = { workspace = true }
 anyhow = { workspace = true }

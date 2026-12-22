@@ -3,8 +3,8 @@
 use super::*;
 
 impl<'g> Decoder<'g> {
-    /// Attention layer of a chunk: `mixed` → `out`; K/V cells, raw keys and pooled keys of the
-    /// chunk's positions appended first, then every token attends up to its own position. `ia` = index.
+    /// Attention layer of a chunk: `mixed` → `out`; the chunk's K/V, raw and pooled keys appended
+    /// first, then every token attends up to its own position. `ia` = index.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn pf_attn(
         &self,
@@ -77,7 +77,8 @@ impl<'g> Decoder<'g> {
             self.pf_mul(r, pf, p, n);
         }
         r.barrier();
-        // input projections consumed: decode the output projection into the same scratch meanwhile
+        // the input projections' LoRA increments, then the output projection's decode
+        mixer::attn_lora(self, r, w, s.qf, s.kf, s.vf, a.mixed, n);
         self.pf_dec(r, pf, &out);
         let step = pf.pstep.addr;
         let rope_scale = self.rope_base.powf(-2.0 / 64.0);
@@ -396,7 +397,6 @@ impl<'g> Decoder<'g> {
 
 /// Bytes of one column in the round's selection scratch: [`TOP_BLOCKS`] block ids, the count, padding.
 const SEL_COL_BYTES: u64 = (TOP_BLOCKS as u64 + 4) * 4;
-
 /// Offset of attention layer `ia`'s round `b` in the selection dump (`[layer][round][column]`).
 fn sel_dump_at(ia: usize, b: usize) -> u64 {
     ((ia * (pf_max() / att_round()) as usize + b) as u64) * att_round() as u64 * SEL_COL_BYTES

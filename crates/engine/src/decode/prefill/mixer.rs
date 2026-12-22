@@ -283,3 +283,29 @@ impl<'g> Decoder<'g> {
 pub(super) fn int2_off(what: &str) -> bool {
     std::env::var("PF_INT2_OFF").is_ok_and(|v| v.split(',').any(|x| x == what))
 }
+
+/// The q / k / v LoRA increments of a chunk's input projections: the same `x` the
+/// products read, added to the projections' outputs before prep consumes them.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn attn_lora(
+    d: &super::Decoder<'_>,
+    r: &mut Recorder<'_>,
+    w: &crate::attn::AttnW,
+    qf: u64,
+    kf: u64,
+    vf: u64,
+    x: u64,
+    n: u32,
+) {
+    for (l, y, rows) in [
+        (w.q_lora.as_ref(), qf, 8192u32),
+        (w.k_lora.as_ref(), kf, 512),
+        (w.v_lora.as_ref(), vf, 512),
+    ] {
+        if let Some(l) = l {
+            d.k.attn
+                .lora
+                .dense_mat(r, l, x, y, 2048, rows, n, 2048, rows);
+        }
+    }
+}

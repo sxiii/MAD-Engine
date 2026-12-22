@@ -114,6 +114,18 @@ impl AttnKernels {
         proj(r, &w.v, 512, s.vf);
         proj(r, &w.ik, 128, s.ikf);
         proj(r, &w.iq, 512, s.iqf);
+        if let Some(l) = &w.q_lora {
+            self.lora
+                .dense_mat(r, l, x, s.qf, 2048, 8192, cols, 2048, 8192);
+        }
+        if let Some(l) = &w.k_lora {
+            self.lora
+                .dense_mat(r, l, x, s.kf, 2048, 512, cols, 2048, 512);
+        }
+        if let Some(l) = &w.v_lora {
+            self.lora
+                .dense_mat(r, l, x, s.vf, 2048, 512, cols, 2048, 512);
+        }
         r.barrier();
         // the sequences' dispatches of one stage touch disjoint memory: no barrier between them
         for q in seqs {

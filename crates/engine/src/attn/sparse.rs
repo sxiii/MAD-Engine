@@ -254,6 +254,14 @@ impl AttnKernels {
             let b = crate::matvec::Batch::cols(1, 2048, rows);
             mv.record_batch(r, m.ty, m.addr, 2048, m.rb, rows, x, y, &b);
         }
+        // the k / v LoRA increments of the projections prep reads (the query output is
+        // thrown away here, so q has none)
+        if let Some(l) = &w.k_lora {
+            self.lora.dense_mat(r, l, x, s.kf, 2048, 512, 1, 2048, 512);
+        }
+        if let Some(l) = &w.v_lora {
+            self.lora.dense_mat(r, l, x, s.vf, 2048, 512, 1, 2048, 512);
+        }
         r.barrier();
         assert_eq!(
             cache.spec_hot(),
