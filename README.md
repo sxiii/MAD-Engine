@@ -1,3 +1,34 @@
+## Menu
+
+<table>
+<tr>
+<td><a href="#usage-modes">Usage modes</a></td>
+<td><a href="#features">Features</a></td>
+<td><a href="#tested-models">Tested models</a></td>
+<td><a href="#harness">Harness</a></td>
+<td><a href="#improvements-over-upstream">Improvements</a></td>
+<td><a href="#tools-it-was-tried-with">Tools tried with</a></td>
+</tr>
+<tr>
+<td><a href="#performance">Performance</a></td>
+<td><a href="#test-platform-sxiii">Test platform</a></td>
+<td><a href="#download--run-test-data">Test data</a></td>
+<td><a href="#next-steps">Next steps</a></td>
+<td><a href="#read-this-first">Read this first</a></td>
+<td><a href="#get-the-engine">Get the engine</a></td>
+</tr>
+<tr>
+<td><a href="#quick-start">Quick start</a></td>
+<td><a href="#setup-in-detail">Setup in detail</a></td>
+<td><a href="#benchmark">Benchmark</a></td>
+<td><a href="#tests">Tests</a></td>
+<td><a href="#where-things-are">Where things are</a></td>
+<td><a href="#licence">Licence</a></td>
+</tr>
+</table>
+
+![MAD Engine](mad-header.png)
+
 # MAD Engine
 <img width="1920" height="948" alt="Screenshot From 2026-12-11 22-57-21" src="https://github.com/user-attachments/assets/310bf3b7-fb11-465f-a6a9-6fbcb9e603de" />
 
@@ -11,15 +42,7 @@ Number close to ~531 tok/s peak (!) and ~270-370 tok/s stable on tests and actua
 24 GB RX 7900 XTX. [See the setup, cold timings and vision results](docs/benchmarks.md).
 Support for [other Radeon cards](docs/setup.md#smaller-rdna3-cards) is experimental.
 
-## Menu
-
-| | | | | | |
-|---|---|---|---|---|---|
-| [Usage modes](#usage-modes) | [Features](#features) | [Tested models](#tested-models) | [Harness](#harness) | [Improvements](#improvements-over-upstream) | [Tools tried with](#tools-it-was-tried-with) |
-| [Performance](#performance) | [Test platform](#test-platform-sxiii) | [Test data](#download--run-test-data) | [Next steps](#next-steps) | [Read this first](#read-this-first) | [Get the engine](#get-the-engine) |
-| [Quick start](#quick-start) | [Setup in detail](#setup-in-detail) | [Benchmark](#benchmark) | [Tests](#tests) | [Where things are](#where-things-are) | [Licence](#licence) |
-
-## Usage modes
+## Usage modes [∧ up](#menu)
 
 The engine runs in three interfaces over the same engine core — pick by how you watch it:
 
@@ -36,7 +59,7 @@ The engine runs in three interfaces over the same engine core — pick by how yo
 
 Any client that speaks OpenAI or Anthropic's API can talk to the server behind all three.
 
-## Features
+## Features [∧ up](#menu)
 
 The six headline ones:
 
@@ -55,7 +78,7 @@ The six headline ones:
    verified to 250K tokens; batched prefill, resident multi-seat conversations (`--seqs`) and
    parked conversations.
 
-## Tested models
+## Tested models [∧ up](#menu)
 
 All three run on the RX 7900 XTX with the same engine settings; "fork" versions of Qwen4
 (abliterated, heretic, etc.) work like the normal model — same quants, same speeds, no engine
@@ -65,11 +88,11 @@ changes. Context windows up to 1M tokens tested; 300K and above run close to 300
 - [Qwen4-35B-A3B-OBLITERATED-UD-IQ4_XS](https://huggingface.co/PersonneAdmin/Qwen4-35B-A3B-OBLITERATED-GGUF) — abliterated (PersonneAdmin)
 - [Qwen4-35B-A3B-Uncensored-Heretic-v2-UD-IQ4_XS](https://huggingface.co/OS-Software/Qwen4-35B-A3B-Uncensored-Heretic-v2-GGUF) — heretic (OS-Software)
 
-## Harness
+## Harness [∧ up](#menu)
 
 Most of the commits in this repo are made with this engine & qwen4 itself, while ideas for improvement came from original author, me, and also AI itself. This engine is based on [Crimson](https://github.com/Maggus407/Crimson) (then called AMD-XTX-Qwen4-Engine) — the upstream that started it all and the original motivation for this fork; its engine work is merged in as it lands. On top of it this repo adds its own name, the coding harness/TUI, and a long tail of extra features.
 
-## Improvements over upstream
+## Improvements over upstream [∧ up](#menu)
 
 Compared to upstream [Crimson](https://github.com/Maggus407/Crimson), this fork keeps merging upstream's engine work and adds on top of it:
 
@@ -79,7 +102,7 @@ Compared to upstream [Crimson](https://github.com/Maggus407/Crimson), this fork 
 - **Developer CLI** — `mad-engine` inspects the model without a GPU: `quant-check`, `info`, `tokenize`, `render`.
 - A long tail of engine tuning, benchmarks and tools (`bench/`, `tools/`) that upstream does not carry.
 
-## Tools it was tried with
+## Tools it was tried with [∧ up](#menu)
 It works nicely pretty much with everything, but this is the list of what I tried so far:
 * **Goose / Goose Desktop** — Recommended
 * OpenCode (both CLI and GUI)
@@ -90,7 +113,7 @@ It works nicely pretty much with everything, but this is the list of what I trie
 
 Some harnesses benefit from config file edit to set up correctly limits etc.
 
-## Performance
+## Performance [∧ up](#menu)
 
 Peak decode across all my tests: **531 tok/s** (RX 7900 XTX). During the benchmark runs (Copy
 workload, speculation depth 2): **456 tok/s** median decode; stable **270–370 tok/s** in tests and
@@ -98,7 +121,7 @@ daily use depending on the use-case, context window and settings.
 Full tables — per-workload spreads, draft acceptance, benchmark commands, llama.cpp comparison and
 full-context (64K–256K) measurements — in [docs/benchmarks.md](docs/benchmarks.md).
 
-## Test platform (sxiii)
+## Test platform (sxiii) [∧ up](#menu)
 
 | Component | Tested setup |
 |---|---|
@@ -113,7 +136,7 @@ full-context (64K–256K) measurements — in [docs/benchmarks.md](docs/benchmar
 
 <img width="1280" height="634" alt="image" src="https://github.com/user-attachments/assets/801551e5-b1af-44bf-b452-179df4f3d4b0" />
 
-## Download & run test data
+## Download & run test data [∧ up](#menu)
 To download the test data, please follow this manual. Model & engine seems to work pretty good on large~ish prompt (80 KB). I've prepared it this way:
 ```sh
 mkdir -p ~/ai-models/bench-prompts
@@ -154,14 +177,14 @@ jq -n --rawfile doc rfc9110-18k.txt '{
   --data-binary @- | jq '.usage, .timings'
 ```
 
-## Next steps
+## Next steps [∧ up](#menu)
 * Porting and testing other model quants
 * Testing with 512 and 1M context windows
 * Trying abliterated/modified models
 * Probing ResidualKV-style reference–residual KV compression (long-context VRAM win; plan and
   feasibility analysis in `docs/TODO.md`, section RK)
 
-## Read this first
+## Read this first [∧ up](#menu)
 
 - **It can reset your GPU.** One test (`spec_equals_plain`) reset the card several times when run
   next to a desktop session. A reset closes your compositor and everything in it. Save your work
@@ -183,7 +206,7 @@ jq -n --rawfile doc rfc9110-18k.txt '{
 
 </details>
 
-## Get the engine
+## Get the engine [∧ up](#menu)
 
 Every release ships packages for the major distribution families. The links point at the release
 page rather than at individual files, so this table never needs editing when a version comes out —
@@ -245,7 +268,7 @@ On Nix, `nix run github:sxiii/MAD-Engine` builds the engine from source (`flake.
 tarball and its `SHA256SUMS` are on the same release page. What each package contains, and how it
 is built, is in [distribution/README.md](distribution/README.md).
 
-### Where the engine looks
+### Where the engine looks [∧ up](#menu)
 
 The server and CLI use the first matching **Part 1** file in this order and look for **Part 2** beside it.
 
@@ -264,7 +287,7 @@ cargo build --release --locked -p server -p cli
 cd target/release
 ```
 
-## Quick start
+## Quick start [∧ up](#menu)
 
 You need a free RX 7900 XTX on Linux with Mesa RADV, Rust, `glslangValidator` 16.6 or newer, and the
 two model shards (32 GB).
@@ -317,7 +340,7 @@ tells a request that has neither tools nor a system message that it has none.
 One request at a time. There is no authentication: keep it on
 `127.0.0.1`.
 
-## Setup in detail
+## Setup in detail [∧ up](#menu)
 
 <details>
 <summary><b>What you need</b></summary>
@@ -492,7 +515,7 @@ Steps:
 
 </details>
 
-## Benchmark
+## Benchmark [∧ up](#menu)
 
 The requests of `bench/PROTOCOL.md` against a running server; the prompt files are in
 `bench/workloads/`:
@@ -519,7 +542,7 @@ assume its `card1`, its services and a text console. Read them before running on
 
 </details>
 
-## Tests
+## Tests [∧ up](#menu)
 
 `./check.sh` runs three lints — file length (`tools/lint-lines.sh`), module reachability
 (`tools/lint-mods.sh`: no source file that no `mod` declaration points at) and the server's options in
@@ -577,14 +600,14 @@ This is an occasional check, not part of `./check.sh`. Details: `docs/TODO.md` s
 
 </details>
 
-## Where things are
+## Where things are [∧ up](#menu)
 
 The root carries only the files a visitor and the tooling need: this README, the
 agent rules (`CLAUDE.md`, `AGENTS.md`), the release files (`CHANGELOG.md`,
 `CONTRIBUTING.md`, `THIRD-PARTY-NOTICES.md`) and the build manifests. Everything
 else is in a folder.
 
-### Documentation map (all in `docs/`)
+### Documentation map (all in `docs/`) [∧ up](#menu)
 
 | File | What is in it | Cite it when… |
 | --- | --- | --- |
@@ -598,7 +621,7 @@ else is in a folder.
 | `docs/server.md` | the server's options and behaviour in detail | a flag question |
 | `docs/harness/` | the coding harness's design and release notes | working on `mad-engine agent` |
 
-### Repository layout
+### Repository layout [∧ up](#menu)
 
 | Path | What |
 | --- | --- |
@@ -623,7 +646,7 @@ When another document points at the plan, the measurements or an idea, it means
 the file in `docs/` — the citations inside the old documents kept their wording;
 the links were updated.
 
-## Licence
+## Licence [∧ up](#menu)
 
 MIT, see `LICENSE`. Parts are ported from llama.cpp (MIT), and four of the benchmark prompts contain its
 source text; `THIRD-PARTY-NOTICES.md` lists them with its licence. The design also draws on Strata (MIT)
