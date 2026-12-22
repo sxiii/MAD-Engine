@@ -89,8 +89,12 @@ DESKTOP
 SVG
 
     export ARCH=x86_64
+    # --exclude-library: linuxdeploy deploys every DT_NEEDED soname it can find, and the CLI
+    # carries libsqlite3.so.0 (the agent session store); the container has no sqlite package, so
+    # the deploy fails. The library ships with every AppImage-capable distro, same as glibc
     /tmp/linuxdeploy.AppImage --appimage-extract-and-run --appdir "$appdir" \
-        --desktop-file "$appdir"/mad-engine.desktop --icon-file "$appdir"/mad-engine.svg
+        --desktop-file "$appdir"/mad-engine.desktop --icon-file "$appdir"/mad-engine.svg \
+        --exclude-library libsqlite3.so.0
     /tmp/appimagetool.AppImage --appimage-extract-and-run "$appdir" \
         "/out/mad-engine-$VERSION-x86_64.AppImage"
 
