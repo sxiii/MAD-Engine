@@ -33,6 +33,10 @@ TAG="archlinux:base-devel"
     # exist fails here, not on someone else'"'"'s machine
     url="https://github.com/sxiii/MAD-Engine/releases/download/v${VERSION}/mad-engine-v${VERSION}-x86_64-linux.tar.xz"
     curl -fsSLO "$url" || { echo "no release v$VERSION" >&2; exit 1; }
+    # the PKGBUILD in the tree carries an older version and checksum; stamp this release in,
+    # the way the Alpine builder computes its own checksum from the download
+    sum=$(sha256sum "mad-engine-v${VERSION}-x86_64-linux.tar.xz" | cut -d" " -f1)
+    sed -i "s/^pkgver=.*/pkgver=$VERSION/; s/^sha256sums=.*/sha256sums=(\\x27$sum\\x27)/" PKGBUILD
     su builder -c "cd /build && makepkg --noconfirm --nodeps"
     pkg=$(ls -1 mad-engine-bin-*.pkg.tar.zst)
     cp "$pkg" /out/

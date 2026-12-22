@@ -7,6 +7,8 @@
 # The model files are 32 GB and are not part of the package; `mad-engine info` names the file it is
 # missing. See the README's "Get the model".
 pkgname=mad-engine-bin
+# build.sh stamps pkgver and sha256sums for the release it packages; the values below are the
+# template's own and are never built as they stand
 pkgver=0.2.0
 pkgrel=1
 pkgdesc="Qwen4-35B-A3B inference engine for Radeon RDNA3: Vulkan compute, OpenAI- and Anthropic-compatible server"
