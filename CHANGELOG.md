@@ -5,6 +5,11 @@ what changes for someone who uses the engine.
 
 ## 0.5.0 (2026-12-22)
 
+- AREX-2 long prompts (TODO AR4): the chunked prefill no longer loses the card on prompts
+  above ~18.4K tokens — the `qwen35` dense prefill now splits its command buffer every 512
+  dispatches (`PF_FLUSH_K`, 0 restores the old shape). No output change (the KL gates are
+  untouched); the PROTOCOL sweep runs end to end: plain 38.5-39.4 tok/s, teacher MTP 56-63
+  tok/s inside on copy/reason.
 - AREX-2 (TODO AR, user request): BAAI's dense 27B (`AREX-2-IQ4_XS`, arch `qwen35`) is now a
   third served model beside Qwen4-35B-A3B and Qwen3.6-35B-A3B — CPU reference with llama.cpp
   parity, GPU decode, chunked prefill (16/16 argmax vs steps, worst KL 4.4e-6), the teacher

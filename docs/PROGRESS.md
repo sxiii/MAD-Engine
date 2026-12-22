@@ -2981,3 +2981,32 @@ PF_ATTN_STAGE / MAD_SYNC_K instrumentation in `crates/engine/src/decode/prefill/
 `tools/run-qwen4-online-300k.sh`, the deleted `server.log`s) and the untracked AR4 debug
 scripts/bench dirs. No GPU touched, the serving route stayed up, the engine never ran with a
 model.
+
+---
+
+## AR4 close (2026-12-22, later session): the long-prompt fix and the measured verdict
+
+The AREX-2 (`qwen35` dense 27B) PROTOCOL sweep (TODO AR4) is closed. What the day's 18 debug
+rounds (2-18) established and what landed:
+
+- **The bug**: chunked prefill lost the card on prompts above ~18.4K tokens (10+ chunks of
+  2048). In-process repro: ctx 131072, chunk 2048, prompt 2112 — the 64-token tail chunk hung
+  5/5. `RADV_DEBUG=hang` + traces: the command processor stalls mid-command-buffer after a
+  coopmat `gemm_f16` dispatch under sustained WMMA load (waves stuck SPI_BUSY); the kernel is
+  bounded, addresses in range — a radv 27.0-devel / gfx1100-level wedge, not an engine logic
+  bug. Any partway submission boundary fixed it (`MAD_SYNC_K` 512..1, `MAD_SYNC`); narrower
+  chunks and other formats did not; `RADV_DEBUG=llvm` still hung (not an ACO bug).
+- **The fix** (commit ac44195): `Recorder::set_flush_every(n)` — every n-th dispatch ends the
+  command buffer, submits and waits, recording continues in a re-begun buffer; no math change.
+  The q35d prefill sets it from `PF_FLUSH_K` (default 512). Landed with the bisection kit:
+  `MAD_SYNC_K`/`MAD_SYNC_KN`, `PF_ATTN_STAGE`/`PF_ATTN_LAYER`, `arex2_long_repro.rs`, debug
+  scripts 2-18.
+- **Validation**: KL gates green after the fix (16/16 argmax, worst KL 4.4e-6 — flush changes
+  submission boundaries only); the hanging shape passes; the whole 19483-token file passes
+  (10 chunks, 49.9 s); server probes 4×long.txt + ladder 6/6
+  (`bench/results/arex2-long-fix1-20261222-035505/`).
+- **The verdict** (`bench/results/arex2-bench-20261222-040033/`, seeds 1-5, PROTOCOL sampling):
+  plain **38.5-39.4 tok/s** (llama.cpp baseline 21.7-22.4; the ~30 claim beaten), teacher MTP
+  **56-63 tok/s inside / 47-57 outside** (baseline 19.7-25.2; the 75-105 claim is NOT met —
+  acceptance ~0.68 at depth 2 is the ceiling). Prefill 622-924 tok/s; TTFT ~30 s on 19.5K.
+  The 100-200 tok/s ask stays off the table (bandwidth floor for a dense file, `research/14`).

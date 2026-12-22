@@ -330,7 +330,7 @@ Vulkan draft path costs ~2.4× a plain round; the engine's fused verify should m
   `qwen35dense_parity.rs` vs `tools/tensor-dump/tensor-dump-rdna3` CPU (`MAD_ENGINE_AREX2`):
   abc KL 1.70e-3 / cjk KL 1.83e-3 (< 2.5e-2 gate), **top-1 agrees on both** — the QM2 rounding
   noise class (max_abs 0.38 / 0.30 nats on single logits, distributions match).
-- [ ] AR2 `card` `engine`: GPU decode + prefill — dense FFN matvec at 17408/5120, GDN at 48 value
+- [x] AR2 `card` `engine`: GPU decode + prefill — dense FFN matvec at 17408/5120, GDN at 48 value
   heads / inner 6144, dense attention 24/4×256 with swish output gate; `arex2-test.sh` mirroring
   `tools/q35-test.sh`; KL + greedy gates; then `tokenize`/`render` through the new path.
   - [x] decode (commits 19d1334 + 4e59dd3): `arex2_e2e` greedy fact 32/32, ru 31/32 (1 near-tie,
@@ -354,8 +354,19 @@ Vulkan draft path costs ~2.4× a plain round; the engine's fused verify should m
   teacher GGUF loads beside the target (`--mtp-sidecar`), the draft parity gate passes at
   acceptance 0.605 vs the 0.5 floor (llama.cpp draft-mtp reference 0.619 on the same prompts,
   identical greedy streams); acceptance reported through the endpoint.
-- [ ] AR4 `card` `bench`: PROTOCOL.md sweep vs the 2026-12-21 baseline; the 100 tok/s claim or
-  its absence, measured, 5 seeds.
+- [x] AR4 `card` `bench`: PROTOCOL.md sweep vs the 2026-12-21 baseline — done 2026-12-22
+  (`bench/results/arex2-bench-20261222-040033/`, seeds 1-5, copy/long/reason, plain + teacher
+  MTP, 512 tokens, PROTOCOL sampling). **Plain 38.5-39.4 tok/s** (inside; baseline 21.7-22.4,
+  claim ~30 beaten), **MTP 56-63 tok/s inside / 47-57 outside** (baseline 19.7-25.2; the
+  75-105 claim is NOT met — acceptance ~0.68 at depth 2 is the ceiling, drafts 295/434 on
+  reason). The 100-200 tok/s ask stays off the table (bandwidth floor, `research/14`).
+  The sweep was blocked for a day by a long-prompt device-lost bug on >~18.4K-token prompts
+  (chunked prefill >10 chunks): a command-processor wedge under sustained WMMA load inside one
+  oversized command buffer (radv 27.0-devel, debug rounds 2-18); fixed with a partway
+  command-buffer flush on the q35d prefill (`PF_FLUSH_K`, default 512 dispatches, commit
+  ac44195) — no math change (KL gates green: 16/16 argmax, worst KL 4.4e-6). `long` rows now
+  complete: prefill 622-656 tok/s, TTFT ~30 s on 19.5K tokens; server probes 4×long + ladder
+  6/6 (`bench/results/arex2-long-fix1-20261222-035505/`).
 
 ## LW — Long windows 307,200 / 524,288 / 1,048,576 (user request 2026-12-11)
 
