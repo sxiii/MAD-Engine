@@ -40,20 +40,25 @@ Peak **531 tok/s** decode (!), **270–370 tok/s** stable in tests and daily use
 
 ## Usage modes [∧ up](#menu)
 
-The engine runs in three interfaces over the same engine core — pick by how you watch it:
+The engine runs in four modes over the same engine core — pick by how you watch it:
 
-1. **Plain console (default)** — `mad-engine` with no arguments opens the terminal TUI; it reuses a
-   local engine on 127.0.0.1:8090 when one is running and starts one when none is, and nothing
-   touches the GPU until the first request. `mad-engine server --no-hud` is the same server
-   headless with plain log output, for API clients.
-2. **HUD** — `mad-engine server --hud` (on by itself when both stdin and stdout are terminals)
-   draws the server's control center in its own terminal: load progress, live tok/s, requests,
-   VRAM / power / temperature telemetry and a 3×2 history grid with hotkeys `d` / `g` / `h` / `q` /
-   `x`. The server's log goes to `/tmp/mad-engine-server-hud.log`, so the screen never scrolls.
+1. **Plain console** — `mad-engine server --no-hud` is the server headless with plain log output,
+   for API clients. And `mad-engine` with no arguments opens the terminal TUI; it reuses a local
+   engine on 127.0.0.1:8090 when one is running and starts one when none is, and nothing touches
+   the GPU until the first request.
+2. **HUD (default)** — `mad-engine server` on its own draws the server's control center in its own
+   terminal (the HUD turns on by itself when both stdin and stdout are terminals): load progress,
+   live tok/s, requests, VRAM / power / temperature telemetry and a 3×2 history grid with hotkeys
+   `d` / `g` / `h` / `q` / `x`. The server's log goes to `/tmp/mad-engine-server-hud.log`, so the
+   screen never scrolls.
 3. **Web dashboard** — `--web` serves the stats dashboard, the same data as the HUD with charts, on
    a second port (the API port + 1 by default; `--web-port N` chooses it).
+4. **Agent console** — `mad-engine agent chat` (or `agent run "task"`) is the coding harness from
+   upstream in the terminal: isolated editing sessions with tool calls, diffs and resume, against
+   the local engine or any OpenAI-compatible server. Flags in [Agentic coding](#setup-in-detail--up)
+   below; it rides the same `mad-engine` CLI binary, not a separate one.
 
-Any client that speaks OpenAI or Anthropic's API can talk to the server behind all three.
+Any client that speaks OpenAI or Anthropic's API can talk to the server behind all of them.
 
 ## Features [∧ up](#menu)
 
