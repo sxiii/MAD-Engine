@@ -1726,3 +1726,47 @@ search `qwen4exp` by push date; HF model search (`DSpine2`); arXiv API (0 bytes)
 papers; DDG sweeps (the three queries above); `kernels/pf_attn_q8.comp` and `kernels/attn_dense.comp`
 (the code cross-check for item 216) and `docs/IDEAS.md` items 1/10/11/153/158/162/186/191/202/205/
 211/212/213 (the records cross-checks).
+
+## Thirty-eighth pass, 2026-12-22 (window ≈22:25 UTC 12-21→00:25 UTC 12-22: the qwen4exp draft-mtp kpool crash pair prices the ggml-alloc leaf-input bug class against MAD's own no-ggml MTP path as absent by construction, the in-window batch and the standing sources transfer nothing — nothing shippable)
+
+The window's sources: the llama.cpp issue and PR lists updated in-window (#35475, #35474, #35473,
+#35472, #35471, #35470, #35469, #35468, #35467, #35466, #35465, #35463, #35445, #35431, #35332,
+#35229, #35196, #35189, #35088, #34869, #34823, #34742, #34721, #34534, #34494, #34450, #34298,
+#34291, #34187, #33992, #33640, #32764, #31484, #30860, #30185, #28356), the #35474 body (full
+read) and the #30860 comment thread (all 8 comments, the last one landing in-window 00:22 UTC),
+the #34187 comment tail (unchanged since 12-10), the standing commit/PR APIs (Niko1221/Strata,
+stew675/llama.cpp, sasasin/sinference, Theblackcat98/rdna3-qwen4-opt, cennac/Strata-rdna3,
+Sikianri/qwen4-35b-a3b-rdna3, thiefyzheng/scoria), the `qwen4exp` repo search by push date, the
+HF `DSpine2` model search, the arXiv API (0 bytes — ninth consecutive flake), the HF daily-papers
+API (50 entries) and the DDG sweeps (the specific queries returned no results; only the generic
+llama.cpp band answered). Three items, numbered on from 219:
+
+| # | Idea (source) | Records / rules say | Verdict |
+| --- | --- | --- | --- |
+| 220 | **The qwen4exp draft-mtp kpool crash pair** (#35474, new in-window 00:18 UTC, full body; #30860, updated in-window 00:22 UTC, all comments read; the qwen4exp architecture family MAD serves): **#35474** — with `--spec-type draft-mtp`, a request that follows one which generated 0–1 tokens aborts in `ggml_compute_forward_get_rows` (`GGML_ASSERT(i01 >= 0 && i01 < ne01)`); root cause: `llm_graph_input_kpool`'s `pool_mask` is a **leaf-only graph input** whose size grows with the pooled-block count (960→1088 rows between two requests) while `ggml_gallocr_needs_realloc()` only compares sizes for graph nodes and their sources — graph leafs are never checked, so the leaf keeps its old too-small region, the next `set_input` writes past it, the overflow lands on the adjacent `tokens`/`mtp_h_rows` inputs, and `get_rows` reads two F16 `-inf` mask values (`0xFC00FC00`) as a token id (`i01 = -67044352` vs `ne01 = 248320`); fix directions: extend the realloc check to `buft_get_alloc_size` vs `size_max` for every graph leaf, or make `can_reuse()` rebuild when the pool shapes differ. **#30860** — the startup half of the same input family: the MTP draft probe graph reads none of `k_idxs`/`new_pool_*`, the allocator gives them no buffer, `set_input` fills them anyway → `GGML_ASSERT(buffer)`; the thread carries the local 4-line `ggml_build_forward_expand` patch (several users running it since 11-08) and the still-draft #30592; the in-window comment confirms the patch and hands off to #35474 as the second, now-reachable crash | Cross-checked against MAD's tree this pass: MAD has **no ggml at all** (the `quant` crate only replicates ggml dequantisation bit-exact; no meta-backend, no graph instances, no leaf allocator, no shared input buffers) and its MTP draft is its own single fused round — `crates/engine/src/decode/mtp.rs` writes the draft cache cells through explicit `record`/`record_append` into its own cache (append-only, TODO Q3), with per-round buffers the recorder owns. The bug class needs both a shared graph whose leaf inputs grow across requests and an allocator that never checks leaf sizes — neither exists here, and MAD's verify-every-draft exactness rule plus the same-bits parity gates would catch any corrupted draft input anyway. The pair joins the ggml-hardening family (items 188/200) as the qwen4exp draft-mtp instance, next to the #35421 realloc/assert pair | **cross-checked as absent by construction**; no code |
+| 221 | **The in-window batch**: #35475 (server: null draft-model deref with embd batch and draftless spec — the llama.cpp server surface), #35473 (`--min-checkpoint-tokens` — server), #35472 (SYCL `group_barrier` deprecation tidy), #35471/#35470 (OpenCL Adreno kernel-library path / A7x classification), #35469 (HIP/CUDA non-contiguous IM2COL src0), #35468 (HIP/CUDA global-memory argsort for rows wider than shared memory), #35467 (CUDA RMS_NORM→MUL→ADD→RMS_NORM→MUL fusion), #35466 (Muse grammar: reject misplaced control tokens), #35465 (docs links), #35088 (non-object tool-call arguments → Jinja HTTP 500), #34869 (MADV_POPULATE_READ TTFT — updated, already priced at item 205), #34823 (ggml-hrx MUL_MAT for F32/F16/BF16 — a new backend surface), #34742 (ggml-hip: SSD for Mamba-2 prefill on RDNA3/3.5/4 — the storage-offload family), #34721 (Vulkan: more rows for q8_0 dequant mat-vec on GCN when n>1 — the GCN surface, priced like #34261 at item 191 against MAD's LPR/VLPR/COLZ skeleton), #34534 (HIP packed-table IQ4/MXFP4 dequant), #34298/#32764 (webgpu: all compatible adapters as separate devices), #33992 (HIP kv_rows flash attention on RDNA3/4 — updated), #33640 (OpenCL MoE q4_1/q5_* dp4a bin kernels), #31484 (OpenCL: cache flash-attention programs on disk), #30185 (Adreno one program per kernel), #35196/#34450 (quantize: manual tensor-type override counters / `--tensor-type` skipping the type query), #35229 (config path split `~/.config/llama` vs `~/.llama`), plus the in-window updates of the already-priced #35463/#35431/#35189/#34494/#34291 (items 215/213/218), #34187 (the fusion FR — item 197, comments unchanged since 12-10) and #28356 (the reasoning-budget FORCING bug — item 218) | Nothing in the batch touches the decode round or MAD's Vulkan surface; the CUDA/HIP/SYCL/OpenCL-Adreno/webgpu and server/template/tool bands all re-price once more; the two Vulkan entries (#34721, #34494) are GCN/multi_add surfaces MAD does not carry, and MAD's narrow-batch shape is C5's measured 2–4-row window | **swept**; no code |
+| 222 | **This pass's nulls and standing items**: the arXiv API returned **0 bytes a ninth time** (the flakiness note of items 185/190/196/201/206/210/214/219 stands; the direct `cs.DC/recent` listing was not needed this short window and stays the known fallback); the HF daily papers' 50 entries carry no relevant hit (the benchmark/harness/agentic band dominates); **DSpine2 still has no GGUF** (the same three models — tencent original, netprojects MLX, wallawalla47 NVFP4-Infernix — item 158's conversion-first note stands); the `qwen4exp` search top is still **urakozz at 12-21 06:16** (item 111); every standing repo unchanged (Strata top `7c98495` 12-21 16:24 — item 202's re-base stands; stew675 12-20 21:53 — item 94; sinference #62 of 12-19; rdna3-qwen4-opt 12-07 — item 42; cennac/Strata-rdna3 12-20; Sikianri 12-06; scoria 12-15 — item 211); the DDG sweeps returned nothing new — the specific queries (Qwen4-35B-A3B + 7900 XTX, MAD-Engine, RDNA3 MTP optimization) found no results and only the generic llama.cpp band answered | The pass's standing change is nil beyond the item 220 cross-check | **swept** |
+
+Net effect of the thirty-eighth pass: no new shippable lever — nothing in the window is safe to
+write into the engine. The window's headline is the **qwen4exp draft-mtp kpool crash pair**: a new
+root-caused report (#35474) on top of the standing startup abort (#30860), both in llama.cpp's
+ggml meta-backend for the architecture family MAD serves — a leaf-only graph input that grows
+without a realloc check. MAD is immune by construction (no ggml, own recorder, append-only MTP
+cache cells, verify-every-draft exactness), so the pair joins the ggml-hardening family as a
+cross-check, not a lever. The batch and the standing sources all re-price as before. **The 600
+goal's arithmetic stands as item 162 priced it** (≈4.7 committed tokens in the 7.8 ms round) and
+the plan stands unchanged (**R3 tree → S5(c)**, the draft in `patches/draft-tree-r3.md`). No GPU
+touched, the serving route stayed up, the engine never ran with a model.
+
+Sources: llama.cpp issues/PRs #35474 (full body) / #30860 (body + all 8 comments, the last landing
+in-window) / #34187 (comment tail) / #35475 / #35473 / #35472 / #35471 / #35470 / #35469 / #35468 /
+#35467 / #35466 / #35465 / #35463 / #35445 / #35431 / #35332 / #35229 / #35196 / #35189 / #35088 /
+#34869 / #34823 / #34742 / #34721 / #34534 / #34494 / #34450 / #34298 / #34291 / #33992 / #33640 /
+#32764 / #31484 / #30185 / #28356 (list API + the full bodies); Niko1221/Strata commit API;
+stew675/llama.cpp commit API; sasasin/sinference commit API; Theblackcat98/rdna3-qwen4-opt commit
+list; cennac/Strata-rdna3 commit API; Sikianri/qwen4-35b-a3b-rdna3 commit API;
+thiefyzheng/scoria commit API; GitHub repo search `qwen4exp` by push date; HF model search
+(`DSpine2`); arXiv API (0 bytes); HF daily papers; DDG sweeps (the three queries above);
+`crates/engine/src/decode/mtp.rs` (the `record_append` MTP-cell cross-check for item 220) and
+`docs/IDEAS.md` items 11/94/111/158/162/186/188/191/197/200/202/205/211/215/218 (the records
+cross-checks).
