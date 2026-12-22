@@ -213,8 +213,6 @@ jq -n --rawfile doc rfc9110-18k.txt '{
   before the first runs.
 - **It needs a 24 GB card.** The weights alone take 19.2 GiB of VRAM and none of them can stay in
   host memory. Cards with 8, 16 or 20 GB are refused with the amount the engine would need.
-- **One model file.** Another quantisation or another model is refused when it is opened.
-- **It has only ever run on one machine**: one 7900 XTX, one distribution, one Mesa version.
 
 <details>
 <summary>More on what is and is not verified</summary>
