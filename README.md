@@ -240,35 +240,35 @@ names the Vulkan loader it `dlopen`s, because no package manager can see that.
   <tr>
     <td align="center" width="17%">
       <a href="https://github.com/sxiii/MAD-Engine/releases/latest">
-        <img src="docs/img/ubuntu.svg" alt="Ubuntu" height="36">
-        <img src="docs/img/debian.svg" alt="Debian" height="36">
-        <img src="docs/img/linuxmint.svg" alt="Mint" height="36">
+        <img src="docs/img/ubuntu.svg" alt="Ubuntu" height="28">
+        <img src="docs/img/debian.svg" alt="Debian" height="28">
+        <img src="docs/img/linuxmint.svg" alt="Mint" height="28">
       </a>
     </td>
     <td align="center" width="17%">
       <a href="https://github.com/sxiii/MAD-Engine/releases/latest">
-        <img src="docs/img/fedora.svg" alt="Fedora" height="36">
-        <img src="docs/img/opensuse.svg" alt="openSUSE" height="36">
+        <img src="docs/img/fedora.svg" alt="Fedora" height="28">
+        <img src="docs/img/opensuse.svg" alt="openSUSE" height="28">
       </a>
     </td>
     <td align="center" width="17%">
       <a href="https://github.com/sxiii/MAD-Engine/releases/latest">
-        <img src="docs/img/alpine.svg" alt="Alpine" height="36">
+        <img src="docs/img/alpine.svg" alt="Alpine" height="28">
       </a>
     </td>
     <td align="center" width="17%">
       <a href="https://github.com/sxiii/MAD-Engine/releases/latest">
-        <img src="docs/img/arch.svg" alt="Arch Linux" height="36">
+        <img src="docs/img/arch.svg" alt="Arch Linux" height="28">
       </a>
     </td>
     <td align="center" width="16%">
       <a href="https://github.com/sxiii/MAD-Engine/releases/latest">
-        <img src="docs/img/appimage.svg" alt="AppImage" height="36">
+        <img src="docs/img/appimage.svg" alt="AppImage" height="28">
       </a>
     </td>
     <td align="center" width="16%">
       <a href="https://github.com/sxiii/MAD-Engine/pkgs/container/mad-engine">
-        <img src="docs/img/docker.svg" alt="Docker" height="36">
+        <img src="docs/img/docker.svg" alt="Docker" height="28">
       </a>
     </td>
   </tr>
