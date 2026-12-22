@@ -22,7 +22,7 @@ Model and endpoint
                        MAD_ENGINE_MODEL, then ./models/, the checkout's models/,
                        ~/.local/share/mad-engine/,
                        then the original filename in ~/Downloads/
-  --ngram FILE         replace the host table (IQ4_NL or experimental BF16). Requires both base shards.
+  --ngram FILE         replace the host table (IQ4_NL, Q8_0, or experimental BF16). Requires both base shards.
   --lora FILE          LoRA adapter GGUF (adapter.type = lora) applied on top of the model: the
                        engine adds scale · B (Aᵀ x) after the attn_output, ssm_out and ffn_down
                        products it has adapter tensors for. No per-request adapter selection.
