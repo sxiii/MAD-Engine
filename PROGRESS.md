@@ -66,3 +66,78 @@ below serve (89.1 %, 379.3). On patch/memory/multilingual all configs sit within
 auto XTX selection's depth-3 default costs 17 pp acceptance inside tool regions); prose routes keep
 the default; `--spec-tree` stays off. No engine code changed; both sweep scripts and their
 metadata are tracked, their JSONL rows stay local per the repo's data-file rule.
+
+## Addendum 2026-12-22 17:03 — code-and-docs speed review recorded; nothing else done
+
+The user asked for a speed-improvement analysis of the engine code and
+documentation, then confirmed: record the review in the ideas and progress
+files, and do nothing else. Done, and only that: no engine code changed, no
+GPU touched (no `tools/card-cycle.sh`), no build, no commit, no push. HEAD
+remains `9f98fce`; the pre-existing dirty worktree is untouched.
+
+The review (full text in `docs/IDEAS.md`, items 232–234, "Code-and-docs
+review, 2026-12-22") establishes:
+
+- **600 is a committed-tokens problem.** Round 7.79 ms carrying 2.48 committed
+  tokens ⇒ 600 needs ≈4.7 committed tokens in the same round (item 162).
+  `trunk_wait` is ≈90 % of the round; the host gap is ~0.11 ms/token, so host
+  work is not the main lever.
+- **The standing plan "R3 tree → S5(c)" is stale.** R3's P4 A/B is −3.6…−10.2 %
+  with a long-parity bug at `nv > 512` (`patches/draft-tree-r3.md`, ship
+  decision: default off, closed); the GDN fusion set is closed, measured flat
+  (`patches/gdn-fusion-strata-0007.md`). Depth 3 on `long` (−6 %),
+  `--spec-adaptive`, `--spec-tree`, expert caching/host offload and
+  persistent mega-kernels are not re-proposed.
+- **Proven lever is configuration, already measured**: `--spec 2 --margins
+  0.5,1` gives +10 % on tool-call decode (381.5 vs 346.0 tok/s, acceptance
+  90.9 % vs 73.4 %); prose keeps the default. `tools/draft-table.py
+  --verify-cost` and the per-window expert log already exist for S5(c).
+- **Ranked next work**: (1) S5(c) `trunk_wait` profile by kernel on short
+  contexts before any kernel work; (2) DSpine2 via CPU-reference replay
+  (`examples/dflash_taps` / `examples/dflash_replay`) before any GGUF or GPU
+  work; (3) ReAnchor/Graft research; (4) premise-checked kernel micro-work
+  (2-column HC mixer, Q5_K/Q4_K shared sums) against the current fused code;
+  (5) QSA short-prefix bypass only if S5(c) shows ≳0.2 ms/round indexer share;
+  quantization (Q3_K/GSQ-RCO) last, on user decision. Prefill is a
+  TTFT/end-to-end lever only.
+
+Awaiting the user's choice of the next step; until then, no code, GPU,
+build or push.
+
+## Addendum 2026-12-22 17:06 — Muse Glimmer support plan written; no code
+
+The user asked for a plan for adding Muse Glimmer support to the
+MAD-Engine and for it to go into the documentation. Written, and only
+written: `todo/2026-12-22-muse-glimmer.md` (MG0–MG8), indexed from
+`docs/TODO.md`'s read-first table and recorded as item 235 in
+`docs/IDEAS.md`. No engine code changed, no GPU touched, no file pinned,
+no commit, no push.
+
+Key point of the plan: Glimmer 1.5-30B (`muse-glimmer`) is a dense,
+all-attention 52-layer model (hidden 6656, SWA-2048/global pattern,
+head_dim 128, gated attention, logit softcap), not a variant of the
+Qwen4 hybrid — `Arch`/`Config::check` and `Weights::from_gguf` are
+closed to it today. The plan therefore goes inventory → inspection-only
+loader → CPU reference → plain step → verify window (DFlash-2 draft
+after parity; SoloSpec a separate spike) → prefill → server guard,
+with vision as a separate later milestone and performance work only
+after a measured baseline. MG0 must confirm the exact norm and RoPE
+metadata from a pinned GGUF header before any coding.
+
+## Addendum 2026-12-22 17:11 — Muse Glimmer MG0 done (host only)
+
+Inventory and pin completed against the local HF cache
+(`models--meta-models--Muse-Glimmer-1.5-30B-GGUF`, revision
+`916bf4e6737f6e99751310a7d4c569f21da516aa`): main file
+`Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf` (15,686,273,440 B, GGUF v3, 731
+tensors, 418× Q4_K + 313× F32, 52 blocks, all shape/type-identical),
+plus dflash (1.88 GB, 81 tensors) and mmproj (1.66 GB, 810 tensors)
+pinned for MG4/MG7. Header facts recorded in
+`todo/2026-12-22-muse-glimmer.md` ("MG0 result"): SWA pattern
+39 local / 13 global (global at `(il+1) % 4 == 0`), full 128-dim RoPE
+θ 500,000 on local layers only, pre-norms eps 1e-5 / post-norms
+eps 1e-8, `attn_q_norm` constant 3.87 / `attn_k_norm` 1.0 (no
+`qk_scale_factor` key), logit scale 0.19611613 + tanh softcap 20.0,
+gpt2/inkling2 tokenizer, VRAM at 131072 ≈ 15.69 GB weights + 0.97 GB
+KV (Q8_0). All four open questions resolved. No engine code, no GPU,
+no Qwen4/AREX2 path touched.
