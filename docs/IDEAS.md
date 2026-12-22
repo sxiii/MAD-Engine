@@ -1770,3 +1770,42 @@ thiefyzheng/scoria commit API; GitHub repo search `qwen4exp` by push date; HF mo
 `crates/engine/src/decode/mtp.rs` (the `record_append` MTP-cell cross-check for item 220) and
 `docs/IDEAS.md` items 11/94/111/158/162/186/188/191/197/200/202/205/211/215/218 (the records
 cross-checks).
+
+## Thirty-ninth pass, 2026-12-22 (window ≈00:25→01:25 UTC 12-22: the llama.cpp mid-draft stop-cache PR (#32771) prices the stop-boundary family against MAD's own session model — EOG is already cut by the verdict, but a stop-string/disconnect inside an accepted group still books the group's tail into the session; the fix touches engine-core commit semantics, so it lands as a patch design, not tree code)
+
+The window's sources: the llama.cpp issue/PR list updated in-window (#35477, #35476, #35475,
+#35471, #35441, #35439, #35252, #34519, #34465, #33640, #32772, #32771, #32769, #32768, #32743,
+#32739, #32737, #32736, #32732, #32710, #32709, #31485, #31484, #30004, #24348, #24345, #23854,
+#14635), the #34519/#32771/#35441/#35439/#35477/#32772/#35476 bodies (full or lead read), the
+standing commit APIs (Niko1221/Strata, thiefyzheng/scoria), the `qwen4exp` repo search, the HF
+`DSpine2` search, the arXiv API (0 bytes — tenth consecutive flake; the direct `cs.DC` listing
+returned 0 entries this time too), the HF daily papers (50 entries) and the DDG sweeps (the three
+queries: two returned nothing, one re-surfaced the standing band). Three items, numbered on from
+222:
+
+| # | Idea (source) | Records / rules say | Verdict |
+| --- | --- | --- | --- |
+| 223 | **The mid-draft stop-cache parity PR** (#32771, updated in-window 01:04 UTC, body read; the spec-decode/server family on exactly MAD's shape — a hybrid Qwen3.5-4B with built-in MTP is the reporter's own second test): when several draft tokens are accepted at once and a stop condition fires partway through the group, llama.cpp's slot cache keeps the whole group — the next request on the slot starts from tokens the user never saw, and on hybrid/recurrent models it can force reprocessing of a large part of the prompt (#28049 cited). The PR trims the cache once per round after the stop check, restoring cache parity between speculative and draftless requests. **Cross-checked against MAD's tree this pass** (`spec/machine/round.rs`, `spec/machine/solo.rs`, `spec/machine.rs`, `spec/accept.rs`, `spec/session.rs`, `api/chat/sink.rs`, `engine_worker/run.rs`): (1) **EOG is already cut** — `verdict()`/`tree_verdict()` stop `taken` at the first EOG token, so the EOG half of the PR class is absent; (2) **a stop-string or client disconnect inside an accepted group is not** — `self.seq.extend(&taken)` runs before `on_tokens`, the sink's stop sets `cancelled` and ends the loop, but `finish()` books `sess.seq = self.seq.clone()` gated only on `!cut` (`cut` is the prefill-side external cancel), so the group's tail — up to the draft depth tokens the user never saw — lands in the session; (3) the damage is **bounded, not corrupting**, because MAD's session is one live sequence plus checkpoints (`ckpt_every` prompt / `ckpt_gen` generated tokens) and a request resumes from `seq`'s end only when its prompt contains all of it — a re-rendered assistant turn is trimmed, so the extra tokens drop out of the common prefix and the request falls back to the latest checkpoint. Two real costs remain: the stats count the group's tail as generated (over-count ≤ depth per stopped request), and the MTP cache was kept in step with the whole group (`sess.spec`), so a commit-side trim must stay consistent with the checkpoint/MTP rollback machinery. The fix changes engine-core commit semantics (the `on_tokens` contract, `finish()`'s booking, or a server-side trim command) and needs the parity gates run before it ships | **real but bounded**; the fix is not safe to write blind — design + code sketch in `patches/mid-draft-stop-trim.md`, gate list there (`spec_equals_plain`, stop-string parity with and without speculation, long-context quality); no tree code |
+| 224 | **The Vulkan scalar flash-attention head-256 register spill** (#34519, updated in-window 00:25 UTC, body read): llama.cpp's generic scalar FA path at head size 256 switches to `block_rows` 16 above 1k KV and spills on GCN iGPUs (Vega 7, wave64: 252 VGPRs + 736 B scratch vs 125 VGPRs clean at the cap of 8; a 4096-token prefill's attention 140 s → 18.8 s with the Qualcomm-style cap); the reporter offers iGPU-side tuning patches behind env vars | The mechanism is prefill-side and backend-side at once: MAD's attention is its own hand-written Vulkan kernel family (`pf_attn_q8.comp` et al.) compiled for gfx1100 wave32, never llama.cpp's scalar FA, and prefill is not the 600 bottleneck — the decode round is (item 162's ≈4.7 committed tokens in the 7.8 ms round). The register-spill-on-wide-tile shape is a known GCN pattern MAD's kernel tuning already prices (the `attn_topk_wide` family's tile choices); nothing here transfers to the decode round | **recorded as evidence**; no code |
+| 225 | **The in-window batch and this pass's nulls**: #35441/#35439 (OpenCL Q4_0/Q8_0 view readback + MUL_MAT dispatch — the Adreno/TTS view family, items 215/218's band), #35477 (Rusticl argsort pointer casts — Adreno), #35475/#35471/#31485/#31484/#33640/#34465/#35252 (server/OpenCL items already priced or updated in-window), #32772 (the KV-buffer/logical-context decoupling FR — MAD's tiered K/V cache already decouples the ring from the addressable context above 131072, item 11's T2/T5 family), #35476 (Muse Glimmer + draft-dflash2 CUDA illegal access — the eval-bug band, different model and backend), #32768/#32769/#32743/#32739/#32737/#32736/#32732/#32710/#32709/#30004/#24348/#24345/#23854/#14635 (the tail: webgpu/GTT/inkling2/quantize/feature bands, nothing on the decode round). Standing sources: Strata unchanged (top `7c98495` 12-21 16:24 — item 202's re-base stands), scoria unchanged (12-15 — item 211), `qwen4exp` search still urakozz-topped at 12-21 06:16 (item 111), DSpine2 still GGUF-less (item 158), arXiv 0 bytes ×10 and the direct `cs.DC` listing 0 entries this time (both fallback shapes flaked), HF daily papers' 50 entries no relevant hit, DDG re-surfaced only the standing band (rdna3-qwen4-opt item 42, the #33945 launch-overhead band, the under-VRAM DGX-Spark/RTX-3060 band below MAD's numbers) | Nothing in the batch touches the decode round or MAD's Vulkan surface | **swept**; no code |
+
+Net effect of the thirty-ninth pass: one design-content item — **#32771's mid-draft stop-cache
+parity class**, cross-checked as half-present in MAD (EOG cut by the verdict, stop-string/
+disconnect tail booked into the session, bounded by the checkpoint fallback) — and it lands as a
+patch design (`patches/mid-draft-stop-trim.md`), not tree code, because the fix changes engine-core
+commit semantics and owes the parity gates a run. **The 600 goal's arithmetic stands as item 162
+priced it** (≈4.7 committed tokens in the 7.8 ms round) and the plan stands unchanged (**R3 tree →
+S5(c)**, the draft in `patches/draft-tree-r3.md`). No GPU touched, the serving route stayed up, the
+engine never ran with a model.
+
+Sources: llama.cpp issues/PRs #32771 (body) / #34519 (body) / #35441 (body) / #35439 (body) /
+#35477 (body) / #32772 (body) / #35476 (body) / #35475 / #35471 / #31485 / #31484 / #33640 /
+#34465 / #35252 / #32769 / #32768 / #32743 / #32739 / #32737 / #32736 / #32732 / #32710 / #32709 /
+#30004 / #24348 / #24345 / #23854 / #14635 (list API + the full bodies); Niko1221/Strata commit
+API; thiefyzheng/scoria commit API; GitHub repo search `qwen4exp` by push date; HF model search
+(`DSpine2`); arXiv API (0 bytes) + the direct `cs.DC` listing (0 entries); HF daily papers; DDG
+sweeps (the three queries above); `crates/engine/src/spec/machine/round.rs` /
+`spec/machine/solo.rs` / `spec/machine.rs` / `spec/accept.rs` / `spec/session.rs`,
+`crates/server/src/api/chat/sink.rs`, `crates/server/src/engine_worker/run.rs` (the item-223
+cross-check) and `docs/IDEAS.md` items 11/42/96/111/158/162/202/211/215/218 (the records
+cross-checks).
