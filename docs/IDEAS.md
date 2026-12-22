@@ -1809,3 +1809,44 @@ sweeps (the three queries above); `crates/engine/src/spec/machine/round.rs` /
 `crates/server/src/api/chat/sink.rs`, `crates/server/src/engine_worker/run.rs` (the item-223
 cross-check) and `docs/IDEAS.md` items 11/42/96/111/158/162/202/211/215/218 (the records
 cross-checks).
+
+## Fortieth pass, 2026-12-22 (window ≈01:25→02:25 UTC 12-22: two new standing sources land on exactly MAD's card and below it — the strata-gfx1100 fork (prefill-only, decode in spread) and the Avalon llama.cpp fork (RAM-experts, 151 t/s on a 7900 XT) — both price closed families, the in-window llama.cpp batch is the OpenCL/SYCL/Metal/CUDA bands, nothing shippable)
+
+The window's sources: the llama.cpp issue/PR list updated in-window (#35480, #35479, #35478,
+#35477, #35476, #35475, #35471, #35441, #35439, #35437, #35435, #35392, #35355, #35196, #35175,
+#35030, #34949, #33640, #32772, #32771, #32769, #32768, #32743, #32739, #32737, #32736, #32732,
+#32710, #32709, #31485, #30646, #30004, #28446, #24348, #24345, #23854), the #35030/#35355/#35479/
+#35480/#30646/#35392 bodies (full or lead read), the standing commit APIs (Niko1221/Strata,
+thiefyzheng/scoria, sasasin/sinference, cennac/Strata-rdna3, Sikianri/qwen4-35b-a3b-rdna3,
+Theblackcat98/rdna3-qwen4-opt), the `qwen4exp` repo search, two DDG re-surfaced repos checked
+directly (carrotciallo/strata-gfx1100, freriadoc/Avalon — incl. the fork's own bench page), the HF
+`DSpine2` search, the arXiv API (0 bytes — eleventh consecutive flake) with the direct `cs.DC`
+listing as fallback (worked this time, ~50 titles), the HF daily papers (50 entries) and the DDG
+sweeps (three queries). Three items, numbered on from 225:
+
+| # | Idea (source) | Records / rules say | Verdict |
+| --- | --- | --- | --- |
+| 226 | **Two new standing sources, both re-surfaced by the DDG sweeps and checked direct**: **carrotciallo/strata-gfx1100** (Strata fork, pushed 12-20 18:24 UTC, 1 star) — "Strata tuned for the RX 7900 XT (gfx1100, RDNA3): Qwen4-35B-A3B on HIP with faster prefill (PP890 fused MoE, #8433 GEMM kernels), 512K context"; their own bench page (docs/bench-results/2026-12-18-gfx1100-qwen4) says prefill +30–114 % from 1K to 32K (2926→5621 tok/s across lengths, PP890 +48 % at 4K) and **"decode stays the same"** — measured decode 206–281 tok/s with the drafter, "single runs move between 147 and 313 tok/s with the drafter's acceptance". **freriadoc/Avalon** (llama.cpp fork, pushed 12-21 11:34 UTC, 665 stars) — "Fast llama.cpp fork for MoE models on one consumer GPU, **experts in RAM**: Qwen4-35B-A3B 151 tok/s on an RX 7900 XT, 120 tok/s on a 12 GB RTX 4070"; recent commits are CUDA/server surface (MOE4 + prefill-ring CPU share default on NVIDIA, disk prompt cache) | Both land in closed families on exactly MAD's hardware class. strata-gfx1100 is the prefill-only tuning band: prefill is not the 600 bottleneck (item 162's ≈4.7 committed tokens in the 7.8 ms decode round), its PP890 fused-MoE/GEMM prefill work is the WMMA-prefill family MAD already ships (B1/F6/B3, research/09–10), and its decode band (147–313 tok/s on a 7900 XT, acceptance-bound) prices **below** MAD's 310–340 XTX band — a re-price of the Strata-on-this-card family (items 202/215), joining cennac/Strata-rdna3 on the standing list. Avalon is the host-RAM expert-offload family (items 191/192/204/211): 151 tok/s on the same card class MAD serves VRAM-resident at 310–340 — the under-VRAM trade MAD deliberately does not make (all 17.4 GB of routed experts fit the ≈22 GiB budget at 131072, research/00), and its latest work is CUDA/NVIDIA-side | **both join the standing-repo list as closed-family re-prices**; no code |
+| 227 | **The in-window llama.cpp batch**: #35030 (OpenCL CPY f32→q8_0/q4_0 for the KV-cache shift + 32-bit row-index math in kernel_fwht — 23.9→1.16 ms on Adreno 740; the OpenCL KV-shift surface), #35355 (SYCL FA mask scan: the shared mask's sequence index was not wrapped, sequences after the first read past the mask — wrong-result bug on Intel Arc), #35480 (Metal: guard row bounds in kernel_mul_mv_t_t_4_impl for odd ne01 — one row past src0), #35479 (Windows/CUDA: ungraceful llama-server exit leaves VRAM claimed, next run OOMs on a GTX 1650), #30646 (Adreno: trans-weight GEMM threshold 512→128 for narrow q4_0 weights — K/V projections and gate/projection shapes, the l4_lm fallback was 5–11 GFLOPS vs 300–500; pp +275–674 % on gemma-4/3/granite, tg unchanged), #35392 (Windows/Snapdragon packaging scripts), #35175/#34949 (CUDA fused RMSNorm→q8_1 "too many resources" on Pascal sm_61), plus the in-window updates of the already-priced band: #35441/#35439/#35437/#35435 (the OpenCL view pair — **now closed/merged**, item 215's pricing stands), #35477/#35475/#35471/#31485/#30646-adjacent #28446 (QK-norm+RoPE OpenCL fusion, updated), #35196 (quantize counters), #33640 (OpenCL MoE dp4a bins — merged), #32772/#32771 (items 223/225), #32769/#32768/#32743/#32739/#32737/#32736/#32732/#32710/#32709/#30004/#24348/#24345/#23854 (the standing tail) | Nothing touches the decode round or MAD's Vulkan surface. #30646 re-prices the Adreno narrow-batch family one more time (item 215's #35464 pricing: MAD's own answer is the LPR/VLPR/COLZ skeleton and C5's 2–4-row verify shape); #35030's KV-shift CPY is a quantized-K-shift bug class of the OpenCL backend — MAD's tiered K/V cache has its own ring shift path and never shifts a q8_0 KV block through a generic CPY; the SYCL/Metal/CUDA entries are other backends' correctness bands | **swept**; no code |
+| 228 | **This pass's nulls and standing items**: the arXiv API returned **0 bytes an eleventh time**; the direct `cs.DC/recent` listing **worked** (recovering from the 39th pass's 0-entry flake — both shapes flake independently, keep both as fallbacks) and its ~50 titles are the scheduler/distributed/MoE-systems band: the near-hits are 2612.31105 (Padding-Aware Adaptive Speculative Decoding — the adaptive-draft controller family, priced against MAD's own spec-adaptive and S3's closed decision-time-controller class, item 10), 2612.31103 (already item 217), 2612.28716 (TwinCore, memory-constrained MoE — the under-VRAM family), 2612.29939 (KV-restoration stalls — server serving family); the HF daily papers' 50 entries carry no relevant hit; **DSpine2 still has no GGUF** (the same three models, item 158); the `qwen4exp` search top is still **urakozz at 12-21 06:16** (item 111); every standing repo unchanged (Strata top `7c98495` 12-21 16:24 — item 202; scoria `e2fc39b` 12-15 — item 211; sinference #62 of 12-19; cennac/Strata-rdna3 `fa4a381` 12-20; Sikianri 12-06 — item 42; Theblackcat98 12-07); the DDG sweeps re-surfaced only the standing band (the DrBoria 376 t/s gist — item 205, the kuruinference/fitgpu aggregation pages, the AMD day-0 blog, MAD-Engine itself, the nokeepai Strata q4_lite discussion) plus item 226's two repos | The pass's standing change is the two item-226 repos | **swept** |
+
+Net effect of the fortieth pass: no new shippable lever — nothing in the window is safe to write
+into the engine. The window's headline is the two new standing sources: a Strata fork tuned for
+exactly MAD's card whose **prefill-only** gains leave decode in its run-to-run spread below MAD's
+band, and an active llama.cpp fork doing the host-RAM expert offload MAD deliberately does not
+make. The 600 goal's arithmetic stands as item 162 priced it (≈4.7 committed tokens in the 7.8 ms
+round) and the plan stands unchanged (**R3 tree → S5(c)**, the draft in `patches/draft-tree-r3.md`).
+No GPU touched, the serving route stayed up, the engine never ran with a model.
+
+Sources: llama.cpp issues/PRs #35030 (full body) / #35355 (full body) / #35479 (body) / #35480
+(body) / #30646 (body) / #35392 (body) / #35480 / #35478 / #35477 / #35476 / #35475 / #35471 /
+#35441 / #35439 / #35437 / #35435 / #35196 / #35175 / #35030 / #34949 / #33640 / #32772 / #32771 /
+#32769 / #32768 / #35392 / #32743 / #32739 / #32737 / #32736 / #32732 / #32710 / #32709 / #31485 /
+#30004 / #28446 / #24348 / #24345 / #23854 (list API + the full bodies); Niko1221/Strata commit
+API; thiefyzheng/scoria commit API; sasasin/sinference commit API; cennac/Strata-rdna3 commit API;
+Sikianri/qwen4-35b-a3b-rdna3 commit API; Theblackcat98/rdna3-qwen4-opt commit API; GitHub repo
+search `qwen4exp` by push date; carrotciallo/strata-gfx1100 repo + commits + its
+`docs/bench-results/2026-12-18-gfx1100-qwen4` page (the decode-unchanged quote); freriadoc/Avalon
+repo + commits; HF model search (`DSpine2`); arXiv API (0 bytes) + the direct `cs.DC/recent`
+listing (~50 titles); HF daily papers; DDG sweeps (the three queries above); `docs/IDEAS.md` items
+10/42/111/158/162/191/202/205/211/215/217/223/225 (the records cross-checks).

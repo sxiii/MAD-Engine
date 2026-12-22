@@ -1,63 +1,29 @@
-# PROGRESS — 2026-12-22 session: thirty-ninth web pass — the llama.cpp mid-draft stop-cache PR (#32771) prices the stop-boundary family against MAD's own session model: EOG is already cut by the verdict, but a stop-string/disconnect inside an accepted group still books the group's tail into the session — bounded by the checkpoint fallback, fix lands as a patch design, no engine code changed
+# PROGRESS — 2026-12-22 session: fortieth web pass — two new standing sources land on MAD's own card class (the strata-gfx1100 fork: prefill-only, decode in spread below MAD's band; the Avalon llama.cpp fork: RAM-experts at 151 t/s on a 7900 XT), both price closed families; the in-window llama.cpp batch is the OpenCL/SYCL/Metal/CUDA bands — no engine code changed
 
-The user asked for a fresh survey against the 600 tok/s goal. The thirty-ninth pass ran after the
-thirty-eighth pass's sources (~00:25 UTC 12-22): the llama.cpp issue/PR list updated in-window
-(#35477, #35476, #35475, #35471, #35441, #35439, #35252, #34519, #34465, #33640, #32772, #32771,
-#32769, #32768, #32743, #32739, #32737, #32736, #32732, #32710, #32709, #31485, #31484, #30004,
-#24348, #24345, #23854, #14635), the #34519/#32771/#35441/#35439/#35477/#32772/#35476 bodies
-(full or lead read), the standing commit APIs (Niko1221/Strata, thiefyzheng/scoria), the `qwen4exp`
-repo search, the HF `DSpine2` search, the arXiv API (0 bytes — tenth consecutive flake; the direct
-`cs.DC` listing returned 0 entries too), the HF daily papers (50 entries) and the DDG sweeps.
-Findings are written to `docs/IDEAS.md` as the thirty-ninth pass (items 223–225).
+The user asked for a fresh survey against the 600 tok/s goal. The fortieth pass ran on the window
+≈01:25→02:25 UTC 12-22: the llama.cpp issue/PR list updated in-window (36 items incl. #35480,
+#35479, #35478, #35392, #35355, #35175, #35030, #34949, #30646, #28446 and the in-window
+updates/closures of the #35441/#35439/#35437/#35435 OpenCL view pair), the six new/updated bodies
+(full or lead read), the standing commit APIs (all unchanged), the `qwen4exp` search (still
+urakozz-topped), two DDG re-surfaced repos checked direct, the HF `DSpine2` search (still
+GGUF-less), the arXiv API (0 bytes — eleventh flake) with the direct `cs.DC` listing fallback
+(worked, ~50 titles, all scheduler/distributed/MoE-systems), the HF daily papers (no relevant hit)
+and the DDG sweeps. Findings are in `docs/IDEAS.md` as the fortieth pass (items 226–228); the
+full report is appended to `docs/PROGRESS.md`.
 
-## Result: no engine code changed; one patch design added
+## Result: no engine code changed; two repos join the standing list
 
-- **The mid-draft stop-cache parity PR** (#32771, updated in-window, body read; the spec-decode/
-  server family on exactly MAD's shape — the reporter's own second test is a hybrid Qwen3.5 with
-  built-in MTP) — when several draft tokens are accepted at once and a stop fires partway through
-  the group, llama.cpp's slot cache keeps the whole group. Cross-checked against MAD's tree this
-  pass (`spec/machine/round.rs`, `solo.rs`, `machine.rs`, `spec/accept.rs`, `spec/session.rs`,
-  `api/chat/sink.rs`, `engine_worker/run.rs`): (1) **EOG is already cut** — `verdict()`/
-  `tree_verdict()` stop `taken` at the first EOG; (2) **a stop-string or client disconnect inside
-  an accepted group is not** — `self.seq.extend(&taken)` runs before `on_tokens`, the sink's stop
-  only sets `cancelled`, and `finish()` books `sess.seq` gated on `!cut` (the prefill-side
-  cancel), so up to the draft depth tokens the user never saw land in the session; (3) the damage
-  is **bounded, not corrupting** — the next request's re-rendered prompt does not contain the
-  tail, so it falls back to the latest checkpoint (`ckpt_every`/`ckpt_gen`); the real costs are
-  the stats over-count (≤ depth per stopped request) and the MTP-cache consistency of any
-  commit-side trim. The fix changes engine-core commit semantics and owes the parity gates a run,
-  so it lands as **`patches/mid-draft-stop-trim.md`** (Design A: boundary-aware `OnTokens` +
-  boundary checkpoint; Design B: stats-only trim; gate list; open questions), listed in
-  `patches/README.md`. Item 223; no tree code.
-- **The Vulkan scalar flash-attention head-256 register spill** (#34519) — prefill-side, GCN iGPU
-  wave64, llama.cpp's generic scalar FA path; MAD's attention is its own hand-written Vulkan
-  family on gfx1100 wave32 and prefill is not the 600 bottleneck (item 162). Evidence only.
-  Item 224; no code.
-- **The in-window batch and the standing nulls** — #35441/#35439/#35477 (OpenCL Adreno view/
-  argsort family), #32772 (the KV-buffer decoupling FR — MAD's tiered K/V cache already decouples
-  ring from context, item 11's family), #35476 (Muse Glimmer CUDA eval bug, different model/
-  backend) and the tail: nothing on the decode round. Strata unchanged (`7c98495` 12-21 16:24),
-  scoria unchanged (12-15), `qwen4exp` still urakozz-topped (12-21 06:16), DSpine2 still
-  GGUF-less, arXiv 0 bytes ×10 + the direct listing 0 entries, HF papers no relevant hit, DDG
-  re-surfaced only the standing band. Items 224/225.
+- **carrotciallo/strata-gfx1100** — Strata fork tuned for MAD's card class (7900 XT, gfx1100,
+  HIP, Qwen4-35B-A3B): PP890 fused-MoE + #8433 GEMM prefill kernels, prefill +30–114 % (PP890
+  +48 % at 4K), **decode unchanged** (147–313 tok/s across runs, below MAD's 310–340 band).
+  Prefill is not the 600 bottleneck; the family is MAD's own shipped WMMA prefill (item 162).
+- **freriadoc/Avalon** — active llama.cpp fork (665 stars) with experts in host RAM:
+  Qwen4-35B-A3B 151 tok/s on a 7900 XT. The under-VRAM/offload trade MAD deliberately does not
+  make (VRAM-resident experts, items 191/192/204/211).
+- **The batch** — #35030 (OpenCL KV-shift CPY), #35355 (SYCL FA mask wrap), #35480 (Metal row
+  guard), #35479 (CUDA VRAM leak), #30646 (Adreno narrow-q4_0 pp band), #35392 (scripts),
+  #35175/#34949 (CUDA Pascal): nothing on the decode round or MAD's Vulkan surface.
 
-## Gates and git
-
-`cargo check --workspace` green on the working tree before this commit; the diff is docs + patch
-design (`docs/IDEAS.md`, `docs/PROGRESS.md`, this file, `patches/mid-draft-stop-trim.md`,
-`patches/README.md`), so no crate lint applies to it. The commit stays out of the working tree's
-uncommitted edits (`CHANGELOG.md`, `README.md`, `docs/server.md`, the concurrent AR4 session's
-PF_ATTN_STAGE / MAD_SYNC_K instrumentation in `crates/engine/src/decode/prefill/attn35d.rs`,
-`run35d.rs`, `crates/gpu/src/record.rs`, `record/trace.rs`, `heat.json`,
-`tools/run-qwen4-online-300k.sh`) and the untracked `bench/results/*` / tool dirs. The push
-carries the already-committed LoRA commit `93ba414` (the concurrent session's, committed to master
-at 02:18 before this pass) with it — master pushes as one line.
-
-## Not done / next
-
-- The plan is unchanged: **R3 tree → S5(c)**.
-- `patches/mid-draft-stop-trim.md` stays a design: its first step if ever picked up is answering
-  the open question of MTP rollback at an arbitrary position (TODO Q3's append-only cache).
-- The arXiv API flaked a tenth time and the direct `cs.DC` listing with it — next pass, try a
-  different listing (`cs.CL/recent` or the API's `lastUpdatedDate` query) before writing the
-  flake off again.
+**The 600 goal's arithmetic stands as item 162 priced it** (≈4.7 committed tokens in the 7.8 ms
+round) and the plan stands unchanged (**R3 tree → S5(c)**, the draft in `patches/draft-tree-r3.md`).
+No GPU touched, the serving route stayed up, the engine never ran with a model.

@@ -2936,3 +2936,48 @@ concurrent session before this pass) with it — master pushes as one line.
   be sequenced after the R3 box, which touches the same files.
 - Next pass: if the arXiv API and the `cs.DC` listing both flake again, try `cs.CL/recent` or the
   API's `lastUpdatedDate` query before writing the source off.
+
+# PROGRESS — 2026-12-22 session: fortieth web pass — two new standing sources land on MAD's own card class (the strata-gfx1100 fork: prefill-only, decode in spread below MAD's band; the Avalon llama.cpp fork: RAM-experts at 151 t/s on a 7900 XT), both price closed families; the in-window llama.cpp batch is the OpenCL/SYCL/Metal/CUDA bands — no engine code changed
+
+The user asked for a fresh survey against the 600 tok/s goal. The fortieth pass ran on the window
+≈01:25→02:25 UTC 12-22, after the thirty-ninth pass's sources: the llama.cpp issue/PR list
+updated in-window (36 items incl. #35480, #35479, #35478, #35392, #35355, #35175, #35030, #34949,
+#30646, #28446 and the in-window updates/closures of the #35441/#35439/#35437/#35435 OpenCL view
+pair and #32771/#32772), the #35030/#35355/#35479/#35480/#30646/#35392 bodies, the standing commit
+APIs (all unchanged), the `qwen4exp` search (still urakozz-topped), two DDG re-surfaced repos
+checked direct, the HF `DSpine2` search (still GGUF-less), the arXiv API (0 bytes — eleventh
+flake) with the direct `cs.DC` listing as fallback (worked, ~50 titles, all scheduler/
+distributed/MoE-systems), the HF daily papers (no relevant hit) and the DDG sweeps. Findings are
+written to `docs/IDEAS.md` as the fortieth pass (items 226–228).
+
+## Result: no engine code changed; two repos join the standing list
+
+- **carrotciallo/strata-gfx1100** (item 226) — a Strata fork tuned for exactly MAD's card class
+  (RX 7900 XT, gfx1100, HIP, Qwen4-35B-A3B, 512K context) with PP890 fused-MoE and #8433 GEMM
+  prefill kernels: their own bench page shows prefill +30–114 % (PP890 +48 % at 4K) and decode
+  unchanged — 206–281 tok/s measured, 147–313 across runs with the drafter's acceptance, below
+  MAD's 310–340 XTX band. Prefill-only gains in a family MAD already ships (WMMA prefill,
+  B1/F6/B3); prefill is not the 600 bottleneck (item 162).
+- **freriadoc/Avalon** (item 226) — an active (665 stars, pushed 12-21) llama.cpp fork for MoE on
+  one consumer GPU with experts in host RAM: Qwen4-35B-A3B at 151 tok/s on a 7900 XT / 120 on a
+  12 GB RTX 4070. The under-VRAM/offload trade MAD deliberately does not make (VRAM-resident
+  experts, items 191/192/204/211); its recent commits are CUDA/server surface.
+- **The in-window batch** (item 227) — #35030 (OpenCL KV-shift CPY + fwht index math), #35355
+  (SYCL shared-mask FA wrap), #35480 (Metal odd-ne01 row guard), #35479 (Windows CUDA VRAM leak
+  after ungraceful exit), #30646 (Adreno narrow-q4_0 trans-weight threshold, pp +275–674 %),
+  #35392 (packaging), #35175/#34949 (CUDA Pascal fused-RMSNorm), the tail: nothing on the decode
+  round or MAD's Vulkan surface.
+- **Nulls and standing items** (item 228) — arXiv API 0 bytes ×11, the direct cs.DC listing
+  worked this time; DSpine2 GGUF-less; qwen4exp search unchanged; every standing repo unchanged;
+  DDG re-surfaced only the standing band.
+
+## Gates and git
+
+`cargo check --workspace` was run on the working tree before the commit; the diff is docs-only
+(`docs/IDEAS.md`, `docs/PROGRESS.md`, this file's root copy), so no crate lint applies to it. The
+commit stays out of the working tree's uncommitted edits (the concurrent AR4 session's
+PF_ATTN_STAGE / MAD_SYNC_K instrumentation in `crates/engine/src/decode/prefill/attn35d.rs` and
+`run35d.rs`, `crates/gpu/src/record.rs`/`record/trace.rs`, `heat.json`,
+`tools/run-qwen4-online-300k.sh`, the deleted `server.log`s) and the untracked AR4 debug
+scripts/bench dirs. No GPU touched, the serving route stayed up, the engine never ran with a
+model.
