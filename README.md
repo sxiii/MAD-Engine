@@ -1,29 +1,29 @@
-## Menu
+<a id="menu"></a>
 
 <table>
 <tr>
-<td><a href="#usage-modes">Usage modes</a></td>
-<td><a href="#features">Features</a></td>
-<td><a href="#tested-models">Tested models</a></td>
-<td><a href="#harness">Harness</a></td>
-<td><a href="#improvements-over-upstream">Improvements</a></td>
-<td><a href="#tools-it-was-tried-with">Tools tried with</a></td>
+<td><a href="#usage-modes--up">Usage modes</a></td>
+<td><a href="#features--up">Features</a></td>
+<td><a href="#tested-models--up">Tested models</a></td>
+<td><a href="#harness--up">Harness</a></td>
+<td><a href="#improvements-over-upstream--up">Improvements</a></td>
+<td><a href="#tools-it-was-tried-with--up">Tools tried with</a></td>
 </tr>
 <tr>
-<td><a href="#performance">Performance</a></td>
-<td><a href="#test-platform-sxiii">Test platform</a></td>
-<td><a href="#download--run-test-data">Test data</a></td>
-<td><a href="#next-steps">Next steps</a></td>
-<td><a href="#read-this-first">Read this first</a></td>
-<td><a href="#get-the-engine">Get the engine</a></td>
+<td><a href="#performance--up">Performance</a></td>
+<td><a href="#test-platform-sxiii--up">Test platform</a></td>
+<td><a href="#download--run-test-data--up">Test data</a></td>
+<td><a href="#next-steps--up">Next steps</a></td>
+<td><a href="#read-this-first--up">Read this first</a></td>
+<td><a href="#get-the-engine--up">Get the engine</a></td>
 </tr>
 <tr>
-<td><a href="#quick-start">Quick start</a></td>
-<td><a href="#setup-in-detail">Setup in detail</a></td>
-<td><a href="#benchmark">Benchmark</a></td>
-<td><a href="#tests">Tests</a></td>
-<td><a href="#where-things-are">Where things are</a></td>
-<td><a href="#licence">Licence</a></td>
+<td><a href="#quick-start--up">Quick start</a></td>
+<td><a href="#setup-in-detail--up">Setup in detail</a></td>
+<td><a href="#benchmark--up">Benchmark</a></td>
+<td><a href="#tests--up">Tests</a></td>
+<td><a href="#where-things-are--up">Where things are</a></td>
+<td><a href="#licence--up">Licence</a></td>
 </tr>
 </table>
 
@@ -34,7 +34,7 @@
 
 So fast, that it as well might be MAD!... Tested on my desktop PC with Radeon 7900 XTX. Worked like a charm from the first try (no joke). 
 
-Tested on 3 models - "Normal" Qwen4-35B-A3B-UD (Unsloth), as well as Obliterated (PersonneAdmin) and Heretic-v2 (OS-Software) versions. See [Tested models](#tested-models) for the links.
+Tested on 3 models - "Normal" Qwen4-35B-A3B-UD (Unsloth), as well as Obliterated (PersonneAdmin) and Heretic-v2 (OS-Software) versions. See [Tested models](#tested-models--up) for the links.
 
 Number close to ~531 tok/s peak (!) and ~270-370 tok/s stable on tests and actual use (depending on the use-case, context window and settings). My local Qwen4 model is continuing on work and improvement on itself at this pace. Crazy! The latest versions include a lot of changes from "normal" Qwen4-35B-A3B model as well as Qwen4-35B-A3B-ABLITERATED-IQ4_XS and heretic versions. It works well with both "normal" Qwen4 (Unsloth) and Abliterated one. Tried the same quants. Context windows up to 1M tokens tested. On contexts of 300K and above you got results close to 300 tokens/s instead of 400; however I've seen highest peak speeds at 1M context.
 
@@ -131,7 +131,7 @@ full-context (64K–256K) measurements — in [docs/benchmarks.md](docs/benchmar
 | System RAM | 64 GiB installed (2 × 32 GiB DDR4-3200; 128 GiB motherboard capacity) |
 | Kernel | Linux 7.3.6-zen1-2-zen (`x86_64`) |
 | Engine | Custom |
-| Models | see [Tested models](#tested-models) |
+| Models | see [Tested models](#tested-models--up) |
 | Long-prompt test | RFC 9110 prompt, 20,092 tokens |
 
 <img width="1280" height="634" alt="image" src="https://github.com/user-attachments/assets/801551e5-b1af-44bf-b452-179df4f3d4b0" />
@@ -201,7 +201,7 @@ jq -n --rawfile doc rfc9110-18k.txt '{
   Radeon Pro siblings) are opened and unverified; any other card only with `--device`, also
   unverified.
 - Server, tools and tests no longer assume the development machine's paths; the scripts under
-  `tools/` still do (see [Benchmark](#benchmark)).
+  `tools/` still do (see [Benchmark](#benchmark--up)).
 - The raw benchmark logs are not in this repository; the numbers are quoted in `docs/TODO.md`.
 
 </details>
@@ -430,7 +430,7 @@ most often needed:
 | `--stream-whole` | a streaming answer carries the whole decode in one burst at the end instead of a delta per few tokens: the client's wall time over the completion tokens is then the outside generation speed |
 | `--idle-unload SECONDS` | free the card after this long without a request |
 | `--fwsp off\|dry-run\|apply` | the MAD-FWSP control plane over a `*.plegg` sidecar (needs `--ngram FILE.plegg`): steering rows applied on top of the model, with `GET /fwsp/status` and `POST /fwsp/revert` |
-| `--web`, `--web-port N` | the stats dashboard — the HUD's data with charts — on a second port (API port + 1 by default); see [Usage modes](#usage-modes) |
+| `--web`, `--web-port N` | the stats dashboard — the HUD's data with charts — on a second port (API port + 1 by default); see [Usage modes](#usage-modes--up) |
 | `--alias NAME` | the model name in responses (default `mad-engine`), for clients that expect a particular one |
 | `--temp`, `--top-p`, `--top-k`, `--presence-penalty` | sampling defaults for requests that leave the field out (otherwise the model card's values) |
 | `PF_MAX_TOK=2048` (environment) | prompt tokens per prefill chunk (default 1024): faster on long prompts, needs more VRAM |
