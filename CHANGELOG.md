@@ -3,13 +3,28 @@
 Measurements and the history of every subsystem are in `TODO.md` and `TODO-history.md`; this file lists
 what changes for someone who uses the engine.
 
-## Unreleased
+## 0.5.0 (2026-12-22)
 
+- AREX-2 (TODO AR, user request): BAAI's dense 27B (`AREX-2-IQ4_XS`, arch `qwen35`) is now a
+  third served model beside Qwen4-35B-A3B and Qwen3.6-35B-A3B — CPU reference with llama.cpp
+  parity, GPU decode, chunked prefill (16/16 argmax vs steps, worst KL 4.4e-6), the teacher
+  MTP sidecar draft (acceptance 0.605 vs the 0.5 floor, greedy streams identical to
+  llama.cpp's draft-mtp reference), and the `:18092` q35 server route;
+  `tools/arex2-bench.sh` runs the PROTOCOL.md-shaped sweep.
+- LoRA (TODO `todo/2026-12-22-lora-r32.md`): rank up to 32 and `q/k/v/o` adapter targets,
+  plus a PEFT safetensors → MAD adapter converter; the unknown-targets stem parse fixed
+  (it rejected every adapter) and the load probe knows q/k/v.
 - Web dashboard (TODO WD2): with `--web`, the dashboard's port also serves the chat page —
   a Chat tab streams answers from the server's own OpenAI endpoint (same admission permit,
   same engine worker), with per-answer tok/s and first-token time, Enter/Shift+Enter, Stop
   and Clear. The working-directory picker stays open. Stats-only behaviour is unchanged, and
   `--web` without the page still serves the same stats.
+- Chat template: `reasoning_effort` is left UNDEFINED when a request names no effort, so
+  the AREX-2 qwen35 template's `|default('xhigh')` fires and the server becomes ready
+  without an explicit effort (qwen4 behaviour unchanged).
+- Server: the q35 (dense) `/v1/models` reports the real architecture and GenStats
+  `predicted_s` is total generation seconds, not per-token (the API used to report
+  ~20000-35000 tok/s on the dense path).
 
 ## 0.4.0 (2026-12-20)
 
