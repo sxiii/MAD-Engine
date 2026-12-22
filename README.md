@@ -238,47 +238,51 @@ names the Vulkan loader it `dlopen`s, because no package manager can see that.
       <a href="https://github.com/sxiii/MAD-Engine/releases/latest">
         <img src="docs/img/ubuntu.svg" alt="Ubuntu" height="36">
         <img src="docs/img/debian.svg" alt="Debian" height="36">
-        <img src="docs/img/linuxmint.svg" alt="Linux Mint" height="36"><br>
-        Ubuntu / Debian / Linux Mint
-      </a><br>
-      <code>.deb</code>
+        <img src="docs/img/linuxmint.svg" alt="Mint" height="36">
+      </a>
     </td>
     <td align="center" width="17%">
       <a href="https://github.com/sxiii/MAD-Engine/releases/latest">
         <img src="docs/img/fedora.svg" alt="Fedora" height="36">
-        <img src="docs/img/opensuse.svg" alt="openSUSE" height="36"><br>
-        Fedora / openSUSE
-      </a><br>
-      <code>.rpm</code>
+        <img src="docs/img/opensuse.svg" alt="openSUSE" height="36">
+      </a>
     </td>
     <td align="center" width="17%">
       <a href="https://github.com/sxiii/MAD-Engine/releases/latest">
-        <img src="docs/img/alpine.svg" alt="Alpine" height="36"><br>
-        Alpine
-      </a><br>
-      <code>.apk</code>
+        <img src="docs/img/alpine.svg" alt="Alpine" height="36">
+      </a>
     </td>
     <td align="center" width="17%">
       <a href="https://github.com/sxiii/MAD-Engine/releases/latest">
-        <img src="docs/img/arch.svg" alt="Arch Linux" height="36"><br>
-        Arch Linux and friends
-      </a><br>
-      <code>.pkg.tar.zst</code>
+        <img src="docs/img/arch.svg" alt="Arch Linux" height="36">
+      </a>
     </td>
     <td align="center" width="16%">
       <a href="https://github.com/sxiii/MAD-Engine/releases/latest">
-        <img src="docs/img/appimage.svg" alt="AppImage" height="36"><br>
-        Any distro
-      </a><br>
-      <code>.AppImage</code>
+        <img src="docs/img/appimage.svg" alt="AppImage" height="36">
+      </a>
     </td>
     <td align="center" width="16%">
       <a href="https://github.com/sxiii/MAD-Engine/pkgs/container/mad-engine">
-        <img src="docs/img/docker.svg" alt="Docker" height="36"><br>
-        Docker / OCI
-      </a><br>
-      <code>ghcr.io</code>
+        <img src="docs/img/docker.svg" alt="Docker" height="36">
+      </a>
     </td>
+  </tr>
+  <tr>
+    <td align="center">Ubuntu / Debian / Mint</td>
+    <td align="center">Fedora / openSUSE</td>
+    <td align="center">Alpine</td>
+    <td align="center">Arch and friends</td>
+    <td align="center">Any distro</td>
+    <td align="center">Docker / OCI</td>
+  </tr>
+  <tr>
+    <td align="center"><code>.deb</code></td>
+    <td align="center"><code>.rpm</code></td>
+    <td align="center"><code>.apk</code></td>
+    <td align="center"><code>.pkg.tar.zst</code></td>
+    <td align="center"><code>.AppImage</code></td>
+    <td align="center"><code>ghcr.io</code></td>
   </tr>
 </table>
 
