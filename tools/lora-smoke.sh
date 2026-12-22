@@ -53,8 +53,10 @@ else
 fi
 
 echo "== S4 live server with --lora" | tee -a "$LOG"
-MAD_ENGINE_MODEL="$MODEL" "$ENGINE" --host 127.0.0.1 --port "$PORT" --ctx 32768 --kv q8 --lora "$LORA_NEW" \
-    >"$OUT/server.log" 2>&1 &
+# the serving drafter config (--spec 2 --margins 0.5,1): the 2026-12-22 acceptance sweep put
+# it 10 % ahead of the automatic default on tool-call decode
+MAD_ENGINE_MODEL="$MODEL" "$ENGINE" --host 127.0.0.1 --port "$PORT" --ctx 32768 --kv q8 --spec 2 \
+    --margins 0.5,1 --lora "$LORA_NEW" >"$OUT/server.log" 2>&1 &
 SRV=$!
 trap 'kill $SRV 2>/dev/null || true; wait $SRV 2>/dev/null || true' EXIT
 i=0
