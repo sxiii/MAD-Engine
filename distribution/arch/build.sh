@@ -32,7 +32,12 @@ TAG="archlinux:base-devel"
     # the release tarball carries the checksum the PKGBUILD pins; a version whose release does not
     # exist fails here, not on someone else'"'"'s machine
     url="https://github.com/sxiii/MAD-Engine/releases/download/v${VERSION}/mad-engine-v${VERSION}-x86_64-linux.tar.xz"
-    curl -fsSLO "$url" || { echo "no release v$VERSION" >&2; exit 1; }
+    # a freshly created release can 404 intermittently while GitHub propagates its assets
+    for try in 1 2 3 4 5 6; do
+        curl -fsSLO "$url" && break
+        echo "release download failed, retry $try/6"; sleep 10
+    done
+    [ -f "mad-engine-v${VERSION}-x86_64-linux.tar.xz" ] || { echo "no release v$VERSION" >&2; exit 1; }
     # the PKGBUILD in the tree carries an older version and checksum; stamp this release in,
     # the way the Alpine builder computes its own checksum from the download
     sum=$(sha256sum "mad-engine-v${VERSION}-x86_64-linux.tar.xz" | cut -d" " -f1)

@@ -29,9 +29,13 @@ mkdir -p "$OUT"
 "$RUNNER" run --rm -v "$PWD":/src:ro -v "$OUT":/out -e VERSION="$VERSION" fedora:41 bash -euc '
     dnf -y -q install rpm-build curl tar xz >/dev/null 2>&1
     url="https://github.com/sxiii/MAD-Engine/releases/download/v${VERSION}/mad-engine-v${VERSION}-x86_64-linux.tar.xz"
-    curl -fsSLo /root/rpmbuild/SOURCES/a.tar.xz "$url" 2>/dev/null \
-      || { mkdir -p /root/rpmbuild/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
-           curl -fsSLo /root/rpmbuild/SOURCES/a.tar.xz "$url"; }
+    # a freshly created release can 404 intermittently while GitHub propagates its assets
+    mkdir -p /root/rpmbuild/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
+    for try in 1 2 3 4 5 6; do
+        curl -fsSLo /root/rpmbuild/SOURCES/a.tar.xz "$url" && break
+        echo "release download failed, retry $try/6"; sleep 10
+    done
+    [ -f /root/rpmbuild/SOURCES/a.tar.xz ] || { echo "no release v$VERSION" >&2; exit 1; }
     cp /root/rpmbuild/SOURCES/a.tar.xz "/root/rpmbuild/SOURCES/mad-engine-${VERSION}-src.tar.xz"
 
     # rpm takes the date of a package from its changelog; an empty one warns and is bad policy

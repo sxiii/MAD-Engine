@@ -34,7 +34,12 @@ mkdir -p "$OUT"
     # resolve the soname the musl CLI carries (rusqlite session store) to a package name
     apk add --no-cache -q abuild curl tar sqlite-libs >/dev/null
     url="https://github.com/sxiii/MAD-Engine/releases/download/v${VERSION}/mad-engine-v${VERSION}-x86_64-musl.tar.xz"
-    curl -fsSLo /tmp/rel.tar.xz "$url" || { echo "no release v$VERSION" >&2; exit 1; }
+    # a freshly created release can 404 intermittently while GitHub propagates its assets
+    for try in 1 2 3 4 5 6; do
+        curl -fsSLo /tmp/rel.tar.xz "$url" && break
+        echo "release download failed, retry $try/6"; sleep 10
+    done
+    [ -f /tmp/rel.tar.xz ] || { echo "no release v$VERSION" >&2; exit 1; }
     sha=$(sha512sum /tmp/rel.tar.xz | cut -d " " -f1)
 
     adduser -D -G abuild builder

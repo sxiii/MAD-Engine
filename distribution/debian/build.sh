@@ -32,7 +32,12 @@ mkdir -p "$OUT"
 "$RUNNER" run --rm -v "$PWD":/src:ro -v "$OUT":/out -e VERSION="$VERSION" debian:bookworm bash -euc '
     apt-get update -qq && apt-get install -y -qq --no-install-recommends curl ca-certificates xz-utils >/dev/null
     url="https://github.com/sxiii/MAD-Engine/releases/download/v${VERSION}/mad-engine-v${VERSION}-x86_64-linux.tar.xz"
-    curl -fsSLo /tmp/rel.tar.xz "$url" || { echo "no release v$VERSION" >&2; exit 1; }
+    # a freshly created release can 404 intermittently while GitHub propagates its assets
+    for try in 1 2 3 4 5 6; do
+        curl -fsSLo /tmp/rel.tar.xz "$url" && break
+        echo "release download failed, retry $try/6"; sleep 10
+    done
+    [ -f /tmp/rel.tar.xz ] || { echo "no release v$VERSION" >&2; exit 1; }
     mkdir -p /tmp/x && tar -xJf /tmp/rel.tar.xz -C /tmp/x
 
     pkg=/tmp/mad-engine
