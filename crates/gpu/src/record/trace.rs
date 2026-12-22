@@ -23,11 +23,16 @@ fn kmono() -> f64 {
     ts.sec as f64 + ts.nsec as f64 * 1e-9
 }
 
-/// Debug environment flags, parsed once per process: `MAD_KTRACE=1` (dispatch trace) and
-/// `MAD_SYNC=1` (serialized per-dispatch submission).
+/// Debug environment flags, parsed once per process: `MAD_KTRACE=1` (dispatch trace),
+/// `MAD_SYNC=1` (serialized per-dispatch submission), and the partial-sync bisection pair
+/// `MAD_SYNC_K=N` (flush every N-th dispatch) / `MAD_SYNC_KN=name` (flush after every dispatch
+/// whose kernel name contains `name`) — MAD_SYNC everywhere vs never, bisecting where a
+/// concurrency-sensitive hang needs serialization.
 pub(super) struct DebugFlags {
     pub(super) ktrace: bool,
     pub(super) sync: bool,
+    pub(super) synck: usize,
+    pub(super) synckn: String,
 }
 
 static DEBUG: std::sync::OnceLock<DebugFlags> = std::sync::OnceLock::new();
@@ -36,6 +41,11 @@ pub(super) fn debug() -> &'static DebugFlags {
     DEBUG.get_or_init(|| DebugFlags {
         ktrace: std::env::var("MAD_KTRACE").is_ok_and(|v| v == "1"),
         sync: std::env::var("MAD_SYNC").is_ok_and(|v| v == "1"),
+        synck: std::env::var("MAD_SYNC_K")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0),
+        synckn: std::env::var("MAD_SYNC_KN").unwrap_or_default(),
     })
 }
 

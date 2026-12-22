@@ -105,6 +105,7 @@ impl Gpu {
                 n_barrier: 0,
                 marks: Vec::new(),
                 span: cfg!(feature = "transfer-profile") && !timed,
+                flush_every: 0,
             };
             if timed || r.span {
                 self.device

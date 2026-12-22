@@ -30,6 +30,17 @@ impl<'g> Decoder<'g> {
         } else {
             self.gpu.record(self.timed)?
         };
+        // AREX-2 AR4: a long-prompt chunk under sustained WMMA load can wedge the command
+        // processor inside one oversized command buffer on gfx1100 (debug rounds 16-18: the
+        // hang dies at the tail of a 64-token chunk after 9 full ones; any partway submission
+        // fixes it). Split the recording every PF_FLUSH_K dispatches — the engine-side
+        // counterpart of MAD_SYNC_K, on by default for this path; PF_FLUSH_K=0 restores the
+        // single-buffer shape, other values re-tune the boundary.
+        let flush_every = std::env::var("PF_FLUSH_K")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .unwrap_or(512);
+        r.set_flush_every(flush_every);
         // Debug: PF_LAYERS = number of trunk layers to run (the path's own count when unset)
         let n_layers = std::env::var("PF_LAYERS")
             .ok()
@@ -48,6 +59,18 @@ impl<'g> Decoder<'g> {
             .ok()
             .and_then(|v| v.parse::<i32>().ok())
             .unwrap_or(-1);
+        // PF_ATTN_STAGE = 0..3 stops an attention layer's mixer after that phase (projections /
+        // prep / rounds / pack); PF_ATTN_LAYER = li limits the stop to layer li (the default stops
+        // at the first attention layer). The attn-side counterpart of PF_GDN_STAGE for bisecting
+        // the AR4 long-prompt hang.
+        let attn_stage = std::env::var("PF_ATTN_STAGE")
+            .ok()
+            .and_then(|v| v.parse::<i32>().ok())
+            .unwrap_or(-1);
+        let attn_layer = std::env::var("PF_ATTN_LAYER")
+            .ok()
+            .and_then(|v| v.parse::<i32>().ok())
+            .unwrap_or(-1);
         let res = a.res;
         self.k
             .ple
@@ -62,12 +85,18 @@ impl<'g> Decoder<'g> {
             pf.gemm
                 .record_pack(&mut r, a.mixed, D35D, D35D, n, a.mixed16, a.mixed16_lo);
             r.barrier();
+            let mut attn_stop = -1;
             match &l.mixer {
                 Mixer::Gdn(w, st) => self.pf_gdn35d(&mut r, pf, w, *st, n, nr, res),
-                Mixer::Attn(w, c) => self.pf_attn35d(&mut r, pf, w, c, n, nr),
+                Mixer::Attn(w, c) => {
+                    if attn_stage >= 0 && (attn_layer < 0 || li as i32 == attn_layer) {
+                        attn_stop = attn_stage;
+                    }
+                    self.pf_attn35d(&mut r, pf, w, c, n, nr, attn_stop);
+                }
             }
-            if dbg_stage >= 0 {
-                break; // PF_GDN_STAGE: the residual is the stage copy, nothing is added
+            if dbg_stage >= 0 || attn_stop >= 0 {
+                break; // PF_GDN_STAGE / PF_ATTN_STAGE: the mixer stopped mid-way, nothing is added
             }
             r.barrier();
             self.k

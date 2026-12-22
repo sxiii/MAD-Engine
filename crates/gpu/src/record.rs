@@ -33,6 +33,9 @@ pub struct Recorder<'g> {
     pub(crate) n_dispatch: usize,
     pub(crate) n_barrier: usize,
     pub(crate) span: bool,
+    /// Partway submission boundary ([`Recorder::set_flush_every`]): every `n`-th dispatch splits the
+    /// recording into a fresh command buffer; 0 (the default) keeps one buffer per recording.
+    pub(crate) flush_every: usize,
 }
 
 impl<'g> Recorder<'g> {
@@ -84,6 +87,12 @@ impl<'g> Recorder<'g> {
     pub fn dispatches(&self) -> usize {
         self.n_dispatch
     }
+    /// Partway submission boundary of this recording: every `n`-th dispatch ends the command
+    /// buffer, submits and waits, and recording continues in a re-begun buffer (`0` = the default,
+    /// one buffer per recording). The AR4 reason lives on the engine side that sets it.
+    pub fn set_flush_every(&mut self, n: usize) {
+        self.flush_every = n;
+    }
 
     /// Records one dispatch of `k` with `groups` workgroups and `args` as push constants.
     pub fn dispatch<A: Args>(&mut self, k: &Kernel, groups: [u32; 3], args: &A) {
@@ -116,11 +125,26 @@ impl<'g> Recorder<'g> {
         // submit, wait, then re-begin the same command buffer. The last traced dispatch when the
         // fault is reported is then the culprit with certainty, and with a single dispatch in
         // flight the driver's queue-level reset usually succeeds (no MODE1, desktop survives).
-        if debug().sync {
+        // MAD_SYNC_K=N / MAD_SYNC_KN=name: the same flush partway — every N-th dispatch, or after
+        // every dispatch of one kernel — bisecting where a concurrency-sensitive hang needs it.
+        let dbg = debug();
+        let flush = dbg.sync
+            || (dbg.synck > 0 && self.n_dispatch.is_multiple_of(dbg.synck))
+            || (!dbg.synckn.is_empty() && k.name.contains(dbg.synckn.as_str()))
+            // the production counterpart of MAD_SYNC_K on the paths that need it (AREX-2 AR4):
+            // a long unsplit command buffer under sustained WMMA load can wedge the command
+            // processor on gfx1100; a partway submission boundary lets the chunk through.
+            || (self.flush_every > 0 && self.n_dispatch.is_multiple_of(self.flush_every));
+        if flush {
             self.sync_flush();
         }
     }
-
+    /// Splits a recording partway: every `n`-th dispatch ends the command buffer, submits it and
+    /// waits for completion, and the recording continues in a re-begun buffer. No dispatch's work
+    /// changes — only where the GPU is awaited. `n == 0` (the default) keeps the whole recording
+    /// in one command buffer. Introduced for the `qwen35` dense prefill (AREX-2, TODO AR4): on the
+    /// 7900 XTX a long-prompt chunk under sustained WMMA load can wedge the command processor
+    /// inside one oversized command buffer (debug rounds 16-18); the boundary makes it pass.
     fn sync_flush(&mut self) {
         unsafe {
             let d = &self.gpu.device;

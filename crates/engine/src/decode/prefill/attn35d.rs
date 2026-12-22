@@ -10,6 +10,7 @@ impl<'g> Decoder<'g> {
     /// Attention layer of a chunk: `mixed` → `out`; the K/V cells of the chunk's `nr` real tokens
     /// are appended first (every column's prep reads only cells up to its own position), then the
     /// rounds attend. `w` must be a dense ([`AttnW::dense`]) layer of an untiered cache.
+    #[allow(clippy::too_many_arguments)] // the PF_ATTN_STAGE bisection's `stop`
     pub(super) fn pf_attn35d(
         &self,
         r: &mut Recorder<'g>,
@@ -18,6 +19,7 @@ impl<'g> Decoder<'g> {
         cache: &AttnCache,
         n: u32,
         nr: u32,
+        stop: i32,
     ) {
         assert!(w.dense, "pf_attn35d on an indexer attention layer");
         assert_eq!(cache.spec_hot(), 0, "dense path: untiered cache");
@@ -48,6 +50,9 @@ impl<'g> Decoder<'g> {
             self.pf_prod_rowed(r, pf, p, n);
         }
         r.barrier();
+        if stop == 0 {
+            return; // PF_ATTN_STAGE 0: the projections ran, nothing else
+        }
         let out = Prod {
             role: "gemm_f16:q35d_attn_out",
             ty: w.out.ty,
@@ -93,6 +98,9 @@ impl<'g> Decoder<'g> {
             },
         );
         r.barrier();
+        if stop == 1 {
+            return; // PF_ATTN_STAGE 1: prep wrote the K/V cells, the rounds did not run
+        }
         // the rounds: each one's partials stand in the shared `part` region (24 heads at up to
         // N_CHUNKS_PF chunks per column, [`attn35d_s`] sizes it) and its step pointer is the
         // round's PS_ROUND word
@@ -111,8 +119,14 @@ impl<'g> Decoder<'g> {
             );
         }
         r.barrier();
+        if stop == 2 {
+            return; // PF_ATTN_STAGE 2: the rounds ran, the pack and the out product did not
+        }
         pf.gemm.record_pack(r, s.o, 6144, 6144, n, s.o16, s.o16_lo);
         r.barrier();
+        if stop == 3 {
+            return; // PF_ATTN_STAGE 3: the pack ran, the out product did not
+        }
         self.pf_prod_rowed(r, pf, &out, n);
         if let Some(l) = &w.out_lora {
             self.k
