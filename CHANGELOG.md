@@ -3,6 +3,26 @@
 Measurements and the history of every subsystem are in `TODO.md` and `TODO-history.md`; this file lists
 what changes for someone who uses the engine.
 
+## 0.6.0 (2026-12-22)
+
+- Upstream merge: the 14 Crimson commits since the fork point are merged in (TODO merge session,
+  `cargo check --workspace` and `./check.sh --quick` green at the merge commit): batched prefill
+  with the KV sweep (`PF_BATCH_TOK`, `PF_XTX_PREFILL`), the compact 16K prefill, 512K/1M expert
+  memory, resident slots with rotation for up to five text requests, adaptive solo decode, the
+  wide verify window, per-request diagnostics with `x-request-id`, the bridge MTP draft split and
+  the hardened Chat Completions / Messages compatibility with its API regression tests. Fork
+  features all survive the merge (LoRA, MAD-FWSP, q35-dense, `--stream-whole`, the 300K context,
+  the HUD, the tree window); the perf-affecting upstream commits still owe their XTX baseline
+  validation through `tools/card-cycle.sh` before a speedup is claimed.
+- README rebuilt around a menu grid: usage modes (plain console, HUD default, web dashboard,
+  agent console), the six-plus-one features, the tested-model families (Qwen4 trio and the
+  `qwen35` family — Qwen3.8-27B, AREX-2, Qwen3.6-35B-A3B), the `mad-engine agent` flags, and the
+  server-options table brought up to date (`--web`, `--spec-adaptive`, `--spec-tree`,
+  `--prefill-chunk`, `--fwsp`, the experimental contexts and seats).
+- Repository hygiene: `CONTRIBUTING.md` moves to `docs/`, the banner and screenshots to
+  `docs/img/`, the loose run scripts to `tools/`; `server.log` and `heat.json` (a runtime
+  `--expert-heat` artifact) are gitignored, and the dead `card-20261219/` folder is gone.
+
 ## 0.5.0 (2026-12-22)
 
 - AREX-2 long prompts (TODO AR4): the chunked prefill no longer loses the card on prompts
