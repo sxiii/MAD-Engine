@@ -60,6 +60,8 @@ The engine runs in four modes over the same engine core — pick by how you watc
 
 Any client that speaks OpenAI or Anthropic's API can talk to the server behind all of them.
 
+![MAD Engine web dashboard](docs/img/mad-engine-web.png)
+
 ## Features [∧ up](#menu)
 
 The six headline ones:
