@@ -45,8 +45,13 @@ jobs:
         # on a tag, ci.yml is still building it; on a dispatch it either exists or this fails fast
         run: |
           url="https://github.com/sxiii/MAD-Engine/releases/download/v${{ steps.ver.outputs.version }}/mad-engine-v${{ steps.ver.outputs.version }}-x86_64-linux.tar.xz"
+          # a HEAD can pass seconds before the asset bytes are served (fresh release assets are
+          # eventually consistent), and the builders then die on a 404; require a real ranged
+          # download before declaring the release up
           for i in $(seq 1 60); do
-            if curl -fsIL -o /dev/null "$url"; then echo "the release is up"; exit 0; fi
+            if curl -fsIL -o /dev/null "$url" && curl -fsL -r 0-1023 -o /dev/null "$url"; then
+              echo "the release is up"; exit 0
+            fi
             echo "waiting for the release ($i/60)"; sleep 20
           done
           echo "::error::no release v${{ steps.ver.outputs.version }} after 20 minutes"

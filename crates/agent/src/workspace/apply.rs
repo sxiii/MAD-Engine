@@ -107,8 +107,16 @@ impl Place {
         // number and the flags are kernel ABI on every Linux target, so musl
         // goes through the raw syscall.
         #[cfg(target_env = "musl")]
-        let rc =
-            unsafe { libc::syscall(libc::SYS_renameat2, at, from.as_ptr(), at, to.as_ptr(), flags) };
+        let rc = unsafe {
+            libc::syscall(
+                libc::SYS_renameat2,
+                at,
+                from.as_ptr(),
+                at,
+                to.as_ptr(),
+                flags,
+            )
+        };
         #[cfg(not(target_env = "musl"))]
         let rc = unsafe { libc::renameat2(at, from.as_ptr(), at, to.as_ptr(), flags) };
         call(rc as libc::c_int)
