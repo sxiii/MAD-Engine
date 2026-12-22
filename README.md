@@ -30,7 +30,7 @@
 </table>
 
 # MAD Engine
-<img width="1920" height="948" alt="Screenshot From 2026-12-11 22-57-21" src="https://github.com/user-attachments/assets/310bf3b7-fb11-465f-a6a9-6fbcb9e603de" />
+![MAD Engine session](docs/img/screenshot.png)
 
 So fast, that it as well might be MAD!... Tested on my desktop PC with Radeon 7900 XTX. Worked like a charm from the first try (no joke).
 
