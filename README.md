@@ -1,3 +1,5 @@
+![MAD Engine](mad-header.png)
+
 <a id="menu"></a>
 
 <table>
@@ -26,8 +28,6 @@
 <td><a href="#licence--up">Licence</a></td>
 </tr>
 </table>
-
-![MAD Engine](mad-header.png)
 
 # MAD Engine
 <img width="1920" height="948" alt="Screenshot From 2026-12-11 22-57-21" src="https://github.com/user-attachments/assets/310bf3b7-fb11-465f-a6a9-6fbcb9e603de" />
@@ -83,6 +83,13 @@ changes. Context windows up to 1M tokens tested; 300K and above run close to 300
 - [Qwen4-35B-A3B-UD-IQ4_XS](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/tree/main/UD-IQ4_XS) — the "normal" model (Unsloth)
 - [Qwen4-35B-A3B-OBLITERATED-UD-IQ4_XS](https://huggingface.co/PersonneAdmin/Qwen4-35B-A3B-OBLITERATED-GGUF) — abliterated (PersonneAdmin)
 - [Qwen4-35B-A3B-Uncensored-Heretic-v2-UD-IQ4_XS](https://huggingface.co/OS-Software/Qwen4-35B-A3B-Uncensored-Heretic-v2-GGUF) — heretic (OS-Software)
+
+Qwen4 is not the only family the engine carries. AREX-2 (BAAI's Qwen3.8-27B dense, architecture
+`qwen35`) runs on the same card through the `q35` path with a teacher MTP sidecar
+(`--mtp-sidecar FILE` — the dense file carries no draft block of its own), and `qwen35moe` files
+are read as well. The MAD-FWSP steering table `LFO-58B-MAD` (the `--fwsp` sidecar over `--ngram`)
+lives in this tree too. The engine refuses anything else by name at load: it knows
+`qwen4exp`, `qwen35moe` and `qwen35`, and says so in the error.
 
 ## Harness [∧ up](#menu)
 
