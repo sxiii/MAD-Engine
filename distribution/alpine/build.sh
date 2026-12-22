@@ -29,7 +29,10 @@ command -v "$RUNNER" >/dev/null || {
 mkdir -p "$OUT"
 # abuild refuses to run as root, and the image is root by default: an unprivileged user does it
 "$RUNNER" run --rm -v "$PWD":/src:ro -v "$OUT":/out -e VERSION="$VERSION" alpine:latest sh -euc '
-    apk add --no-cache -q abuild curl tar >/dev/null
+    # sqlite-libs is not just a runtime dep: the abuild dependency tracer maps DT_NEEDED sonames
+    # against the libraries installed in this container, so it needs libsqlite3.so.0 present to
+    # resolve the soname the musl CLI carries (rusqlite session store) to a package name
+    apk add --no-cache -q abuild curl tar sqlite-libs >/dev/null
     url="https://github.com/sxiii/MAD-Engine/releases/download/v${VERSION}/mad-engine-v${VERSION}-x86_64-musl.tar.xz"
     curl -fsSLo /tmp/rel.tar.xz "$url" || { echo "no release v$VERSION" >&2; exit 1; }
     sha=$(sha512sum /tmp/rel.tar.xz | cut -d " " -f1)
@@ -62,7 +65,7 @@ pkgdesc="Qwen4-35B-A3B inference engine for Radeon RDNA3"
 url="https://github.com/sxiii/MAD-Engine"
 arch="x86_64"
 license="MIT"
-depends="vulkan-loader sqlite"
+depends="vulkan-loader sqlite-libs"
 # the ICD for the card this runs on; optional so a machine without one still installs
 optdepends="mesa-vulkan-ati: the RADV driver for Radeon RDNA3 and newer"
 # the binaries are built elsewhere with symbols kept (a GPU hang is debugged from a coredump)
