@@ -5,6 +5,15 @@ mod pending;
 use super::scratch::Sizes;
 use crate::pending::Pending;
 
+fn check_layout(ctx: u32, hot: u32, q8: bool, seqs: usize) -> Result<()> {
+    if !crate::attn::valid_layout(ctx, hot, q8, seqs) {
+        return Err(gpu::Error::Missing(format!(
+            "unsupported decoder layout (ctx={ctx}, hot={hot}, q8={q8}, seqs={seqs})"
+        )));
+    }
+    Ok(())
+}
+
 impl<'g> Decoder<'g> {
     /// [`Decoder::with_vision`] with `seqs` resident sequences (TODO MA2, `decode/seat.rs`): each has
     /// `ctx` cells with `hot` of them on the card ([`crate::attn::seq_room`] shares out what one
@@ -23,11 +32,12 @@ impl<'g> Decoder<'g> {
         vision: bool,
         seqs: usize,
     ) -> Result<Decoder<'g>> {
-        assert!(seqs >= 1, "resident sequences");
-        assert!(
-            hot == ctx || (hot < ctx && hot >= crate::attn::HOT_MIN && hot.is_multiple_of(1024)),
-            "ring of {hot} cells"
-        );
+        check_layout(ctx, hot, kv_q8, seqs)?;
+        if seqs > 2 && vision {
+            return Err(gpu::Error::Missing(
+                "resident rotation requires text".into(),
+            ));
+        }
         assert!(
             !w.q35 && !w.q35d || hot == ctx,
             "qwen35: the dense path reads untiered caches only"
@@ -109,13 +119,23 @@ impl<'g> Decoder<'g> {
                 v.into_iter().rev().for_each(free)
             })
         };
+        let sweep = prefill::sweep::Pool::allocate(gpu, ctx, hot, kv_q8, seqs, vision)?
+            .map(|s| Pending::new(s, |s| gpu.free(s.buf)));
         let mut caches = buffers();
         let mut hosts = buffers();
         let mut slotbufs = buffers();
         // one cache: its block on the card and, tiered, its host block
         let nkv = if w.q35d { 4 } else { 2 };
         let mut cache = |caches: &mut Vec<Buffer>| -> Result<AttnCache> {
-            let b = gpu.buffer(Heap::Device, AttnCache::bytes_hot_n(ctx, kv_q8, hot, nkv))?;
+            let size = AttnCache::bytes_hot_n(ctx, kv_q8, hot, nkv);
+            let b = match &sweep {
+                Some(pool) if caches.len() < N_LAYER / 4 => {
+                    // SAFETY: the decoder (or rollback guard) keeps the owner
+                    // alive through the last use of every cache view.
+                    unsafe { pool.buf.device_view(caches.len() as u64 * size, size) }
+                }
+                _ => gpu.buffer(Heap::Device, size)?,
+            };
             let mut c = AttnCache {
                 ctx,
                 base: b.addr,
@@ -270,6 +290,7 @@ impl<'g> Decoder<'g> {
             scratch: scratch.commit(),
             states: states.commit(),
             caches: caches.commit(),
+            sweep: sweep.map(Pending::commit),
             cmd: None,
             timed,
             span: false,
@@ -284,6 +305,7 @@ impl<'g> Decoder<'g> {
             cmd_mtp: None,
             ws,
             wscratch: wscratch.commit(),
+            wide: None,
             gdn_stores,
             ple_store,
             cmd_win: [None, None, None, None],
@@ -306,7 +328,9 @@ impl<'g> Decoder<'g> {
             slots: Vec::new(),
             slot_free: Vec::new(),
             pf: None,
+            replica: None,
             pf_last: (0, 0),
+            ahead: Vec::new(),
             trace: Default::default(),
             pf_sel: None,
             split: None,
@@ -360,6 +384,7 @@ fn step_scratch(sz: &Sizes) -> u64 {
 /// Requested bytes for the shared decoder and its resident seats prior to
 /// prefill, shortlist and host checkpoint allocations (text worker).
 pub fn text_buffers(ctx: u32, hot: u32, q8: bool, seqs: usize) -> Result<u64> {
+    check_layout(ctx, hot, q8, seqs)?;
     let seats = seqs as u64;
     let n = (0..N_LAYER).filter(|&i| !is_attn(i)).count() as u64;
     let slots = crate::attn::seq_slots(ctx, hot, seqs);
@@ -380,12 +405,19 @@ pub fn text_buffers(ctx: u32, hot: u32, q8: bool, seqs: usize) -> Result<u64> {
             .map(|b| b.next_multiple_of(256))
             .sum::<u64>();
     }
-    let mut total =
-        STEP_BYTES + step_scratch(&Sizes::of(false, false, ctx, N_LAYER)) + seats * seat;
+    let overflow = || gpu::Error::Missing("resident buffer size overflow".into());
     let sz = Sizes::of(false, false, ctx, N_LAYER);
+    let mut total = seats
+        .checked_mul(seat)
+        .and_then(|v| v.checked_add(STEP_BYTES + step_scratch(&sz)))
+        .ok_or_else(overflow)?;
     Scratch::alloc(&sz, MAX_COLS as u64, &mut |size| {
-        total += size.next_multiple_of(256);
+        total = total
+            .checked_add(size.next_multiple_of(256))
+            .ok_or_else(overflow)?;
         Ok(0)
     })?;
-    Ok(total + resident_host_bytes(ctx, hot, q8, seqs))
+    total
+        .checked_add(resident_host_bytes(ctx, hot, q8, seqs))
+        .ok_or_else(overflow)
 }

@@ -13,6 +13,7 @@
 //! the other generation; prefill is not bit-equal across chunk ends).
 
 use super::*;
+mod rotate;
 
 /// The schedule of two generations ([`Duo::step`]).
 pub struct Duo {
@@ -55,9 +56,9 @@ impl<'a> Gen<'a> {
             // the session then knows what the sequence holds when the decoder leaves it
             first.book(sess);
         }
-        sess.pinned = Some(first.seq());
+        sess.pinned = 1 << first.seq();
         let g = Gen::start(w, dec, sess, prompt, cfg);
-        sess.pinned = None;
+        sess.pinned = 0;
         g
     }
 }
@@ -155,6 +156,26 @@ impl Duo {
         }
     }
 
+    /// Which of the two generations the next call will actually step.
+    /// Two true entries indicate a shared verify window.
+    pub fn selection(&self, a: &Gen<'_>, b: &Gen<'_>, siblings: bool) -> [bool; 2] {
+        use Phase::*;
+        if a.phase() == Rounds && b.phase() == Rounds {
+            return [true, true];
+        }
+        // who is next: the prompt that came first; a short answer before the other's prompt; a
+        // long one in turn with it
+        let prompt_turn = |p: &Gen<'_>, g: &Gen<'_>| {
+            self.prompt_due(siblings, p.np.saturating_sub(p.pos), g.produced())
+        };
+        let a_next = match (a.phase(), b.phase()) {
+            (Prompt, Rounds) => prompt_turn(a, b),
+            (Rounds, Prompt) => !prompt_turn(b, a),
+            _ => a.started() <= b.started(),
+        };
+        [a_next, !a_next]
+    }
+
     /// Advances two running generations by one unit: a shared round when both produce tokens, else
     /// a round or a prompt chunk of the one whose turn it is. A generation that is [`Phase::Done`]
     /// afterwards must be taken out with [`Duo::finish`] before the next call.
@@ -195,16 +216,7 @@ impl Duo {
             }
         }
         Self::unpair(dec, a, b)?;
-        // who is next: the prompt that came first; a short answer before the other's prompt; a
-        // long one in turn with it
-        let prompt_turn = |p: &Gen<'_>, g: &Gen<'_>| {
-            self.prompt_due(siblings, p.np.saturating_sub(p.pos), g.produced())
-        };
-        let a_next = match (a.phase(), b.phase()) {
-            (Prompt, Rounds) => prompt_turn(a, b),
-            (Rounds, Prompt) => !prompt_turn(b, a),
-            _ => a.started() <= b.started(),
-        };
+        let a_next = self.selection(a, b, siblings)[0];
         let phases = if a_next {
             (a.phase(), b.phase())
         } else {
@@ -216,12 +228,14 @@ impl Duo {
             _ => self.since,
         };
         let wait = (phases == (Prompt, Rounds)).then(Instant::now);
+        // Keep a waiting generation's prefill quantum bounded to one normal chunk.
+        let cap = self.chunk.min(crate::decode::pf_max() as usize);
         let result = if a_next {
             Self::turn(dec, sess, a, Some(b))?;
-            Self::alone(dec, sess, a, ha, self.chunk)
+            Self::alone(dec, sess, a, ha, cap)
         } else {
             Self::turn(dec, sess, b, Some(a))?;
-            Self::alone(dec, sess, b, hb, self.chunk)
+            Self::alone(dec, sess, b, hb, cap)
         };
         if let Some(t) = wait {
             let other = if a_next { &mut b.st } else { &mut a.st };
@@ -245,9 +259,27 @@ impl Duo {
         g: &mut Gen<'_>,
         h: &mut Hooks<'_>,
     ) -> Result<()> {
+        self.step_pending(dec, sess, g, h, false)
+    }
+
+    /// Keep a normal chunk quantum when a second job is queued but has
+    /// not yet been admitted to a resident sequence.
+    pub fn step_pending(
+        &mut self,
+        dec: &mut Decoder,
+        sess: &mut Session,
+        g: &mut Gen<'_>,
+        h: &mut Hooks<'_>,
+        waiting: bool,
+    ) -> Result<()> {
         assert!(dec.pair_other().is_none());
         Self::turn(dec, sess, g, None)?;
-        Self::alone(dec, sess, g, h, usize::MAX)
+        let cap = if waiting {
+            crate::decode::pf_max() as usize
+        } else {
+            usize::MAX
+        };
+        Self::alone(dec, sess, g, h, cap)
     }
 
     /// Takes a generation that is over out: its sequence is booked into the session and the result

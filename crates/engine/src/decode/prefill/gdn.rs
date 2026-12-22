@@ -16,6 +16,14 @@ struct DbgCopyArgs {
     pad: u32,
 }
 unsafe impl Args for DbgCopyArgs {}
+args!(NormPackArgs {
+    o: u64,
+    z: u64,
+    gamma: u64,
+    y16: u64,
+    eps: f32,
+    nr: u32
+});
 
 // D3 uses the tail of the shared family region after the live GDN buffers.
 // Each 16-token block holds 16 pairs of K,Q and 32 sets of T,P and gates.
@@ -175,11 +183,13 @@ impl<'g> Decoder<'g> {
             c: a.out,
             cs: 2048,
         };
+        r.phase("gdn_decode");
         self.pf_dec2(r, pf, &in_prods[0], n);
         for p in &in_prods[1..] {
             self.pf_dec(r, pf, p);
         }
         r.barrier();
+        r.phase("gdn_projection");
         self.pf_mul2(r, pf, &in_prods[0], n);
         // qwen35moe splits beta/alpha into two 32-row products sharing one 128-float ba slot: the
         // GEMM writes pad(32) = 64 rows each, so beta's zero padding occupies the rows alpha then
@@ -204,19 +214,43 @@ impl<'g> Decoder<'g> {
         if stage == 5 {
             dbg(r, s.qkvz + 8192 * 4, 12288, 4096, 0); // the z gate projections
         }
+        r.phase("gdn_conv");
         let win = GdnState::win(state);
-        r.dispatch(
-            &pf.conv,
-            [64, n, 1],
-            &ConvArgs {
-                qkv: s.qkvz,
-                w: w.conv,
-                win,
-                outv: s.qkv,
-                eps: self.eps,
-                stride: 12288,
-            },
-        );
+        let conv = ConvArgs {
+            qkv: s.qkvz,
+            w: w.conv,
+            win,
+            outv: s.qkv,
+            eps: self.eps,
+            stride: 12288,
+        };
+        if let Some(xtx) = &pf.xtx {
+            let (k, tile) = (&xtx.conv, 4);
+            // The projections have completed. Read their native layout and
+            // reuse BA only after all of its writers are finished. The
+            // following barrier publishes both QKV and the new gates.
+            args!(ConvTile {
+                conv: ConvArgs,
+                ba: u64,
+                dt_bias: u64,
+                a: u64
+            });
+            assert!(n.is_multiple_of(tile));
+            r.dispatch(
+                k,
+                [64, n / tile, 1],
+                &ConvTile {
+                    conv,
+                    ba: s.ba,
+                    dt_bias: w.dt_bias,
+                    a: w.a,
+                },
+            );
+        } else {
+            r.dispatch(&pf.conv, [64, n, 1], &conv);
+        }
+        // Both convolution paths need the output projection weights before pf_mul.
+        r.phase("gdn_decode");
         self.pf_dec(r, pf, &out);
         r.barrier();
         if stage == 1 {
@@ -224,13 +258,14 @@ impl<'g> Decoder<'g> {
         }
         // the conv window becomes the raw projections of the last three tokens of [window | chunk]
         // (oldest first; a row that stays in the window moves down before its place is written)
+        r.phase("gdn_conv");
         let st = &self.states.buffer;
         for i in 0..3u64 {
             let dst = win + i * 8192 * 4 - st.addr;
             match (i + nr as u64).checked_sub(3) {
                 Some(t) => r.copy(
-                    &pf.buf,
-                    s.qkvz + t * 12288 * 4 - pf.buf.addr,
+                    self.family_owner(pf),
+                    s.qkvz + t * 12288 * 4 - self.family_owner(pf).addr,
                     st,
                     dst,
                     8192 * 4,
@@ -244,6 +279,7 @@ impl<'g> Decoder<'g> {
             }
         }
         let ba_stride = if w.q35 { 128 } else { 64 }; // q35 packs beta | alpha in a 128-float slot
+        r.phase("gdn_scan");
         let sequential = |r: &mut Recorder<'g>| {
             r.dispatch(
                 &pf.delta.0,
@@ -292,6 +328,29 @@ impl<'g> Decoder<'g> {
         }
         // pack16 supplies zeroes beyond the last real row. Exact mat-vecs
         // bypass packing and read all four columns of their final batch.
+        r.phase("gdn_norm");
+        // The sequential scan no longer reads qkv here. The original pack
+        // destination aliases qkv, never o or z. Exact mat-vecs require y32.
+        if let Some(xtx) = &pf.xtx {
+            let kernel = &xtx.norm;
+            assert!(!pf.exact && !g.split && n == gemm::pad(nr));
+            r.dispatch(
+                kernel,
+                [32, n, 1],
+                &NormPackArgs {
+                    o: s.o,
+                    z: s.qkvz + 8192 * 4,
+                    gamma: w.norm,
+                    y16: s.y16,
+                    eps: self.eps,
+                    nr,
+                },
+            );
+            r.barrier();
+            r.phase("gdn_projection");
+            self.pf_mul(r, pf, &out, n);
+            return;
+        }
         let rows = if pf.exact { n } else { nr };
         r.dispatch(
             if w.q35 {
@@ -323,6 +382,7 @@ impl<'g> Decoder<'g> {
         }
         g.record_pack(r, s.y, 4096, 4096, rows, s.y16, s.y16_lo);
         r.barrier();
+        r.phase("gdn_projection");
         self.pf_mul(r, pf, &out, n);
         if let Some(l) = &w.out_lora {
             self.k

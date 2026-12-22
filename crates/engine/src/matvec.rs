@@ -13,11 +13,12 @@ use gpu::{Args, Gpu, Kernel, Recorder, Result, kernels};
 use rayon::prelude::*;
 
 mod reference;
+mod replica;
 #[cfg(feature = "moe-trace")]
 mod trace;
 pub use reference::reference;
 mod rows;
-pub use rows::{DenseRows, Rule, Shapes, dense_rows_kernel, parse_rules};
+pub use rows::{DenseRows, Rule, Shapes, dense_rows_kernel, mvr_ahead, parse_rules};
 
 /// Push-constant block of `matvec.glsl` (72 bytes).
 #[repr(C)]
@@ -100,7 +101,6 @@ pub fn default_lpr(ty: GgmlType, units: u32, rows: u32) -> u32 {
         _ => l,
     }
 }
-
 /// Column grid for the skeleton's multi-column calls (`MV_COLZ=1`, the GDN fusion set's piece 1):
 /// grid Z selects the column with NCOL = 1 — every workgroup owns one (row block, column) pair, so a
 /// small-rows product (the 64-row beta/alpha) fills the card instead of leaving it mostly idle. Each
@@ -123,18 +123,6 @@ pub(super) const COLZ_MAX_ROWS: u32 = 256;
 
 pub(super) fn col_grid(unroll: bool, slots: u32, cols: u32, rows: u32) -> bool {
     !unroll && slots == 1 && cols > 1 && rows <= COLZ_MAX_ROWS && mv_colz()
-}
-
-/// Rows of a stream whose weights the routed mat-vecs (`mvr_*`) load together (`MVR_AHEAD` = 0, 2 or 4;
-/// TODO K11). 0 = a row's loads when the row is computed.
-pub fn mvr_ahead() -> u32 {
-    static AHEAD: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
-    *AHEAD.get_or_init(|| match std::env::var("MVR_AHEAD").as_deref() {
-        Err(_) | Ok("0") => 0,
-        Ok("2") => 2,
-        Ok("4") => 4,
-        Ok(v) => panic!("MVR_AHEAD = {v}"),
-    })
 }
 
 /// Slot layout of a batched mat-vec ([`MatVec::record_batch`]).
@@ -187,6 +175,8 @@ impl Batch {
 type Variant = (GgmlType, u32, u32, bool, u32, u32, u32, u32, bool);
 
 pub struct MatVec {
+    /// Immutable matrix base → GPU table. Empty outside a replica epoch.
+    pub(crate) expert_tables: Vec<(u64, u64)>,
     #[cfg(feature = "moe-trace")]
     pub trace: Option<std::cell::RefCell<Vec<String>>>,
     /// Pipelines, created on first use (7 types × 4 LPR × 2 workgroup sizes × unroll × 4 columns).
@@ -208,6 +198,7 @@ pub struct MatVec {
 impl MatVec {
     pub fn new(_gpu: &Gpu) -> Result<MatVec> {
         Ok(MatVec {
+            expert_tables: Vec::new(),
             #[cfg(feature = "moe-trace")]
             trace: None,
             kernels: std::cell::RefCell::new(Vec::new()),
@@ -344,22 +335,7 @@ impl MatVec {
             assert!(bt.expert_cols == 1 || (bt.ids != 0 && bt.slots == 8 * bt.expert_cols));
             // without the dedup every slot is its own 1-column product
             let expert_cols = if sh.dedup { bt.expert_cols } else { 1 };
-            let key: Variant = (ty, 0, rpg, false, expert_cols, sh.wave, form, 0, false);
-            let mut ks = self.kernels.borrow_mut();
-            let idx = match ks.iter().position(|e| e.0 == key) {
-                Some(i) => i,
-                None => {
-                    let k = r
-                        .gpu()
-                        .kernel(name, spv, sh.wave, &[expert_cols, form, mvr_ahead()])
-                        .expect("mat-vec pipeline");
-                    ks.push((key, k));
-                    ks.len() - 1
-                }
-            };
-            #[cfg(feature = "moe-trace")]
-            self.trace_dispatch(ks[idx].1.name, key, k, rows, bt);
-            let args = MvArgs {
+            let mut args = MvArgs {
                 w,
                 x,
                 y,
@@ -374,6 +350,34 @@ impl MatVec {
                 x_col: bt.x_col,
                 y_col: bt.y_col,
             };
+            // a replica directory moves the routed weights to their own table
+            let table = self.routed_table(&mut args, ty);
+            let (name, spv) = table.unwrap_or((name, spv));
+            let key: Variant = (
+                ty,
+                0,
+                rpg,
+                table.is_some(),
+                expert_cols,
+                sh.wave,
+                form,
+                0,
+                false,
+            );
+            let mut ks = self.kernels.borrow_mut();
+            let idx = match ks.iter().position(|e| e.0 == key) {
+                Some(i) => i,
+                None => {
+                    let k = r
+                        .gpu()
+                        .kernel(name, spv, sh.wave, &[expert_cols, form, mvr_ahead()])
+                        .expect("mat-vec pipeline");
+                    ks.push((key, k));
+                    ks.len() - 1
+                }
+            };
+            #[cfg(feature = "moe-trace")]
+            self.trace_dispatch(ks[idx].1.name, key, k, rows, bt);
             r.dispatch(&ks[idx].1, [rows.div_ceil(rpg), bt.slots, 1], &args);
             return;
         }

@@ -45,10 +45,22 @@ jobs:
       - name: Test quality comparisons and tuning tools
         run: |
           cargo test --release --locked -p engine --example q91b
+          python3 -IB tools/test_context_probe.py
+          python3 -IB tools/test_compare_xtx.py
+          python3 -B tools/test_crimson_edit.py
+          python3 -IB tools/roofline/test_roofline.py
+          python3 -IB tools/roofline/test_controls.py
           python3 -m unittest discover -s tools/tune
           python3 -B -m unittest discover -s tools/ci
       - name: tests
         run: cargo test --workspace --release --locked
+      - name: API compatibility (model-free, paired smoke on PRs)
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            python3 -B tools/api_compat/run.py
+          else
+            python3 -B tools/api_compat/run.py --full
+          fi
       - name: Offline startup and storage (model-free)
         run: |
           cargo build --release --locked -p cli -p server --message-format=json-render-diagnostics | python3 -B tools/harness/h00_release_features.py

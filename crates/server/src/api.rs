@@ -11,7 +11,7 @@
 //!
 //! The client this is checked against is Qwen Code (0.29.5, OpenAI-compatible provider). What it
 //! needs beyond the plain protocol: `chat_template_kwargs.enable_thinking` / `reasoning.effort`;
-//! `max_tokens` beyond the room left is clamped, not refused (it never asks for fewer than 4,000);
+//! Ordinary contexts clamp `max_tokens` to the remaining room. Experimental contexts and side leases reject overflow.
 //! `tool_choice: "required"` for its non-streaming JSON side queries; a streaming answer starts within
 //! seconds and is kept alive while the request waits in the queue (its request timeout is 120 s and
 //! every timeout is retried); the first content deltas are merged, because its stream reader takes a
@@ -22,11 +22,12 @@ use crate::worker::{Command, Failure, GenRequest, GenStats, ImageInput, Job, Sam
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::StatusCode;
-use axum::response::sse::{Event, Sse};
+use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Json, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Router};
 
+use futures_util::stream::{self, StreamExt};
 use serde_json::{Value, json};
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -35,9 +36,11 @@ use std::sync::mpsc::Sender;
 use std::time::Duration;
 use template::ChatTemplate;
 use tokenizer::{TokenType, Tokenizer};
-use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 mod defaults;
+mod diagnostics;
+use diagnostics::{Diagnostics, RequestId};
 #[cfg(feature = "probe4")]
 pub mod probe4;
 pub use defaults::SamplingOverrides;
@@ -51,12 +54,13 @@ use prompt_tokens::PromptTokens;
 mod anthropic;
 pub(crate) mod chat;
 mod effort;
+mod features;
+use features::{check_features, models};
 mod health;
 #[cfg(feature = "decision")]
 mod routing;
 use health::{health, ple_reload, unload};
 mod json_mode;
-use chat::*;
 mod report;
 mod slots;
 use slots::slots;
@@ -85,8 +89,6 @@ pub struct Metrics {
     pub failures: AtomicU64,
     /// The client had left when the worker finished the job without an engine error.
     pub disconnected: AtomicU64,
-    /// Queued or running.
-    pub pending: AtomicU64,
     pub prompt_tokens: AtomicU64,
     pub cached_tokens: AtomicU64,
     pub predicted_tokens: AtomicU64,
@@ -94,8 +96,6 @@ pub struct Metrics {
     pub predicted_us: AtomicU64,
     pub drafted: AtomicU64,
     pub accepted: AtomicU64,
-    /// Tokens produced so far, counted as they come (`/slots`).
-    pub live_tokens: AtomicU64,
 }
 
 pub struct App {
@@ -134,6 +134,7 @@ pub struct App {
     pub load_refused: Arc<AtomicBool>,
     pub placement: Option<crate::engine_worker::placement::Report>,
     pub chunk: Arc<std::sync::atomic::AtomicU32>,
+    pub batch: Arc<std::sync::atomic::AtomicU32>,
     pub resources: crate::engine_worker::resources::Shared,
     pub worker_epoch: Arc<std::sync::atomic::AtomicU64>,
     /// Permanent failure, independent of lazy loading and idle unload.
@@ -142,7 +143,7 @@ pub struct App {
     /// status) before it answers 200 and reports everything inside the stream.
     pub stream_wait: Duration,
     pub metrics: Metrics,
-    prompts: slots::Prompts,
+    slots: slots::Slots,
     /// The engine's settings as `/v1/models` reports them (`meta.engine`), for the benchmark's
     /// environment block (TODO B1). Set by `main`.
     pub config: Value,
@@ -214,12 +215,13 @@ impl App {
             load_refused: Default::default(),
             placement: None,
             chunk: Default::default(),
+            batch: Default::default(),
             resources: Default::default(),
             worker_epoch: Default::default(),
             stopped: Arc::default(),
             stream_wait: Duration::from_secs(3),
             metrics: Metrics::default(),
-            prompts: Default::default(),
+            slots: slots::Slots::new(1),
             config: json!({}),
             model_id: model_id_of(m).unwrap_or_else(|| DEFAULT_MODEL_ID.to_string()),
             started: now(),
@@ -274,6 +276,15 @@ async fn admit(
     response
 }
 
+async fn chat(
+    State(app): State<Arc<App>>,
+    Extension(slot): Extension<Admission>,
+    Extension(id): Extension<RequestId>,
+    body: Bytes,
+) -> Response {
+    chat::respond(app, slot, body, false, id).await
+}
+
 pub fn router(app: Arc<App>) -> Router {
     let controls = Arc::new(tokio::sync::Semaphore::new(1));
     let control = Router::new()
@@ -310,6 +321,10 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/metrics", get(metrics))
         // a large file posts in one request; the limit is MAD_ENGINE_BODY_LIMIT_MB (body.rs)
         .layer(DefaultBodyLimit::max(crate::body::limit_bytes()))
+        .layer(axum::middleware::from_fn_with_state(
+            app.clone(),
+            diagnostics::identify,
+        ))
         .with_state(app)
 }
 
@@ -437,6 +452,12 @@ pub(super) async fn fwsp_revert(
     }
 }
 
+fn tool_input(args: &str) -> Option<Value> {
+    serde_json::from_str::<Value>(args)
+        .ok()
+        .filter(Value::is_object)
+}
+
 fn parse(body: &Bytes) -> Result<Value, ApiError> {
     let v: Value =
         serde_json::from_slice(body).map_err(|e| ApiError::bad(format!("invalid JSON: {e}")))?;
@@ -444,49 +465,4 @@ fn parse(body: &Bytes) -> Result<Value, ApiError> {
         return Err(ApiError::bad("the request body must be a JSON object"));
     }
     Ok(v)
-}
-
-async fn models(State(app): State<Arc<App>>) -> Json<Value> {
-    // Listing models must not commit a lazy server to a chunk before it sees the GPU.
-    let mut config = app.config.clone();
-    config["worker_epoch"] = json!(app.worker_epoch.load(Ordering::Acquire));
-    if app.loaded.load(Ordering::Acquire)
-        && let Some(resources) = app.resources.lock().unwrap().as_ref()
-    {
-        config["resources"] = resources.snapshot();
-    }
-    if let Some(slot) = &app.placement
-        && app.loaded.load(Ordering::Acquire)
-    {
-        let plan = slot.lock().unwrap().clone();
-        config["host_expert_layers"] = json!(plan["layers"].as_array().map(Vec::len));
-        config["host_cache_budget_bytes"] = plan["buffers"]["cache_target"].clone();
-        config["park_budget_bytes"] = plan["buffers"]["park_target"].clone();
-        if config["park_budget_bytes"] == 0 {
-            config["park"] = json!(0);
-        }
-        config["placement"] = plan;
-    }
-    let active = app
-        .loaded
-        .load(Ordering::Acquire)
-        .then(|| app.chunk.load(Ordering::Relaxed))
-        .filter(|n| *n > 0);
-    if config.get("prefill_chunk_tokens").is_some()
-        && let Some(n) = active.or_else(engine::decode::Decoder::prefill_chunk)
-    {
-        config["prefill_chunk_tokens"] = json!(n);
-        config["prefill_scratch_bytes"] =
-            json!(engine::decode::Decoder::prefill_plan(app.ctx as u32, n).bytes());
-    }
-    Json(json!({
-        "object": "list",
-        "data": [{
-            "id": app.model_id,
-            "object": "model",
-            "created": app.started,
-            "owned_by": "MAD-Engine",
-            "meta": {"instance_id": app.instance_id, "n_ctx": app.ctx, "n_vocab": app.tok.tokens.len(), "engine": config},
-        }],
-    }))
 }

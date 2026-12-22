@@ -206,6 +206,10 @@ const ZERO_ADDRS: Addrs = Addrs {
     hc: 0,
     dsum: 0,
     stage: None,
+    step: 0,
+    rounds: 0,
+    ple: 0,
+    wide: batch::Wide::ZERO,
 };
 
 #[cfg(test)]

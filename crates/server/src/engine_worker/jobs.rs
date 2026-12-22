@@ -4,6 +4,8 @@
 
 #[cfg(feature = "probe4")]
 mod probe4;
+mod resident;
+mod rotation;
 mod side;
 use super::failure;
 use super::run::{Run, Shop, Start, exclusive};
@@ -22,6 +24,9 @@ pub(super) fn serve_jobs(
     next: &mut Option<Command>,
     idle: Option<Duration>,
 ) -> Result<(), Failure> {
+    if shop.dec.seq_count() > 2 {
+        return resident::serve(shop, rx, next, idle);
+    }
     let mut runs: [Option<Box<Run>>; 2] = [None, None];
     let mut duo = Duo::default();
     let mut owner: Option<String> = None;
@@ -85,7 +90,12 @@ pub(super) fn serve_jobs(
                         Err(_) => return Ok(()),
                     },
                 },
-                1 if live || shop.dec.seq_count() >= 2 => rx.try_recv().ok(),
+                1 if live
+                    || shop.dec.seq_count() >= 2
+                    || engine::decode::pf_batch() > engine::decode::pf_max() =>
+                {
+                    rx.try_recv().ok()
+                }
                 _ => None,
             };
         }
@@ -160,7 +170,7 @@ pub(super) fn serve_jobs(
                     if let Some(r) = slot
                         && r.done()
                     {
-                        match r.stage_done(shop, &mut duo, None) {
+                        match r.stage_done(shop, &mut duo, &[]) {
                             Ok(true) => *slot = None,
                             Ok(false) => {}
                             Err(e) => return fatal(&mut runs, failure(e)),
@@ -171,7 +181,7 @@ pub(super) fn serve_jobs(
             }
             let scope = job.req.scope.as_ref().map(|s| s.owner.clone());
             let beside = running.and_then(|r| r.gen_.as_ref());
-            match Run::start(shop, job, beside) {
+            match Run::start(shop, job, beside.as_slice()) {
                 Start::Run(r) => {
                     owner = scope;
                     let free = runs.iter().position(Option::is_none).unwrap();
@@ -188,17 +198,44 @@ pub(super) fn serve_jobs(
                     .swarm_pair
                     .zip(y.swarm_pair)
                     .is_some_and(|(a, b)| a.siblings(b));
+                let priority = siblings && override_long.is_none();
+                let (gx, gy) = (x.gen_.as_ref().unwrap(), y.gen_.as_ref().unwrap());
+                let [a, b] = duo.selection(gx, gy, priority);
+                let ids = [gx.seq(), gy.seq()];
+                let selected = if !a {
+                    &ids[1..]
+                } else if !b {
+                    &ids[..1]
+                } else {
+                    &ids[..]
+                };
+                let width =
+                    if (a && gx.phase() == Phase::Rounds) || (b && gy.phase() == Phase::Rounds) {
+                        selected.len()
+                    } else {
+                        0
+                    };
+                let start = std::time::Instant::now();
+                if a {
+                    x.selected(width, selected, Duration::ZERO);
+                }
+                if b {
+                    y.selected(width, selected, Duration::ZERO);
+                }
                 let paired = x.with(|gx, hx, _| {
                     y.with(|gy, hy, _| {
-                        duo.step_scheduled(
-                            shop.dec,
-                            shop.sess,
-                            (gx, hx),
-                            (gy, hy),
-                            siblings && override_long.is_none(),
-                        )
+                        duo.step_scheduled(shop.dec, shop.sess, (gx, hx), (gy, hy), priority)
                     })
                 });
+                if let Ok(both) = &paired {
+                    let elapsed = start.elapsed();
+                    if a {
+                        x.completed_step(elapsed, *both);
+                    }
+                    if b {
+                        y.completed_step(elapsed, *both);
+                    }
+                }
                 if siblings && matches!(paired, Ok(true)) {
                     x.sibling_rounds += 1;
                     y.sibling_rounds += 1;
@@ -206,7 +243,21 @@ pub(super) fn serve_jobs(
                 paired.map(|_| ())
             }
             (Some(x), None) | (None, Some(x)) => {
-                x.with(|g, h, cold| duo.step_one(shop.dec, cold.unwrap_or(&mut *shop.sess), g, h))
+                let waiting = matches!(next.as_ref(), Some(Command::Gen(_)));
+                let g = x.gen_.as_ref().unwrap();
+                let start = std::time::Instant::now();
+                x.selected(
+                    usize::from(g.phase() == Phase::Rounds),
+                    &[g.seq()],
+                    Duration::ZERO,
+                );
+                let result = x.with(|g, h, cold| {
+                    duo.step_pending(shop.dec, cold.unwrap_or(&mut *shop.sess), g, h, waiting)
+                });
+                if result.is_ok() {
+                    x.completed_step(start.elapsed(), false);
+                }
+                result
             }
             (None, None) => continue,
         };
@@ -226,7 +277,11 @@ pub(super) fn serve_jobs(
                 (&mut y[0], &x[0])
             };
             let other = rest.as_ref().and_then(|r| r.gen_.as_ref());
-            match mine.as_mut().unwrap().stage_done(shop, &mut duo, other) {
+            match mine
+                .as_mut()
+                .unwrap()
+                .stage_done(shop, &mut duo, other.as_slice())
+            {
                 Ok(true) => *mine = None,
                 Ok(false) => {}
                 Err(e) => return fatal(&mut runs, failure(e)),

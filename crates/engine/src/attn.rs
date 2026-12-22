@@ -271,7 +271,8 @@ pub struct AttnCache {
 }
 
 mod room;
-pub use room::{HOT_MIN, kv_hot, score_win, seq_room, seq_slots};
+pub(crate) use room::valid_layout;
+pub use room::{HOT_MIN, MAX_RESIDENT_SEQS, kv_hot, score_win, seq_room, seq_slots};
 mod scratch;
 pub use scratch::{AttnScratch, TKV_LAYER_BYTES};
 

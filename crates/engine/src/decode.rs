@@ -23,8 +23,8 @@ use std::collections::HashMap;
 
 mod prefill;
 pub use prefill::{
-    PF_MAX, PrefillFormat, PrefillPlan, pf_max, prefill_format, set_prefill_chunk,
-    set_prefill_format,
+    BATCH_MAX, PF_MAX, PrefillFormat, PrefillPlan, pf_batch, pf_max, prefill_format,
+    set_prefill_chunk, set_prefill_format,
 };
 
 mod cache;
@@ -49,6 +49,7 @@ pub mod qsa_trace;
 pub use debug::Snapshots;
 use debug::{SNAP_IQ, SNAP_IQ_BYTES, SNAP_MIX, SNAP_SEL, SNAP_SEL_BYTES};
 mod experts;
+mod replica;
 pub use experts::{ExpertIds, Heat};
 mod memory;
 mod mixer;
@@ -63,6 +64,12 @@ mod window35;
 pub use pair::DraftAsk;
 mod record35;
 mod shortlist;
+use shortlist::DraftRows;
+pub(crate) use shortlist::direct_draft;
+
+pub(crate) fn compact_prefill() -> bool {
+    cfg!(feature = "kv-sweep") && std::env::var("PF_XTX_COMPACT").as_deref() == Ok("1")
+}
 mod split;
 pub use split::STEP_SEQ_B;
 mod hs;
@@ -71,9 +78,11 @@ mod tier;
 pub mod trace;
 pub(crate) use hs::HSrc;
 mod vision;
+mod wide;
 mod win_ktrace;
 mod win_run;
 mod window;
+pub use wide::{MAX_VERIFY_COLS, wide_verify_bytes};
 
 pub const N_LAYER: usize = 40;
 mod layout;
@@ -125,12 +134,11 @@ struct Kernels {
     mtp_kv35: Kernel,
 }
 
-/// Draft-head shortlist (TODO 6.2): the LM-head rows of the tokens the drafter may propose, gathered
-/// into a short head. Slots `< n_static` are fixed; the rest is a ring of tokens added at run time
+/// Draft-head shortlist. Slots `< n_static` are fixed; the rest is a ring of tokens added at run time
 /// (prompt and produced tokens). The trunk still verifies with the full head.
 struct Shortlist {
-    /// Quantised rows, `cap` × the head's row bytes.
-    head: Buffer,
+    /// Either a packed copy of the rows or a kernel reading the original head via map.
+    head: DraftRows,
     /// u32[cap] slot → token id (host-mapped).
     map: Buffer,
     cap: u32,
@@ -189,9 +197,7 @@ pub struct Decoder<'g> {
     pub ctx: u32,
     /// K/V cache format: Q8_0 cells instead of F16.
     pub kv_q8: bool,
-    /// Cells per K/V plane on the card: `ctx`, or the ring of a tiered cache ([`Decoder::kv_hot`]).
     kv_hot: u32,
-    /// Tiered cache: the host block of every cache (as `caches`); empty otherwise.
     hosts: Vec<Buffer>,
     /// A second set of host blocks without a sequence (TODO T5, [`Decoder::park`]); mostly empty.
     host_spare: Vec<Buffer>,
@@ -217,6 +223,7 @@ pub struct Decoder<'g> {
     scratch: Arena,
     states: Arena,
     caches: Vec<Buffer>,
+    sweep: Option<prefill::sweep::Pool>,
     cmd: Option<Commands<'g>>,
     timed: bool,
     /// Timestamps only around the whole step ([`Decoder::set_span`]).
@@ -239,6 +246,7 @@ pub struct Decoder<'g> {
     /// Verify window: scratch with [`MAX_COLS`] copies of every per-token buffer, back to back.
     ws: Scratch,
     wscratch: Arena,
+    wide: Option<wide::Wide<'g>>,
     /// Per layer (GDN layers only): the inputs of the last window, for the lazy commit.
     gdn_stores: Vec<Option<GdnStore>>,
     ple_store: u64,
@@ -282,8 +290,11 @@ pub struct Decoder<'g> {
     slot_free: Vec<Buffer>,
     /// Chunked prefill ([`Decoder::prefill`]): kernels and scratch, allocated on first use.
     pf: Option<Box<prefill::Prefill>>,
+    replica: Option<Box<replica::Replica<'g>>>,
     /// (tokens, h_nextn buffer) of the last prefill chunk.
     pf_last: (u32, u64),
+    /// Checkpoints the next expert batch takes on its way ([`Decoder::checkpoint_ahead`]).
+    ahead: Vec<u32>,
     /// Host time of the step-buffer writes and shortlist syncs so far ([`Decoder::host_times`]).
     host: HostTimes,
     /// Expert-overlap telemetry ([`Decoder::set_expert_log`]); `None` = off.
@@ -343,16 +354,6 @@ pub struct HostTimes {
 }
 
 impl<'g> Decoder<'g> {
-    /// See [`HostTimes`].
-    pub fn host_times(&self) -> HostTimes {
-        self.host
-    }
-
-    /// The device's [`gpu::HostClock`] (all submissions, not only this decoder's).
-    pub fn gpu_clock(&self) -> gpu::HostClock {
-        self.gpu.clock()
-    }
-
     /// Trunk layers (40, or 64 on the `qwen35` dense path, TODO AR2).
     pub fn n_layer(&self) -> usize {
         self.n_layer
@@ -360,6 +361,7 @@ impl<'g> Decoder<'g> {
 
     pub fn destroy(mut self) {
         let g = self.gpu;
+        self.replica = None;
         self.cmd = None;
         self.cmd_quiet = None;
         self.cmd_mtp = None;
@@ -380,6 +382,9 @@ impl<'g> Decoder<'g> {
         if let Some(sc) = self.mtp35.take() {
             sc.destroy(g);
         }
+        if let Some(wide) = self.wide.take() {
+            wide.destroy(g);
+        }
         g.free(self.wscratch.buffer);
         for s in self.slots.drain(..) {
             g.free(s.buf);
@@ -388,7 +393,7 @@ impl<'g> Decoder<'g> {
             g.free(b);
         }
         if let Some(sl) = self.short.take() {
-            g.free(sl.head);
+            sl.head.destroy(g);
             g.free(sl.map);
         }
         if let Some(pf) = self.pf.take() {
@@ -396,8 +401,9 @@ impl<'g> Decoder<'g> {
         }
         g.free(self.scratch.buffer);
         g.free(self.states.buffer);
-        for b in self.caches {
-            g.free(b);
+        self.caches.into_iter().for_each(|b| g.free(b));
+        if let Some(pool) = self.sweep {
+            g.free(pool.buf);
         }
         for b in (self.hosts.into_iter())
             .chain(self.host_spare)

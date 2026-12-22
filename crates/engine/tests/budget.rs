@@ -215,9 +215,13 @@ fn host_ram_and_heap_are_independent() {
 #[test]
 fn decoder_geometry() {
     for ctx in [65536, 98304, 131072, 262144, 307200, 524288, 1048576] {
-        for q8 in [true, false] {
-            // the tiered ring shares the card bytes between seats: above 262144 the fork's
-            // large contexts are single-seat (as before the upstream merge)
+        // the tiered ring shares the card bytes between seats: above 262144 the fork's
+        // large contexts are single-seat and Q8-only (as before the upstream merge)
+        for &q8 in if ctx > 262144 {
+            &[true][..]
+        } else {
+            &[true, false][..]
+        } {
             let seats: &[usize] = if ctx > 262144 { &[1] } else { &[1, 2] };
             for &seqs in seats {
                 for chunk in [1024, 2048] {
@@ -240,7 +244,8 @@ fn decoder_geometry() {
                             assert_eq!(c.host_kv > 0, h < cells);
                             assert_eq!(
                                 c.prefill,
-                                engine::decode::Decoder::prefill_plan(cells, chunk).bytes()
+                                engine::decode::Decoder::prefill_plan_for_ring(cells, h, chunk)
+                                    .bytes()
                             );
                             assert_eq!(
                                 c.decoder + c.host_kv + engine::decode::STEP_BYTES,
@@ -260,7 +265,7 @@ fn decoder_geometry() {
             ..profile()
         },
         Runtime {
-            seqs: 3,
+            seqs: engine::attn::MAX_RESIDENT_SEQS + 1,
             ..profile()
         },
         Runtime {
@@ -359,8 +364,12 @@ fn optional_cache_shrinks_before_mandatory_load_is_refused() {
     s.raw[2] = heap(32);
     s.ram = none.system;
     let low = c.choose(&m, &s, None, &order).unwrap();
-    // Two slots fit into the RAM released by upload staging.
-    assert_eq!((low.cost.checkpoints, low.cost.park_target), (2 * slot, 0));
+    // Host PLE gathers overlap checkpoints during serving after staging is gone.
+    let available = 2 * weights::STAGING - c.gather_ram;
+    assert_eq!(
+        (low.cost.checkpoints, low.cost.park_target),
+        (available / slot * slot, 0)
+    );
     assert_eq!(low.system, none.system);
     s.ram -= 1;
     assert!(
@@ -430,5 +439,325 @@ fn ordinary_device_reserve_matches_planned_two_seat_load() {
         assert_eq!(base - cost.device_reserve(true).unwrap(), 192 << 20);
         cost.reserve = u64::MAX;
         assert!(cost.device_reserve(false).is_err());
+    }
+}
+
+fn tier(ctx: u32) -> Runtime {
+    Runtime {
+        ctx,
+        hot: engine::attn::kv_hot(ctx, true),
+        ..profile()
+    }
+}
+
+#[test]
+fn tiered_q8_plans_count_separate_planes_and_last_addresses() {
+    use engine::attn::{AttnCache, HOT_MIN};
+    for (ctx, host_mib, pooled_mib) in [
+        (262144, 2992, 176),
+        (393216, 4488, 264),
+        (524288, 5984, 352),
+        (786432, 8976, 528),
+        (1048576, 11968, 704),
+    ] {
+        let r = tier(ctx);
+        assert!(r.hot >= HOT_MIN && r.hot.is_multiple_of(1024) && r.hot < ctx);
+        if ctx == 262144
+            && ["KV_HOT", "KV_SLOTS"]
+                .iter()
+                .all(|k| std::env::var_os(k).is_none())
+        {
+            assert_eq!(r.hot, 106496);
+            assert_eq!(engine::decode::seq_room(ctx, true, 2), (ctx, 41984));
+        }
+        let cost = r.cost().unwrap();
+        assert_eq!(cost.host_kv, host_mib << 20);
+        assert_eq!(cost.pooled_keys, pooled_mib << 20);
+        assert_eq!(cost.kv, cost.ring_planes + cost.pooled_keys + 11 * 2048);
+        assert_eq!(cost.host_kv, 11 * AttnCache::host_bytes(ctx, true));
+        assert!(AttnCache::host_bytes(ctx, true) <= gpu::ARENA_MAX);
+        assert!(cost.prefill <= gpu::ARENA_MAX);
+        // A separate Vulkan allocation per cache. The address crosses 2^31
+        // and 2^32 even though its relative cell offset remains in range.
+        for boundary in [1u64 << 31, 1u64 << 32] {
+            let a = AttnCache {
+                host: boundary - 256,
+                hot: r.hot,
+                ..AttnCache::plain(ctx, boundary - 256, true)
+            };
+            let last = u64::from(ctx - 1) * AttnCache::cell_bytes(true) + 543;
+            assert_eq!(a.hk() + last, a.hv() - 1);
+            assert_eq!(a.hv() + last, a.host + AttnCache::host_bytes(ctx, true) - 1);
+            assert_eq!(
+                a.ring() + 2048,
+                a.base + AttnCache::bytes_hot(ctx, true, r.hot)
+            );
+        }
+        for hot in [HOT_MIN, ctx - 1024] {
+            let c = Runtime { hot, ..r }.cost().unwrap();
+            assert_eq!(c.host_kv, cost.host_kv);
+            assert_eq!(c.ring_planes, 11968 * u64::from(hot));
+        }
+    }
+}
+
+#[test]
+fn reject_unsupported_or_overflowing_geometry_without_allocation() {
+    for ctx in [
+        0,
+        131073,
+        196608,
+        262145,
+        327680,
+        393215,
+        393217,
+        458752,
+        524287,
+        524289,
+        655360,
+        786431,
+        786433,
+        917504,
+        1048575,
+        1048577,
+        u32::MAX,
+    ] {
+        assert_eq!(engine::decode::seq_room(ctx, true, 1), (0, 0));
+        assert!(engine::decode::text_buffers(ctx, 4096, true, 1).is_err());
+        assert!(
+            Runtime {
+                ctx,
+                hot: 4096,
+                ..profile()
+            }
+            .cost()
+            .is_err(),
+            "{ctx}"
+        );
+    }
+    for ctx in [393216, 524288, 786432, 1048576] {
+        let r = tier(ctx);
+        for bad in [
+            Runtime { q8: false, ..r },
+            Runtime { seqs: 2, ..r },
+            Runtime { hot: ctx, ..r },
+            Runtime {
+                hot: ctx + 1024,
+                ..r
+            },
+            Runtime { hot: 4095, ..r },
+            Runtime { hot: 4097, ..r },
+        ] {
+            assert!(bad.cost().is_err(), "{bad:?}");
+            assert!(engine::decode::text_buffers(bad.ctx, bad.hot, bad.q8, bad.seqs).is_err());
+        }
+        for seats in [0, 2, 3, usize::MAX] {
+            assert_eq!(engine::decode::seq_room(ctx, true, seats), (0, 0));
+            assert!(engine::decode::text_buffers(ctx, 4096, true, seats).is_err());
+        }
+        assert!(engine::decode::text_buffers(ctx, 4096, true, 1).is_ok());
+    }
+    assert_eq!(
+        engine::attn::seq_room(262144, true, usize::MAX, u64::MAX),
+        (0, 0)
+    );
+    if std::env::var_os("KV_HOT").is_none() {
+        assert_eq!(engine::attn::seq_room(262144, true, 2, u64::MAX), (0, 0));
+    }
+    assert_eq!(engine::attn::kv_hot(u32::MAX, true), 0);
+}
+
+#[test]
+fn deep_plans_check_all_heaps_before_upload() {
+    let Some(m) = model() else { return };
+    let order = SpillOrder::default();
+    for ctx in [262144, 393216, 524288, 786432, 1048576] {
+        let r = tier(ctx);
+        let c = Runtime {
+            cache_limit: Some(r.cost().unwrap().host_kv),
+            ..r
+        }
+        .cost()
+        .unwrap();
+        for shared in [true, false] {
+            let s = snapshot(shared);
+            let a = c.choose(&m, &s, Some(0), &order).unwrap();
+            assert_eq!(a.need[2], c.host_kv + c.host_keep);
+            assert_eq!(a.system, c.host_kv + c.host_keep + c.ple + c.gather_ram);
+            for i in 0..3 {
+                if a.need[i] == 0 {
+                    continue;
+                }
+                let mut short = s;
+                short.raw[i].budget = a.need[i] - 1;
+                if shared {
+                    short.raw[1] = short.raw[0]
+                }
+                assert!(a.check(&short).unwrap_err().contains("short 1 bytes"));
+                short.raw[i].budget += 1;
+                if shared {
+                    short.raw[1] = short.raw[0]
+                }
+                a.check(&short).unwrap();
+            }
+            let mut short = s;
+            short.ram = a.system - 1;
+            assert!(
+                c.choose(&m, &short, Some(0), &order)
+                    .unwrap_err()
+                    .contains("system RAM")
+            );
+            short = s;
+            short.cap = Some(a.need[0] - 1);
+            assert!(
+                c.choose(&m, &short, Some(0), &order)
+                    .unwrap_err()
+                    .contains("device")
+            );
+            assert!(
+                Runtime { ple: u64::MAX, ..r }
+                    .cost()
+                    .unwrap()
+                    .choose(&m, &s, Some(0), &order)
+                    .is_err()
+            );
+        }
+    }
+}
+
+#[test]
+fn routed_batch_replaces_scratch_and_reserves_each_heap_once() {
+    use engine::decode::Decoder;
+    let r = Runtime {
+        chunk: 2048,
+        ..tier(262144)
+    };
+    for bad in [0, 1024, 3072, 6144, 8193, u32::MAX] {
+        assert!(r.cost_with_batch(bad).is_err());
+    }
+    for batch in [4096u32, 8192] {
+        let minimum = (batch + 6208).next_multiple_of(1024);
+        assert!(
+            Runtime {
+                hot: minimum - 1024,
+                ..r
+            }
+            .cost_with_batch(batch)
+            .is_err()
+        );
+        let c = Runtime { hot: minimum, ..r }
+            .cost_with_batch(batch)
+            .unwrap();
+        assert_eq!(c.gather_ram, u64::from(batch) * 2 * 2048 * 4);
+        assert_eq!(
+            c.prefill,
+            Decoder::prefill_batch_plan(r.ctx, r.chunk, batch).bytes()
+        );
+        assert_eq!(
+            c.bar,
+            engine::decode::STEP_BYTES
+                + Decoder::prefill_bar_bytes(batch).next_multiple_of(gpu::ALIGN)
+        );
+    }
+    let Some(m) = model() else { return };
+    let order = SpillOrder::default();
+    for shared in [true, false] {
+        let s = snapshot(shared);
+        for batch in [2048, 4096, 8192] {
+            let c = r.cost_with_batch(batch).unwrap();
+            let a = c.choose(&m, &s, Some(0), &order).unwrap();
+            let bar = a.plan.bytes(Heap::Bar) + c.bar;
+            assert_eq!(
+                a.need[0],
+                a.plan.bytes(Heap::Device)
+                    + if shared { bar } else { 0 }
+                    + (c.decoder + c.prefill + gpu::DEVICE_KEEP).max(c.reserve)
+                    + engine::budget::DRIVER_SLACK
+            );
+            assert_eq!(a.need[1], if shared { 0 } else { bar });
+        }
+    }
+}
+
+#[test]
+fn resident_rotation_charges_private_state_and_shared_scratch() {
+    use engine::{attn::MAX_RESIDENT_SEQS, decode};
+    let model = model();
+    for seqs in 3..=MAX_RESIDENT_SEQS {
+        for ctx in [32768, 65536] {
+            let hot = [16384, 12288, 10240][seqs - 3];
+            let r = Runtime {
+                ctx,
+                hot,
+                seqs,
+                ..profile()
+            };
+            let c = r.cost().unwrap();
+            let kv = 11 * 2 * u64::from(ctx) * 544 * seqs as u64;
+            assert_eq!(c.host_kv, kv);
+            assert_eq!(c.checkpoints, decode::checkpoint_capacity(seqs));
+            assert_eq!(c.ring_planes, 11 * 2 * u64::from(hot) * 544 * seqs as u64);
+            let one = Runtime { seqs: 1, ..r }.cost().unwrap();
+            assert!(c.decoder > one.decoder);
+            assert_eq!(c.bar, one.bar);
+            assert_eq!(c.prefill, one.prefill);
+            let full = Runtime { hot: ctx, ..r }.cost().unwrap();
+            assert_eq!(full.host_kv, 0);
+            assert!(full.decoder > c.decoder);
+            assert_eq!(decode::seq_room(ctx, true, seqs), (ctx, ctx));
+            let exact = Runtime {
+                cache_limit: Some(kv),
+                ..r
+            }
+            .cost()
+            .unwrap();
+            assert_eq!((exact.checkpoints, exact.park_target), (0, 0));
+            for bad in [
+                Runtime {
+                    cache_limit: Some(kv - 1),
+                    ..r
+                },
+                Runtime {
+                    vision: Some((0, 0, 0)),
+                    ..r
+                },
+                Runtime { hot: 4097, ..r },
+                Runtime { hot: 2048, ..r },
+                Runtime { ctx: 131072, ..r },
+                Runtime { q8: false, ..r },
+                Runtime { seqs: 0, ..r },
+                Runtime {
+                    seqs: usize::MAX,
+                    ..r
+                },
+            ] {
+                assert!(bad.cost().is_err());
+            }
+            if let Some(m) = &model {
+                for shared in [true, false] {
+                    let mut s = snapshot(shared);
+                    s.raw[0] = heap(32);
+                    if shared {
+                        s.raw[1] = s.raw[0];
+                    }
+                    let a = c.choose(m, &s, Some(0), &SpillOrder::default()).unwrap();
+                    for i in [0, 2] {
+                        let mut tight = s;
+                        tight.raw[i].budget = a.need[i];
+                        if shared {
+                            tight.raw[1] = tight.raw[0];
+                        }
+                        assert!(a.check(&tight).is_ok());
+                        tight.raw[i].budget -= 1;
+                        if shared {
+                            tight.raw[1] = tight.raw[0];
+                        }
+                        assert!(a.check(&tight).is_err());
+                    }
+                    s.indices[2] = s.indices[1];
+                    assert!(a.check(&s).is_err());
+                }
+            }
+        }
     }
 }

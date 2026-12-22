@@ -9,12 +9,24 @@ trust domains.
 
 ## API
 
+See [Chat Completions and Messages](api-compatibility.md) for supported
+content, tool errors, stop reasons, request IDs, `crimson_options` and
+[captured responses](api-compatibility.md#captured-examples).
+The [compatibility suite](../tools/api_compat/README.md) lists pinned clients
+and the checks to run before release.
+
 The model reasons before it answers: the reasoning comes in `reasoning_content` and counts against
 `max_tokens`, so a small limit can end the reply before any `content` (`finish_reason: "length"`).
 `"chat_template_kwargs": {"enable_thinking": false}` in the request skips the reasoning, and
 `"reasoning_effort"` sets the level. The server accepts `low`, `medium`, `high` and
 `xhigh`. It maps `medium` to the template's `high` level for top-level requests,
 `chat_template_kwargs.reasoning_effort` and `reasoning.effort`.
+
+Chat completions report `usage.completion_tokens_details.reasoning_tokens` as part of
+`usage.completion_tokens`. For streams, set `stream_options.include_usage` to `true`.
+The count includes newly generated reasoning up to the closing tag, an enabled tool call,
+or the generation limit. It excludes delimiters, the forced budget close and any reasoning
+already in the prompt. With thinking off or no known closing token, the count is zero.
 
 ### Native Qwen4 tokenization
 
@@ -57,8 +69,13 @@ An unknown function, a forced call without tools or a forced call combined with
 `continue_final_message` returns HTTP 400. Once a tool call starts, its arguments are
 outside the thinking budget.
 
-`"response_format": {"type": "json_object"}` (or `json_schema`) does not constrain the model, but the
-answer is cut down to the JSON itself, streamed or not: no code fence, nothing after it.
+Chat `response_format` with `json_object` or non-strict `json_schema` is best-effort
+extraction. It strips an opening Markdown fence and can remove text after an
+initial object or array. A stream uses bracket tracking. Either transport can
+return invalid JSON, a truncated value, an array, leading prose or a value with
+the wrong types. Parse and validate the result before using it. Strict response
+schemas, Messages structured output formats and strict tool definitions return
+HTTP 400 before inference. The sampler does not enforce a grammar.
 
 Endpoints: `/v1/chat/completions` (streaming and tool calls), `/v1/models`, `/tokenize`,
 `/apply-template`, `/metrics`, `/slots`, and Anthropic's `/v1/messages` (with `count_tokens`), which
@@ -85,10 +102,56 @@ reused from the prefix, so the percentage is `100 * processed / total`.
 `time_ms` measures elapsed prompt processing time, excluding queue and model
 load time. The final update reaches `total` before any generated text.
 
-You can also poll `GET /slots` without enabling stream updates. The slot reports
-`n_prompt_tokens`, `n_prompt_tokens_processed` and `n_prompt_tokens_cache`.
-When two jobs share the GPU, the slot favors a job still processing its prompt.
-The counters are zero when no prompt is active.
+### Execution slots
+
+`GET /slots` returns one object per configured execution slot, in order from
+`id` 0 through `capacity - 1`. The array keeps its length when the model is
+loading or unloaded. Check `GET /health` for readiness. Read these server-wide
+counts **once** from any entry in a response.
+
+| Field | Meaning |
+| --- | --- |
+| `capacity` | Configured number of resident sequences (`--seqs`). |
+| `active` | Slots assigned to requests, including prefill and decode. |
+| `queued` | Accepted generations waiting for a slot. All requests can be waiting during load. |
+| `pending` | `active + queued`, also reported by `/health`. |
+| `decode_width` | Number of slots selected for the current decode step, from zero to two. Read once per response. |
+
+For example, with five accepted requests and two occupied slots, **both**
+entries report `capacity=2`, `active=2`, `queued=3` and `pending=5`.
+With five occupied slots and two waiting jobs, all five entries report
+`capacity=5`, `active=5`, `queued=2` and `pending=7`. A slot stays active
+between turns. Its `is_decoding` flag is true only during a selected decode
+step. Polling can miss a step. Use `timings.pair_rounds` to count shared
+rounds after the request finishes.
+
+Finished requests, parked conversations, status queries and rejected requests
+do not count. A disconnect releases its place when the worker handles it.
+
+Each slot reports its own `is_processing`, context size `n_ctx`, request
+`id_task`, prompt counts (`n_prompt_tokens`, `n_prompt_tokens_processed`
+and `n_prompt_tokens_cache`) and committed output count
+`next_token[0].n_decoded`. Processed tokens include the reused prefix.
+These values need no streaming flags. Free slots have zero request IDs and
+token counts. Track `id_task` when polling because a later request can reuse
+the same slot. A slot identifies an execution place, independent of client identity.
+
+### Streaming Messages usage
+
+In a streamed `POST /v1/messages` response, `message_start.message.usage`
+gives a provisional count of the full rendered prompt. The worker reports
+actual prefix reuse in the final `message_delta.usage` before `message_stop`.
+
+| Event for a 10,000-token prompt | `input_tokens` | `cache_read_input_tokens` |
+| --- | ---: | ---: |
+| `message_start` | 10,000 | 0 |
+| Final `message_delta` after reusing 8,000 tokens | 2,000 | 8,000 |
+
+Replace the initial counts with the final values for that stream. Never add
+the two events. The final fields count newly processed input, reused input
+and generated output (`output_tokens`), respectively matching `prompt_n`,
+`cache_n` and `predicted_n` in the worker timings. Treat usage as incomplete
+if a stream ends with an error, disconnects or lacks final counts.
 
 ### Server lifecycle
 
@@ -145,7 +208,8 @@ the Vulkan loader and device selection before listening. `--print-config` skips 
 The default is one generation at a time. Experimental `--seqs 2` lets two cached text
 requests run together. Image requests and requests with `"cache_prompt": false` run
 alone. See [sizing the multi-agent cache](#sizing-the-multi-agent-cache) before
-enabling the second slot.
+enabling the second slot. For more text clients, see
+[rotating resident sequences](#rotating-resident-sequences).
 
 The server admits eight concurrent POST requests including queued jobs
 and open chat streams. Unload has one separate slot. A full queue returns HTTP 503
@@ -182,7 +246,12 @@ GGUF targets, including renamed weights, are rejected.
 
 After [selecting a model](setup.md#model-selection), the server applies the measured
 profile for its verified GGUF layout. Both Qwen4-35B-A3B `UD-IQ4_XS` revisions use
-131,072 tokens, Q8 K/V, F16 prefill, two MTP drafts and a 40,960-token shortlist.
+131,072 tokens, Q8 K/V, F16 prefill and a 40,960-token shortlist.
+An eligible RX 7900 XTX solo text load automatically uses twelve-column verification,
+up to three MTP drafts, a draft bridge and longer source matches. The fallback uses
+four columns and two drafts. Explicit speculation flags or environment settings retain
+manual control. See [solo decoding and file edits](solo-edits.md) for the selection rules,
+the pre-load report and the effective settings after load.
 Vision stays opt-in with `--mmproj`.
 
 Each flag overrides one setting. For example, `--ctx 65536` selects F16 K/V and F16
@@ -203,6 +272,9 @@ Explicit `--call-margins` needs three finite values, active drafting and automat
 Conflicting on/off switches and duplicate flags are errors.
 The automatic prefill chunk size stays null until the server can check available VRAM.
 A running server reports its profile and settings under `meta.engine` in `GET /v1/models`.
+After load, `prefill_batch_tokens` gives the effective upper limit for routed experts.
+The `xtx_prefill` field identifies the V7 path in the placement plan and on the loaded server.
+A batch width equal to `prefill_chunk_tokens` means one chunk per call. See the [batch checks](../bench/PROTOCOL.md#expert-batches).
 
 For thinking mode, valid GGUF `general.sampling.temp`, `top_p` and `top_k` hints override
 the model card defaults. Plain answers and forced tool calls keep their own presets.
@@ -222,9 +294,12 @@ most often needed:
 | `--hash-weights` | Read the effective weights at startup to report SHA-256 values for benchmarks. Off by default. |
 | `--print-config` | preview the selected model and settings without loading the GPU |
 | `--ctx 65536 \| 98304 \| 131072 \| 262144` | context size (default 131072). `16384` and `32768` also leave more VRAM to the desktop. |
+| `--experimental-context` | Allow 393,216, 524,288, 786,432 or 1,048,576 positions with Q8, one sequence and a successful memory check. See [capacity and retrieval](context-compression-report.md) and the [guarded XTX launcher](xtx-context-checks.md). |
+| `--confirm-context N` | Required to serve 786,432 or 1,048,576 positions in this experimental build. Supply the exact `--ctx` value without separators. Planning with `--print-plan` needs no confirmation. |
 | `--kv q8 \| f16` | Defaults to F16 through 65,536 tokens and Q8 above that, before dividing the context between sequences. Pin the same format for comparisons. |
-| `--kv-hot N` | With `--ctx 262144`, set the number of GPU ring positions **per sequence**. Accepts multiples of 1,024 from 4,096 to 261,120. Leave unset for the shared VRAM budget. |
-| `--seqs 1 \| 2` | resident conversations (default 1). Experimental two-slot mode can run two text generations together. At 262144 each keeps the full context. Smaller contexts are split in half. |
+| `--kv-hot N` | With a tiered context of 262,144 or more or with `--experimental-seqs`, set the GPU ring positions **per sequence**. Accepts multiples of 1,024 from 4,096 to context minus 1,024. Omit for automatic placement. |
+| `--seqs N` | Number of resident conversations (default 1). With 2, both keep the full 262144 context. Smaller contexts are split in half. Values 3 through 5 require `--experimental-seqs`. |
+| `--experimental-seqs` | Rotate three to five cached text requests on the RX 7900 XTX. Requires `--kv q8` and `--ctx 32768` or `--ctx 65536` **per sequence**. |
 | `--host ADDR`, `--port N` | where to listen (127.0.0.1, 8090) |
 | `--device INDEX\|NAME`, `--list-devices` | which card to open, if the default (the RDNA3 card with the most VRAM) is not the right one |
 | `--host-expert-layers N` | experimental host placement for routed expert weights, 0 to 40 (default 0) |
@@ -234,7 +309,7 @@ most often needed:
 | `--vram-cap-mib MIB` | Test ceiling per local physical heap. Overrides `MAD_ENGINE_VRAM_CAP_MIB` (1–262144 MiB). Does not limit other applications. |
 | `--print-plan` | Print admission JSON and exit before upload. Uses Vulkan unless a heap snapshot is provided. |
 | `--heap-snapshot FILE` | Inject raw heap data offline with `--print-plan` only. |
-| `--spec 0…3` | speculation depth with the model's own MTP block (default 2) |
+| `--spec 0…3` | Pin MTP depth. Omit for automatic selection. Use 2 for the previous default or 0 to disable speculation. |
 | `--shortlist N` | Static draft tokens, including control tokens (default 40,960). Use 0 for the full vocabulary or at least 4,096. The server rounds available unique IDs down to whole groups of 4,096 and reports the effective count in `/v1/models` under `meta.engine.shortlist`. The 8,192 recent-token slots are separate. With `--spec 0` the count is zero. |
 | `--preload` | load the model into VRAM at start instead of with the first chat request |
 | `--park N` | keep up to N conversations in host memory alongside the resident conversations (0–64, default 3). Set to 0 to disable parking. |
@@ -249,6 +324,8 @@ most often needed:
 | `--temp`, `--top-p`, `--top-k`, `--presence-penalty` | override the profile for requests that leave the field out |
 | `--prefill f16\|dense\|split` | If unset, use `PF_F16` when provided, otherwise `f16` with either cache format. |
 | `PF_MAX_TOK` (environment) | override the automatic prefill chunk size with a multiple of 64 from 64 to 2,048 in the standard build |
+| `PF_XTX_PREFILL` (environment) | V7 defaults to on for the RX 7900 XTX with 2,048-token F16 chunks and an admitted 8,192-token batch. `0` disables the kernels and restores the one-chunk default. An explicit batch setting takes precedence over that default. `1` still respects device, format, ring, tuning and memory checks. |
+| `PF_BATCH_TOK` (environment) | Compatible RX 7900 XTX loads default to `auto` with 2,048-token F16 chunks. The planner tries 8,192, then 4,096 and finally one chunk. `0` keeps one chunk. `4096` and `8192` set explicit limits. Cancellation takes effect at the next batch boundary. |
 | `--mmproj FILE` | Enables `image_url` parts with base64 data URIs. The server keeps as many projector weights as fit on the card while leaving `--vision-reserve` MiB (default 256) free. It streams the rest from host memory. |
 | `--image-min-tokens N`, `--image-max-tokens N` | Per-image resize targets from 8 to 4,096. Both default to 1,024. The default llama.cpp rounding can cross either target. |
 | `--image-strict-max` | Enforce the upper target on each image. Off by default. See [image token counts](#image-token-counts). |
@@ -314,6 +391,55 @@ While unloaded, `/v1/models` reports
 `prefill_chunk_tokens` and `prefill_scratch_bytes` as `null` for automatic selection.
 After loading, check both fields under `data[0].meta.engine`. To reproduce the
 older 1,024-token runs, use `PF_MAX_TOK=1024 target/release/mad-engine server`.
+
+### Rotating resident sequences
+
+On a Radeon RX 7900 XTX, first check whether three independent text
+conversations fit. Use the same model and device for both commands.
+
+```sh
+target/release/crimson server --device '7900 XTX' --experimental-seqs --seqs 3 \
+    --ctx 32768 --kv q8 --kv-hot 16384 --print-plan
+```
+
+Read `fits`, `short_bytes`, `need` and the available budgets in `snapshot`.
+Only start a fitting plan. Remove `--print-plan` to serve it on loopback.
+The worker checks the available memory again at load and after unload.
+Changes in desktop VRAM use can affect the decision.
+
+Each request keeps its sequence until completion or cancellation. A single
+ready request decodes alone. The worker takes up to two ready requests in
+FIFO order for one verify window and returns unfinished requests to the
+back of the queue. With five continuously ready requests the order can be
+AB, CD, EA, BC, DE. A pending prefill gets one bounded step after at most
+four decode selections, or sooner if no request can decode. A turn change
+keeps the active histories in their own slots. A later request can reuse a
+free slot's prefix. Parking applies when replacing inactive histories.
+
+| `--seqs` | Example `--kv-hot` | Total positions at 32K per slot | Total positions at 64K per slot |
+| --- | --- | --- | --- |
+| 3 | 16384 | 98,304 | 196,608 |
+| 4 | 12288 | 131,072 | 262,144 |
+| 5 | 10240 | 163,840 | 327,680 |
+
+The examples are starting points for planning. Omit `--kv-hot` to request
+full device KV, which may exceed the available VRAM. A ring keeps recent
+positions on the GPU and allocates full Q8 planes in host memory. At five
+slots these planes alone take 1,870 MiB for 32K or 3,740 MiB for 64K.
+Also allow for checkpoints, parking, weights and scratch space. Use the
+flag for rotation and leave the `KV_HOT` environment override unset.
+
+Check `seqs`, `seq_ctx`, `total_ctx`, `kv_hot`, `max_decode_width` and
+`experimental_seqs` in `--print-config` or `/v1/models` under
+`data[0].meta.engine`. A request must fit its prompt and requested output
+in `seq_ctx`. An excessive output limit returns HTTP 400. The server still
+admits up to eight HTTP requests, including waiting jobs and open streams.
+
+Keep prompt caching enabled. Image inputs, private uncached requests,
+host expert offload, swarm routing, side jobs and explicit native checkpoint
+controls are unsupported here. Use the existing one- or two-slot modes for
+their respective workloads. For synthetic isolation and admission checks,
+see [the rotation tests](../tools/multiagent/README.md#resident-rotation).
 
 ### Sizing the multi-agent cache
 

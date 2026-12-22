@@ -22,7 +22,7 @@ impl<'g> Decoder<'g> {
             wt,
             x16: a.mixed16,
             x16_lo: a.mixed16_lo,
-            x32: pf.ple_emb.addr,
+            x32: a.ple,
             xs: 2048,
             c,
             cs: rows,
@@ -50,8 +50,8 @@ impl<'g> Decoder<'g> {
         r.copy(
             sc,
             self.ple_win - sc.addr,
-            &pf.buf,
-            s.xs - pf.buf.addr,
+            self.family_owner(pf),
+            s.xs - self.family_owner(pf).addr,
             WIN_BYTES,
         );
         r.barrier();
@@ -87,8 +87,8 @@ impl<'g> Decoder<'g> {
         );
         // history = the last 9 conv inputs of [history | real tokens of the chunk]
         r.copy(
-            &pf.buf,
-            s.xs + nr as u64 * 8192 * 4 - pf.buf.addr,
+            self.family_owner(pf),
+            s.xs + nr as u64 * 8192 * 4 - self.family_owner(pf).addr,
             sc,
             self.ple_win - sc.addr,
             WIN_BYTES,

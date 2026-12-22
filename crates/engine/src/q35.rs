@@ -311,6 +311,8 @@ impl crate::moe::MoeW {
             sh_down: z,
             down_lora: None,
             sh_lora: None,
+            down_host: false,
+            gu_host: false,
         }
     }
 }

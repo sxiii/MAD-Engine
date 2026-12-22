@@ -1,18 +1,20 @@
 //! The chat completions endpoint. The SSE stream lives in [`sse`].
 
-mod sse;
-
 use super::*;
 
 mod sink;
+mod sse;
 use sink::{CancelOnDrop, ChatSink, Msg};
 
+/// The dashboard's chat half ([`crate::web::chat`]) calls this directly; its listener does not
+/// run `diagnostics::identify`, so it stamps its own request id.
 pub(crate) async fn chat(
     State(app): State<Arc<App>>,
     Extension(slot): Extension<Admission>,
     body: Bytes,
 ) -> Response {
-    respond(app, slot, body, false).await
+    let id = RequestId(format!("req-{}-web", app.instance_id));
+    respond(app, slot, body, false, id).await
 }
 
 pub(super) async fn respond(
@@ -20,8 +22,9 @@ pub(super) async fn respond(
     slot: Admission,
     body: Bytes,
     anthropic: bool,
+    request_id: RequestId,
 ) -> Response {
-    match chat_inner(app, slot, body, anthropic).await {
+    match chat_inner(app, slot, body, anthropic, request_id).await {
         Ok(r) => r,
         Err(e) => e.into_response(),
     }
@@ -32,6 +35,7 @@ async fn chat_inner(
     slot: Admission,
     body: Bytes,
     anthropic: bool,
+    request_id: RequestId,
 ) -> Result<Response, ApiError> {
     drop(app.awake()?);
     let req = parse(&body)?;
@@ -64,7 +68,9 @@ async fn chat_inner(
         spans,
         ..
     } = prep;
+    app.check_resident(&req, cache_prompt && images.is_empty())?;
     let prompt_len = ids.len();
+    let diagnostic = Diagnostics::new(request_id.clone(), &req, app.ctx, prompt_len, &par)?;
     let swarm = swarm::advice(&app, &req, prompt_len, cache_prompt && images.is_empty())?;
     let scope = req["metadata"]["session_id"]
         .as_str()
@@ -97,13 +103,18 @@ async fn chat_inner(
     if let Some(s) = spans.filter(|_| side.is_none()) {
         s.commit();
     }
-    // a streaming answer shows a tool call while it is written (a long `write_file`)
+    let think_budget = par.think_budget.filter(|_| thinking);
+    let think_end = app.tok.token_id("</think>");
+    // The parser and the budget recognize a tool opener only when tools are enabled.
     let tool_id = tools.as_ref().and_then(|_| app.tok.token_id("<tool_call>"));
     // Greedy tool calls must be independent of which conversation ran last.
     // Private text replies inherit tool definitions but must start at their leased fork.
     let match_prefill =
         side.is_none() && tools.is_some() && images.is_empty() && par.sampling.temp <= 0.0;
-    let mut text = TextStream::new(thinking, par.stops, tools).incremental(par.stream);
+    let single = req["parallel_tool_calls"] == false || req["tool_choice"].is_object();
+    let mut text = TextStream::new(thinking, par.stops, tools)
+        .incremental(par.stream)
+        .for_http(single);
     if continues {
         text = text.continued();
     }
@@ -122,7 +133,7 @@ async fn chat_inner(
     {
         let _admission = app.awake()?;
         let task = app.metrics.requests.fetch_add(1, Ordering::Relaxed) + 1;
-        app.metrics.pending.fetch_add(1, Ordering::Relaxed);
+        app.slots.queue(task);
         let job = Job {
             req: GenRequest {
                 scope: scope.map(|owner| {
@@ -132,6 +143,11 @@ async fn chat_inner(
                         tool_start: side.and(tool_id),
                     })
                 }),
+                checkpoint_read_only: req["checkpoint_read_only"] == true,
+                checkpoint_interval: req["checkpoint_interval"]
+                    .as_u64()
+                    .unwrap_or_default()
+                    .min(u32::MAX as u64) as u32,
                 checkpoint: app.config.get("native_checkpoint").is_some()
                     && req["native_checkpoint"] == true,
                 swarm_pair: swarm::pair(&req["swarm_pair"]).map(Box::new),
@@ -144,32 +160,24 @@ async fn chat_inner(
                 max_tokens: par.max_tokens,
                 sampling: par.sampling,
                 seed: par.seed,
-                think_budget: par.think_budget.filter(|_| thinking).map(|n| {
-                    let end = "</think>";
-                    // a model without the token cannot close the block: no budget
-                    let end_id = app.tok.token_id(end).unwrap_or(u32::MAX);
-                    crate::budget::Budget {
-                        n,
-                        end_id,
-                        tool_id,
-                        forced: app.tok.encode(&format!("\n{end}\n\n"), true),
-                    }
+                think_budget: think_budget.map(|n| crate::budget::Budget {
+                    n,
+                    end_id: think_end.unwrap_or(u32::MAX),
+                    tool_id,
+                    forced: app.tok.encode("\n</think>\n\n", true),
                 }),
             },
             sink: Box::new(ChatSink {
                 app: app.clone(),
                 task,
-                return_progress: par.stream && req["return_progress"] == true,
+                return_progress: par.stream
+                    && (diagnostic.progress || req["return_progress"] == true),
                 text,
                 tx,
                 _slot: slot.clone(),
                 finished: false,
-                diagnostic: sink::diagnostic(
-                    &app,
-                    &id,
-                    par.think_budget.filter(|_| thinking),
-                    anthropic,
-                ),
+                reasoning_limit: think_end.map_or(0, |_| think_budget.unwrap_or(par.max_tokens)),
+                diagnostic: sink::diagnostic(&app, &request_id.0, think_budget, anthropic),
             }),
             cancel,
             queued: std::time::Instant::now(),
@@ -204,7 +212,7 @@ async fn chat_inner(
         let (mut reasoning, mut content) = (String::new(), String::new());
         let mut calls_out = Vec::new();
         let mut msg = first;
-        let (stats, stopped, calls) = loop {
+        let (stats, reasoning_tokens, stop, reason) = loop {
             match msg {
                 Msg::Progress(_) => unreachable!("progress is streaming only"),
                 Msg::Delta(d) => {
@@ -214,9 +222,10 @@ async fn chat_inner(
                 }
                 Msg::Done {
                     stats,
-                    stopped,
-                    calls,
-                } => break (stats, stopped, calls),
+                    reasoning_tokens,
+                    stop,
+                    reason,
+                } => break (stats, reasoning_tokens, stop, reason),
                 Msg::Failed(f) => return Err(f.into()),
             }
             msg = rx.recv().await.ok_or_else(gone)?;
@@ -235,31 +244,70 @@ async fn chat_inner(
             }
             message["tool_calls"] = tool_calls_json(&id, &calls_out);
         }
-        return Ok(Json(json!({
+        let mut response = json!({
             "id": id,
             "object": "chat.completion",
             "created": created,
             "model": app.model_id,
-            "choices": [{"index": 0, "message": message, "finish_reason": finish_reason(&stats, stopped, calls)}],
-            "usage": usage(&stats, image_tokens),
+            "choices": [{"index": 0, "message": message, "finish_reason": reason}],
+            "usage": usage(&stats, image_tokens, reasoning_tokens),
             "timings": timings(&stats),
-        }))
-        .into_response());
+        });
+        diagnostic.attach(&mut response, &stats, image_tokens, reasoning_tokens);
+        if anthropic && reason == "stop" {
+            response["stop_sequence"] = json!(stop);
+        }
+        return Ok(Json(response).into_response());
     }
 
-    Ok(sse::response(sse::StreamOut {
+    let st = ResponseStream {
         rx,
         first,
+        started: false,
+        done: false,
+        diagnostic,
+        anthropic,
+        include_usage: par.include_usage,
+        image_tokens,
+        n_calls: 0,
+        json: par.json.then(json_mode::JsonStream::new),
+        // Only the private Side protocol has a known incremental reader.
+        // Ordinary clients still need the cumulative-delta workaround.
+        head: [Some(String::new()), side.is_none().then(String::new)],
+        // --stream-whole: the deltas wait in `pending` and leave in one burst at the end
+        whole: app.stream_whole,
+        pending: Vec::new(),
+        role_sent: false,
         id,
         created,
-        prompt_len,
-        image_tokens,
-        include_usage: par.include_usage,
-        head_content: side.is_none(),
-        json: par.json,
-        whole: app.stream_whole,
         model: app.model_id.clone(),
-        guard,
-        slot,
-    }))
+        _guard: guard,
+        _slot: slot,
+    };
+    Ok(st.response(prompt_len))
+}
+
+struct ResponseStream {
+    rx: UnboundedReceiver<Msg>,
+    first: Option<Msg>,
+    started: bool,
+    done: bool,
+    diagnostic: Diagnostics,
+    anthropic: bool,
+    include_usage: bool,
+    image_tokens: usize,
+    n_calls: usize,
+    /// JSON mode: the content passes through this ([`json_mode::JsonStream`]).
+    json: Option<json_mode::JsonStream>,
+    /// Buffer the first bytes of reasoning and content. `None` once the part is flowing.
+    head: [Option<String>; 2],
+    /// `--stream-whole`: deltas wait in `pending` and leave in one burst at the end.
+    whole: bool,
+    pending: Vec<String>,
+    role_sent: bool,
+    id: String,
+    created: u64,
+    model: String,
+    _guard: CancelOnDrop,
+    _slot: Admission,
 }

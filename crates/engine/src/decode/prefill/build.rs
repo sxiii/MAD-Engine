@@ -2,130 +2,29 @@
 
 use super::*;
 
+mod free;
 mod grids;
 
-/// Operands of the routed experts in two f16 parts ([`prefill_format`] split or dense). The scratch is
-/// laid out for this form.
-fn split() -> bool {
-    prefill_format() != PrefillFormat::F16
-}
+use super::format::{dense_split, mtp_batch, split};
 
-/// Operands of the dense products in two f16 parts ([`prefill_format`] split only).
-fn dense_split() -> bool {
-    prefill_format() == PrefillFormat::Split
-}
-
-/// The MTP block's input of a tile in one dispatch (`pf_mtp_in`), the default since TODO F5;
-/// `PF_MTP_BATCH=0` = one `mtp_in` dispatch per token.
-fn mtp_batch() -> bool {
-    std::env::var("PF_MTP_BATCH").map_or(true, |v| v == "1")
-}
+mod plan;
 
 impl Prefill {
-    /// Offsets of every piece inside the scratch for chunks of up to `t` tokens, and its regions.
-    pub(super) fn plan(ctx: u32, t: u32) -> (Addrs, PrefillPlan) {
-        let tk = t;
-        let t = t as u64;
-        // GEMM operands in two f16 parts (near-f32 accuracy, 3× the products): the serving mode (decision
-        // of 2026-12-05). PF_F16=1 = single f16 operands (1.5× faster, outside the gate of TODO 7.5).
-        let ws = if split() { 2 } else { 1 };
-        let families = vec![
-            ("GDN", gdn_s(0, t, 0, split()).1),
-            ("attention", attn_s(0, t, ctx).1),
-            ("MoE", moe_s(0, t, 0, split()).1),
-            ("PLE", ple_s(0, t).1),
-            ("MTP", mtp_s(0, t, mtp_batch()).1),
-        ];
-        let fam_bytes = families.iter().map(|f| f.1).max().unwrap();
-        let mut regions = Vec::new();
-        let mut b = Bump(0);
-        let mut take = |name: &'static str, n: u64| {
-            let a = b.take(n);
-            regions.push((name, n.next_multiple_of(256)));
-            a
-        };
-        // The down GEMM consumes xn before the up GEMM writes g. The mid shader finishes
-        // reading the down partials before the post shader writes the mixed activations.
-        let xn_tiles = gemm::x_bytes(tk, 8192);
-        // Family projection weights are live between mixers. In the mixer, the same
-        // space holds the activation tiles and the two mixer weight matrices instead.
-        let wd_bytes = ws * gemm::w_bytes(260, 8192);
-        let wu_bytes = ws * gemm::w_bytes(8192, 256);
-        let xn = take(
-            "decoded weights | mixer input tiles",
-            (2 * xn_tiles + wd_bytes + wu_bytes).max(ws * W_BYTES),
-        );
-        let wd = xn + 2 * xn_tiles;
-        let mixed_tiles = gemm::x_bytes(tk, 2048);
-        let mixed_f32 = t * 2048 * 4;
-        let out_offset = mixed_f32 + 2 * mixed_tiles;
-        let partials = take(
-            "mixer down partials | mixed",
-            (DOWN_SEGS as u64 * t * LI as u64 * 4).max(out_offset + mixed_f32),
-        );
-        let res = take("residual", t * 8192 * 4);
-        let scale = take("small", t * 16);
-        let lo16 = take("small", gemm::x_bytes(tk, 256));
-        let inj = [take("small", t * 16), take("small", t * 16)];
-        let fam = take("family region", fam_bytes);
-        let xn32 = take("exact-mode inputs", EXACT_MAX as u64 * 8192 * 4);
-        let lo32 = take("exact-mode inputs", EXACT_MAX as u64 * 256 * 4);
-        let lo16_lo = take("small", gemm::x_bytes(tk, 256));
-        let hc = take("small", 8192 * 4);
-        let dsum = take("small", t * 16 * 32);
-        let a = Addrs {
-            res,
-            xn16: xn,
-            scale,
-            li: partials,
-            lo16,
-            g: xn,
-            mixed: partials,
-            mixed16: partials + mixed_f32,
-            inj,
-            out: partials + out_offset,
-            wd,
-            wu: wd + wd_bytes,
-            wbig: xn,
-            fam,
-            fam_bytes,
-            xn32,
-            lo32,
-            xn16_lo: xn + xn_tiles,
-            lo16_lo,
-            mixed16_lo: partials + mixed_f32 + mixed_tiles,
-            hc,
-            dsum,
-            stage: pair::Stage::in_family(fam, fam_bytes, attn_s(0, t, ctx).1, ctx),
-        };
-        // merge repeated names, first-seen order
-        let mut merged: Vec<(&'static str, u64)> = Vec::new();
-        for (n, v) in regions {
-            match merged.iter_mut().find(|e| e.0 == n) {
-                Some(e) => e.1 += v,
-                None => merged.push((n, v)),
-            }
-        }
-        debug_assert_eq!(merged.iter().map(|r| r.1).sum::<u64>(), b.0);
-        (
-            a,
-            PrefillPlan {
-                tokens: tk,
-                regions: merged,
-                families,
-            },
-        )
-    }
-
     /// `hot`: the ring of a tiered K/V cache ([`AttnCache::spec_hot`]), 0 otherwise.
     pub(in crate::decode) fn new(gpu: &Gpu, ctx: u32, hot: u32) -> Result<Prefill> {
-        let (mut a, plan) = Self::plan(ctx, pf_max());
+        if pf_batch() > pf_max() && pf_batch() > chunk::ring_batch(if hot == 0 { ctx } else { hot })
+        {
+            return Err(gpu::Error::Shader(
+                "expert batch exceeds safe KV ring limit".into(),
+            ));
+        }
+        let (mut a, plan) = Self::plan_on(Some(&gpu.name), ctx, hot, pf_max(), pf_batch());
         let bytes = plan.bytes();
-        let (t, split) = (pf_max() as u64, split());
+        let split = split();
         #[cfg(feature = "kernel-tuning")]
-        let use_prep = format::check_experiments(t, split, hot, a.fam_bytes)?;
-        let pstep_bytes = PS_ROUND + 16 * u64::from(pf_max() / att_round());
-        let ple_bytes = t * 2048 * 4;
+        let use_prep = format::check_experiments(pf_max() as u64, split, hot, a.fam_bytes)?;
+        let pstep_bytes = rounds_offset(pf_batch()) + 16 * u64::from(pf_batch() / att_round());
+        let ple_bytes = u64::from(borrow::ple_cap(pf_batch())) * 2048 * 4;
         let buf = crate::pending::buffer(gpu, Heap::Device, bytes)?;
         let pstep = crate::pending::buffer(gpu, Heap::Bar, pstep_bytes)?;
         let ple_emb = crate::pending::buffer(gpu, Heap::Bar, ple_bytes)?;
@@ -158,8 +57,25 @@ impl Prefill {
             *x += o;
         }
         a.stage = a.stage.map(|st| st.at(o));
+        a.wide = a.wide.moved(o);
+        (a.step, a.rounds, a.ple) = (
+            pstep.addr,
+            pstep.addr + rounds_offset(pf_batch()),
+            ple_emb.addr,
+        );
         let k = |n: &'static str, s: &[u8]| gpu.kernel(n, s, 32, &[]);
         let gemm = Gemm::new(gpu, dense_split())?;
+        a.stage = Stage::configured(&a, ctx, hot, &gemm);
+        #[cfg(feature = "kv-sweep")]
+        if (ctx == 524288 || std::env::var("PF_KV_SWEEP").as_deref() == Ok("bounded"))
+            && let Some(s) = a.stage
+        {
+            eprintln!(
+                "sweep plan hot={hot} stage_slots={} mixer={}",
+                s.slots,
+                s.map < a.fam
+            );
+        }
         gemm.correction
             .set(gemm::Correction::from_env("PF_DENSE_CORRECTION"));
         // the product kernel's block shape, grid order and loads ahead (TODO F15); unset = the form before
@@ -179,10 +95,12 @@ impl Prefill {
             (exp_ahead != 0 && std::env::var("PF_EXP_WAHEAD").is_ok_and(|v| v == "1")) as u32;
         // the mixer's up product and last part in one kernel (TODO F14: bit-identical, +2 … +3 % cold prefill
         // at 2,048-token chunks); `PF_HC_FUSE=0` = the two kernels, `WG.TN.TI.XI` = another shape
+        let fast = xtx::enabled(gpu);
         let upmix = match std::env::var("PF_HC_FUSE")
             .as_deref()
             .unwrap_or("256.1.1.1")
         {
+            _ if fast => Some(xtx::upmix(gpu)?),
             "0" => None,
             _ if gemm.split || std::env::var("PF_EXACT").is_ok_and(|v| v == "1") => None,
             v => {
@@ -226,7 +144,17 @@ impl Prefill {
             && !std::env::var("PF_EXACT").is_ok_and(|v| v == "1"))
         .then(|| grids::gate_up(gpu))
         .transpose()?;
+        if fast {
+            eprintln!("engine: XTX prefill enabled (2048/{}, F16)", pf_batch());
+        }
         Ok(Prefill {
+            narrow: borrow::enabled(pf_batch())
+                .then(|| batch::Kernels::for_width(gpu, 8192))
+                .transpose()?,
+            batch: (pf_batch() > pf_max())
+                .then(|| batch::Kernels::new(gpu))
+                .transpose()?,
+            ring_end: None,
             #[cfg(feature = "kernel-tuning")]
             delta_prep: use_prep.then(|| gdn::prep_kernels(gpu)).transpose()?,
             gemm,
@@ -237,7 +165,12 @@ impl Prefill {
             post: k("pf_hc_post", kernels::PF_HC_POST)?,
             comb: k("pf_combine", kernels::PF_COMBINE)?,
             conv: k("pf_gdn_conv", kernels::PF_GDN_CONV)?,
-            delta: grids::delta(gpu)?,
+            xtx: fast.then(|| xtx::Fused::new(gpu)).transpose()?,
+            delta: if fast {
+                xtx::delta(gpu)?
+            } else {
+                grids::delta(gpu)?
+            },
             ple_mix: k("pf_ple_mix", kernels::PF_PLE_MIX)?,
             ple_conv: k("pf_ple_conv", kernels::PF_PLE_CONV)?,
             mtp_in_batch: mtp_batch()
@@ -249,7 +182,7 @@ impl Prefill {
             attn_q8_ring: (hot != 0)
                 .then(|| gpu.kernel("pf_attn_q8", kernels::PF_ATTN_Q8, 32, &[0, hot]))
                 .transpose()?,
-            pair: pair::Pair::new(gpu, ctx, hot)?,
+            pair: pair::Pair::new(gpu, ctx, hot, a.xn32)?,
             attn_f32: !std::env::var("PF_ATTN_WMMA").is_ok_and(|v| v == "1")
                 || std::env::var("PF_EXACT").is_ok_and(|v| v == "1"),
             score_mm: match std::env::var("PF_ATTN_SCORE").as_deref() {
@@ -358,64 +291,7 @@ impl Prefill {
             img: None,
             img_on: false,
             stage_on: !std::env::var("PF_STAGE").is_ok_and(|v| v == "0"),
+            stage_samples: stage_stats::enabled().then_some(0),
         })
-    }
-
-    pub(in crate::decode) fn destroy(self, gpu: &Gpu) {
-        self.gemm.destroy(gpu);
-        #[cfg(feature = "kernel-tuning")]
-        for k in self.delta_prep.into_iter().flatten() {
-            gpu.destroy_kernel(k);
-        }
-        for k in [
-            self.pre,
-            self.mid,
-            self.post,
-            self.comb,
-            self.conv,
-            self.delta.0,
-            self.ple_mix,
-            self.ple_conv,
-            self.sort,
-            self.gather,
-            self.attn_q8,
-        ]
-        .into_iter()
-        .chain(self.attn_q8_ring)
-        .chain(self.pair.into_iter().flat_map(pair::Pair::kernels))
-        {
-            gpu.destroy_kernel(k);
-        }
-        if let Some((k, _)) = self.exp_gu {
-            gpu.destroy_kernel(k);
-        }
-        if let Some((k, _)) = self.upmix {
-            gpu.destroy_kernel(k);
-        }
-        if let Some(k) = self.mtp_in_batch {
-            gpu.destroy_kernel(k);
-        }
-        for (_, k) in self.exp.into_iter().chain(self.exp1) {
-            gpu.destroy_kernel(k);
-        }
-        if let Some(e) = self.exp_int {
-            for k in [e.q4_k, e.subsum, e.iq4_xs, e.dq5]
-                .into_iter()
-                .chain(e.mul5)
-            {
-                gpu.destroy_kernel(k);
-            }
-        }
-        if let Some(i) = self.img {
-            i.destroy(gpu);
-        }
-        gpu.free(self.buf);
-        gpu.free(self.pstep);
-        gpu.free(self.ple_emb);
-    }
-
-    /// Bytes of device memory the prefill scratch takes: (scratch, step + PLE rows in the BAR).
-    pub(in crate::decode) fn bytes(&self) -> (u64, u64) {
-        (self.buf.size, self.pstep.size + self.ple_emb.size)
     }
 }

@@ -95,8 +95,11 @@ fn start_app(
     if let Some(d) = arg("--device") {
         gpu::select_device(&d);
     }
-    engine_worker::placement::configure(&mut opt, arg, flag).unwrap_or_else(|e| die(e));
     let ctx_class = flags.cache(&mut opt);
+    if opt.seqs > 2 && checkpoint.is_some() {
+        die("--experimental-seqs cannot restore a native checkpoint".into());
+    }
+    engine_worker::placement::configure(&mut opt, arg, flag).unwrap_or_else(|e| die(e));
     let spec = flags.speculation(&mut opt);
     opt.shutdown = shutdown.clone();
     let resident = flags.resources(&mut opt);

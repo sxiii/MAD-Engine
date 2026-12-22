@@ -1,10 +1,16 @@
 //! The HTTP layer against a scripted worker (no GPU): request mapping, both answer shapes, stop
 //! strings, limits, errors and cancellation. Transport tests use a byte vocabulary.
 //! Qwen template and vision tests also use the local model files when present.
+#[path = "http/contracts.rs"]
+mod contracts;
 #[path = "http/fixture.rs"]
 mod fixture;
+#[path = "http/loopback.rs"]
+mod loopback;
 #[path = "http/progress.rs"]
 mod progress;
+#[path = "http/reasoning.rs"]
+mod reasoning;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
@@ -51,6 +57,7 @@ struct Script {
     max_tokens: Vec<usize>,
     sampling: Vec<Sampling>,
     cache_prompt: Vec<bool>,
+    cache_n: usize,
     match_prefill: Vec<bool>,
     seeds: Vec<Option<u32>>,
     /// Per job: (first cell, grid, content id) of every image.
@@ -211,11 +218,16 @@ fn scripted_inner(
                 sink.finish(Err(f));
                 continue;
             }
+            let cache_n = if req.cache_prompt {
+                s.lock().unwrap().cache_n
+            } else {
+                0
+            };
             sink.prompt_progress(server::worker::PromptProgress {
                 total: req.prompt.len(),
                 processed: req.prompt.len(),
                 elapsed: Duration::from_millis(500),
-                cache: 0,
+                cache: cache_n,
             });
             toks.push(a.eog[0]);
             let whole = toks.len();
@@ -239,10 +251,14 @@ fn scripted_inner(
                 s.cut.push(cut);
             }
             sink.finish(Ok(GenStats {
-                prompt_n: req.prompt.len(),
-                cache_n: 0,
-                prefix_n: 0,
-                prompt_s: 0.5,
+                prompt_n: req.prompt.len() - cache_n,
+                cache_n,
+                prefix_n: cache_n,
+                prompt_s: if cache_n == req.prompt.len() {
+                    0.0
+                } else {
+                    0.5
+                },
                 predicted_n: n,
                 predicted_s: 0.25,
                 draft_n: 4,
@@ -255,6 +271,11 @@ fn scripted_inner(
                 round_ms: vec![5.0, 7.0, 6.0, 9.0, 6.5],
                 host_us: vec![("ple", 21.04), ("trunk_wait", 4012.5)],
                 short_miss: 1,
+                mtp_short: 0,
+                mtp_probes: 0,
+                bridge_rounds: 0,
+                bridge_drafted: 0,
+                bridge_accepted: 0,
                 image_n: req.images.len(),
                 image_encoded: req.images.len(),
                 image_s: 0.125,
@@ -516,10 +537,16 @@ async fn non_streaming_answer() {
     assert_eq!(sc.seeds[0], Some(7));
     assert!(sc.cache_prompt[0]);
     let n = sc.emitted[0];
+    let reasoning = r
+        .app
+        .tok
+        .encode(ANSWER.split_once("</think>").unwrap().0, false)
+        .len();
     assert_eq!(
         v["usage"],
         json!({"prompt_tokens": np, "completion_tokens": n, "total_tokens": np + n,
-               "prompt_tokens_details": {"cached_tokens": 0}})
+               "prompt_tokens_details": {"cached_tokens": 0},
+               "completion_tokens_details": {"reasoning_tokens": reasoning}})
     );
     let t = &v["timings"];
     assert_eq!(
@@ -1250,7 +1277,7 @@ async fn disconnect_cancels() {
     assert_eq!(sc.cut, [true, true, false]);
     assert_eq!(r.app.metrics.disconnected.load(Ordering::Relaxed), 2);
     assert_eq!(r.app.metrics.failures.load(Ordering::Relaxed), 0);
-    assert_eq!(r.app.metrics.pending.load(Ordering::Relaxed), 0);
+    assert_eq!(r.app.pending(), 0);
     assert!(
         sc.emitted[0] < 100 && sc.emitted[1] < 100,
         "{:?}",
@@ -1282,6 +1309,13 @@ async fn penalties() {
         json!({"messages": user("hi"), "reasoning_effort": "off", "repeat_last_n": 0}),
         json!({"messages": user("hi"), "repeat_last_n": 4096, "presence_penalty": null}),
     ] {
+        // A forced turn must complete the function seeded in its prompt.
+        r.script.lock().unwrap().reply = if body["tool_choice"] == "required" {
+            "</function></tool_call>"
+        } else {
+            "</think>ok"
+        }
+        .into();
         let (s, v) = chat(&r, body).await;
         assert_eq!(s, StatusCode::OK, "{v}");
     }
@@ -2004,12 +2038,14 @@ async fn admission_survives_stream_headers_and_disconnect() {
         let r = post(path).await.unwrap();
         assert_eq!(r.status(), StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(r.headers()["retry-after"], "1");
+        assert!(r.headers().contains_key("x-request-id"));
+        let b = r.into_body().collect().await.unwrap().to_bytes();
+        let err: Value = serde_json::from_slice(&b).unwrap();
         if path == "/v1/messages" {
-            let b = r.into_body().collect().await.unwrap().to_bytes();
-            assert_eq!(
-                serde_json::from_slice::<Value>(&b).unwrap()["type"],
-                "error"
-            );
+            assert_eq!(err["type"], "error");
+            assert_eq!(err["error"]["type"], "api_error");
+        } else {
+            assert_eq!(err["error"]["type"], "unavailable_error");
         }
     }
     let health = service
@@ -2059,7 +2095,7 @@ async fn worker_loss_drains_pending_requests() {
     for _ in 1..8 {
         assert_eq!(post().await.unwrap().status(), StatusCode::OK);
     }
-    assert_eq!(app.metrics.pending.load(Ordering::Relaxed), 8);
+    assert_eq!(app.pending(), 8);
     drop(rx);
     drop(active);
     let body = reading.into_body().collect().await.unwrap().to_bytes();
@@ -2068,7 +2104,7 @@ async fn worker_loss_drains_pending_requests() {
             .unwrap()
             .contains("engine thread is gone")
     );
-    assert_eq!(app.metrics.pending.load(Ordering::Relaxed), 0);
+    assert_eq!(app.pending(), 0);
     assert_eq!(app.metrics.failures.load(Ordering::Relaxed), 8);
 
     // All permits are available again. A new job reaches the dead channel.
@@ -2080,7 +2116,7 @@ async fn worker_loss_drains_pending_requests() {
             .unwrap()
             .contains("engine thread is gone")
     );
-    assert_eq!(app.metrics.pending.load(Ordering::Relaxed), 0);
+    assert_eq!(app.pending(), 0);
     assert_eq!(app.metrics.failures.load(Ordering::Relaxed), 9);
     let response = service
         .oneshot(Request::get("/health").body(Body::empty()).unwrap())
@@ -2089,10 +2125,81 @@ async fn worker_loss_drains_pending_requests() {
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
 }
 
+/// No model files or GPU required. Only admitted jobs reach the worker.
+#[tokio::test]
+async fn experimental_output_reserve_is_checked_before_dispatch() {
+    for ctx in [393216, 524288, 786432, 1048576] {
+        let r = scripted(
+            fixture::model(),
+            ctx,
+            "ok",
+            Duration::from_secs(3),
+            None,
+            false,
+        );
+        let mut body = json!({"messages":user("boundary")});
+        let (status, initial) = chat(&r, body.clone()).await;
+        assert_eq!(status, StatusCode::OK);
+        let room = ctx - initial["usage"]["prompt_tokens"].as_u64().unwrap() as usize;
+        for key in ["max_completion_tokens", "max_tokens", "n_predict"] {
+            for n in [room + 1, usize::MAX, room, room - 1] {
+                body[key] = json!(n);
+                let (status, result) = chat(&r, body.clone()).await;
+                if n > room {
+                    assert_eq!(status, StatusCode::BAD_REQUEST);
+                    assert_eq!(result["error"]["type"], "exceed_context_size_error");
+                } else {
+                    assert_eq!(status, StatusCode::OK);
+                }
+            }
+            body.as_object_mut().unwrap().remove(key);
+        }
+        assert_eq!(
+            r.script.lock().unwrap().max_tokens,
+            [room, room, room - 1, room, room - 1, room, room - 1]
+        );
+    }
+}
+
+#[tokio::test]
+async fn rendered_boundaries_include_the_last_input_and_one_output() {
+    // Use the byte tokenizer so these checks run without a model installation.
+    let ctx = 524288;
+    let r = scripted(
+        fixture::model(),
+        ctx,
+        "ok",
+        Duration::from_secs(3),
+        None,
+        false,
+    );
+    let req = |n, max| json!({"messages":user(&"a".repeat(n)), "max_tokens":max});
+    let (_, first) = chat(&r, req(1, 1)).await;
+    let overhead = first["usage"]["prompt_tokens"].as_u64().unwrap() as usize - 1;
+    let mut dispatched = 1;
+    for boundary in [90112, 262144, ctx] {
+        for n in boundary - 1..=boundary + 1 {
+            let (status, reply) = chat(&r, req(n - overhead, 1)).await;
+            if n < ctx {
+                assert_eq!(status, StatusCode::OK);
+                assert_eq!(reply["usage"]["prompt_tokens"], n);
+                dispatched += 1;
+            } else {
+                assert_eq!(status, StatusCode::BAD_REQUEST);
+                assert_eq!(reply["error"]["type"], "exceed_context_size_error");
+            }
+        }
+    }
+    assert_eq!(chat(&r, req(1, 1)).await.0, StatusCode::OK);
+    assert_eq!(r.script.lock().unwrap().prompts.len(), dispatched + 1);
+}
+
 /// Filling one conversation must never spend another one's context allowance.
 #[tokio::test]
 async fn last_context_position_and_independent_child() {
-    for ctx in [65536, 131072, 262144] {
+    for ctx in [
+        16384, 32768, 65536, 98304, 131072, 262144, 393216, 524288, 786432, 1048576,
+    ] {
         let Some(r) = rig(ctx, "One two three.") else {
             return;
         };
@@ -2100,13 +2207,20 @@ async fn last_context_position_and_independent_child() {
         let (s, short) = chat(&r, request(1)).await;
         assert_eq!(s, StatusCode::OK);
         let overhead = short["usage"]["prompt_tokens"].as_u64().unwrap() as usize - 1;
-        let (s, last) = chat(&r, request(ctx - overhead - 1)).await;
+        let mut final_position = request(ctx - overhead - 1);
+        if ctx > 262144 {
+            final_position["max_tokens"] = json!(1);
+        }
+        let (s, last) = chat(&r, final_position).await;
         assert_eq!(s, StatusCode::OK);
         assert_eq!(last["usage"]["prompt_tokens"], ctx - 1);
         assert_eq!(last["choices"][0]["finish_reason"], "length");
         let (s, full) = chat(&r, request(ctx - overhead)).await;
         assert_eq!(s, StatusCode::BAD_REQUEST);
         assert_eq!(full["error"]["type"], "exceed_context_size_error");
+        let (s, over) = chat(&r, request(ctx - overhead + 1)).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST);
+        assert_eq!(over["error"]["type"], "exceed_context_size_error");
         let (s, child) = chat(&r, request(2)).await;
         assert_eq!(s, StatusCode::OK);
         assert_eq!(child["usage"]["prompt_tokens"], overhead + 2);

@@ -13,13 +13,17 @@ pub struct Round {
     /// cache still takes this position's cell when speculation is on).
     pub(super) n_mtp: usize,
     /// Most drafts this round verifies.
-    cap: usize,
-    proposal: Option<suffix::Proposal>,
+    pub(super) cap: usize,
+    pub(super) full_two: bool,
+    adaptive: adaptive::Choice,
+    pub(super) proposal: Option<suffix::Proposal>,
+    bridge_cap: usize,
+    bridge_k: u8,
     dpol: Depth,
     /// Filled by [`Gen::round_window`].
     drafts: Vec<u32>,
     drafted: usize,
-    depth: usize,
+    pub(super) depth: usize,
     margins: Vec<f32>,
     /// MTP rounds: the head that proposed draft 1's second candidate (TODO O1), 0 when it had none
     /// or the round is not an MTP one.
@@ -63,6 +67,10 @@ impl<'a> Gen<'a> {
         let (np, cfg, spec) = (self.np, self.cfg, self.spec);
         if self.seq.len() - np >= cfg.n || self.eog || self.cancelled || self.gone() {
             self.cancelled |= !(self.seq.len() - np >= cfg.n || self.eog);
+            // Ignore small output caps when forecasting longer responses.
+            if !self.private_side && cfg.n >= 256 {
+                dec.expert_answer_length(self.produced());
+            }
             self.rounds_done();
             return Ok(None);
         }
@@ -86,7 +94,11 @@ impl<'a> Gen<'a> {
             pos0,
             n_mtp: 0,
             cap: 0,
+            full_two: false,
+            adaptive: adaptive::Choice::Bypass,
             proposal: None,
+            bridge_cap: most.min(dec.verify_cols() - 1).min(room - 1).min(left - 1),
+            bridge_k: 0,
             dpol: cfg.depth,
             drafts: Vec::new(),
             drafted: 0,
@@ -106,13 +118,18 @@ impl<'a> Gen<'a> {
             self.region = pol.track(self.region, &self.seq[self.index.len()..]);
             self.index.feed(&self.seq[self.index.len()..]);
             let kmin = pol.min_k[self.region as usize]?;
-            let cap = (MAX_COLS - 1).min(left - 1).min(room - 1).min(most);
-            self.index.propose(cap).filter(|p| p.k >= kmin)
+            self.index.propose(r.bridge_cap).filter(|p| p.k >= kmin)
         });
         r.dpol = cfg
             .suffix
             .map_or(cfg.depth, |p| p.depth(self.region, cfg.depth));
-        r.cap = r.dpol.drafts().min(left - 1).min(room - 1).min(most);
+        r.cap = r
+            .dpol
+            .drafts()
+            .min(MAX_COLS - 1)
+            .min(left - 1)
+            .min(room - 1)
+            .min(most);
         // the online cap (Stats::adapt): stop asking for MTP drafts whose positions barely survive;
         // suffix proposals keep their own length, gated by the policy's minimum
         if r.dpol.is_adaptive() && r.proposal.is_none() {
@@ -121,6 +138,15 @@ impl<'a> Gen<'a> {
         // with a proposal the MTP cache still takes this position's cell (and the last window's
         // accepted columns), so that a later MTP round finds it level with the sequence
         r.n_mtp = if r.proposal.is_some() { 0 } else { r.cap };
+        r.adaptive = self
+            .adaptive
+            .choose(r.n_mtp, self.region == suffix::Region::Call);
+        if r.adaptive == adaptive::Choice::Short {
+            // Reserve the one-draft round for MTP. A bridge would undo the backoff.
+            r.n_mtp = 1;
+            r.cap = 1;
+            r.bridge_cap = 1;
+        }
         Ok(Some(r))
     }
 
@@ -185,6 +211,28 @@ impl<'a> Gen<'a> {
             }
         };
         drafts.truncate(depth);
+        // Keep the existing suffix and margin choices. A bridge only extends
+        // a complete MTP prefix in spare solo columns. Pair rounds allow one
+        // draft, so they cannot qualify.
+        if n_margins > 0
+            && n_margins == depth
+            && depth < r.bridge_cap
+            && let Some(pol) = cfg.suffix
+            && let Some(min_k) = pol.min_k[self.region as usize]
+            && self.bridge
+        {
+            let stop = |t: &u32| cfg.eog.contains(t) || pol.marks.is_some_and(|m| m.contains(t));
+            if !drafts.iter().any(stop)
+                && let Some(p) = self.index.bridge(&drafts, min_k, r.bridge_cap)
+            {
+                drafts.extend(p.tokens.into_iter().take_while(|t| !stop(t)));
+                if drafts.len() > depth {
+                    r.bridge_k = p.k as u8;
+                }
+            }
+        }
+        let drafted = drafted + (drafts.len() - depth);
+        let depth = drafts.len();
         if let Some(f) = hooks.tamper.as_mut()
             && !self.plain(r)
         {
@@ -261,6 +309,7 @@ impl<'a> Gen<'a> {
         let source = match (&r.proposal, self.plain(&r)) {
             (Some(_), _) => DraftSource::Suffix,
             (None, true) => DraftSource::None,
+            (None, false) if r.bridge_k > 0 => DraftSource::Bridge,
             (None, false) => DraftSource::Mtp,
         };
         // TODO R3: the tree round walks its own accept rule; it brings the commit path (the window
@@ -292,7 +341,8 @@ impl<'a> Gen<'a> {
             self.st.adapt.observe(taken.len().min(depth), confirmed);
         }
         // the shortlist is still the one the drafts came from: the ring takes new tokens below
-        let short_miss = source == DraftSource::Mtp
+        let short_miss = matches!(source, DraftSource::Mtp | DraftSource::Bridge)
+            && confirmed < r.margins.len()
             && rejected.is_some_and(|tk| dec.in_shortlist(tk) == Some(false));
         self.st.short_miss += short_miss as usize;
         // MAD-FWSP: an out-of-vocabulary token here means the target sampler saw no candidate
@@ -317,6 +367,14 @@ impl<'a> Gen<'a> {
         }
         // the produced tokens used plain's first `n_cols` uniforms (the tree's draws are by depth)
         commit_draws(hooks.rng.as_deref_mut(), n_cols);
+        if self.full_two.enabled {
+            self.finish_full_two(&r, source, &taken, eog_hit);
+        }
+        if source == DraftSource::Mtp {
+            self.adaptive.commit(r.adaptive, n_cols - 1);
+            self.st.mtp_short += usize::from(r.adaptive == adaptive::Choice::Short);
+            self.st.mtp_probes += usize::from(r.adaptive == adaptive::Choice::Probe);
+        }
         if source == DraftSource::None {
             self.st.plain_steps += 1;
         } else {
@@ -326,6 +384,11 @@ impl<'a> Gen<'a> {
         }
         if source == DraftSource::Suffix {
             self.st.suffix_accepted += n_cols - 1;
+        }
+        if source == DraftSource::Bridge {
+            self.st.bridge_rounds += 1;
+            self.st.bridge_drafted += depth - r.margins.len();
+            self.st.bridge_accepted += (n_cols - 1).saturating_sub(r.margins.len());
         }
         self.eog = eog_hit;
         for &t in &taken {
@@ -347,7 +410,7 @@ impl<'a> Gen<'a> {
                 drafted: r.drafted as u8,
                 verified: depth as u8,
                 accepted: (n_cols - 1) as u8,
-                match_k: r.proposal.as_ref().map_or(0, |p| p.k as u8),
+                match_k: r.proposal.as_ref().map_or(r.bridge_k, |p| p.k as u8),
                 region: (source != DraftSource::None)
                     .then_some(())
                     .and(cfg.suffix.map(|_| self.region)),

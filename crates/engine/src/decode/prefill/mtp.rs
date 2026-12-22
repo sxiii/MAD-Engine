@@ -43,7 +43,7 @@ impl<'g> Decoder<'g> {
         let g = &pf.gemm;
         let h = trunk + u64::from(offset) * 8192 * 4;
         let first_h = if offset == 0 { a.hc } else { h - 8192 * 4 };
-        let tok = pf.pstep.addr + 4 + 4 * u64::from(offset);
+        let tok = a.step + 4 + 4 * u64::from(offset);
         if let Some(kernel) = batch {
             r.dispatch(
                 kernel,
@@ -163,9 +163,9 @@ impl<'g> Decoder<'g> {
         // finite scratch and writes scratch)
         r.dispatch(
             self.k.attn.prep_k(self.mtp.cache.q8),
-            [23, nr, 1],
+            [if pf.xtx.is_some() { 3 } else { 23 }, nr, 1],
             &PrepArgs {
-                step: pf.pstep.addr + PS_ROUND + 16 * u64::from(offset / att_round()),
+                step: a.rounds + 16 * u64::from(offset / att_round()),
                 qf: s.mres,
                 kf: s.kf,
                 vf: s.vf,

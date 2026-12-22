@@ -20,7 +20,7 @@ impl<'g> Decoder<'g> {
         assert!(w.dense, "pf_attn35 on an indexer attention layer");
         assert_eq!(cache.spec_hot(), 0, "dense path: untiered cache");
         let a = &pf.a;
-        let (s, bytes) = attn_s(a.fam, pf_max() as u64, self.ctx);
+        let (s, bytes) = attn_s(a.fam, pf_max() as u64, self.ctx, false);
         assert!(bytes <= a.fam_bytes);
         let g = &pf.gemm;
         // the three input projections, decoded back to back

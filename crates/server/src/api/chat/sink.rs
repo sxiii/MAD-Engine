@@ -15,9 +15,9 @@ pub(super) enum Msg {
     Delta(Delta),
     Done {
         stats: Box<GenStats>,
-        stopped: bool,
-        /// The answer has tool calls.
-        calls: bool,
+        reasoning_tokens: usize,
+        stop: Option<String>,
+        reason: &'static str,
     },
     Failed(Failure),
 }
@@ -28,6 +28,8 @@ pub(super) struct ChatSink {
     pub(super) task: u64,
     pub(super) return_progress: bool,
     pub(super) text: TextStream,
+    /// Exclude the newline inserted before a forced close. Zero without a known close token.
+    pub(super) reasoning_limit: usize,
     pub(super) tx: UnboundedSender<Msg>,
     pub(super) _slot: Admission,
     pub(super) finished: bool,
@@ -39,7 +41,7 @@ impl Drop for ChatSink {
         // A dead worker drops its receiver (including queued jobs), and a
         // failed send returns the job. Neither path calls Sink::finish.
         if !self.finished {
-            self.app.prompts.remove(self.task);
+            self.app.slots.finish(self.task);
             self.app.stopped.store(true, Ordering::Release);
             self.app.metrics.complete(None, false);
         }
@@ -47,16 +49,30 @@ impl Drop for ChatSink {
 }
 
 impl Sink for ChatSink {
+    fn has_stop_strings(&self) -> bool {
+        self.text.has_stop_strings()
+    }
+
+    fn assigned(&mut self, seat: usize, p: PromptProgress) {
+        self.app.slots.assign(self.task, seat, p);
+        if self.return_progress {
+            let _ = self.tx.send(Msg::Progress(p));
+        }
+    }
+
+    fn decoding(&mut self, seats: &[usize]) {
+        self.app.slots.decoding(self.task, seats);
+    }
+
     fn prompt_progress(&mut self, p: PromptProgress) {
-        self.app.prompts.update(self.task, p);
+        self.app.slots.progress(self.task, p);
         if self.return_progress {
             let _ = self.tx.send(Msg::Progress(p));
         }
     }
 
     fn tokens(&mut self, toks: &[u32]) -> bool {
-        let live = &self.app.metrics.live_tokens;
-        live.fetch_add(toks.len() as u64, Ordering::Relaxed);
+        self.app.slots.tokens(self.task, toks.len());
         let d = self.text.push_tokens(&self.app.tok, self.app.visible(toks));
         if !d.is_empty() && self.tx.send(Msg::Delta(d)).is_err() {
             return false;
@@ -65,8 +81,17 @@ impl Sink for ChatSink {
     }
 
     fn finish(mut self: Box<Self>, result: Result<GenStats, Failure>) {
+        let result = result.and_then(|stats| {
+            if self.text.invalid_call(stats.eog) {
+                Err(Failure::Internal(
+                    "invalid tool call in model output".into(),
+                ))
+            } else {
+                Ok(stats)
+            }
+        });
         self.finished = true;
-        self.app.prompts.remove(self.task);
+        self.app.slots.finish(self.task);
         if let Some(mut data) = self.diagnostic.take() {
             if let Ok(stats) = &result {
                 data["prompt_tokens"] = json!(stats.prompt_n);
@@ -88,14 +113,17 @@ impl Sink for ChatSink {
             .complete(result.as_ref().ok(), self.tx.is_closed());
         match result {
             Ok(stats) => {
+                // finish() drains incomplete text and resets the tool parser.
+                let reason = finish_reason(&stats, self.text.stopped(), self.text.tool_calls() > 0);
                 let d = self.text.finish();
                 if !d.is_empty() {
                     let _ = self.tx.send(Msg::Delta(d));
                 }
                 let _ = self.tx.send(Msg::Done {
+                    reason,
                     stats: Box::new(stats),
-                    stopped: self.text.stopped(),
-                    calls: self.text.tool_calls() > 0,
+                    reasoning_tokens: self.text.reasoning_tokens().min(self.reasoning_limit),
+                    stop: self.text.stop_sequence().map(str::to_owned),
                 });
             }
             Err(f) => {

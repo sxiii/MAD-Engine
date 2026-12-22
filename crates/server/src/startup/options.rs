@@ -41,36 +41,70 @@ impl Flags<'_> {
         if let Some(value) = self.arg("--ctx") {
             opt.ctx = value
                 .parse()
-                .ok()
-                .filter(|n| {
-                    matches!(
-                        n,
-                        16384 | 32768 | 65536 | 98304 | 131072 | 262144 | 307200 | 524288 | 1048576
-                    )
-                })
-                .unwrap_or_else(|| {
-                    die(format!(
-                        "--ctx {value}: 16384, 32768, 65536, 98304, 131072, 262144, 307200, 524288 or 1048576"
-                    ))
-                });
+                .unwrap_or_else(|_| die(format!("--ctx {value}: expected a token count")));
         }
         let kv = self.arg("--kv");
         opt.kv_q8 = args::kv_format(opt.ctx, kv.as_deref()).unwrap_or_else(|e| die(e));
-        // TODO MA2: resident sequences share the card memory of one context
+        let max = engine::attn::MAX_RESIDENT_SEQS;
         if let Some(value) = self.arg("--seqs") {
             opt.seqs = value
                 .parse()
                 .ok()
-                .filter(|n| matches!(n, 1 | 2))
-                .unwrap_or_else(|| die(format!("--seqs {value}: 1 or 2")));
+                .filter(|n| (1..=max).contains(n))
+                .unwrap_or_else(|| die(format!("--seqs {value}: expected 1 to {max}")));
+        }
+        if (opt.seqs > 2) != self.flag("--experimental-seqs") {
+            die(format!(
+                "--seqs 3 to {max} and --experimental-seqs must be used together"
+            ));
+        }
+        if opt.seqs > 2 {
+            if !matches!(opt.ctx, 32768 | 65536) || !opt.kv_q8 {
+                die(
+                    "--experimental-seqs requires --ctx 32768 or 65536 per sequence and --kv q8"
+                        .into(),
+                );
+            }
+            if self.flag("--mmproj")
+                || self.flag("--experimental-context")
+                || std::env::var("AMD_H20_SIDE").as_deref() == Ok("1")
+                || std::env::var_os("AMD_SWARM").is_some()
+                || std::env::var_os("KV_HOT").is_some()
+            {
+                die("--experimental-seqs supports cached text only, use --kv-hot for an explicit ring".into());
+            }
         }
         let ctx_class = opt.ctx;
+        let confirm = self.arg("--confirm-context");
+        if let Some(value) = &confirm
+            && (!matches!(ctx_class, 786432 | 1048576) || value.parse::<u32>() != Ok(ctx_class))
+        {
+            die("--confirm-context must match --ctx 786432 or 1048576".into());
+        }
+        args::check_context(
+            ctx_class,
+            opt.kv_q8,
+            opt.seqs,
+            self.flag("--experimental-context"),
+            self.flag("--print-plan") || confirm.is_some(),
+        )
+        .unwrap_or_else(|e| die(e));
+        if ctx_class > 262144
+            && let Ok(v) = std::env::var("KV_HOT")
+        {
+            args::kv_hot(ctx_class, &v).unwrap_or_else(|e| die(format!("KV_HOT: {e}")));
+        }
         args::check_ring(ctx_class, opt.kv_q8, self.flag("--kv-hot")).unwrap_or_else(|e| die(e));
         if let Some(value) = self.arg("--kv-hot") {
             if std::env::var_os("KV_HOT").is_some() {
                 die("use either --kv-hot or KV_HOT".into());
             }
-            opt.hot = args::kv_hot(ctx_class, &value).unwrap_or_else(|e| die(e));
+            let parse = if opt.seqs > 2 {
+                args::ring_cells
+            } else {
+                args::kv_hot
+            };
+            opt.hot = parse(ctx_class, &value).unwrap_or_else(|e| die(e));
         } else {
             if opt.seqs > 1 && opt.ctx > 262144 {
                 die(
@@ -80,6 +114,9 @@ impl Flags<'_> {
                 );
             }
             (opt.ctx, opt.hot) = engine::decode::seq_room(ctx_class, opt.kv_q8, opt.seqs);
+            if opt.hot == 0 {
+                die("no room for a valid KV ring".into());
+            }
         }
         eprintln!(
             "mad-engine-server: --ctx {ctx_class}, KV {} ({}), {} sequence(s), {} tokens each, {} on GPU per sequence",
@@ -194,6 +231,10 @@ impl Flags<'_> {
         }
         opt.token_log =
             crate::rounds::token_log(self.arg("--test-token-log"), opt).unwrap_or_else(|e| die(e));
+        opt.test_schedule = self.flag("--test-schedule");
+        if opt.test_schedule && (opt.token_log.is_none() || !self.flag("--offline")) {
+            die("--test-schedule requires --offline and --test-token-log".into());
+        }
         let prefill = self
             .arg("--prefill")
             .or_else(|| std::env::var("PF_F16").ok())
@@ -228,7 +269,7 @@ impl Flags<'_> {
         let cfg = vision::Config::from_gguf(&m).unwrap_or_else(|e| die(e.to_string()));
         // Validate against the smaller guaranteed plan before the GPU is opened.
         let chunk = engine::decode::Decoder::prefill_chunk().unwrap_or(1024);
-        let room = engine::decode::Decoder::prefill_plan(opt.ctx, chunk).bytes();
+        let room = engine::decode::Decoder::prefill_plan_for_ring(opt.ctx, opt.hot, chunk).bytes();
         let fits = |t: u32| engine::vit::work_bytes(&m, &cfg, t, engine::vit::Home::Stream) <= room;
         let image_cap = (1..=vision::MAX_TOKENS / 64)
             .rev()
@@ -287,12 +328,15 @@ impl Flags<'_> {
             p.call_depth = Some(engine::spec::Depth::Margins3(v.try_into().unwrap()));
         }
         app.chunk = opt.chunk.clone();
+        app.batch = opt.batch.clone();
         app.resources = opt.resources.clone();
         app.worker_epoch = opt.worker_epoch.clone();
         app.load_refused = opt.load_refused.clone();
         if n == 0 {
             opt.suffix = None;
         }
+        opt.auto_solo = opt.solo_candidate()
+            && settings::auto_solo(|k| self.flag(k), |k| std::env::var_os(k).is_some());
     }
     pub fn sampling(&self, app: &mut App) {
         if let Some(id) = self.arg("--model-id") {
@@ -369,5 +413,31 @@ mod tests {
         let mut off = Options::serving();
         off.depth = engine::spec::Depth::Off;
         assert_eq!(off.depth_for(1_000_000), engine::spec::Depth::Off);
+    }
+}
+
+#[test]
+fn explicit_depth_and_margin_flags_keep_their_meaning() {
+    use engine::spec::Depth;
+    for (args, expected) in [
+        ("", Depth::SERVING),
+        ("--spec 0", Depth::Off),
+        ("--spec 1", Depth::Fixed(1)),
+        ("--spec 2", Depth::SERVING),
+        ("--spec 3", Depth::Fixed(3)),
+        ("--no-margins", Depth::Fixed(2)),
+        ("--margins 0.25,0.75", Depth::Margins([0.25, 0.75])),
+        (
+            "--spec 3 --margins 0.25,0.5,1",
+            Depth::Margins3([0.25, 0.5, 1.0]),
+        ),
+    ] {
+        let argv = args
+            .split_whitespace()
+            .map(String::from)
+            .collect::<Vec<_>>();
+        let mut opt = Options::serving();
+        Flags(&argv).speculation(&mut opt);
+        assert_eq!(opt.depth, expected, "{args}");
     }
 }

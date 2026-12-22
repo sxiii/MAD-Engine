@@ -9,8 +9,7 @@
 //! Per-token buffers are token-major f32, as in the verify window; inputs of a GEMM also exist as f16 tiles.
 //! Routed expert GEMMs group the tokens by expert and dequantize weights in shared memory.
 //!
-//! The command buffer is recorded for every chunk (≈ 1,500 dispatches): grids that depend on the position
-//! (indexer scores) are sized for the chunk instead of the whole context.
+//! Per-chunk recordings size indexer grids for the current position.
 
 use super::*;
 use crate::attn::{CHUNK, N_CHUNKS, PrepArgs, ScoreArgs, SparseArgs, TOP_BLOCKS};
@@ -19,19 +18,32 @@ use crate::gemm::{self, Gemm};
 use crate::moe::{CombineArgs as MoeCombineArgs, FF, N_USED, RouteArgs, SwigluArgs};
 use crate::ple::EmbedArgs;
 
+macro_rules! args {
+    ($name:ident { $($f:ident : $t:ty),* $(,)? }) => {
+        #[repr(C)]
+        #[derive(Clone, Copy)]
+        pub(super) struct $name { $(pub(super) $f: $t),* }
+        unsafe impl Args for $name {}
+    };
+}
 mod args;
 use args::*;
 // the prefill gather args shadow `decode`'s shortlist ones of the same name
 use args::GatherArgs;
+mod batch;
+mod borrow;
 mod chunk;
 mod format;
 pub use format::*;
 mod layout;
 mod layout35d;
 use layout35d::*;
+mod profile;
+mod rf;
 mod run;
 mod run35; // the qwen35moe plain-residual graph (TODO QM3)
 mod run35d; // the qwen35 dense plain-residual graph (TODO AR2)
+pub(super) mod survey;
 #[cfg(test)]
 mod tune;
 use layout::*;
@@ -45,25 +57,39 @@ mod ffn35d;
 mod gdn;
 mod gdn35d;
 mod image;
+mod input;
 mod mixer;
 mod moe;
+mod moe_dense;
 mod mtp;
 mod pair;
 mod ple;
 mod prod35d;
+mod stage;
+mod stage_stats;
+pub(super) mod sweep;
+mod xtx;
+use stage::{ATTN_OUT, Stage};
 
 use format::att_round; // attention columns per round (`ATT_ROUND`, format.rs)
+/// Attention columns scored / attended per round (bounds the per-column scratch: scores, partial sums).
+const ATT_ROUND: u32 = 64;
 /// Bytes of one half of the decoded-weight scratch (largest set: GDN qkvz + beta/alpha).
 const W_BYTES: u64 = 49 << 20;
 /// `pstep` layout: word 0 = position of token 0, words 1.. = token ids; from byte `PS_ROUND` one position
 /// word per attention round (16 bytes apart).
 const PS_ROUND: u64 = (4 * (1 + PF_MAX as u64)).next_multiple_of(16);
+/// The same layout sized for `tokens` (an expert batch can exceed [`PF_MAX`]).
+fn rounds_offset(tokens: u32) -> u64 {
+    (4 * (1 + u64::from(tokens.max(PF_MAX)))).next_multiple_of(16)
+}
 /// Largest chunk of the exact mode (`PF_EXACT=1`).
 const EXACT_MAX: u32 = 64;
 /// MTP fills its own cache in tiles after the trunk has finished the outer chunk.
 const MTP_TILE: u32 = 1024;
 
 /// Scratch addresses. The sublayer families share one region (only one of them is alive at a time).
+#[derive(Clone, Copy)]
 struct Addrs {
     res: u64,
     xn16: u64,
@@ -91,8 +117,14 @@ struct Addrs {
     hc: u64,
     /// f16[token][16][16]: sub-block means of a dense product's input (`pf_subsum`, K ≤ 4096).
     dsum: u64,
-    /// Tiered cache: the stage of cold cells (TODO DC3), when the family region has room for it.
-    stage: Option<pair::Stage>,
+    /// Tiered cache: the stage of cold cells (TODO DC3) in family or idle mixer scratch.
+    stage: Option<Stage>,
+    /// Staged by the host: the token ids from word 1 on, a position word per attention round, PLE rows.
+    step: u64,
+    rounds: u64,
+    ple: u64,
+    /// What an expert batch keeps beside the residual; unused without batches.
+    wide: batch::Wide,
 }
 
 pub(super) struct Prefill {
@@ -110,6 +142,7 @@ pub(super) struct Prefill {
     exp_gu: Option<(Kernel, u32)>, // kernel and number of row tiles
     comb: Kernel,
     conv: Kernel,
+    xtx: Option<xtx::Fused>,
     delta: (Kernel, u32), // kernel and number of row groups per head
     #[cfg(feature = "kernel-tuning")]
     delta_prep: Option<[Kernel; 2]>,
@@ -153,7 +186,7 @@ pub(super) struct Prefill {
     exact: bool,
     /// Position and token ids (BAR).
     pub(crate) pstep: Buffer,
-    /// f32[PF_MAX][2048] host-gathered PLE embeddings (BAR).
+    /// f32[tokens of a batch][2048] host-gathered PLE embeddings (BAR).
     ple_emb: Buffer,
     a: Addrs,
     /// Image cells (TODO V6): built with the first image chunk; `img_on` = the chunk being recorded has some.
@@ -161,6 +194,13 @@ pub(super) struct Prefill {
     img_on: bool,
     /// Deep chunks stage their cold cells (TODO DC3): `PF_STAGE=0` = off ([`Decoder::set_pf_stage`]).
     stage_on: bool,
+    stage_samples: Option<usize>,
+    /// Kernels of the expert batches; `None` = a call takes one chunk.
+    batch: Option<batch::Kernels>,
+    narrow: Option<batch::Kernels>,
+    /// The end of the batch being recorded ([`tier::ring_end`]): all of its chunks read the ring cells
+    /// that stay valid until its last write.
+    ring_end: Option<u32>,
 }
 
 /// Kernels of the two-product expert GEMMs.

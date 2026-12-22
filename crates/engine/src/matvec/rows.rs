@@ -384,6 +384,18 @@ fn unrolled_windows_use_the_step_pipeline() {
     assert_eq!((c.ncol, c.wave, c.groups_z), (4, 64, 1));
 }
 
+/// Rows of a stream whose weights the routed mat-vecs (`mvr_*`) load together (`MVR_AHEAD` = 0, 2 or 4;
+/// TODO K11). 0 = a row's loads when the row is computed.
+pub fn mvr_ahead() -> u32 {
+    static AHEAD: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *AHEAD.get_or_init(|| match std::env::var("MVR_AHEAD").as_deref() {
+        Err(_) | Ok("0") => 0,
+        Ok("2") => 2,
+        Ok("4") => 4,
+        Ok(v) => panic!("MVR_AHEAD = {v}"),
+    })
+}
+
 #[test]
 fn the_default_mvd8_shape_ships_wave64() {
     // from_env must honour the defaults, not only the env overrides — the 2026-12-19

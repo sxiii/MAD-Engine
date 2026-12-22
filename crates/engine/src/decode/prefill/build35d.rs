@@ -68,6 +68,11 @@ impl Prefill {
             img: None,
             img_on: false,
             stage_on: false,
+            stage_samples: None,
+            xtx: None,
+            batch: None,
+            narrow: None,
+            ring_end: None,
         })
     }
 }

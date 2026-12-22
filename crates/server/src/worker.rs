@@ -83,6 +83,8 @@ impl GenRequest {
 pub struct GenRequest {
     pub scope: Option<Box<Scope>>,
     pub checkpoint: bool,
+    pub checkpoint_read_only: bool,
+    pub checkpoint_interval: u32,
     pub swarm_pair: Option<Box<SwarmPair>>,
     pub swarm: Option<Box<engine::spec::swarm::Hint>>,
     pub cache_prompt: bool,
@@ -136,6 +138,11 @@ pub struct GenStats {
     pub host_us: Vec<(&'static str, f64)>,
     /// Rejected drafts whose target token was outside the draft shortlist (TODO B6).
     pub short_miss: usize,
+    pub mtp_short: usize,
+    pub mtp_probes: usize,
+    pub bridge_rounds: usize,
+    pub bridge_drafted: usize,
+    pub bridge_accepted: usize,
     /// Images in the prompt, how many of them the vision tower encoded for this request (the others
     /// came from its cache), and the seconds that took (part of `total_s`, not of `prompt_s`).
     pub image_n: usize,
@@ -212,7 +219,17 @@ pub struct PromptProgress {
 
 /// Receives one generation. Runs on the worker thread.
 pub trait Sink: Send {
+    /// Explicit API stop strings are recognized by the sink after window commit.
+    fn has_stop_strings(&self) -> bool {
+        false
+    }
+    /// Called once, with the actual resident sequence and the first prompt snapshot.
+    fn assigned(&mut self, _seat: usize, progress: PromptProgress) {
+        self.prompt_progress(progress);
+    }
     fn prompt_progress(&mut self, _progress: PromptProgress) {}
+    /// The seats selected for the current decode window. Empty during prefill and idle.
+    fn decoding(&mut self, _seats: &[usize]) {}
     /// The produced tokens as they are taken; `false` ends the generation.
     fn tokens(&mut self, toks: &[u32]) -> bool;
     fn finish(self: Box<Self>, result: Result<GenStats, Failure>);
