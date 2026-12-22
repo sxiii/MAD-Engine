@@ -295,7 +295,7 @@ fn q8_replacement_reads_signed_blocks_through_the_last_row() {
         }
     }
     {
-        let w = Weights::open_with_ngram(&first, Some(&path)).unwrap();
+        let w = Weights::open_with_ngram(&first, Some(&path), false).unwrap();
         assert_eq!((w.ngram.row_bytes, w.ngram.bytes), (136, 21_760_487_424));
         let ids = std::array::from_fn(|i| if i % 2 == 0 { 0 } else { ROWS - 1 });
         for (i, &v) in ple::embedding(&w, &ids).iter().enumerate() {
@@ -306,5 +306,5 @@ fn q8_replacement_reads_signed_blocks_through_the_last_row() {
         }
     }
     f.set_len(size - 1).unwrap();
-    assert!(Weights::open_with_ngram(&first, Some(&path)).is_err());
+    assert!(Weights::open_with_ngram(&first, Some(&path), false).is_err());
 }

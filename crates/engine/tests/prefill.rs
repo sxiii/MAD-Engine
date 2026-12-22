@@ -1115,7 +1115,8 @@ fn vs_llama_dump() {
     // Explicit, test-only override. Never inherit a serving profile in a reference run.
     let table = std::env::var_os("Q91B_NGRAM").map(std::path::PathBuf::from);
     let mut c = Ctx {
-        w: model::Weights::open_with_ngram(benchrun::default_model(), table.as_deref()).unwrap(),
+        w: model::Weights::open_with_ngram(benchrun::default_model(), table.as_deref(), false)
+            .unwrap(),
         ids: Vec::new(),
     };
     println!("{sys}: {}", c.w.ngram);

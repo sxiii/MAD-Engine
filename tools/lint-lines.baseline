@@ -1,11 +1,11 @@
 445 crates/benchrun/src/bin/bench-endpoint/main.rs
-423 crates/engine/src/decode/build.rs
+424 crates/engine/src/decode/build.rs
 403 crates/engine/src/decode/mtp.rs
 406 crates/engine/src/decode/prefill/gdn.rs
 477 crates/engine/src/decode/prefill/layout.rs
 440 crates/engine/src/decode/prefill/run.rs
-487 crates/engine/src/decode.rs
-404 crates/engine/src/decode/window.rs
+488 crates/engine/src/decode.rs
+405 crates/engine/src/decode/window.rs
 409 crates/engine/src/matvec/rows.rs
 472 crates/engine/src/matvec.rs
 462 crates/engine/src/spec/machine/round.rs
