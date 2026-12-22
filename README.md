@@ -181,11 +181,17 @@ jq -n --rawfile doc rfc9110-18k.txt '{
 ```
 
 ## Next steps [∧ up](#menu)
-* Porting and testing other model quants
-* Testing with 512 and 1M context windows
-* Trying abliterated/modified models
-* Probing ResidualKV-style reference–residual KV compression (long-context VRAM win; plan and
-  feasibility analysis in `docs/TODO.md`, section RK)
+* **Validate the upstream merge on the card** — the five performance commits from Crimson (adaptive
+  solo decode, compact 16K prefill, 512K/1M expert memory, prefill batching, resident slots) owe an
+  XTX baseline run through `tools/card-cycle.sh` per `bench/PROTOCOL.md` before we claim any speedup
+* **AREX-2 (`qwen35`) close-out (QM5)** — the KL-vs-trace gate passes; the needle-at-262144 and B7
+  gates are next, then the README's "one model file" line can become a multi-model one
+* **Measurements at 307K / 524K / 1M depth (LW3/LW4)** — decode round-time and the marginal-prefill
+  curve at the large contexts, deciding when the host-KV compression boxes become must-haves
+* **Tree verification close-out (R3)** — `--spec-tree` is implemented; it needs acceptance and
+  benchmark numbers on the card against chain verification before it leaves the default-off state
+* **ResidualKV-style KV compression (RK)** — only if long-context VRAM pressure ever demands it;
+  plan and feasibility analysis in `docs/TODO.md`, section RK
 
 ## Read this first [∧ up](#menu)
 
