@@ -91,6 +91,15 @@ are read as well. The MAD-FWSP steering table `LFO-58B-MAD` (the `--fwsp` sideca
 lives in this tree too. The engine refuses anything else by name at load: it knows
 `qwen4exp`, `qwen35moe` and `qwen35`, and says so in the error.
 
+The `qwen35` family the engine reads, in the same spirit as the trio above:
+
+- [Qwen3.8-27B](https://huggingface.co/Qwen/Qwen3.8-27B) — the base family itself; anything on the
+  `qwen35` architecture with the shape the engine pins loads like AREX-2 does
+- [BAAI AREX-2](https://huggingface.co/BAAI/AREX-2) — the agentic research model on that base,
+  running in-engine on the XTX (the `q35` path, teacher MTP sidecar for drafts)
+- [Qwen3.6-35B-A3B](https://huggingface.co/Qwen/Qwen3.6-35B-A3B) — the MoE sibling of the family
+  (`qwen35moe`), the engine's second model after Qwen4
+
 ## Harness [∧ up](#menu)
 
 Most of the commits in this repo are made with this engine & qwen4 itself, while ideas for improvement came from original author, me, and also AI itself. This engine is based on [Crimson](https://github.com/Maggus407/Crimson) (then called AMD-XTX-Qwen4-Engine) — the upstream that started it all and the original motivation for this fork; its engine work is merged in as it lands. On top of it this repo adds its own name, the coding harness/TUI, and a long tail of extra features.
