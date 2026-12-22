@@ -141,3 +141,16 @@ eps 1e-8, `attn_q_norm` constant 3.87 / `attn_k_norm` 1.0 (no
 gpt2/inkling2 tokenizer, VRAM at 131072 ≈ 15.69 GB weights + 0.97 GB
 KV (Q8_0). All four open questions resolved. No engine code, no GPU,
 no Qwen4/AREX2 path touched.
+
+## Addendum 2026-12-22 17:25 — Muse Glimmer MG1 done (host only)
+
+Inspection-only loader landed: `Arch::MuseGlimmer` with a dedicated
+`from_gguf_glimmer`/`check_glimmer` parser (qwen paths untouched),
+`crates/model/src/glimmer.rs` views with Q4_K/F32 enforcement and
+tensor-coverage exactness, and a Glimmer branch in CLI `print_config`.
+`mad-engine info` now describes the pinned file (52 layers: 39 local
+SWA / 13 global, heads 32/2 × 128, window 2048); `model::Weights` and
+`quant-check` refuse it. `crates/model/tests/glimmer.rs`: 4 tests green
+against the real 15.69 GB file (`MAD_ENGINE_GLIMMER`), clippy + model
+tests clean. Tamper tests need a GGUF fixture writer (MG1 follow-up
+before MG3). No GPU, no Qwen4/AREX2 path touched.

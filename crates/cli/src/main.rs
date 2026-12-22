@@ -48,6 +48,19 @@ fn read_stdin() -> String {
 
 /// The `info` lines both architectures share: layers and embd. `mtp` is `" + MTP"` or `""`.
 fn print_config(c: &model::Config, mtp: &str) {
+    if c.arch == model::Arch::MuseGlimmer {
+        println!(
+            "layers   {} trunk ({} local SWA, {} global){mtp}",
+            c.n_layer,
+            c.swa_pattern.iter().filter(|&&local| local).count(),
+            c.swa_pattern.iter().filter(|&&local| !local).count(),
+        );
+        println!(
+            "embd     {}  heads {}/{} x {}  ff {}  window {}",
+            c.n_embd, c.n_head, c.n_head_kv, c.head_dim, c.ffn, c.sliding_window
+        );
+        return;
+    }
     println!(
         "layers   {} trunk ({} GDN, {} attention){mtp}",
         c.n_layer,

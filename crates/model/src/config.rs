@@ -1,16 +1,18 @@
 //! Hyperparameters read from the GGUF metadata.
 //!
-//! Two GGUF architectures are recognised, each with its own expected shape (the engine is not
+//! Four GGUF architectures are recognised, each with its own expected shape (the engine is not
 //! general): `qwen4exp` (Qwen4-35B-A3B: hyper-connections, PLE, sparse-attention indexer, MTP
-//! block) and `qwen35moe` (Qwen3.6-35B-A3B: no hyper-connections, no PLE, no indexer, and the
-//! UD-IQ4_XS file carries no MTP block). Anything else fails loudly.
+//! block), `qwen35moe` (Qwen3.6-35B-A3B: no hyper-connections, no PLE, no indexer, and the
+//! UD-IQ4_XS file carries no MTP block), `qwen35` (AREX-2 dense) and `muse-glimmer`
+//! (Muse Glimmer 1.5-30B: dense all-attention, SWA/global pattern, no GDN/MoE/PLE/indexer).
+//! Anything else fails loudly.
 
 use super::*;
 
 /// The GGUF architectures this crate can read. The GPU engine currently serves only
-/// [`Arch::Qwen4Exp`]; [`Arch::Qwen35Moe`] and [`Arch::Qwen35Dense`] parse so the CLI and tooling
-/// can inspect them, and [`Weights::from_gguf`] refuses them until their engine ports land
-/// (TODO QM / AR sections).
+/// [`Arch::Qwen4Exp`]; [`Arch::Qwen35Moe`], [`Arch::Qwen35Dense`] and [`Arch::MuseGlimmer`]
+/// parse so the CLI and tooling can inspect them, and [`Weights::from_gguf`] refuses them until
+/// their engine ports land (TODO QM / AR / MG sections).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Arch {
     Qwen4Exp,
@@ -18,6 +20,10 @@ pub enum Arch {
     /// Dense Qwen3.8-27B family (`qwen35`): AREX-2 (BAAI) — GDN + full-attention hybrid with a
     /// dense FFN, no MoE, no PLE, no indexer, no hyper-connections, and no MTP block in the file.
     Qwen35Dense,
+    /// Muse Glimmer 1.5-30B (`muse-glimmer`): dense all-attention, 52 layers, 3 local
+    /// SWA-2048 + 1 global pattern, gated attention, QK-norm, RoPE on local layers only,
+    /// SwiGLU FFN, logit softcap. No GDN, MoE, PLE, indexer, hyper-connections or MTP block.
+    MuseGlimmer,
 }
 
 impl Arch {
@@ -26,6 +32,7 @@ impl Arch {
             Arch::Qwen4Exp => "qwen4exp",
             Arch::Qwen35Moe => "qwen35moe",
             Arch::Qwen35Dense => "qwen35",
+            Arch::MuseGlimmer => "muse-glimmer",
         }
     }
 }
@@ -39,6 +46,7 @@ pub struct Config {
     pub n_head: usize,        // 16
     pub n_head_kv: usize,     // 2
     pub head_dim: usize,      // 256 (key and value length)
+    pub val_dim: usize,       // value length (== head_dim for every arch parsed here)
     pub rope_dims: usize,     // 64
     pub rope_sections: [usize; 4],
     pub rope_freq_base: f64,
@@ -78,6 +86,13 @@ pub struct Config {
     pub eos: u32,
     pub pad: u32,
     pub context_train: usize,
+    // Muse Glimmer only (0 / empty / neutral defaults for the other arches):
+    pub sliding_window: usize,   // 2048 (0 = no sliding window)
+    pub swa_pattern: Vec<bool>,  // per trunk layer: true = local (SWA + RoPE), false = global
+    pub rope_freq_base_swa: f64, // SWA-layer RoPE base (== rope_freq_base unless set)
+    pub logit_softcap: f64,      // final-logit tanh softcap (0 = none)
+    pub logit_scale: f64,        // output scale before the softcap (1.0 = none)
+    pub post_norm_eps: f32,      // post-residual norm eps (1e-8; pre-norms use rms_eps)
 }
 
 impl Config {
@@ -114,13 +129,20 @@ impl Config {
             "qwen4exp" => Arch::Qwen4Exp,
             "qwen35moe" => Arch::Qwen35Moe,
             "qwen35" => Arch::Qwen35Dense,
+            "muse-glimmer" => Arch::MuseGlimmer,
             other => {
                 return Err(Error(format!(
-                    "architecture {other}, expected qwen4exp, qwen35moe or qwen35"
+                    "architecture {other}, expected qwen4exp, qwen35moe, qwen35 or muse-glimmer"
                 )));
             }
         };
         let p = arch.prefix();
+        // Muse Glimmer has none of the qwen metadata this parser reads next
+        // (no `rope.dimension_sections`, no expert / SSM / PLE keys, no `nextn`);
+        // it gets its own parser so the qwen paths stay untouched.
+        if arch == Arch::MuseGlimmer {
+            return Config::from_gguf_glimmer(m, p);
+        }
         let a = |k: &str| m.kv_u64(&format!("{p}.{k}"));
         let block_count = a("block_count")? as usize;
         // The UD files of qwen35moe carry no draft block; qwen4exp always has exactly one.
@@ -201,6 +223,7 @@ impl Config {
             n_head: a("attention.head_count")? as usize,
             n_head_kv: a("attention.head_count_kv")? as usize,
             head_dim: a("attention.key_length")? as usize,
+            val_dim: a("attention.key_length")? as usize,
             rope_dims: a("rope.dimension_count")? as usize,
             rope_sections: [
                 sec[0] as usize,
@@ -273,13 +296,166 @@ impl Config {
             eos: m.kv_u64("tokenizer.ggml.eos_token_id")? as u32,
             pad: m.kv_u64("tokenizer.ggml.padding_token_id")? as u32,
             context_train: a("context_length")? as usize,
+            sliding_window: 0,
+            swa_pattern: Vec::new(),
+            rope_freq_base_swa: m.kv_f64(&format!("{p}.rope.freq_base"))?,
+            logit_softcap: 0.0,
+            logit_scale: 1.0,
+            post_norm_eps: 1e-8,
         };
         c.check()?;
         Ok(c)
     }
 
+    /// `muse-glimmer` (Muse Glimmer 1.5-30B): dense all-attention, SWA/global pattern.
+    /// MG0-verified header facts only; every qwen-only subsystem stays at its "absent" default.
+    fn from_gguf_glimmer(m: &Model, p: &str) -> Result<Config> {
+        let a = |k: &str| m.kv_u64(&format!("{p}.{k}"));
+        let n_layer: usize = a("block_count")? as usize;
+        let head_dim: usize = a("attention.key_length")? as usize;
+        let val_dim: usize = a("attention.value_length")? as usize;
+        if val_dim != head_dim {
+            return Err(Error(format!(
+                "muse-glimmer: value_length {val_dim} != key_length {head_dim}"
+            )));
+        }
+        let pattern = m
+            .kv(&format!("{p}.attention.sliding_window_pattern"))
+            .and_then(|v| v.as_array())
+            .ok_or_else(|| Error("muse-glimmer.attention.sliding_window_pattern missing".into()))?
+            .iter()
+            .map(|v| {
+                v.as_bool()
+                    .ok_or_else(|| Error("sliding_window_pattern: non-boolean".into()))
+            })
+            .collect::<Result<Vec<bool>>>()?;
+        let c = Config {
+            arch: Arch::MuseGlimmer,
+            n_embd: a("embedding_length")? as usize,
+            n_layer,
+            n_layer_total: n_layer,
+            n_head: a("attention.head_count")? as usize,
+            n_head_kv: a("attention.head_count_kv")? as usize,
+            head_dim,
+            val_dim,
+            rope_dims: a("rope.dimension_count")? as usize,
+            rope_sections: [0, 0, 0, 0],
+            rope_freq_base: m.kv_f64(&format!("{p}.rope.freq_base"))?,
+            rms_eps: m.kv_f64(&format!("{p}.attention.layer_norm_rms_epsilon"))? as f32,
+            n_expert: 0,
+            n_expert_used: 0,
+            expert_ff: 0,
+            shared_ff: 0,
+            ffn: a("feed_forward_length")? as usize,
+            ssm_conv_kernel: 0,
+            ssm_state: 0,
+            ssm_groups: 0,
+            ssm_dt_rank: 0,
+            ssm_inner: 0,
+            hc: 1,
+            hc_rank: 0,
+            idx_heads: 0,
+            idx_head_dim: 0,
+            idx_top_k: 0,
+            compress_ratio: 0,
+            recurrent: Vec::new(),
+            ple_layer: 0,
+            ple_ngram: 0,
+            ple_heads_per_ngram: 0,
+            ple_conv_kernel: 0,
+            ple_dim: 0,
+            ple_eos: 0,
+            ple_image: 0,
+            ple_multipliers: Vec::new(),
+            ple_head_offsets: Vec::new(),
+            ple_head_vocab: Vec::new(),
+            ple_global_scale: 1.0,
+            vocab: m
+                .kv("tokenizer.ggml.tokens")
+                .and_then(|v| v.as_array())
+                .map(|a| a.len())
+                .unwrap_or(0),
+            eos: m.kv_u64("tokenizer.ggml.eos_token_id")? as u32,
+            pad: m.kv_u64("tokenizer.ggml.padding_token_id")? as u32,
+            context_train: a("context_length")? as usize,
+            sliding_window: a("attention.sliding_window")? as usize,
+            swa_pattern: pattern,
+            rope_freq_base_swa: m
+                .kv_f64(&format!("{p}.rope.freq_base_swa"))
+                .unwrap_or_else(|_| m.kv_f64(&format!("{p}.rope.freq_base")).unwrap_or(0.0)),
+            logit_softcap: m.kv_f64(&format!("{p}.final_logit_softcapping"))?,
+            logit_scale: m.kv_f64(&format!("{p}.logit_scale"))?,
+            post_norm_eps: 1e-8,
+        };
+        c.check()?;
+        Ok(c)
+    }
+
+    /// Exactly one Glimmer shape. Fail loudly on anything else.
+    fn check_glimmer(&self) -> Result<()> {
+        let expect: Vec<(&str, usize, usize)> = vec![
+            ("n_embd", self.n_embd, 6656),
+            ("n_layer", self.n_layer, 52),
+            ("n_layer_total", self.n_layer_total, 52),
+            ("n_head", self.n_head, 32),
+            ("n_head_kv", self.n_head_kv, 2),
+            ("head_dim", self.head_dim, 128),
+            ("val_dim", self.val_dim, 128),
+            ("rope_dims", self.rope_dims, 128),
+            ("ffn", self.ffn, 19968),
+            ("vocab", self.vocab, 202048),
+            ("sliding_window", self.sliding_window, 2048),
+            ("context_train", self.context_train, 1048576),
+        ];
+        for (k, got, want) in expect {
+            if got != want {
+                return Err(Error(format!(
+                    "unsupported model: {k} = {got}, this engine needs {want}"
+                )));
+            }
+        }
+        if self.swa_pattern.len() != self.n_layer {
+            return Err(Error(format!(
+                "sliding_window_pattern has {} entries for {} layers",
+                self.swa_pattern.len(),
+                self.n_layer
+            )));
+        }
+        for (i, &local) in self.swa_pattern.iter().enumerate() {
+            if local != ((i + 1) % 4 != 0) {
+                return Err(Error(format!(
+                    "unsupported layer pattern at layer {i} (want 3 local + 1 global)"
+                )));
+            }
+        }
+        if (self.rope_freq_base - 500_000.0).abs() > 1e-6
+            || (self.rope_freq_base_swa - 500_000.0).abs() > 1e-6
+        {
+            return Err(Error(format!(
+                "unsupported rope freq base {} / swa {}, want 500000",
+                self.rope_freq_base, self.rope_freq_base_swa
+            )));
+        }
+        if (self.rms_eps - 1e-5).abs() > 1e-7 || (self.post_norm_eps - 1e-8).abs() > 1e-12 {
+            return Err(Error(format!(
+                "unsupported norm eps {} / post {}, want 1e-5 / 1e-8",
+                self.rms_eps, self.post_norm_eps
+            )));
+        }
+        if self.logit_softcap != 20.0 || (self.logit_scale - 0.1961161345243454).abs() > 1e-6 {
+            return Err(Error(format!(
+                "unsupported logit softcap {} / scale {}, want 20.0 / 0.19611613",
+                self.logit_softcap, self.logit_scale
+            )));
+        }
+        Ok(())
+    }
+
     /// Each architecture supports exactly one shape. Fail loudly on anything else.
     fn check(&self) -> Result<()> {
+        if self.arch == Arch::MuseGlimmer {
+            return self.check_glimmer();
+        }
         let dense = self.arch == Arch::Qwen35Dense;
         let mut expect = vec![
             ("n_embd", self.n_embd, if dense { 5120 } else { 2048 }),
@@ -372,5 +548,13 @@ impl Config {
 
     pub fn is_recurrent(&self, il: usize) -> bool {
         il < self.n_layer && self.recurrent[il]
+    }
+    /// Muse Glimmer: `true` when layer `il` is a local (SWA, RoPE) layer.
+    pub fn is_swa(&self, il: usize) -> bool {
+        self.arch == Arch::MuseGlimmer && self.swa_pattern.get(il).copied().unwrap_or(false)
+    }
+    /// Muse Glimmer: RoPE applies to local layers only; global layers are NoPE.
+    pub fn use_rope(&self, il: usize) -> bool {
+        self.is_swa(il)
     }
 }

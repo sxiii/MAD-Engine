@@ -91,6 +91,7 @@ mod tests {
             n_head: 16,
             n_head_kv: 2,
             head_dim: 256,
+            val_dim: 256,
             rope_dims: 64,
             rope_sections: [11, 11, 10, 0],
             rope_freq_base: 1e7,
@@ -132,6 +133,12 @@ mod tests {
             eos: 248046,
             pad: 248044,
             context_train: 1 << 20,
+            sliding_window: 0,
+            swa_pattern: Vec::new(),
+            rope_freq_base_swa: 1e7,
+            logit_softcap: 0.0,
+            logit_scale: 1.0,
+            post_norm_eps: 1e-8,
         }
     }
 

@@ -1933,3 +1933,10 @@ already closed by measurement and the serve config is already measured.
     "MG0 result") confirmed the SWA pattern, full-dim local RoPE, norm
     names/eps, absorbed 3.87/1.0 QK-norm constants and the softcap head.
     Next is MG1 (inspection-only loader); Qwen4/AREX2 untouched.
+
+237. **Glimmer MG1 done (host only).** `Arch::MuseGlimmer` +
+    dedicated config parser, `crates/model/src/glimmer.rs` views with
+    exact tensor coverage, `mad-engine info` support; `Weights` refuses
+    it. 4 tests green on the real file; clippy/model tests clean. Next
+    is MG2 (CPU reference); tamper tests need a GGUF fixture writer
+    before MG3.

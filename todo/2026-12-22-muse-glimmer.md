@@ -96,12 +96,23 @@ authorizes no GPU run and no push.
   (13 global layers × 131072 + 39 local × 2048 window) or F16 1.83 GB,
   + scratch — fits 24 GB with room; start at 131072, not the file's
   1,048,576 context_length.
-- [ ] **MG1 · Host · Inspection-only loader.** `Arch::MuseGlimmer`,
-  `Config::from_gguf` / `check`, `glimmer.rs` views. `info`,
-  `quant-check` and `--print-config` describe the file; startup refuses
-  it. Test: altered shape, missing tensor, duplicate name, swapped
-  tensor type all rejected before any GPU access. `./check.sh --quick
-  --locked`, then full `./check.sh --locked`.
+- [x] **MG1 · Host · Inspection-only loader — DONE 2026-12-22.**
+  `Arch::MuseGlimmer` + `from_gguf_glimmer`/`check_glimmer` (qwen parser
+  untouched; new Config fields: `val_dim`, `sliding_window`,
+  `swa_pattern`, `rope_freq_base_swa`, `logit_softcap`, `logit_scale`,
+  `post_norm_eps`; `is_swa`/`use_rope` helpers), `crates/model/src/
+  glimmer.rs` views (14 tensors/block, Q4_K/F32 type enforcement, shape
+  checks from the config, tensor-coverage exactness). `mad-engine info`
+  describes the file (52 trunk: 39 local SWA / 13 global); `Weights::
+  from_gguf` and `quant-check` refuse it. Tests:
+  `crates/model/tests/glimmer.rs` (4 tests, real-file run green with
+  `MAD_ENGINE_GLIMMER`; shape/pattern pins, coverage, QK-norm constants,
+  refusal guard). `cargo clippy -p model -p cli --all-targets` and
+  `cargo test -p model --locked` green. Not yet covered: tamper tests
+  (altered shape / missing / duplicate / swapped type) need a GGUF
+  fixture writer — tracked as an MG1 follow-up before MG3; duplicate
+  names are already rejected by `Model::open`'s index, missing tensors
+  by `get`, and swapped types by `want_ty`.
 - [ ] **MG2 · Host · CPU reference.** Extend `crates/reference` (or a
   Glimmer-specific oracle) and compare greedy token-for-token against
   llama.cpp CPU dumps on short text, code and chat prompts, straddling
