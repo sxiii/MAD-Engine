@@ -62,7 +62,8 @@ The six headline ones:
 1. **Speed** — peak **531 tok/s** decode on an RX 7900 XTX, 270–370 tok/s stable; context windows
    up to 1M tokens tested.
 2. **Three interfaces** — terminal TUI, live server HUD (`--hud`) and web dashboard (`--web`), all
-   behind an OpenAI- and Anthropic-compatible HTTP API.
+   behind an OpenAI- and Anthropic-compatible HTTP API; plus the `mad-engine agent` coding harness
+   as a fourth, agentic one.
 3. **Speculative decoding** — the model's own MTP block, depth up to 3, adaptive depth
    (`--spec-adaptive`), suffix and in-tool-call drafts; every draft is verified, so the produced
    tokens never depend on the speed settings.
@@ -73,6 +74,9 @@ The six headline ones:
 6. **Long context and memory packing** — 300K–1M contexts with host-RAM K/V, needle retrieval
    verified to 250K tokens; batched prefill, resident multi-seat conversations (`--seqs`) and
    parked conversations.
+7. **Agentic coding harness** — `mad-engine agent`, from upstream: isolated coding sessions with
+   tool calls, file edits, checkpoints and resume, against the local engine (`http`/`native`) or
+   any OpenAI-compatible server — the engine driving itself, most of this repo's commits included.
 
 ## Tested models [∧ up](#menu)
 
@@ -482,6 +486,38 @@ most often needed:
 `tools/qwen-code/settings.json` is a provider entry for the `qwen` CLI. Its `baseUrl` points at
 port 8080 (a llama-swap router on the development machine); change it to the port you started the
 server on.
+
+</details>
+
+<details>
+<summary><b>Agentic coding</b> (`mad-engine agent`)</summary>
+
+The coding harness from upstream runs isolated editing sessions against the engine itself or any
+OpenAI-compatible server: tool calls, file edits with diffs, session checkpoints and resume.
+
+```sh
+target/release/mad-engine agent run "fix the failing test"   # one session, applies edits
+target/release/mad-engine agent chat                         # interactive, one message per line
+target/release/mad-engine agent doctor                       # checks the worker before a session
+target/release/mad-engine agent models list                  # the models a worker offers
+```
+
+The options most often touched (`mad-engine agent --help` lists every one):
+
+| Flag | Meaning |
+| --- | --- |
+| `--backend http\|native\|replay`, `--port N` | where the sessions run: a server on `--port` (default 8090), the engine in-process, or a recorded replay |
+| `--adapter engine\|messages` | the worker's protocol: this engine's, or an OpenAI `/v1/messages`-style one (`--render` for the template path) |
+| `--workspace DIR`, `--session NAME` | the directory the session edits and its name; `status`, `diff`, `apply`, `check` and `resume` work on saved sessions |
+| `--no-tools` | text answers only, no tool history |
+| `--effort off\|low\|high\|xhigh`, `--rounds N`, `--per-call N` | reasoning effort and the session's budget |
+| `--checkpoint`, `--checkpoint-min N` | save session checkpoints on the native backend (and skip tiny ones); `--checkpoint-read-only` restores only |
+| `--spec N` | the native backend's draft depth, 0 disables MTP |
+| `--repo-tools` | local paged search, byte-limited reads and artifact ranges inside the workspace |
+| `--tool-routing off\|core\|all\|rules\|bm25\|blink\|hybrid\|adaptive\|shadow` | how tool results are ranked and cached (default off) |
+
+`agent doctor` runs two synthetic generations against the selected worker first; `models calibrate`
+probes six streamed requests on a dedicated local worker.
 
 </details>
 
