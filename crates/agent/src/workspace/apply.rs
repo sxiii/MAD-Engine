@@ -103,7 +103,15 @@ impl Place {
     fn rename(&self, from: &str, to: &str, flags: libc::c_uint) -> Io<()> {
         let (from, to, at) = (text(from)?, text(to)?, self.dir.as_raw_fd());
         // SAFETY: two terminated names relative to a live directory descriptor.
-        call(unsafe { libc::renameat2(at, from.as_ptr(), at, to.as_ptr(), flags) })
+        // musl carries no `renameat2` wrapper (a glibc extension); the syscall
+        // number and the flags are kernel ABI on every Linux target, so musl
+        // goes through the raw syscall.
+        #[cfg(target_env = "musl")]
+        let rc =
+            unsafe { libc::syscall(libc::SYS_renameat2, at, from.as_ptr(), at, to.as_ptr(), flags) };
+        #[cfg(not(target_env = "musl"))]
+        let rc = unsafe { libc::renameat2(at, from.as_ptr(), at, to.as_ptr(), flags) };
+        call(rc as libc::c_int)
     }
 
     /// What an apply left that was killed around its exchange.

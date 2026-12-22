@@ -289,7 +289,22 @@ pub fn publish(
                 let to = CString::new(path.file_name().ok_or(ErrorKind::InvalidInput)?.as_bytes())?;
                 // SAFETY: both names are NUL-terminated components relative
                 // to the same live directory. Never replace a racing file.
-                if unsafe {
+                // musl carries no `renameat2` wrapper (a glibc extension);
+                // the syscall number and the flag are kernel ABI on every
+                // Linux target, so musl goes through the raw syscall.
+                #[cfg(target_env = "musl")]
+                let rc = unsafe {
+                    libc::syscall(
+                        libc::SYS_renameat2,
+                        dir.as_raw_fd(),
+                        from.as_ptr(),
+                        dir.as_raw_fd(),
+                        to.as_ptr(),
+                        libc::RENAME_NOREPLACE,
+                    )
+                };
+                #[cfg(not(target_env = "musl"))]
+                let rc = unsafe {
                     libc::renameat2(
                         dir.as_raw_fd(),
                         from.as_ptr(),
@@ -297,8 +312,8 @@ pub fn publish(
                         to.as_ptr(),
                         libc::RENAME_NOREPLACE,
                     )
-                } != 0
-                {
+                };
+                if rc != 0 {
                     return Err(io::Error::last_os_error());
                 }
             }
