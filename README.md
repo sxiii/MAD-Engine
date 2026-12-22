@@ -32,15 +32,11 @@
 # MAD Engine
 <img width="1920" height="948" alt="Screenshot From 2026-12-11 22-57-21" src="https://github.com/user-attachments/assets/310bf3b7-fb11-465f-a6a9-6fbcb9e603de" />
 
-So fast, that it as well might be MAD!... Tested on my desktop PC with Radeon 7900 XTX. Worked like a charm from the first try (no joke). 
+So fast, that it as well might be MAD!... Tested on my desktop PC with Radeon 7900 XTX. Worked like a charm from the first try (no joke).
 
-Tested on 3 models - "Normal" Qwen4-35B-A3B-UD (Unsloth), as well as Obliterated (PersonneAdmin) and Heretic-v2 (OS-Software) versions. See [Tested models](#tested-models--up) for the links.
+Peak **531 tok/s** decode (!), **270–370 tok/s** stable in tests and daily use (depending on the use-case, context window and settings), **332 tok/s** median on a 19,505-token prompt. Context windows up to 1M tokens tested: 300K and above run close to 300 tok/s, and the highest peaks I've seen were at 1M. Several Qwen4 models and their fork versions tried — see [Tested models](#tested-models--up).
 
-Number close to ~531 tok/s peak (!) and ~270-370 tok/s stable on tests and actual use (depending on the use-case, context window and settings). My local Qwen4 model is continuing on work and improvement on itself at this pace. Crazy! The latest versions include a lot of changes from "normal" Qwen4-35B-A3B model as well as Qwen4-35B-A3B-ABLITERATED-IQ4_XS and heretic versions. It works well with both "normal" Qwen4 (Unsloth) and Abliterated one. Tried the same quants. Context windows up to 1M tokens tested. On contexts of 300K and above you got results close to 300 tokens/s instead of 400; however I've seen highest peak speeds at 1M context.
-
-**332 tokens/s** median decode on a 19,505-token prompt with the default build on a
-24 GB RX 7900 XTX. [See the setup, cold timings and vision results](docs/benchmarks.md).
-Support for [other Radeon cards](docs/setup.md#smaller-rdna3-cards) is experimental.
+[See the setup, cold timings and vision results](docs/benchmarks.md). Support for [other Radeon cards](docs/setup.md#smaller-rdna3-cards) is experimental.
 
 ## Usage modes [∧ up](#menu)
 
