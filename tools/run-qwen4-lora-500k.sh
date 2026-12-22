@@ -7,7 +7,9 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(dirname "$SCRIPT_DIR")"
 MODEL_DIR="${HOME}/ai-models/qwen4/UD-IQ4_XS/"
 MODEL_NAME="Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf"
-LORA="/home/sn/ai-models/qwen4/lora/Qwen4-35B-A3B-Cyber-LoRA.gguf"
+# the adapter to serve; override with LORA=... (e.g. the r=32 q/k/v PEFT conversion:
+# Qwen4-35B-A3B-pi-adapted.gguf, converted from harness-hub/Qwen4-35B-A3B-pi-adapted)
+LORA="${LORA:-$HOME/ai-models/qwen4/lora/Qwen4-35B-A3B-Cyber-LoRA.gguf}"
 
 cd "$(dirname "$0")/.." || exit 1
 

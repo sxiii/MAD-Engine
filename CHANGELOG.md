@@ -111,9 +111,13 @@ what changes for someone who uses the engine.
   being read in client-side chunks. A prompt past the context is still refused cleanly with
   `exceed_context_size_error` before any GPU work.
 - Added LoRA support: `--lora FILE` loads a GGUF adapter (`adapter.type = "lora"`) and applies
-  `scale · B (Aᵀ x)` after the `attn_output`, `ssm_out`, `ffn_down_shexp` and `ffn_down_exps`
-  products of every block the adapter has tensors for, in decode, speculation, prefill and the
-  MTP draft. One adapter per server; layers without adapter tensors keep the plain product.
+  `scale · B (Aᵀ x)` after the `attn_q`, `attn_k`, `attn_v`, `attn_output`, `ssm_out`, `ffn_down`,
+  `ffn_down_shexp` and `ffn_down_exps` products of every block the adapter has tensors for, in
+  decode, speculation, prefill and the MTP draft. One adapter per server; layers without adapter
+  tensors keep the plain product, and a tensor the engine does not apply is a load error, never a
+  silent skip. The rank goes up to 32 (was 8). `crates/oqe-conv`'s `lora-conv` converts a PEFT
+  adapter directory (`adapter_config.json` + `adapter_model.safetensors`, q/k/v/o_proj at r ≤ 32)
+  into this GGUF format.
 - Added `POST /unload`, pending counts and per-sequence context reporting with contributions
   from [Lele7663 in PR #12](https://github.com/Maggus407/AMD-Engine/pull/12).
   Unloads have a separate queue and an optional `--unload-timeout`. A stopped worker

@@ -228,7 +228,7 @@ most often needed:
 | `--host ADDR`, `--port N` | where to listen (127.0.0.1, 8090) |
 | `--device INDEX\|NAME`, `--list-devices` | which card to open, if the default (the RDNA3 card with the most VRAM) is not the right one |
 | `--host-expert-layers N` | experimental host placement for routed expert weights, 0 to 40 (default 0) |
-| `--lora FILE` | LoRA adapter GGUF (`adapter.type = "lora"`) applied on top of the model (no per-request selection) |
+| `--lora FILE` | LoRA adapter GGUF (`adapter.type = "lora"`) applied on top of the model (no per-request selection); rank up to 32, targets `attn_q/k/v/output`, `ssm_out`, `ffn_down*`. A PEFT `adapter_config.json` + `adapter_model.safetensors` directory converts with `lora-conv` |
 | `--auto-host-experts` | [Experimental placement](rdna3-placement.md) keeps the first successful layer count across reloads. Uncapped RX 7900 XTX stays at zero. Conflicts with an explicit count. |
 | `--spill-order IDS` | Optional comma-separated permutation of 0 through 39. The selected layers are the first N entries. |
 | `--vram-cap-mib MIB` | Test ceiling per local physical heap. Overrides `MAD_ENGINE_VRAM_CAP_MIB` (1–262144 MiB). Does not limit other applications. |

@@ -36,9 +36,15 @@ pub fn unknown_targets(w: &gguf::Model) -> Vec<String> {
         else {
             continue;
         };
-        let stem = base.rsplit_once('.').map_or(base, |(_, last)| {
-            last.rsplit_once(".weight").map_or(last, |(_, s)| s)
-        });
+        // base is `blk.{N}.{stem}.weight` (e.g. `blk.3.attn_q.weight`); the stem is the
+        // segment before the trailing `.weight`, not the whole prefixed path.
+        let stem = match base.strip_suffix(".weight") {
+            Some(prefixed) => match prefixed.rsplit_once('.') {
+                Some((_, last)) => last,
+                None => prefixed,
+            },
+            None => base,
+        };
         if !TARGETS.contains(&stem) {
             unknown.push(t.name.clone());
         }

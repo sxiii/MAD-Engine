@@ -19,7 +19,7 @@ Most of the commits in this repo are made with this engine & qwen4 itself, while
 
 Compared to upstream [Crimson](https://github.com/Maggus407/Crimson), this fork keeps merging upstream's engine work and adds on top of it:
 
-- **LoRA support** — `--lora FILE` applies a GGUF adapter (`adapter.type = "lora"`) on top of the model: `attn_output`, `ssm_out` and both `ffn_down` products get the adapter's increment in decode, speculation, prefill and the MTP draft. No upstream equivalent.
+- **LoRA support** — `--lora FILE` applies a GGUF adapter (`adapter.type = "lora"`) on top of the model: `attn_q`, `attn_k`, `attn_v`, `attn_output`, `ssm_out` and both `ffn_down` products get the adapter's increment in decode, speculation, prefill and the MTP draft, up to rank 32. A PEFT adapter directory converts with `crates/oqe-conv`'s `lora-conv`. An adapter tensor the engine does not apply is a load error, never a silent skip. No upstream equivalent.
 - **TUI / HUD** — `--hud` draws the server's control center in its own terminal: load progress, tokens per second, live requests, memory report, and a 3×2 history grid (GPU load, VRAM, card power, context fill, decode rate, junction temperature) on fixed scales with value grid lines and a time ruler (`--no-hud` for piped setups).
 - **`--model-id NAME`** — report any model name in `/v1/models` and answers, handy for llama-swap style routing.
 - **Developer CLI** — `mad-engine` inspects the model without a GPU: `quant-check`, `info`, `tokenize`, `render`.
