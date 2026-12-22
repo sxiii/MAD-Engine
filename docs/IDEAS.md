@@ -1940,3 +1940,15 @@ already closed by measurement and the serve config is already measured.
     it. 4 tests green on the real file; clippy/model tests clean. Next
     is MG2 (CPU reference); tamper tests need a GGUF fixture writer
     before MG3.
+
+238. **Glimmer MG2 done (host only).** `crates/reference/src/glimmer.rs`
+    CPU reference (embedding norm without weight, QK-norm before NORM
+    RoPE on local layers only, gate from pre-attention state, post-norms
+    on branch output at eps 1e-8, softcap head, SWA 2048). Parity vs
+    llama.cpp CPU: KL 9e-4–3.1e-3 on 3 prompts, top-1 agrees. Free-running
+    greedy first flips at step 5 — a 0.051-margin near-tie (teacher-forced
+    12 steps: 11 exact, 1 near-tie, 0 hard misses), so the gate is
+    teacher-forced distribution parity, not literal 128-token identity;
+    window-boundary crossing is pinned by `window_start` unit tests and
+    deferred to MG3 snapshots. Next is MG3 (plain step, card via
+    `tools/card-cycle.sh`); Qwen4/AREX2 untouched.

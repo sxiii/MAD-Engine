@@ -9,6 +9,7 @@
 //! (`t * 8192 + 2048 s + i`), matching ggml's `[D, HC, T]`.
 pub mod dflash;
 pub mod dump;
+pub mod glimmer;
 pub mod ops;
 pub mod qwen35;
 pub mod qwen35dense;

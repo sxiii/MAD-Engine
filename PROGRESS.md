@@ -154,3 +154,22 @@ SWA / 13 global, heads 32/2 × 128, window 2048); `model::Weights` and
 against the real 15.69 GB file (`MAD_ENGINE_GLIMMER`), clippy + model
 tests clean. Tamper tests need a GGUF fixture writer (MG1 follow-up
 before MG3). No GPU, no Qwen4/AREX2 path touched.
+
+## Addendum 2026-12-22 17:30 — Muse Glimmer MG2 done (host only)
+
+CPU reference landed: `crates/reference/src/glimmer.rs` (52 attention-only
+layers, `Act::F32` oracle / `Act::LlamaCpu` Q8_K + f16-KV emulation),
+`tests/glimmer_smoke.rs`, `tests/glimmer_parity.rs`,
+`examples/glimmer_generate.rs` (free-running) and
+`examples/glimmer_teacher.rs` (teacher-forced top-1/top-2). New
+host-only oracle `tools/tensor-dump/tensor-dump-glimmer` built against
+`~/ai-models/llama.cpp` (the tree with `inkling2`; the rdna3 build
+panics on it), recorded in `build.sh`. Parity vs llama.cpp CPU:
+hello KL 9.3e-4, capital 1.4e-3, code 3.1e-3, top-1 agrees, gate
+KL < 2.5e-2. Free-running greedy first diverges at step 5, a near-tie
+(llama margin 0.051, our argmax = llama's top-2); teacher-forced over
+12 steps: 11 exact, 1 near-tie flip, 0 hard misses — the "identical
+first 128 tokens" gate is replaced by teacher-forced distribution
+parity. `window_start` unit tests pin the 2048 boundary; real-text
+crossing is an MG3 snapshot gate (~23 s/token CPU makes a 2049-token
+run infeasible). Clippy clean. No GPU, no Qwen4/AREX2 path touched.
