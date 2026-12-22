@@ -3010,3 +3010,40 @@ rounds (2-18) established and what landed:
   **56-63 tok/s inside / 47-57 outside** (baseline 19.7-25.2; the 75-105 claim is NOT met —
   acceptance ~0.68 at depth 2 is the ceiling). Prefill 622-924 tok/s; TTFT ~30 s on 19.5K.
   The 100-200 tok/s ask stays off the table (bandwidth floor for a dense file, `research/14`).
+
+---
+
+## Forty-first web pass, 2026-12-22 (window ≈02:25→03:25 UTC 12-22)
+
+The user asked for a fresh survey against the 600 tok/s goal. The forty-first pass ran on the
+window ≈02:25→03:25 UTC 12-22: the llama.cpp issue/PR list updated in-window (40 items incl.
+#34298, #35484, #35474, #35470, #35384, #34165, #35483, #33871, #33780, #35481, #35270), the
+#35484/#35384/#33871 (all 11 comments)/#35474 (new root-cause comment)/#35270/#34298 bodies, the
+standing commit APIs (all unchanged), the `qwen4exp` search (still urakozz-topped), the HF
+`DSpine2` search (still GGUF-less), the arXiv API (0 bytes — twelfth flake) with the direct
+`cs.DC/recent` listing fallback (worked, 50 titles), the HF daily papers (no relevant hit) and the
+DDG sweeps. Findings are in `docs/IDEAS.md` as the forty-first pass (items 229–231).
+
+### Result: no engine code changed; one repo joins the standing list
+
+- **stew675/llama-cpp-rdna-boosts** (item 229) — 625 stars, pushed in-window, a 21-block RDNA patch
+  series re-cut weekly onto a pinned llama.cpp base for gfx1100/1150/1151/1200: RDNA FA, MMB
+  quantized prefill GEMM, k-quant decode, chunked GDN prefill, MoE host tier, MTP draft depth,
+  qwen4exp support, streamed KV, expert store/pool — under a numerics-assurance mantra. Every
+  family is already priced on MAD's side (fused MTP round, WMMA prefill, no offload trade); its
+  in-flight `wip/kv-window-parity` graph-capture/stage-overlap bug is a third sighting of the
+  submission-boundary-sensitive long-GPU-work class (next to AR4's radv wedge and #33871's CUDA
+  race). Joins the standing list for the next passes to diff.
+- **The qwen4exp CUDA IMA thread** (#33871, item 230) — deepened in-window: drafter triggers, the
+  faulting node is the target's SWA `FLASH_ATTN_EXT` MMA f16 kernel, a race keyed on ubatch size,
+  not Windows-only. No ggml/CUDA/llama.cpp in MAD; the crash-family re-price (with #35474's
+  ggml-alloc leaf root cause, PR #33921) confirms the 38th pass's absent-by-construction pricing.
+- **The batch and nulls** (item 231) — #35484/#35384/#34165/#35270/#34298 and the tail touch
+  nothing on the decode round; Spec-MK (arXiv 2612.30452) prices against MAD's single fused round
+  and the forbidden persistent-kernel family; arXiv API 0 bytes ×12, direct listing worked; every
+  standing repo unchanged; DDG re-surfaced only the standing band.
+
+**The 600 goal's arithmetic stands as item 162 priced it** (≈4.7 committed tokens in the 7.8 ms
+round) and the plan stands unchanged (**R3 tree → S5(c)**, the draft in
+`patches/draft-tree-r3.md`). No GPU touched, the serving route stayed up, the engine never ran
+with a model.

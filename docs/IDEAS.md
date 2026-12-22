@@ -1850,3 +1850,49 @@ search `qwen4exp` by push date; carrotciallo/strata-gfx1100 repo + commits + its
 repo + commits; HF model search (`DSpine2`); arXiv API (0 bytes) + the direct `cs.DC/recent`
 listing (~50 titles); HF daily papers; DDG sweeps (the three queries above); `docs/IDEAS.md` items
 10/42/111/158/162/191/202/205/211/215/217/223/225 (the records cross-checks).
+
+## Forty-first pass, 2026-12-22 (window ≈02:25→03:25 UTC 12-22: stew675/llama-cpp-rdna-boosts — the most active RDNA patch series on exactly MAD's card class, pushed in-window, joins the standing list; the qwen4exp CUDA IMA thread (#33871) deepens into a drafter-triggered FA-kernel fault on the target's SWA layers and re-prices the crash family MAD's own AR4 wedge already lives beside; Spec-MK prices the persistent-megakernel family against MAD's single fused round — nothing shippable)
+
+The window's sources: the llama.cpp issue/PR list updated in-window (40 items incl. #34298,
+#35484, #35474, #35470, #35384, #34165, #35483, #33871, #33780, #35481, #35270, #35477, #35471,
+plus the in-window updates of the already-priced #35437/#35441/#35435/#35439 pair closures,
+#35480, #35355, #35392, #31485, #28446, #30646, #35030, #35479, #35478, #34949, #35196, #35175,
+#35475, #32771, #35476, #23854, #24345, #24348, #30004, #32709, #32710, #32732), the
+#35484/#35384/#33871 (all 11 comments)/#35474 (new root-cause comment)/#35270/#34298 bodies, the
+standing commit APIs (all unchanged: Strata `7c98495` 12-21 16:24, scoria `e2fc39b` 12-15,
+sinference #62 12-19, cennac/Strata-rdna3 `fa4a381` 12-20, Sikianri 12-06, Theblackcat98 12-07,
+carrotciallo/strata-gfx1100 12-20 18:23, freriadoc/Avalon 12-21 10:03), the `qwen4exp` repo search
+(still urakozz-topped at 12-21 06:16), the HF `DSpine2` search (still GGUF-less — the same three
+models), the arXiv API (0 bytes — twelfth consecutive flake) with the direct `cs.DC/recent` listing
+as fallback (worked, 50 titles), the HF daily papers (50 entries) and the DDG sweeps (three
+queries, one of which re-surfaced the new standing source). Three items, numbered on from 228:
+
+| # | Idea (source) | Records / rules say | Verdict |
+| --- | --- | --- | --- |
+| 229 | **stew675/llama-cpp-rdna-boosts** (625 stars, pushed in-window 12-22 01:26 UTC, README read; re-surfaced by the gfx1100 DDG sweep) — a 21-block RDNA patch series (20 official + a temporary 0300) re-cut weekly onto a pinned llama.cpp base for gfx1100/gfx1150/gfx1151/gfx1200/gfx1201: RDNA-tuned flash attention, quantized prefill GEMM (MMB), k-quant decode, chunked gated-delta-net prefill, the MoE host tier, compute-buffer / CUDA-graph replay work, MTP draft depth, server prompt admission, **qwen4exp implementation**, streamed KV, APU expert store, host-expert pool — under an explicit numerics-assurance mantra ("correctness always has priority over performance"; lossy high-speed arms never default-on, bit-exact MMB reproduction on RDNA4 pinned mode). Current in-flight work (`wip/kv-window-parity`, three commits in-window): graph-capture declined → stage overlap lost on the kv-stream, with a 240K frozen-sidecar A/B | A llama.cpp/HIP patch series, not MAD's Vulkan surface — but the most active RDNA source on exactly MAD's card class and model family, so it joins the **standing list** (next passes diff its commits). Every family it touches is already priced on MAD's side: MTP draft depth = MAD's own single fused MTP round (items 1/162); chunked GDN prefill + WMMA FA + fused MoE prefill = the WMMA-prefill family MAD ships (B1/F6/B3, research/09–10, item 226's strata-gfx1100 pricing); host-expert pool / APU expert store = the under-VRAM/offload trade MAD deliberately does not make (items 191/192/204/211/226); the numerics-assurance discipline is MAD's own rule set (parity gates, KL gate, same-bits). Its `wip/kv-window-parity` graph-capture/stage-overlap bug is the same *shape* as MAD's just-closed AR4 wedge (long cumulative GPU work, submission-boundary dependent) on a different driver — evidence the class is real, nothing to port | **joins the standing-repo list**; no code |
+| 230 | **The qwen4exp CUDA IMA thread deepens** (#33871, updated in-window 02:48, all 11 comments read): CUDA illegal memory access on ~20K prefill with Qwen4-35B-A3B (`qwen4exp`) and `-fa on`, crash point pinned at 18,445 tokens, ~50 % failure rate; skemp117's 12-20→12-22 comments narrow it twice — the **drafter is the trigger** (off = stable) but the faulting node is the **target model's** `FLASH_ATTN_EXT` on the MMA f16 kernel (head 128, verify batch of 4–8 query tokens) in the sliding-window layers, on two NVIDIA generations; levoniust shows it is not Windows/WDDM-only (Linux RTX 3090 ×2, `-ub 128` crashes, `-ub 1024` clean — a race keyed on ubatch size); carlonox shows accumulation across requests on a 10 GB card. The 18.4K crash point is a coincidence of scale, not a shared mechanism | Cross-checked against MAD: no ggml, no CUDA, no llama.cpp — MAD's verify attention is its own hand-written Vulkan kernel family with the verify-every-draft exactness rule and the parity gates (items 223/225's pricing), and MAD's own long-prompt wedge class (AR4, closed 2026-12-22, `Recorder::set_flush_every` fix) was a radv mid-command-buffer stall under sustained WMMA load — submission-boundary-dependent like this race, but a different backend, driver and failure mode, already fixed and gated (KL 16/16, worst 4.4e-6). Nothing here transfers to the decode round or to MAD's surface; the thread's value is as a re-price of the **qwen4exp crash family** (with #35474's new root-cause comment: `ggml_gallocr_needs_realloc` ignores graph leafs, fix in PR #33921 — the 38th pass's item already priced this class as absent by construction in MAD's no-ggml MTP path, and the comment confirms the root cause) | **recorded as evidence**; no code |
+| 231 | **The in-window batch, the papers and this pass's nulls**: #35484 (kv-cache `layer_reuse_cb` elimination — internal cleanup), #35384 (CUDA `--kv-offload-dir` K/V in pinned memory read in place by the GPU — the under-VRAM/sparse-indexer family, items 191/192/204), #34165 (Metal unified-memory blit for MoE offload — same family), #35270 (attention-mask fill optimization in `llm_graph_input_attn_no_cache` — CPU-side graph band, fixes #34378), #34298 (webgpu multi-adapter enumeration, closes #32764 — the standing webgpu item), #35483/#33780/#35478/#35481 (convert/jinja/packaging bands), #35470/#35471/#35477/#31485/#28446/#30646/#35030 (the Adreno/OpenCL tail, updates of items 215/225/227's priced bands), #35479/#35478/#34949/#35196/#35175/#35475/#32771/#35476/#23854/#24345/#24348/#30004/#32709/#32710/#32732 (the standing tail). arXiv API **0 bytes a twelfth time**; the direct `cs.DC/recent` listing worked (50 titles): the near-hits are **Spec-MK (2612.30452)** — draft+verify+KV-correction fused into one persistent MegaKernel on a B200, 1.24–1.55× over SGLang/vLLM — priced against MAD as absent-by-shape: MAD's MTP is already a single fused round in one submission (the shape Spec-MK buys on a multi-launch stack), and grid-wide persistent kernels are forbidden by MAD's rules with the ceiling measured (item 13/P); Padding-Aware Adaptive Speculative Decoding (item 228's pricing stands), TwinCore (item 226's family), the rest scheduler/server/MoE-systems band. HF daily papers (50 entries): no relevant hit. `qwen4exp` search unchanged; DSpine2 GGUF-less; every standing repo unchanged; the DDG sweeps re-surfaced only the standing band (the JetBrains Junie expert-caching 167 t/s on a 12 GB RTX 4070 SUPER — under-VRAM family, hon6-qwen4-inference — Strix Halo/gfx1151 ROCm, different silicon) | Nothing in the batch touches the decode round or MAD's Vulkan surface | **swept** |
+
+Net effect of the forty-first pass: no new shippable lever — nothing in the window is safe to
+write into the engine. The window's headline is the new standing source (**stew675/
+llama-cpp-rdna-boosts**, item 229): the most active RDNA patch series on exactly MAD's card class
+and model family, every block in a family MAD already ships or deliberately declines, but worth a
+standing diff each pass — and its in-flight kv-window-parity bug is a third independent sighting
+of the submission-boundary-sensitive long-GPU-work class (next to AR4's radv wedge and #33871's
+CUDA race). The 600 goal's arithmetic stands as item 162 priced it (≈4.7 committed tokens in the
+7.8 ms round) and the plan stands unchanged (**R3 tree → S5(c)**, the draft in
+`patches/draft-tree-r3.md`). No GPU touched, the serving route stayed up, the engine never ran
+with a model.
+
+Sources: llama.cpp issues/PRs #33871 (all 11 comments) / #35474 (new root-cause comment) / #35484
+(body) / #35384 (body) / #35270 (body) / #34298 (body) / #35470 / #35471 / #35477 / #35483 /
+#33780 / #35481 / #34165 / #35478 / #35480 / #35355 / #35392 / #31485 / #28446 / #30646 / #35030 /
+#35479 / #34949 / #35196 / #35175 / #35475 / #32771 / #35476 / #23854 / #24345 / #24348 / #30004 /
+#32709 / #32710 / #32732 (list API + the full bodies); stew675/llama-cpp-rdna-boosts repo +
+commits + README; Niko1221/Strata, thiefyzheng/scoria, sasasin/sinference, cennac/Strata-rdna3,
+Sikianri/qwen4-35b-a3b-rdna3, Theblackcat98/rdna3-qwen4-opt, carrotciallo/strata-gfx1100,
+freriadoc/Avalon commit APIs; GitHub repo search `qwen4exp` by push date; HF model search
+(`DSpine2`); arXiv API (0 bytes) + the direct `cs.DC/recent` listing (50 titles); arXiv 2612.30452
+abstract; HF daily papers; DDG sweeps (the three queries above); `docs/IDEAS.md` items
+13/162/191/204/211/215/223/225/226/227/228 (the records cross-checks) and the AR4 close
+(`docs/PROGRESS.md`, commit e2ac6e5).
