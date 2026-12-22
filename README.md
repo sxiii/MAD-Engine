@@ -661,7 +661,7 @@ This is an occasional check, not part of `./check.sh`. Details: `docs/TODO.md` s
 The root carries only the files a visitor and the tooling need: this README, the
 agent rules (`CLAUDE.md`, `AGENTS.md`), the release files (`CHANGELOG.md`,
 `THIRD-PARTY-NOTICES.md`), the build manifests (cargo, flake, `check.sh`, `.github/`)
-and the two live session files (`PROGRESS.md`, `heat.json`). Everything else is in
+and the live session file (`PROGRESS.md`). Everything else is in
 a folder — `docs/` (including `CONTRIBUTING.md` and the images in `docs/img/`),
 `tools/` (every script, `runserver.sh` included), `research/`, `bench/`, `configs/`.
 
