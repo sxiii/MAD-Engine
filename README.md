@@ -3,13 +3,67 @@
 
 So fast, that it as well might be MAD!... Tested on my desktop PC with Radeon 7900 XTX. Worked like a charm from the first try (no joke). 
 
-Tested on 3 models - "Normal" Qwen4-35B-A3B-UD (Unsloth), as well as Obliterated (PersonneAdmin) and Heretic-v2 (OS-Software) versions. Scroll [down for model links](https://github.com/sxiii/MAD-Engine#test-platform-sxiii).
+Tested on 3 models - "Normal" Qwen4-35B-A3B-UD (Unsloth), as well as Obliterated (PersonneAdmin) and Heretic-v2 (OS-Software) versions. See [Tested models](#tested-models) for the links.
 
-Number close to ~475 tok/s peak (!) and ~270-370 tok/s stable on tests and actual use (depending on the use-case, context window and settings). My local Qwen4 model is continuing on work and improvement on itself at this pace. Crazy! The latest versions include a lot of changes from "normal" Qwen4-35B-A3B model as well as Qwen4-35B-A3B-ABLITERATED-IQ4_XS and heretic versions. It works well with both "normal" Qwen4 (Unsloth) and Abliterated one. Tried the same quants. Context windows up to 1M tokens tested. On contexts of 300K and above you got results close to 300 tokens/s instead of 400; however I've seen highest peak speeds at 1M context.
+Number close to ~531 tok/s peak (!) and ~270-370 tok/s stable on tests and actual use (depending on the use-case, context window and settings). My local Qwen4 model is continuing on work and improvement on itself at this pace. Crazy! The latest versions include a lot of changes from "normal" Qwen4-35B-A3B model as well as Qwen4-35B-A3B-ABLITERATED-IQ4_XS and heretic versions. It works well with both "normal" Qwen4 (Unsloth) and Abliterated one. Tried the same quants. Context windows up to 1M tokens tested. On contexts of 300K and above you got results close to 300 tokens/s instead of 400; however I've seen highest peak speeds at 1M context.
 
 **332 tokens/s** median decode on a 19,505-token prompt with the default build on a
 24 GB RX 7900 XTX. [See the setup, cold timings and vision results](docs/benchmarks.md).
 Support for [other Radeon cards](docs/setup.md#smaller-rdna3-cards) is experimental.
+
+## Menu
+
+| | | | | | |
+|---|---|---|---|---|---|
+| [Usage modes](#usage-modes) | [Features](#features) | [Tested models](#tested-models) | [Harness](#harness) | [Improvements](#improvements-over-upstream) | [Tools tried with](#tools-it-was-tried-with) |
+| [Performance](#performance) | [Test platform](#test-platform-sxiii) | [Test data](#download--run-test-data) | [Next steps](#next-steps) | [Read this first](#read-this-first) | [Get the engine](#get-the-engine) |
+| [Quick start](#quick-start) | [Setup in detail](#setup-in-detail) | [Benchmark](#benchmark) | [Tests](#tests) | [Where things are](#where-things-are) | [Licence](#licence) |
+
+## Usage modes
+
+The engine runs in three interfaces over the same engine core — pick by how you watch it:
+
+1. **Plain console (default)** — `mad-engine` with no arguments opens the terminal TUI; it reuses a
+   local engine on 127.0.0.1:8090 when one is running and starts one when none is, and nothing
+   touches the GPU until the first request. `mad-engine server --no-hud` is the same server
+   headless with plain log output, for API clients.
+2. **HUD** — `mad-engine server --hud` (on by itself when both stdin and stdout are terminals)
+   draws the server's control center in its own terminal: load progress, live tok/s, requests,
+   VRAM / power / temperature telemetry and a 3×2 history grid with hotkeys `d` / `g` / `h` / `q` /
+   `x`. The server's log goes to `/tmp/mad-engine-server-hud.log`, so the screen never scrolls.
+3. **Web dashboard** — `--web` serves the stats dashboard, the same data as the HUD with charts, on
+   a second port (the API port + 1 by default; `--web-port N` chooses it).
+
+Any client that speaks OpenAI or Anthropic's API can talk to the server behind all three.
+
+## Features
+
+The six headline ones:
+
+1. **Speed** — peak **531 tok/s** decode on an RX 7900 XTX, 270–370 tok/s stable; context windows
+   up to 1M tokens tested.
+2. **Three interfaces** — terminal TUI, live server HUD (`--hud`) and web dashboard (`--web`), all
+   behind an OpenAI- and Anthropic-compatible HTTP API.
+3. **Speculative decoding** — the model's own MTP block, depth up to 3, adaptive depth
+   (`--spec-adaptive`), suffix and in-tool-call drafts; every draft is verified, so the produced
+   tokens never depend on the speed settings.
+4. **LoRA** — `--lora FILE` applies a GGUF adapter on top of the model (attention, SSM output and
+   FFN-down products, up to rank 32). No upstream equivalent.
+5. **Vision, tools and reasoning** — image input via `--mmproj`, tool calls, `reasoning_effort` and
+   thinking-budget control, JSON output mode.
+6. **Long context and memory packing** — 300K–1M contexts with host-RAM K/V, needle retrieval
+   verified to 250K tokens; batched prefill, resident multi-seat conversations (`--seqs`) and
+   parked conversations.
+
+## Tested models
+
+All three run on the RX 7900 XTX with the same engine settings; "fork" versions of Qwen4
+(abliterated, heretic, etc.) work like the normal model — same quants, same speeds, no engine
+changes. Context windows up to 1M tokens tested; 300K and above run close to 300 tok/s.
+
+- [Qwen4-35B-A3B-UD-IQ4_XS](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/tree/main/UD-IQ4_XS) — the "normal" model (Unsloth)
+- [Qwen4-35B-A3B-OBLITERATED-UD-IQ4_XS](https://huggingface.co/PersonneAdmin/Qwen4-35B-A3B-OBLITERATED-GGUF) — abliterated (PersonneAdmin)
+- [Qwen4-35B-A3B-Uncensored-Heretic-v2-UD-IQ4_XS](https://huggingface.co/OS-Software/Qwen4-35B-A3B-Uncensored-Heretic-v2-GGUF) — heretic (OS-Software)
 
 ## Harness
 
@@ -27,9 +81,10 @@ Compared to upstream [Crimson](https://github.com/Maggus407/Crimson), this fork 
 
 ## Tools it was tried with
 It works nicely pretty much with everything, but this is the list of what I tried so far:
+* **Goose / Goose Desktop** — Recommended
 * OpenCode (both CLI and GUI)
 * Hermes Agent CLI
-* Goose Desktop
+* Pi (Pi-Rust), and Orbit — its GUI
 * Aider
 * curl ;)
 
@@ -37,9 +92,9 @@ Some harnesses benefit from config file edit to set up correctly limits etc.
 
 ## Performance
 
-Top values seen during the benchmark runs: **456 tok/s** median decode (**457** peak, Copy workload,
-speculation depth 2, RX 7900 XTX), stable **270–370 tok/s** in tests and daily use depending on the
-use-case, context window and settings. Top values seen during usage peaked at **531 tok/s**.
+Peak decode across all my tests: **531 tok/s** (RX 7900 XTX). During the benchmark runs (Copy
+workload, speculation depth 2): **456 tok/s** median decode; stable **270–370 tok/s** in tests and
+daily use depending on the use-case, context window and settings.
 Full tables — per-workload spreads, draft acceptance, benchmark commands, llama.cpp comparison and
 full-context (64K–256K) measurements — in [docs/benchmarks.md](docs/benchmarks.md).
 
@@ -53,9 +108,7 @@ full-context (64K–256K) measurements — in [docs/benchmarks.md](docs/benchmar
 | System RAM | 64 GiB installed (2 × 32 GiB DDR4-3200; 128 GiB motherboard capacity) |
 | Kernel | Linux 7.3.6-zen1-2-zen (`x86_64`) |
 | Engine | Custom |
-| Model & Quant | [Unsloth Qwen4-35B-A3B-UD-IQ4_XS](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/tree/main/UD-IQ4_XS) |
-| Model & Quant | [Qwen4-35B-A3B-OBLITERATED-UD-IQ4_XS](https://huggingface.co/PersonneAdmin/Qwen4-35B-A3B-OBLITERATED-GGUF) |
-| Model & Quant | [Qwen4-35B-A3B-Uncensored-Heretic-v2-UD-IQ4_XS](https://huggingface.co/OS-Software/Qwen4-35B-A3B-Uncensored-Heretic-v2-GGUF) |
+| Models | see [Tested models](#tested-models) |
 | Long-prompt test | RFC 9110 prompt, 20,092 tokens |
 
 <img width="1280" height="634" alt="image" src="https://github.com/user-attachments/assets/801551e5-b1af-44bf-b452-179df4f3d4b0" />
@@ -340,17 +393,22 @@ most often needed:
 | Flag | Meaning |
 | --- | --- |
 | `--model FILE` | the first shard, if it is not in one of the places the engine looks in |
-| `--ctx N` | context size (default 131072): `16384`–`262144`, plus the large single-seat sizes `307200`, `524288`, `1048576` — above 262144 the K/V history grows in host RAM. `16384` and `32768` start as well and leave more VRAM to the desktop; they have not been measured |
-| `--seqs 1\|2` | resident sequences sharing one context's card memory (default 1). Either `--seqs 2` or `--ctx` over 262144, not both: the on-card K/V ring is split between the two seats, and above 262144 there is no ring left to split — the server refuses the combination at startup |
+| `--ctx N` | context size (default 131072): `16384`–`262144`, plus the large single-seat sizes `307200`, `524288`, `1048576` (Q8, one seat) — above 262144 the K/V history grows in host RAM. `393216` and `786432` need `--experimental-context`; `786432` and `1048576` also need `--confirm-context N`. `16384` and `32768` start as well and leave more VRAM to the desktop; they have not been measured |
+| `--seqs 1…5` | resident sequences sharing one context's card memory (default 1); `3`–`5` need `--experimental-seqs`. Either `--seqs 2` or `--ctx` over 262144, not both: the on-card K/V ring is split between the seats, and above 262144 there is no ring left to split — the server refuses the combination at startup |
 | `--host ADDR`, `--port N` | where to listen (127.0.0.1, 8090) |
 | `--device INDEX\|NAME`, `--list-devices` | which card to open, if the default (the RDNA3 card with the most VRAM) is not the right one |
 | `--spec 0…3` | speculation depth with the model's own MTP block (default 2) |
 | `--depth-long N` | prompts longer than N tokens run at depth 3 (default 0 = off). The 2026-12-19 same-build A/B measured +5.6 % / +4.0 % on the 80K/128K code workloads and −4.1 % on short patch replies, so only the long class is promoted; the produced tokens do not depend on the depth |
+| `--spec-adaptive` | cap the draft depth per position by its measured acceptance, probing to recover; like every depth choice it cannot change the produced tokens, only the cost |
+| `--spec-tree` | verify the drafts as a tree window `[id, d1, d1', d2]` instead of a chain: a rejected draft 1 can still convert into two tokens (off; needs `--spec 2`) |
+| `--prefill-chunk N` | prompt tokens per prefill chunk (`PF_MAX_TOK` as an option; default 2048 on the XTX with f16 and enough VRAM) |
 | `--preload` | load the model into VRAM at start instead of with the first chat request |
 | `--hud \| --no-hud` | the control-center screen of the server's own terminal (auto when both stdin and stdout are a terminal, off in a piped route): live tok/s, the session's tokens, the card's telemetry, a 3×2 history grid with fixed scales and time rulers, hotkeys `d` / `g` / `h` / `q` / `x`. With the HUD up the server's log goes to `/tmp/mad-engine-server-hud.log`, so the screen never scrolls |
 | `--stream-whole` | a streaming answer carries the whole decode in one burst at the end instead of a delta per few tokens: the client's wall time over the completion tokens is then the outside generation speed |
 | `--idle-unload SECONDS` | free the card after this long without a request |
-| `--alias NAME` | the model name in responses (default `MAD-Engine`), for clients that expect a particular one |
+| `--fwsp off\|dry-run\|apply` | the MAD-FWSP control plane over a `*.plegg` sidecar (needs `--ngram FILE.plegg`): steering rows applied on top of the model, with `GET /fwsp/status` and `POST /fwsp/revert` |
+| `--web`, `--web-port N` | the stats dashboard — the HUD's data with charts — on a second port (API port + 1 by default); see [Usage modes](#usage-modes) |
+| `--alias NAME` | the model name in responses (default `mad-engine`), for clients that expect a particular one |
 | `--temp`, `--top-p`, `--top-k`, `--presence-penalty` | sampling defaults for requests that leave the field out (otherwise the model card's values) |
 | `PF_MAX_TOK=2048` (environment) | prompt tokens per prefill chunk (default 1024): faster on long prompts, needs more VRAM |
 | `--mmproj FILE` | image input: `image_url` parts (data: URIs, base64) through the vision tower of FILE, 1024 tokens per image (`--image-min-tokens`, `--image-max-tokens`); its weights go on the card as far as more than `--vision-reserve` MiB (256) of VRAM stay free, the rest is streamed from host memory |
