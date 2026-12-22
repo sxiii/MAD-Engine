@@ -50,6 +50,7 @@ Source0:        mad-engine-%{version}-src.tar.xz
 # built against; vulkan-loader is what the engine dlopens, and mesa-vulkan-drivers the RADV it runs on
 Requires:       glibc >= 2.34
 Requires:       vulkan-loader
+Requires:       libsqlite3.so.0()(64bit)
 Suggests:       mesa-vulkan-drivers
 BuildArch:      x86_64
 

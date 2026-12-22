@@ -6,8 +6,9 @@
 # VERSION defaults to the release the tree is tagged at; OUT defaults to `dist`.
 #
 # The AppImage carries the server and the CLI (not bench-endpoint, whose glibc 2.39 floor the engine
-# does not have). It bundles no libraries: the binaries need glibc >= 2.34, libgcc_s and libm, which
-# every system that can run an AppImage has, and the Vulkan loader is dlopened at run time anyway —
+# does not have). It bundles no libraries: the binaries need glibc >= 2.34, libgcc_s, libm and
+# libsqlite3 (the agent's session store), which every system that can run an AppImage has, and the
+# Vulkan loader is dlopened at run time anyway —
 # a machine without Mesa RADV cannot run the engine however the binaries arrived.
 #
 # Two binaries, one AppRun: the AppImage runtime exports $ARGV0 (the file name it was invoked as), so

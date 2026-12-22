@@ -48,7 +48,7 @@ Package: mad-engine
 Version: ${VERSION}-1
 Architecture: amd64
 Maintainer: MAD-Engine contributors <https://github.com/sxiii/MAD-Engine/issues>
-Depends: libc6 (>= 2.34), libvulkan1
+Depends: libc6 (>= 2.34), libvulkan1, libsqlite3-0
 Recommends: mesa-vulkan-drivers
 Section: science
 Priority: optional

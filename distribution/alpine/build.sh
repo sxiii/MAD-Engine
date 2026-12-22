@@ -62,7 +62,7 @@ pkgdesc="Qwen4-35B-A3B inference engine for Radeon RDNA3"
 url="https://github.com/sxiii/MAD-Engine"
 arch="x86_64"
 license="MIT"
-depends="vulkan-loader"
+depends="vulkan-loader sqlite"
 # the ICD for the card this runs on; optional so a machine without one still installs
 optdepends="mesa-vulkan-ati: the RADV driver for Radeon RDNA3 and newer"
 # the binaries are built elsewhere with symbols kept (a GPU hang is debugged from a coredump)
