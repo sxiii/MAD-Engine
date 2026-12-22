@@ -43,3 +43,4 @@ bench/results/NR*/llama/
 /bench/results/cpu/
 # Private local sweep captures include reversible answer IDs and device logs.
 /bench/results/kv-sweep-*/
+server.log

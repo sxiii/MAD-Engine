@@ -40,4 +40,5 @@ exec "$ENGINE" \
     --ctx "$CTX" \
     --kv "$KV" \
     --spec "$SPEC" \
-    --margins "$MARGINS"
+    --margins "$MARGINS" \
+    --web
