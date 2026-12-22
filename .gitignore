@@ -45,3 +45,6 @@ bench/results/NR*/llama/
 /bench/results/kv-sweep-*/
 server.log
 heat.json
+
+# card-cycle restore captures: the HUD redraws make them grow unboundedly (83 MB in one cycle)
+bench/results/card-cycle-*/restore.log

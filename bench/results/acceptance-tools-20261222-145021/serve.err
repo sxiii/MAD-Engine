@@ -1,0 +1,39 @@
+benchrun: hashing /home/sn/ai-models/MAD-Engine/bench/workloads/qwen-toolcall.json (cached afterwards)
+benchrun: hashing /home/sn/ai-models/MAD-Engine/bench/workloads/qwen-memory.json (cached afterwards)
+benchrun: hashing /home/sn/ai-models/MAD-Engine/bench/workloads/multilingual.txt (cached afterwards)
+warm-up: 3.21 s
+qwen-toolcall seed 1: 10534 + 0 cached prompt tokens, 126 tokens at 383.2 tok/s inside · 64.3 outside (tool_calls), drafts 90/99, wall 1.96 s
+qwen-toolcall seed 2: 10534 + 0 cached prompt tokens, 237 tokens at 381.2 tok/s inside · 105.8 outside (tool_calls), drafts 169/185, wall 2.24 s
+qwen-toolcall seed 3: 10534 + 0 cached prompt tokens, 142 tokens at 356.2 tok/s inside · 70.2 outside (tool_calls), drafts 97/115, wall 2.02 s
+qwen-toolcall seed 4: 10534 + 0 cached prompt tokens, 126 tokens at 383.0 tok/s inside · 64.5 outside (tool_calls), drafts 90/99, wall 1.95 s
+qwen-toolcall seed 5: 10534 + 0 cached prompt tokens, 142 tokens at 357.4 tok/s inside · 70.1 outside (tool_calls), drafts 99/112, wall 2.03 s
+qwen-patch seed 1: 12549 + 0 cached prompt tokens, 512 tokens at 286.7 tok/s inside · 137.6 outside (length), drafts 282/372, wall 3.72 s
+qwen-patch seed 2: 12549 + 0 cached prompt tokens, 301 tokens at 328.3 tok/s inside · 105.6 outside (tool_calls), drafts 191/233, wall 2.85 s
+qwen-patch seed 3: 12549 + 0 cached prompt tokens, 221 tokens at 317.4 tok/s inside · 84.2 outside (tool_calls), drafts 135/168, wall 2.63 s
+qwen-patch seed 4: 12549 + 0 cached prompt tokens, 168 tokens at 280.9 tok/s inside · 66.4 outside (tool_calls), drafts 92/133, wall 2.53 s
+qwen-patch seed 5: 12549 + 0 cached prompt tokens, 152 tokens at 316.0 tok/s inside · 63.0 outside (tool_calls), drafts 93/118, wall 2.41 s
+qwen-memory seed 1: 8405 + 0 cached prompt tokens, 135 tokens at 272.7 tok/s inside · 74.7 outside (stop), drafts 71/105, wall 1.81 s
+qwen-memory seed 2: 8405 + 0 cached prompt tokens, 185 tokens at 272.0 tok/s inside · 92.7 outside (stop), drafts 97/141, wall 1.99 s
+qwen-memory seed 3: 8405 + 0 cached prompt tokens, 102 tokens at 268.2 tok/s inside · 60.1 outside (stop), drafts 53/80, wall 1.70 s
+qwen-memory seed 4: 8405 + 0 cached prompt tokens, 112 tokens at 291.7 tok/s inside · 66.0 outside (stop), drafts 63/86, wall 1.70 s
+qwen-memory seed 5: 8405 + 0 cached prompt tokens, 121 tokens at 252.4 tok/s inside · 67.5 outside (stop), drafts 59/103, wall 1.79 s
+multilingual seed 1: 269 + 0 cached prompt tokens, 512 tokens at 275.0 tok/s inside · 262.1 outside (length), drafts 266/403, wall 1.95 s
+multilingual seed 2: 269 + 0 cached prompt tokens, 512 tokens at 291.0 tok/s inside · 276.6 outside (length), drafts 280/386, wall 1.85 s
+multilingual seed 3: 269 + 0 cached prompt tokens, 512 tokens at 302.2 tok/s inside · 286.7 outside (length), drafts 290/378, wall 1.79 s
+multilingual seed 4: 269 + 0 cached prompt tokens, 512 tokens at 275.9 tok/s inside · 262.9 outside (length), drafts 266/394, wall 1.95 s
+multilingual seed 5: 269 + 0 cached prompt tokens, 512 tokens at 292.0 tok/s inside · 277.5 outside (length), drafts 281/384, wall 1.85 s
+
+decode tok/s inside (the engine) / outside (wall over tokens), min / p10 / median / p90 / max over 5 seeds; round ms p10 / median / p90:
+  qwen-toolcall      356.2 / 356.6 / 381.2 / 383.1 / 383.2   outside 64.3 / 64.4 / 70.1 / 91.5 / 105.8   rounds 7.78 / 9.16 / 10.09 ms
+  qwen-toolcall      prefill tok/s 6483.4 / 6487.0 / 6504.1 / 6522.8 / 6534.1   TTFT ms 1619.8 / 1622.7 / 1627.2 / 1631.6 / 1632.5   cached 0.0
+                     host µs per round: ple 6.0 · params 0.4 · write 2.1 · sync 0.3 · draft_submit 8.6 · draft_wait 655.1 · draft_host 2.0 · trunk_submit 8.3 · trunk_wait 8393.2 · trunk_host 4.8 · readback 15.0 · compare 0.4 · commit 0.3 · stream 2.8 · ckpt 0.0 · stamps 0.0 · other 4.2 · round 9103.5
+  qwen-patch         280.9 / 283.2 / 316.0 / 323.9 / 328.3   outside 63.0 / 64.4 / 84.2 / 124.8 / 137.6   rounds 7.25 / 8.05 / 9.09 ms
+  qwen-patch         prefill tok/s 6507.5 / 6511.7 / 6521.3 / 6525.4 / 6526.0   TTFT ms 1929.9 / 1930.1 / 1931.1 / 1934.2 / 1935.5   cached 0.0
+                     host µs per round: ple 4.4 · params 0.3 · write 1.5 · sync 0.3 · draft_submit 7.5 · draft_wait 680.0 · draft_host 0.7 · trunk_submit 7.4 · trunk_wait 7321.7 · trunk_host 0.7 · readback 13.9 · compare 0.3 · commit 0.2 · stream 2.3 · ckpt 0.0 · stamps 0.0 · other 2.4 · round 8043.6
+  qwen-memory        252.4 / 258.8 / 272.0 / 284.1 / 291.7   outside 60.1 / 62.4 / 67.5 / 85.5 / 92.7   rounds 7.17 / 7.89 / 8.18 ms
+  qwen-memory        prefill tok/s 6404.5 / 6410.3 / 6419.7 / 6430.2 / 6430.6   TTFT ms 1314.9 / 1314.9 / 1317.0 / 1318.9 / 1320.1   cached 0.0
+                     host µs per round: ple 4.2 · params 0.3 · write 1.2 · sync 0.2 · draft_submit 7.1 · draft_wait 739.8 · draft_host 0.7 · trunk_submit 7.3 · trunk_wait 6978.1 · trunk_host 0.7 · readback 13.9 · compare 0.4 · commit 0.2 · stream 2.5 · ckpt 0.0 · stamps 0.0 · other 2.6 · round 7759.2
+  multilingual       275.0 / 275.3 / 291.0 / 298.1 / 302.2   outside 262.1 / 262.4 / 276.6 / 283.0 / 286.7   rounds 6.99 / 7.74 / 8.04 ms
+  multilingual       prefill tok/s 2951.4 / 2952.2 / 2954.2 / 2956.1 / 2957.2   TTFT ms 98.4 / 98.4 / 98.6 / 98.7 / 98.7   cached 0.0
+                     host µs per round: ple 3.8 · params 0.2 · write 1.3 · sync 0.9 · draft_submit 6.4 · draft_wait 710.6 · draft_host 0.6 · trunk_submit 6.8 · trunk_wait 6835.5 · trunk_host 0.6 · readback 14.1 · compare 0.2 · commit 0.2 · stream 2.0 · ckpt 0.0 · stamps 0.0 · other 0.7 · round 7584.0
+wrote /home/sn/ai-models/MAD-Engine/bench/results/acceptance-tools-20261222-145021/serve.jsonl

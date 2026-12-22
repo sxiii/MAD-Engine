@@ -38,3 +38,31 @@ GGUF-less), the arXiv API (0 bytes — twelfth flake) with the direct `cs.DC` li
 **The 600 goal's arithmetic stands as item 162 priced it** (≈4.7 committed tokens in the 7.8 ms
 round) and the plan stands unchanged (**R3 tree → S5(c)**, the draft in `patches/draft-tree-r3.md`).
 No GPU touched, the serving route stayed up, the engine never ran with a model.
+
+## Addendum 2026-12-22 14:02+14:50 — drafter acceptance sweep: two card cycles, measured, no code changed
+
+The user asked for drafter-acceptance experiments. Two sweeps on the XTX (clocks pinned high, one
+card cycle each, `tools/acceptance-sweep.sh` and `tools/acceptance-sweep-tools.sh`, summarized by
+`tools/acceptance-summary.py`), commit c171bd4, serve config `--spec 2 --margins 0.5,1`, drift
+checks (serve run first and last) agree within 0.3 tok/s in both.
+
+**Run 1 — prose/code (copy/long/reason, `bench/results/acceptance-20261222-140252`):**
+`--spec-adaptive`, `CRIMSON_DRAFT_BRIDGE=1` and `--no-suffix` are byte-identical to serve —
+adaptive capping only engages with tool region markers and the bridge extends *suffix* proposals,
+neither has anything to act on in these workloads. `--mtp-q4k` is noise (−0.5 pp copy, +0.1 reason).
+**`--spec-tree` is a regression here**: acceptance 53–58 % vs 74–82 %, med 266–280 vs 301–312 tok/s
+(more drafts, 2 618–2 733/row, fewer accepted) — the R3 tree draft stays a draft until its plan
+(`patches/draft-tree-r3.md`) lands; the current verify path does not pay for itself on prose.
+
+**Run 2 — agentic tool-call replays (qwen-toolcall/patch/memory + multilingual canary,
+`bench/results/acceptance-tools-20261222-145021`):** the flags finally fire.
+**The serving config beats the automatic default where it matters**: qwen-toolcall med
+381.5 tok/s at 90.9 % acceptance (`--spec 2 --margins 0.5,1`) vs 346.0 at 73.4 % (auto depth ≤3,
+margins 0.5,1,2) — **+10 % on tool-call decode**. `--spec-adaptive` on top of serve changes nothing
+(90.9 %, 381.5 — identical counts), and `--spec 3 --margins 0.5,1,2 --spec-adaptive` is a hair
+below serve (89.1 %, 379.3). On patch/memory/multilingual all configs sit within noise.
+
+**Recommendation:** agentic/tool serving should pass `--spec 2 --margins 0.5,1` explicitly (the
+auto XTX selection's depth-3 default costs 17 pp acceptance inside tool regions); prose routes keep
+the default; `--spec-tree` stays off. No engine code changed; both sweep scripts and their
+metadata are tracked, their JSONL rows stay local per the repo's data-file rule.
