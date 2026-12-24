@@ -1,0 +1,66 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// Single-token causal attention for one Q head (Muse Glimmer, head_dim 128): online softmax
+// over cache cells [start, abs] (start = abs - window + 1 on local SWA layers, 0 on global
+// layers), K/V cache entries are f32[kv_dim = 256] per cell. The sigmoid gate is applied to
+// the output (attn_gate reads the pre-attention hidden state). One workgroup of 128 threads
+// per Q head.
+#include "common.glsl"
+layout(local_size_x = 128) in;
+layout(push_constant, scalar) uniform P {
+    F32Buf q;       // normed+roped query, f32[nheads * 128]
+    F32Buf gate;    // sigmoid gate input, f32[nheads * 128]
+    F32Buf kc;      // K cache, f32[cap * 256]
+    F32Buf vc;      // V cache, f32[cap * 256]
+    F32Buf o;       // out f32[nheads * 128]
+    uint start;     // first cell attended
+    uint abs;       // absolute position of the query (last cell attended)
+    uint pad2;      // (kept; KV head = gl_WorkGroupID.x / 16)
+    float scale;    // 1 / sqrt(128)
+    uint pad;
+} p;
+shared float sh[128];
+shared float red[4];
+shared float acc[128];
+shared float smax;
+shared float ssum;
+shared float sprob;
+shared float resc;
+void main() {
+    uint head = gl_WorkGroupID.x;
+    uint tid = gl_LocalInvocationID.x;
+    sh[tid] = p.q.v[head * 128u + tid];
+    barrier();
+    acc[tid] = 0.0;
+    if (tid == 0u) {
+        // only tid 0 initialises the running state (all threads writing
+        // 0.0 here would race and clobber tid 0's -inf)
+        smax = -3.402823466e38;
+        ssum = 0.0;
+    }
+    barrier();
+    uint koff = (gl_WorkGroupID.x / 16u) * 128u;
+    for (uint s = p.start; s <= p.abs; s++) {
+        float part = sh[tid] * p.kc.v[s * 256u + koff + tid];
+        float sc = subgroupAdd(part);
+        if (gl_SubgroupInvocationID == 0u) red[gl_SubgroupID] = sc;
+        barrier();
+        if (tid == 0u) {
+            float tot = red[0] + red[1] + red[2] + red[3];
+            tot *= p.scale;
+            float nm = max(smax, tot);
+            resc = exp(smax - nm); // rescale the running acc before smax moves
+            ssum = ssum * exp(smax - nm) + exp(tot - nm);
+            smax = nm;
+            // unnormalised weight: the epilogue divides `acc` by `ssum` once. Dividing here
+        // as well under-weights the newest cell by 1/ssum (invisible at one cell, where
+        // ssum == 1, wrong from the second cell on).
+        sprob = exp(tot - nm);
+        }
+        barrier();
+        acc[tid] *= resc;
+        acc[tid] += sprob * p.vc.v[s * 256u + koff + tid];
+        barrier();
+    }
+    p.o.v[head * 128u + tid] = acc[tid] / ssum * (1.0 / (1.0 + exp(-p.gate.v[head * 128u + tid])));
+}

@@ -42,9 +42,9 @@ pub struct Plain {
 
 impl Plain {
     /// `vpt`: values per thread of the 256-thread workgroups — 8 for `qwen35moe` (2048 live), 20
-    /// for the `qwen35` dense path (5120 live, TODO AR2).
+    /// for the `qwen35` dense path (5120 live, TODO AR2), 26 for `muse-glimmer` (6656 live, MG3).
     pub fn new(gpu: &Gpu, vpt: u32) -> Result<Plain> {
-        assert!(matches!(vpt, 8 | 20), "values per thread {vpt}");
+        assert!(matches!(vpt, 8 | 20 | 26), "values per thread {vpt}");
         let spec = [vpt];
         Ok(Plain {
             norm: gpu.kernel("res_norm", kernels::RES_NORM, 32, &spec)?,

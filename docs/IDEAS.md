@@ -1952,3 +1952,17 @@ already closed by measurement and the serve config is already measured.
     window-boundary crossing is pinned by `window_start` unit tests and
     deferred to MG3 snapshots. Next is MG3 (plain step, card via
     `tools/card-cycle.sh`); Qwen4/AREX2 untouched.
+
+239. **Glimmer MG3 done (card).** `GlimmerStep` (`crates/engine/src/
+    glimmer.rs`) runs one token through all 52 layers on the XTX: Q4_K
+    matvecs, `Plain` norms at vpt 26, F32 K/V cache, five new kernels
+    (`glim_embed`, `glim_qk`, `glim_vcache`, `glim_attn`, `glim_head`).
+    Gate vs the MG2 reference, teacher-forced on the card's own tokens:
+    9/9 argmax on all three prompts, worst KL 2.6e-12, 25.6 ms/token;
+    layer bisection green for every n = 0…52. The long part was not the
+    kernels but ordering: `Recorder::dispatch` inserts no pipeline
+    barriers, and `glim_attn`'s online softmax divided by `ssum` twice —
+    exact at one cell, wrong from the second (`glimmer_step_positions`,
+    which feeds both sides the same tokens and diffs every layer's K/V
+    cache, is the test that found it). Next is MG4 (verify window, then
+    DFlash-2); the 2048-cell SWA boundary still needs a ctx > 2048 run.

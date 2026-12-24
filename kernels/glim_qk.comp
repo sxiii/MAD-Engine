@@ -1,0 +1,53 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// QK-norm + optional NORM RoPE for one 128-dim head (Muse Glimmer): y[head] =
+// rms_norm(x[head]) * gamma, then, when do_rope, rotate consecutive pairs (2m, 2m+1) by
+// angle_m = pos * base^(-2m/128) (the LLAMA_ROPE_TYPE_NORM ladder, local layers only).
+// One workgroup of 128 threads per head; gamma is per head-dim (attn_q_norm / attn_k_norm).
+#include "common.glsl"
+layout(local_size_x = 128) in;
+layout(push_constant, scalar) uniform P {
+    F32Buf x;      // raw q or k, f32[nheads * 128]
+    F32Buf gamma;  // f32[128]
+    F32Buf y;      // out f32[nheads * 128]
+    uint pos;      // absolute position of the query
+    float base;    // RoPE frequency base (500000)
+    uint do_rope;  // 1 on local (SWA) layers, 0 on global (NoPE) layers
+    float eps;     // rms_eps (1e-5)
+    uint pad;
+} p;
+shared float sh[128];
+shared float sscale; // separate slot: `sh[0]` is overwritten with the normalised value below
+shared float red[4];
+void main() {
+    uint head = gl_WorkGroupID.x;
+    uint tid = gl_LocalInvocationID.x;
+    float v = p.x.v[head * 128u + tid];
+    float s = subgroupAdd(v * v);
+    if (gl_SubgroupInvocationID == 0u) red[gl_SubgroupID] = s;
+    barrier();
+    if (tid == 0u) {
+        float tot = 0.0;
+        for (uint w = 0u; w < 4u; w++) tot += red[w];
+        // broadcast the scale through its own slot: writing it into `sh[0]` races with
+        // the `sh[tid] = nv` store below, which would clobber it before the other
+        // threads have read it
+        sscale = 1.0 / sqrt(tot / 128.0 + p.eps);
+    }
+    barrier();
+    float nv = v * sscale * p.gamma.v[tid];
+    if (p.do_rope == 0u) {
+        p.y.v[head * 128u + tid] = nv;
+        return;
+    }
+    sh[tid] = nv;
+    barrier();
+    uint m = tid >> 1u;
+    float ang = float(p.pos);
+    float ratio = pow(p.base, -2.0 / 128.0);
+    for (uint i = 0u; i < m; i++) ang *= ratio;
+    float c = cos(ang), sn = sin(ang);
+    float x0 = sh[2u * m], x1 = sh[2u * m + 1u];
+    p.y.v[head * 128u + 2u * m] = x0 * c - x1 * sn;
+    p.y.v[head * 128u + 2u * m + 1u] = x0 * sn + x1 * c;
+}

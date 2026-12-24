@@ -1,0 +1,17 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// Copy one token's raw V row (f32[256]) into the F32 V cache at absolute position `pos`.
+// One workgroup of 256 threads. K goes through glim_qk into the K cache directly;
+// V needs this separate copy because there is no per-head norm/RoPE on V.
+#include "common.glsl"
+layout(local_size_x = 256) in;
+layout(push_constant, scalar) uniform P {
+    F32Buf src;  // v_raw, f32[256]
+    F32Buf dst;  // V cache, f32[cap * 256]
+    uint pos;
+    uint pad;
+} p;
+void main() {
+    uint tid = gl_LocalInvocationID.x;
+    p.dst.v[p.pos * 256u + tid] = p.src.v[tid];
+}

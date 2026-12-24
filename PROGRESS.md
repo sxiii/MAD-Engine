@@ -173,3 +173,26 @@ first 128 tokens" gate is replaced by teacher-forced distribution
 parity. `window_start` unit tests pin the 2048 boundary; real-text
 crossing is an MG3 snapshot gate (~23 s/token CPU makes a 2049-token
 run infeasible). Clippy clean. No GPU, no Qwen4/AREX2 path touched.
+
+
+## 2026-12-24 02:55 — Glimmer MG3 done (plain step on the card)
+
+`crates/engine/src/glimmer.rs` `GlimmerStep`: one token through the full
+52-layer `muse-glimmer` stack on the RX 7900 XTX — Q4_K matvecs,
+`Plain` norms/residual adds at vpt 26, F32 K/V cache, new `glim_embed` /
+`glim_qk` / `glim_vcache` / `glim_attn` / `glim_head` kernels. Gate
+`glimmer_plain_step_matches_reference` (card-cycle 20261224-024909,
+rc 0): free-running greedy on the card vs the MG2 CPU reference
+teacher-forced on the same tokens — hello / capital / code, 8 generated
+tokens each, argmax equal 9/9 everywhere, 0 wrong, worst KL 2.6e-12,
+rel-L2 ≤ 1.3e-6, 25.6 ms/token. Layer bisection green for n = 0…52 at
+3 reps (KL ~1e-13). Fixed on the way: `ones` heap, per-projection
+matvec input length (page fault), the unwritten V cache, the missing
+`acc` rescale, two shared-memory races, a Q4_K `mn` high-bit read in
+`glim_embed`, missing pipeline barriers between dispatches, and
+`glim_attn`'s double `ssum` division (exact at one cell, wrong from the
+second). Diagnostics kept as ignored tests, incl. `glimmer_step_positions`
+(same tokens both sides + per-layer K/V cache diff). Detached runner
+`tools/run-glimmer-mg3-gate.sh` (`MG3_TEST` selects the test). Open:
+the 2048-cell SWA boundary needs a ctx > 2048 run (MG4/MG5). Qwen4 and
+AREX2 paths untouched.

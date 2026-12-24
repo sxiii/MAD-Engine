@@ -18,6 +18,7 @@ pub mod dense;
 pub mod densewin;
 pub mod gdn;
 pub mod gemm;
+pub mod glimmer;
 pub mod hc;
 pub mod lora;
 pub mod matvec;

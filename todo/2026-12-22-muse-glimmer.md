@@ -138,10 +138,43 @@ authorizes no GPU run and no push.
   boundary on real text is verified in MG3's plain-step snapshots.
   `tests/glimmer_smoke.rs` green; `cargo clippy -p reference
   --all-targets` clean. No GPU, no Qwen4/AREX2 path touched.
-- [ ] **MG3 · Card · Plain step.** One token at a time through the full
-  52-layer stack (one layer first, then the stack), snapshot gates
-  against MG2 at each layer boundary. SWA: prove a local layer never
-  reads a cell older than 2048 positions. No speculation, no window.
+- [x] **MG3 · Card · Plain step** (2026-12-24, done).
+  `crates/engine/src/glimmer.rs` `GlimmerStep`: one token through the
+  full 52-layer stack, F32 K/V cache (so the card matches the `Act::F32`
+  oracle), Q4_K matvecs through `MatVec`, `Plain` norms/adds at vpt 26,
+  `swiglu`, and five new kernels — `glim_embed` (Q4_K row, 26 blocks),
+  `glim_qk` (per-head QK-norm + NORM RoPE on local layers),
+  `glim_vcache`, `glim_attn` (one 128-thread workgroup per Q head,
+  online softmax over `[pos-2047, pos]` on local layers and `[0, pos]`
+  on global, sigmoid gate in the epilogue), `glim_head` (logit scale +
+  tanh softcap). Gate `crates/engine/tests/glimmer_step.rs`
+  (`glimmer_plain_step_matches_reference`, card-cycle 20261224-024909):
+  free-running greedy on the card vs the MG2 reference teacher-forced on
+  the same tokens — hello / capital / code, 8 generated tokens each,
+  argmax equal 9/9 on every prompt, 0 wrong, 0 near-ties, worst KL
+  2.6e-12, rel-L2 ≤ 1.3e-6, 25.6 ms/token. Layer bisection
+  (`glimmer_step_bisect_layers`) is green for every n = 0…52 at 3 reps
+  each (KL ~1e-13). Bugs the gates caught, in the order they surfaced:
+  `ones` on the device heap (`bytes_mut` needs a mapped buffer);
+  `mat()` hardcoding the input length for every projection (page fault
+  on `attn_output` / `ffn_down`); the V cache never being written;
+  the online softmax never rescaling `acc`; two shared-memory races
+  (`glim_qk`'s scale slot, `glim_attn`'s `smax`/`ssum` init); a Q4_K
+  `mn` high-bit read in `glim_embed` (sub-blocks 4…7); missing pipeline
+  barriers — `Recorder::dispatch` inserts none, so every producer needs
+  an explicit `barrier()` (`dispatch_b` / `norm` / `add` wrappers, plus
+  one after each matvec); and the decisive one, `glim_attn`'s `sprob`
+  dividing by `ssum` twice — invisible at a single cell (`ssum == 1`),
+  wrong from the second cell on (KL 8e-3 at pos 1, K/V caches diverging
+  from block 1 up). Diagnostics kept as `#[ignore]` tests:
+  `glimmer_step_bisect_layers`, `glimmer_embed_debug`,
+  `glimmer_layer0_stages`, `glimmer_step_positions` (same token sequence
+  on both sides + a per-layer K/V cache diff — that is what localised
+  the softmax bug). `tools/run-glimmer-mg3-gate.sh` runs the gate
+  detached (kills citri, then hands the card to `card-cycle.sh`,
+  `MG3_TEST` selects the test). Still open: the 2048-cell boundary is
+  not exercised by these prompts (≤ 10 tokens), so the "a local layer
+  never reads an older cell" proof moves to MG4/MG5 at ctx > 2048.
 - [ ] **MG4 · Card · Verify window.** Multi-column window (cols 1–4),
   bit-identical to the plain step (`window_vs_steps` analogue), then
   `spec_equals_plain`. Drafting starts only after this gate: first a
