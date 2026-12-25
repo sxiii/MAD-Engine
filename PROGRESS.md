@@ -240,3 +240,42 @@ repos). Findings are in `docs/IDEAS.md` as the forty-second pass (items 240–24
 merge changes nothing on MAD's side, and ReSink is a constraint, not a lever. The serving route
 stayed up, the card was not touched, and the Glimmer MG4 work in the tree is untouched by this
 pass. The engine build was checked before commit (docs-only change; `cargo check --workspace`).
+
+## 2026-12-25 06:30 — forty-first web pass (half-hour window after the forty-second): stew675 r629 priced as a pure rebase, DSpine2 (item 158) status-delta'd (orcarouter deep read, SGLang #60854 + vLLM MRv2 draft PRs, still no GGUF), the Glimmer-template near-miss #35808 checked against MAD's own linear template code — no engine code changed, no GPU touched
+
+The user asked for a fresh survey against the 600 tok/s goal for Qwen4-35B-A3B. The window is the
+half-hour after the forty-second pass: the stew675 release API (r629, published 05:10 UTC 12-25,
+plus the full r628→r629 compare — all 14 commit messages read), the llama.cpp issue/PR list updated
+since 12-24 12:00 (50 entries), the orcarouter.ai DSpine2 deep read (full article), the HF repo API
+and DSpine2 model search, the HF daily papers 12-24/12-25, the arXiv API (empty again) and two DDG
+sweeps. Findings are in `docs/IDEAS.md` as the forty-first pass (items 244–247).
+
+## Result: no engine code changed; three status lines, one checked near-miss
+
+- **stew675 r629** (item 244) — published 50 minutes before the previous pass ended; a pure re-base
+  onto fork point `9c6a37dab` carrying HOP-0…HOP-10, no new block content. Every named hop is a
+  family MAD already priced: GDN tiling/fusions corroborate open lever 1, the host-resident MoE
+  prefetch skip is the declined offload family, shared-expert overlap / GLU-in-place are the fusion
+  family MAD ships. Corroboration only.
+- **DSpine2** (item 245) — three deltas on item 158's standing lead: the orcarouter deep read
+  (names arXiv:2609.36173 / ICLR 2027, gives the paper's measured drafter costs — injection
+  ≤0.15 ms/round, head 0.36 ms/round — which refine the +1.6 ms draft-step assumption favourably),
+  the draft SGLang PR #60854 and draft vLLM MRv2 PR (upstreaming, not capability), downloads
+  4,957→7,457 — and **still no GGUF** (search returns only the original, NVFP4-Infernix and MLX).
+  The projection (362–425 tok/s at face value, not 600) and the cheap-first-step order (GGUF
+  conversion → CPU replay through `examples/dflash_taps` → only then GPU, with the DFlash2
+  claimed-vs-measured precedent as the standing warning) are unchanged.
+- **#35808 / the Glimmer template near-miss** (item 246) — upstream llama.cpp's Muse Glimmer 1.5
+  chat template had an O(N²) tool_calls lookup; MAD's own path checked: `crates/template/src/
+  native.rs` reorders tool calls in one pass (`HashMap` order index + `sort_by_cached_key`), linear,
+  no counterpart. The rest of the in-window list (#35833 doc-level, #35844 CPU grammar path,
+  #35807/#35805 graph replay MAD does not have) is closed or corroborating.
+- **Nulls** (item 247) — HF daily papers 12-24/12-25 carry no MoE/spec/GDN/KV hit (ReSink
+  re-appears, already item 242); the arXiv API flaked a fourth pass running; the DDG sweeps
+  returned only the standing DSpine2 family.
+
+**Why no code shipped**: the window holds no new lever — a rebase, a status delta on an existing
+lead, and a near-miss with no counterpart. The plan stands (**R3 tree → S5(c)**, DSpine2 replay as
+the standing drafter-side candidate). The serving route stayed up, the card was not touched, and
+the Glimmer MG4 work in the tree is untouched by this pass. The engine build was checked before
+commit (docs-only change; `cargo check --workspace`).
