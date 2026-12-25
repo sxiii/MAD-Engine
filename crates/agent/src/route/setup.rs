@@ -59,6 +59,7 @@ impl Shared {
             "fixed" if shadow => Show::Fixed,
             "core" => Show::Core,
             "all" => Show::All,
+            "auto" => Show::Auto,
             "off" => bail!("use shadow without a second mode"),
             name => Show::Ranked(Mode::parse(name)?),
         };
@@ -88,6 +89,7 @@ impl Shared {
         );
         let mut r = Router {
             show,
+            resolved: Show::Fixed,
             shadow: None,
             cache,
             limits,

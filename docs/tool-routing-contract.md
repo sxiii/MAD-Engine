@@ -12,7 +12,7 @@ mad-engine agent chat --workspace "$PROJECT" --direct-intents \
 
 | Option | Meaning |
 | --- | --- |
-| `--tool-routing MODE` | `off` (default), `core`, `all`, `rules`, `bm25`, `blink`, `hybrid`, `adaptive`. The last three run in shadow with BM25 active until evaluated for the main model. `shadow` leaves today's tools in place and records what a candidate would have shown. `shadow:bm25` does the same next to an active mode. |
+| `--tool-routing MODE` | `off` (default), `core`, `all`, `auto`, `rules`, `bm25`, `blink`, `hybrid`, `adaptive`. The last three run in shadow with BM25 active until evaluated for the main model. `auto` shows every allowed tool while their schemas fit a 40,960-token ceiling (TR13's interim limit, pending the card measurement) and falls back to BM25 selection past it. `shadow` leaves today's tools in place and records what a candidate would have shown. `shadow:bm25` does the same next to an active mode. |
 | `--tool-cache` | `k1` chooses at every step, `k2` (default) once per task, `k3` never changes the tool block and uses handles, `mixed` starts like `k2` and uses handles from 8,192 prompt tokens on. `--tool-routing all` is K0. |
 | `--tool-k 5 --tool-budget 2048` | Tools and schema tokens beyond the core. A needed tool that does not fit is reported as `conflict`, never shortened. When the ranking is `unclear`, the host selects once more with twice the tools inside the same budget; the event records `widened`. |
 | `--tool-catalog FILE` | A reviewed local catalog with canned results, for development. It starts nothing and opens no connection. |

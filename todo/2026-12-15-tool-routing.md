@@ -3,7 +3,8 @@
 Requested 2026-12-15, built on `feat/harness-tool-routing`, merged into `harness` 2026-12-16. [Contract](../docs/tool-routing-contract.md) ·
 [Report](../docs/tool-routing-report.md). Routing is off by default. TR10 applies to greedy text requests with tools
 even when routing is off. Each tick records its measurement or test. [TR11–TR18](#open-findings--tr11tr18) remain open;
-the host-side parts of TR11 and TR12 are in (2026-12-20), their bars still need a card run.
+the host-side parts of TR11 and TR12 are in (2026-12-20) and of TR13 too (2026-12-25, `--tool-routing auto`), their
+bars still need a card run. TR14 and TR16 are done (2026-12-25, `9377ab9`).
 
 **Question.** How can a local coding agent use many tools without losing time to wrong choices, extra model rounds or
 repeated prefill? Solved tasks decide first. Time, memory and simplicity decide between equals.
@@ -94,19 +95,27 @@ Found while building and measuring TR00–TR09. The order is the priority. Boxes
   *Do.* Add `--tool-routing auto`: everything while the schemas fit a token limit, otherwise BM25 with a stable block.
   Measure the limit between 34K tokens and the window. Change the `k2` default after TR10 and TR11.
   *Bar.* On the twelve tasks and the BFCL pool `auto` is not worse than the better of the two fixed modes.
-- [ ] **TR14 · host · Nobody notices that Blink is missing.**
+  *Host side, 2026-12-25.* `--tool-routing auto` is in: the router resolves it per request to `all` while the catalog's
+  schemas fit `AUTO_LIMIT` (40,960 estimated tokens, above the measured 33,700-token BFCL winner and far below the
+  131072 window until the card run fixes the real limit) and to BM25 selection past it. The event reports `variant:
+  auto` and the cache as K0 when everything fits. Two model-free tests cover both sides of the limit; the whole agent
+  suite passes. **The bar still needs the card run**, and the limit itself is the measurement this box owes.
+- [x] **TR14 · host · Nobody notices that Blink is missing.**
   *Evidence.* `cargo build -p cli` has no `blink` feature. `--tool-routing hybrid` then ranks with BM25, exits with 0 and
   prints nothing. Only `fallback` in the session event says so. With Blink the first request waits about 175 ms for the
   weights.
   *Do.* One line on stderr and one event for the terminal when the chosen mode cannot run. Load the weights at startup.
   *Bar.* A test for missing feature, missing weights and damaged bundle sees the message once. First request below 10 ms.
+  *Done 2026-12-25 (commit `9377ab9`).* `Shared::open` records the asked mode, starts the encoder and warms it
+  (`Ranker::warm`); a mode that cannot run says why once on stderr and once as a welcome note, then falls back to BM25.
+  Four model-free tests cover missing weights, unreadable weights, a damaged bundle and the sub-10 ms first request.
 - [ ] **TR15 · host + card · `/plan` and `/review` evaluate the whole prompt twice.**
   *Evidence.* Both take the edit tools out of the tool block, which is the start of the prompt. The block changes on the
   way in and on the way back, in every mode including `all` and without routing. A cold prompt of 127,839 tokens takes
   24.9 s. They also clear the handles of the conversation.
   *Do.* Keep the block and refuse edits in the gate, which already checks rights before every call.
   *Bar.* Same tool block before, during and after. No edit runs during `/plan` or `/review`.
-- [ ] **TR16 · host · Routing in the terminal interface.**
+- [x] **TR16 · host · Routing in the terminal interface.**
   *Evidence.* Merged after the interface was built. Covered by tests: `run`, line `chat`, a session change and the event
   stream. Not covered: the full-screen interface. It shows neither which tools were chosen nor a refusal as such, and a
   question from `request_user_input` looks like a normal answer. A found MCP tool still needs `/mcp load` and
@@ -114,6 +123,10 @@ Found while building and measuring TR00–TR09. The order is the priority. Boxes
   *Do.* Show mode, chosen tools and fallback in the tool view. Mark `needs_input`. Offer load and allow for the refused
   call as one confirmation with the arguments visible.
   *Bar.* PTY tests for all four. No call runs without the same approval as today.
+  *Done 2026-12-25 (commit `9377ab9`).* The `/tools` view leads with the routing summary (mode, chosen, fallback); a
+  `needs_input` question is marked as waiting, not as an incomplete turn; a refused MCP call opens one confirmation
+  (`/mcp approve SERVER NAME ARGS`, arguments visible) that loads and approves in a step. Three PTY tests and three
+  unit tests cover it; the refusal message contract is unchanged.
 - [ ] **TR17 · card · Too little data to choose between BM25, Blink and the trained head.**
   *Evidence.* Hybrid against BM25: +4.5 points, 95% interval −1.5 to +11.9, 67 requests (4 won, 1 lost). Twelve agent
   tasks cannot separate arms that differ by one or two. K1, K2+K3 and the trained head never ran on agent tasks. The

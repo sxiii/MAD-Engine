@@ -27,8 +27,9 @@ mad-engine agent models list|inspect|doctor|calibrate [--json]
     Exit 0 means the command returned a result. Inspect status.ending and current check proof separately.
   --edit-handles (isolated-edit only, write_file needs a complete read of an existing file)
   --direct-intents (answer status, context and settings requests without the model)
-  --tool-routing off|core|all|rules|bm25|blink|hybrid|adaptive|shadow[:MODE] (default off)
+  --tool-routing off|core|all|auto|rules|bm25|blink|hybrid|adaptive|shadow[:MODE] (default off)
     Uncalibrated Blink, hybrid and adaptive rankings run in shadow with BM25 active.
+    auto shows every tool while the schemas fit a token ceiling, BM25 past it.
   --tool-cache k1|k2|k3|mixed --tool-k 5 --tool-budget 2048 --tool-catalog FILE
   --tool-assets DIR (encoder, default AMD_DECISION_ASSETS) --tool-bundle DIR
   --shadow BUNDLE (blink feature) --draft-context --draft-prefill (native)

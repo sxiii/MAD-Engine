@@ -209,3 +209,64 @@ fn the_tool_block_says_when_tools_are_hidden() -> Result<()> {
     assert!(!all.contains("conclude"));
     Ok(())
 }
+
+/// TR13: auto shows every allowed tool while their schemas fit the token ceiling.
+#[test]
+fn auto_shows_everything_while_the_schemas_fit() -> Result<()> {
+    let dir = std::env::temp_dir().join(format!("mad-tr13a-{}", std::process::id()));
+    fs::create_dir_all(&dir)?;
+    let catalog = dir.join("catalog.json");
+    let tool = |name: &str| {
+        json!({"name":name,"description":"A paired tool","effects":["read"],
+            "synonyms":["zebra","quank"],"parameters":{"type":"object","properties":{}}})
+    };
+    fs::write(
+        &catalog,
+        json!({"version":1,"servers":[{"name":"src","tools":[
+            tool("alpha"),tool("beta"),tool("gamma")]}]})
+        .to_string(),
+    )?;
+    let policy = Policy::default();
+    let shared = Shared::open(&setup("auto", "5", &catalog), &policy)?;
+    let mut r = shared.lock().unwrap();
+    let event = r.refresh(&policy, &state(), &json!({}), 0)?;
+    assert_eq!(event["variant"], json!("auto"));
+    assert_eq!(event["reason"], json!("all allowed"));
+    assert_eq!(event["selected_count"], json!(3));
+    assert_eq!(event["cache"], json!("K0"));
+    assert_eq!(event["used"], Value::Null);
+    let _ = fs::remove_dir_all(&dir);
+    Ok(())
+}
+
+/// TR13: past the token ceiling auto falls back to BM25 selection, and the whole
+/// catalog is not shown. 600 tools of ~80 schema tokens each sit over AUTO_LIMIT.
+#[test]
+fn auto_falls_back_to_bm25_past_the_limit() -> Result<()> {
+    let dir = std::env::temp_dir().join(format!("mad-tr13b-{}", std::process::id()));
+    fs::create_dir_all(&dir)?;
+    let catalog = dir.join("catalog.json");
+    let filler = "x".repeat(200);
+    let tools: Vec<Value> = (0..600)
+        .map(|i| {
+            json!({"name":format!("tool_{i:03}"),"description":filler,"effects":["read"],
+                "synonyms":["zebra"],"parameters":{"type":"object","properties":{}}})
+        })
+        .collect();
+    fs::write(
+        &catalog,
+        json!({"version":1,"servers":[{"name":"src","tools":tools}]}).to_string(),
+    )?;
+    let policy = Policy::default();
+    let shared = Shared::open(&setup("auto", "5", &catalog), &policy)?;
+    let mut r = shared.lock().unwrap();
+    let event = r.refresh(&policy, &state(), &json!({}), 0)?;
+    assert_eq!(event["variant"], json!("auto"));
+    assert_eq!(event["used"], json!("bm25"));
+    assert_eq!(event["cache"], json!("K2"));
+    let selected = event["selected_count"].as_u64().context("no count")?;
+    // k is 5; every tool ties on the query, so the one wider pass reaches 2 k.
+    assert!(selected > 0 && selected <= 10, "selected {selected}");
+    let _ = fs::remove_dir_all(&dir);
+    Ok(())
+}

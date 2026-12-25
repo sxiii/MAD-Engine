@@ -141,7 +141,7 @@ impl Router {
         if sources.is_empty() {
             return "Find a further tool by what it should do.".into();
         }
-        if matches!(self.show, Show::Core | Show::Ranked(_)) {
+        if matches!(self.resolved, Show::Core | Show::Ranked(_)) {
             let total: usize = count.values().sum();
             return format!(
                 "Find a further tool by what it should do. The catalog holds {total} tools ({sources}); not all of them are shown here. Search before you conclude that a tool is missing."

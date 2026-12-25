@@ -36,7 +36,13 @@ enum Show {
     Core,
     All,
     Ranked(Mode),
+    /// TR13: everything while the schemas fit `AUTO_LIMIT` tokens, BM25 past it.
+    Auto,
 }
+/// TR13: the token ceiling of an all-shown block. The whole 188-function BFCL catalog
+/// measured 33,700 prompt tokens and won with every tool shown; the interim ceiling sits
+/// above that and far below the 131072 window until the card run fixes the real limit.
+const AUTO_LIMIT: usize = 40_960;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Cache {
     Static,
@@ -53,6 +59,8 @@ const REFRESH: u64 = 8192;
 
 pub struct Router {
     show: Show,
+    /// What `show` resolved to for the last request; `Auto` picks `All` or `Ranked(Bm25)`.
+    resolved: Show,
     shadow: Option<Mode>,
     cache: Cache,
     limits: Limits,
@@ -163,9 +171,36 @@ impl Router {
         }
         Ok(changed)
     }
+    /// TR13: what `show` resolves to for a request. Auto picks `All` while the catalog's
+    /// schemas fit the token ceiling, BM25 past it; every other mode resolves to itself.
+    /// The count ignores withdrawn rights: it runs before `sync` refreshes them, and the
+    /// ceiling is about the catalog's size, not about one request's permissions.
+    fn resolve(&self, snap: &Snapshot) -> Show {
+        match self.show {
+            Show::Auto => {
+                let tokens = snap
+                    .entries
+                    .values()
+                    .filter(|e| !e.manual && !e.native())
+                    .map(|e| e.function().to_string().len().div_ceil(4))
+                    .sum::<usize>();
+                if tokens <= AUTO_LIMIT {
+                    Show::All
+                } else {
+                    Show::Ranked(Mode::Bm25)
+                }
+            }
+            show => show,
+        }
+    }
     fn refresh(&mut self, policy: &Policy, s: &State, config: &Value, round: u64) -> Result<Value> {
         let start = Instant::now();
         let embedded = self.ranker.embeddings();
+        // Resolved before sync: the tool block's note is built inside sync and has to
+        // know whether the catalog sits behind a selection.
+        let pre = self.registry.snapshot();
+        let show = self.resolve(&pre);
+        self.resolved = show;
         self.sync(policy, s)?;
         if s.turn != self.turn {
             self.turn = s.turn;
@@ -208,7 +243,8 @@ impl Router {
         });
         let first = self.chosen_for != settled;
         let small = s.context["input"].as_u64().unwrap_or(0) < REFRESH;
-        match self.show {
+        match show {
+            Show::Auto => unreachable!("auto resolved before sync"),
             Show::Fixed | Show::Core => {}
             Show::All => {
                 self.chosen = snap
@@ -303,11 +339,16 @@ impl Router {
             Show::Core => "A",
             Show::All => "B",
             Show::Ranked(mode) => mode.arm(),
+            Show::Auto => "auto",
         }
     }
     fn cache_name(&self) -> &'static str {
         match self.cache {
-            _ if matches!(self.show, Show::All | Show::Fixed | Show::Core) => "K0",
+            _ if matches!(self.show, Show::All | Show::Fixed | Show::Core)
+                || (self.show == Show::Auto && self.resolved == Show::All) =>
+            {
+                "K0"
+            }
             Cache::Static => "K0",
             Cache::Step => "K1",
             Cache::Task => "K2",
