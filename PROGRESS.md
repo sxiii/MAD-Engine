@@ -447,3 +447,55 @@ lead, and a near-miss with no counterpart. The plan stands (**R3 tree → S5(c)*
 the standing drafter-side candidate). The serving route stayed up, the card was not touched, and
 the Glimmer MG4 work in the tree is untouched by this pass. The engine build was checked before
 commit (docs-only change; `cargo check --workspace`).
+
+## 2026-12-25 08:30 — forty-sixth web pass (window ≈08:00→08:30 UTC 12-25): stew675 wip #636 prices the fewer-waves occupancy-cap family as a bit-identical +6…+11 % win on exactly MAD's card class; a cardless census of MAD's own window kernels shows seven shipped shapes over the 96-VGPR default line and no occupancy/cache surface in MAD's pipeline path — one `patches/` note, no engine code changed
+
+The user asked for a fresh survey against the 600 tok/s goal for Qwen4-35B-A3B. The window is the
+half-hour after the forty-fifth pass: the stew675 fork's issue list (#636 read in full — the
+fewer-waves compile, #637/#634 bodies, #633/#635 already tallied), the NInferno issue list (#1746
+read full, #1742 body, three lifecycle titles), Avalon #157 (full read, all 13 per-change
+measurements), llama.cpp #35858 (full read), the Strata v0.2.42 release notes, tessera #4459, the HF
+daily-papers API, the HF model APIs (DSpine2, the `qwen4exp` search), the vLLM commit list, the
+arXiv RSS/API (empty — nineteenth and twentieth flakes) and two DDG sweeps (202-blocked on both
+endpoints — null). Findings are in `docs/IDEAS.md` as the forty-sixth pass (items 262–266).
+
+## Result: no engine code changed; one patch design note, one census, two recorded method rules
+
+- **stew675 wip #636** (item 262) — the first outside pricing of the occupancy-cap family as a
+  *winning* lever on exactly MAD's card class: compiling two RDNA3 matmul kernels for fewer waves
+  and more registers instead of the driver default (16 waves/SIMD, ≤96 VGPRs) is bit-identical and
+  gives **+6…+11 % live decode** on a 7900 XTX with this model family's drafter (best at verify
+  widths 9–16). Answered cardlessly against MAD's own kernels this session
+  (`tools/shaderstats.sh` + `SHADERSTATS_ASM`, RADV's null winsys — the card was not opened): the
+  class is live in MAD's shipped window kernels — `ple_mix_win`, `hc_down_q8_0` (3–4 col),
+  `hc_up_q6_k` (4 col), `mvd_q5_k` (4 col), `mvd_q8_0` (4 col) at **192 VGPRs / 8 waves per SIMD**,
+  three more at 120–168 / 9–12 — and `crates/gpu/src/exec.rs` creates every pipeline with a null
+  cache and **no flags**, so no occupancy or cache surface is exercised at all. The design (a real
+  pipeline cache; a flag-gated per-shape cap via `VK_EXT_alternateoccupancy` / the existing wave64
+  path / kernel-local restructure; the full gate order ending at the round referee) lands as
+  **`patches/rdna3-few-waves-occupancy.md`**, indexed in `patches/README.md`; it joins item 18's
+  MI325X knob on the card list behind R3/S5(c) and the I2 step-3 A/B. No tree code — kernel retunes
+  move the round and the card is the referee (the 2026-12-19 `256x2` lesson stands).
+- **NInferno #1746** (item 263) — the kernel-duel L2-timer artifact (up to 54 µs of misattribution
+  per call on large-L2 cards) has no counterpart in MAD's hand-chosen kernels, but it becomes the
+  second standing method rule from outside: **the compared rows must differ only in the knob** —
+  the gate rule for every offline per-kernel measurement MAD produces (tune/, s5_replay, the census
+  above), beside item 258's "a single long request is no depth evidence".
+- **Avalon #157** (item 264) — the 13-change rollup priced change by change: the fused-indexer-
+  slower finding corroborates the #35715 spill direction from the HIP side; `MOE_F16_SINGLE` is the
+  K9/N3-closed GEMV surface; the fill/allocator rows are host-side against MAD's measured 9–27 µs
+  loop stall; and the **spec-replay stall fix's shape ("keep the first pass's choices on replay,
+  bound the step to one restore") is recorded as a design requirement** for any R3 re-cut's
+  commit semantics, beside PlateauTree's referee role.
+- **#35858 / Strata 0.2.42 / tessera #4459 / the nulls** (items 265–266) — the BF16-indexer MMA PR
+  is the NVIDIA side of MAD's own 4-head indexer path (unchanged there); Strata's deltas are
+  other-model and under-VRAM families; tessera's fast_math default is the precision family MAD's
+  Rules exclude; **DSpine2 still GGUF-less** (7,457 downloads, unchanged from three prior passes);
+  the arXiv listing and DDG were both down again — every standing item stands.
+
+**Why no code shipped**: the window's one new lever is a kernel-retune family whose referee is the
+card, so it lands as a patch design with its census and gates; everything else is corroboration, a
+method rule, or a null. The serving route stayed up, the card was not touched, and the Glimmer MG4
+work in the tree is untouched by this pass. The only command run was `tools/shaderstats.sh` with
+`SHADERSTATS_ASM` (cardless by construction). Docs-only change; the engine build was checked before
+commit (`cargo check --workspace`).

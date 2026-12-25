@@ -1,0 +1,84 @@
+# rdna3-few-waves-occupancy — a per-shape occupancy cap for the decode window's mat-vec kernels
+
+Status: **design only, not built**. Source: stew675/llama-cpp-rdna-boosts wip issue #636
+(`wip/gfx1100-few-waves-r628`, read 2026-12-25, IDEAS.md item 262) plus a cardless census of MAD's
+own kernels this session. Gates below; default unchanged; nothing here ships without the round
+referee.
+
+## The external evidence
+
+#636 compiles two RDNA3 matmul kernels for **fewer waves per SIMD and more VGPRs** instead of the
+compiler default (16 waves/SIMD → ≤96 VGPRs/wave). On a 7900 XTX (gfx1100, ROCm 10.3.0a) with Muse
+Glimmer 30B Q4_K + a DFlash drafter: **+6…+11 % live decode**, step times −2…−16 % at widths 1–16
+(best at 9–16 columns), bit-identical at every width (all logits, `test-backend-ops` green, same
+accepted drafts). Two shape-dependent lessons the reporter states plainly:
+
+1. the best cap depends on how ACO schedules that specific kernel — **the curve is not smooth**, so
+   every shape is its own measurement;
+2. small matrices are *faster with more waves* — a cap is a per-shape knob, never a global one.
+
+This is the occupancy-cap family the records already carry as open (IDEAS item 18: the MI325X
+"one k-unit in flight per wave" knob, +8 % of that engine's 9 %; and the 2026-12-19 `GDN_WIN`
+geometry sweep where a kernel-local win lost at the endpoint). #636 is its first pricing on exactly
+MAD's card class as a win.
+
+## MAD's exposure, measured cardlessly (2026-12-25, `tools/shaderstats.sh`, RADV null winsys)
+
+The shipped decode-window shapes at wave32, VGPRs / waves per SIMD / scratch:
+
+| kernel (shape) | VGPRs | waves/SIMD | note |
+| --- | ---: | ---: | --- |
+| `ple_mix_win` | 192 | 8 | |
+| `hc_down_q8_0` 1–4 col | 120–192 | 12–8 | 3/4-col at 192 |
+| `hc_up_q6_k` 3–4 col | 120–192 | 12–8 | |
+| `mvd_q5_k` 3–4 col | 168–192 | 9–8 | |
+| `mvd_q8_0` 4 col | 192 | 8 | |
+| `mvr_iq4_xs` / `mvr_q4_k` 1 col | 96 | 16 | at the cliff, not over |
+| `mv_q8_0` / `mv_q6_k` / `mv_f32` / `mv_bf16` | 48–96 | 16 | |
+
+All 0 spilled, 0 scratch (the forty-fifth pass's census stands). Seven shipped shapes sit **over**
+the 96-VGPR default line and are forced to 8–9 waves/SIMD by the allocation; whether ACO's default
+choice or a hand cap wins at those shapes is an open question in both directions — #636's curve is
+not smooth, and MAD's own K11/Z4 history says a kernel-local retune must still pass the round.
+
+A second, structural fact: `crates/gpu/src/exec.rs` (`Gpu::kernel`) creates every pipeline with
+`vk::PipelineCache::null()` and **no create flags at all** — there is no cache (every
+`kernel()` call recompiles), no `VK_PIPELINE_CACHE_CHECKSUM`, and no surface for
+`VK_EXT_alternateoccupancy`-style caps or `VK_KHR_pipeline_binary` warm-up. The whole mechanism is
+unexercised here, not declined.
+
+## The design, if built
+
+1. **A real pipeline cache** (a process-lifetime file or in-memory cache in `Gpu`): cheap,
+   independently useful (start-up time, TT section), and a prerequisite for any binary/cap work.
+   No behaviour change — the compiled code is the same.
+2. **A per-kernel occupancy knob**, flag-gated (suggested env `MAD_ENGINE_OCCUPANCY`, off by
+   default), mapping to one of:
+   - `VK_EXT_alternateoccupancy` (`VkPhysicalDeviceVulkan11Properties`
+     `subgroupSizeControlProperties` + `VkPipelineOccupancyHintEXT`) where RADV exposes it, or
+   - shader-side: the existing `subgroup_size` path (`required_subgroup_size` /
+     `subgroup_size_control`, already used for wave64 configs) — a wave64 compile of a 192-VGPR
+     shape *is* a few-waves compile, and MAD already has the wave64 A/B harness (`window_ab.rs`
+     `wave64`/`w64sh` sets), or
+   - kernel-local: restructure the register-form walks (`inc/mvr_*_walk.glsl`, the `AHEAD` spec
+     constant is the existing precedent — TODO K11) to trade live values for waves.
+3. **Gates, in order** (the standing rule set):
+   - bit-identity per kernel against the current build (`--activations exact` / the parity harness);
+     a register-allocation attribute cannot move arithmetic, but #636 proved the shape, not assumed
+     it;
+   - the shaderstats census re-run (a capped shape that spills is rejected — the standing rule);
+   - the **round referee**: `bench-b7.sh` / the endpoint A/B on the four bar workloads, 5 seeds ×
+     512 tokens. The 2026-12-19 lesson governs: a −1.3 % kernel win whose delta cancelled at the
+     endpoint ships nothing. The item-263 method rule applies — the compared rows differ only in
+     the knob;
+   - `spec_equals_plain` unchanged (the cap cannot move the tokens by construction; confirm on one
+     workload as I1 did).
+4. Bar: ≥ +1 % pooled on at least one workload class to move any default; otherwise the knob stays
+   opt-in and the numbers go to TODO K's ledger.
+
+## Why this is not tree code today
+
+Every step past (1) changes what the compiler makes of a kernel the serving round runs, and the
+card is the referee. Step (1) alone (the cache) is a safe host-side change but belongs with the
+first card session that needs it, so the start-up win has a measurement too. The card list order is
+unchanged: R3 tree / S5(c) first, I2 step-3 A/B, then this knob beside item 18's MI325X candidate.
