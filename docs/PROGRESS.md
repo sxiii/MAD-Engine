@@ -3088,3 +3088,45 @@ round) and the plan stands unchanged (**R3 tree → S5(c)**), now with `patches/
 as the external referee any R3 re-cut designs against. No GPU touched, the serving route stayed
 up, the engine never ran with a model. The workspace builds (`cargo check --workspace
 --all-targets`, RC 0) with the pre-existing dirty worktree untouched.
+
+## Forty-fourth web pass, 2026-12-25 (window ≈07:00→07:30 UTC 12-25)
+
+The user asked for a fresh survey against the 600 tok/s goal, safe ideas into code and risky ones
+into `patches/`. The pass ran on the half-hour after the forty-third pass: the stew675 release API
+(r630 landed in-window at 06:17 UTC, one hour after r629 — the fix for fork issue #635 in block
+0014, the qwen4exp draft-KV window), the full r629→r630 compare and both fork issues read, the
+llama.cpp issue/PR list in-window (bodies read full: #35740, #35798, #35795), the arXiv RSS and API
+(both 0 bytes — fifteenth and sixteenth flakes), the HF daily papers (50 entries) and the HF model
+apis (DSpine2 still GGUF-less, the `qwen4exp` search unchanged). DDG unblocked after the
+forty-third pass's challenge: the speed-band sweep re-surfaced the standing families, the RDNA3
+sweep came back empty. Findings are in `docs/IDEAS.md` as the forty-fourth pass (items 252–256).
+
+### Result: no tree code; one status line + design requirement into `patches/`
+
+- **stew675 r630 / #635** (item 252) — the stale KV-stage mirror: with `--kv-window` + the
+  overlapped stage, a second long prompt could be answered from the first one's stale pinned mirror
+  (21/24 vs 24/24; the mirror never moves back on a prompt switch). r630 marks the mirror dirty on
+  writes below the spill boundary. `patches/mtp-draft-kv-window.md` gains a status delta and a
+  named design requirement (point 3): invalidation on overwrite-without-slide is part of the design,
+  and `window_vs_steps` is the gate that catches a stale mirror. The failure is the fifth
+  independent sighting of the submission-boundary-sensitive cached-state class.
+- **#35740** (item 253) — DFlash2 inject/draft arena separation, +3.2–3.6 % on an RTX 3090, tested
+  on Muse-Glimmer + the dflash drafter. Graph-replay family with no MAD counterpart (no graph
+  replay on this path), but it corroborates the Glimmer MG4 order (verify window first, then the
+  DFlash-2 draft) from the outside. Recorded; no code.
+- **#35798** (item 254) — plamo2's `ssm_out` input grows with sequence (3e10 at 472 tokens) and
+  NaNs under F16/quant; the fix is an exact per-token mean-magnitude rescale. The recurrent-state-
+  growth hazard class joins ReSink as a referee for `patches/gdn-prescale-form.md`. Recorded; no code.
+- **#35795** (item 255) — the Glimmer template gains the `response_format` schema line (0/24 →
+  24/24): schema visibility in the template, not just grammar enforcement, is what makes
+  field-description-only rules work — a quality-gate note for MG6. Recorded; no code.
+- **The batch and the nulls** (item 256) — the in-window llama.cpp remainder (tokenizer, server,
+  CPU, CUDA, Xe2 items) touches nothing on the decode round; the HF papers carry no lever;
+  DSpine2 is still GGUF-less (item 158's blocker stands); the DDG band re-surfaced only standing
+  families (Ryzen AI Max DFlash2 109.5 tok/s, the 4090 MTP-1-draft win, the 1M-context residency
+  number, the offload post).
+
+**The 600 goal's arithmetic stands as item 162 priced it** (≈4.7 committed tokens in the 7.8 ms
+round) and the plan stands unchanged (**R3 tree → S5(c)**, with `patches/draft-tree-plateau.md`
+the external referee). No GPU touched, the serving route stayed up, the engine never ran with a
+model; the pre-existing dirty worktree (the Glimmer MG4 session's) is untouched.

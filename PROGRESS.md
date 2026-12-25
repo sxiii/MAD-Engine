@@ -1,3 +1,47 @@
+# PROGRESS — 2026-12-25 session: forty-fourth web pass — stew675 r630 lands with a real fix: fork issue #635's stale KV-stage mirror on spilled-cell writes (a second long prompt answered from the first one's cache) puts a named invalidation requirement into `patches/mtp-draft-kv-window.md` and gives the submission-boundary cached-state class its fifth sighting; #35740 corroborates the Glimmer MG4 order from outside; #35798 prices the recurrent-state-growth hazard class — no engine code changed
+
+The user asked for a fresh survey against the 600 tok/s goal. The forty-fourth pass ran on the
+window ≈07:00→07:30 UTC 12-25: the stew675 release API (r630, published 06:17 UTC — in-window, with
+the full r629→r630 compare and issues #633/#635 read), the llama.cpp issue/PR list updated
+in-window (bodies read full — #35740, #35798, #35795), the arXiv RSS and API (both 0 bytes —
+fifteenth and sixteenth flakes), the HF daily-papers API (50 entries) and the HF model APIs
+(DSpine2 still GGUF-less; the `qwen4exp` search unchanged). DDG unblocked after the forty-third
+pass's challenge. Findings are in `docs/IDEAS.md` as the forty-fourth pass (items 252–256); the
+full report is appended to `docs/PROGRESS.md`.
+
+## Result: no engine code changed; one status line + design requirement into `patches/`
+
+- **stew675 r630 / #635** (item 252) — with `--kv-window` + the overlapped KV stage, a second long
+  prompt could be answered from the first one's stale pinned mirror (the mirror is filled when the
+  spill boundary advances and never moves back; 21/24 correct where whole-KV gets 24/24 — the wrong
+  answers looked normal, and the window arithmetic tested clean while the mirror was wrong). r630's
+  fix marks the mirror dirty on writes below the spill boundary. `patches/mtp-draft-kv-window.md`
+  gains the status delta and design point 3: **invalidation on overwrite-without-slide is part of
+  the design** — prompt switch, re-prefill, checkpoint rollback — with `window_vs_steps` as the
+  gate that catches a stale mirror. The failure is the fifth independent sighting of the
+  submission-boundary-sensitive cached-state class (after ac44195's radv wedge, #33871's CUDA race,
+  r626's graph-capture bug, #35848's Gen9.5 watchdog).
+- **#35740** (item 253) — DFlash2 inject/draft arena separation (+3.2–3.6 % on an RTX 3090, zero
+  extra VRAM) tested on Muse-Glimmer + the dflash drafter: no MAD counterpart (no graph replay on
+  this path), but it corroborates the Glimmer MG4 order — verify window first, then the DFlash-2
+  draft — from the outside. Recorded; no code.
+- **#35798** (item 254) — plamo2's `ssm_out` input grows with sequence (3e10 at 472 tokens) and
+  NaNs under F16/quant weights; the recurrent-state-growth hazard class joins ReSink (item 242) as
+  a referee for `patches/gdn-prescale-form.md`. Recorded; no code.
+- **#35795** (item 255) — the Glimmer template's `response_format` schema line (0/24 → 24/24):
+  schema visibility in the template is what makes field-description-only rules work — a quality-
+  gate note for the Glimmer MG6 server guard. Recorded; no code.
+- **The batch and the nulls** (item 256) — the in-window llama.cpp remainder touches nothing on the
+  decode round; the HF papers carry no MoE/spec/GDN/KV lever; DSpine2 is still GGUF-less (7,457
+  downloads, lastModified 12-22 — item 158's blocker stands); DDG re-surfaced only standing
+  families; arXiv flaked twice more.
+
+**The 600 goal's arithmetic stands as item 162 priced it** (≈4.7 committed tokens in the 7.8 ms
+round) and the plan stands unchanged (**R3 tree → S5(c)**, with `patches/draft-tree-plateau.md`
+the external referee). No GPU touched, the serving route stayed up, the engine never ran with a
+model; `cargo check --workspace --all-targets` is green (RC 0) and only this session's files were
+committed — the pre-existing dirty worktree (the Glimmer MG4 session's) is untouched.
+
 # PROGRESS — 2026-12-25 session: forty-third web pass — PlateauTree (arXiv:2612.40521) prices MAD's R3 tree failure modes from the outside and lands as `patches/draft-tree-plateau.md`; the 2KB-token KV codec prices the trained-compression family against the batch-1 round; #35848 is the fourth sighting of the long-dispatch watchdog class — no engine code changed
 
 The user asked for a fresh survey against the 600 tok/s goal. The forty-third pass ran on the

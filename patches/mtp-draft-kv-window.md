@@ -4,6 +4,17 @@ Status: **design, not built, not gated.** Nothing here is tree code. It becomes 
 through the normal route: its own box in `TODO.md`, a switch beside the plain path, the parity
 gates below, and a measured number.
 
+**Status delta, 2026-12-25 (forty-fourth pass, IDEAS item 252):** stew675 r630 (06:17 UTC 12-25)
+fixed fork issue #635 inside block 0014 — the same draft-KV-window block: with the overlapped KV
+stage, **a second long prompt could be answered from the first one's stale pinned mirror** (the
+mirror is filled when the spill boundary advances and never moves back; a prompt switch overwrites
+the spilled cells without a slide). 21/24 correct where whole-KV and `LLAMA_KV_STAGE=0` get 24/24 —
+the window arithmetic tested clean while the mirror was wrong, and the wrong answers looked normal.
+The fix marks the mirror dirty when a batch writes below the spill boundary. Two consequences for
+this note: the design below gains a named invalidation requirement (point 4), and the failure is
+the **fifth independent sighting** of the submission-boundary-sensitive cached-state class (after
+AR4's radv wedge, #33871's CUDA race, r626's graph-capture bug, #35848's Gen9.5 watchdog).
+
 ## The class
 
 stew675/llama-cpp-rdna-boosts r626 (2026-12-24, PR #632, block 0014) bounds the **drafter's KV by
@@ -30,7 +41,14 @@ KV window here is **not** the trivial upstream shape:
    state-at-depth is the delicate part. A draft window that truncates state history is a
    distribution change on the draft side only — acceptable under the exactness rule, but it must
    be measured, not waved through.
-3. The payoff is at depth: the current band (285–456 tok/s) is measured on workloads where the
+3. **Invalidation on overwrite-without-slide is part of the design, not an implementation detail**
+   (r630/#635's lesson, IDEAS item 252): any bounded draft view over a cached state must define
+   what invalidates it when cells are overwritten without a slide — prompt switch, re-prefill,
+   checkpoint rollback — because r630 shows the stale-mirror failure mode answers from the previous
+   prompt while the window arithmetic itself tests clean. MAD's checkpoint cache and the window
+   kernels' scratch are the exposed copies; `window_vs_steps` is the gate that catches a stale
+   mirror, and the gate list below must not be read as sufficient without it.
+4. The payoff is at depth: the current band (285–456 tok/s) is measured on workloads where the
    round is 7.7–8.4 ms and nearly prompt-independent (item 162's arithmetic). A draft KV window
    does **not** shorten the plain round; it only helps where the drafter's own read scales with
    context. Before building, `round_profile` must show the drafter's share at 80K/128K/240K —
