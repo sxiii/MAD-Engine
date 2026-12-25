@@ -1,3 +1,46 @@
+# PROGRESS — 2026-12-25 session: fifty-third web pass — llama.cpp PR #34261 prices the idle-thread-group class on MAD's exact model shapes (spare thread groups in small-K K-quant mat-vec compute other rows; 34.4→17.9 µs on the Q6_K hc projection at K = 256, +4.6 % e2e on an RX 580 with partial offload) — and MAD's hand-written kernels already carry the class (the 256-lane hc-up workgroup walks 64 rows, 16 lanes per row; the expert path is IQ4_XS, the format the PR's own table shows unchanged), so the census rule stands and no code moved; Apple ML Research's expert-coactivation paper (arXiv:2609.22471, +21 % throughput from train-time router choices) is the first outside price of the mechanism behind O2/item 3 — fewer unique experts per verification window — and declines on the standing model-change rule; the llama.cpp v1.2.0 MoE-cache streaming batch and #34096's IQ1/IQ2 dot-MMA are offload-family/format families MAD does not carry; arXiv RSS empties again (twenty-ninth flake); DSpine2 still GGUF-less (tenth pass), stew675/rdna-boosts still 404s (third pass), Crimson unmoved — no engine code changed
+
+The user asked for a fresh survey against the 600 tok/s goal. The fifty-third pass ran on the
+window ≈12:00→12:30 UTC 12-25: DDG (three queries), llama.cpp PR #34261 (extracted in full),
+the Apple ML Research post plus the arXiv abstract for 2609.22471, the HF daily-papers API (50)
+and the DSpine2 model APIs, the arXiv RSS (empty), the stew675 APIs, plus local reads:
+`git fetch crimson` (unmoved), a read of MAD's own `xp_hc_up_q6_k.comp` / `hc_up_q6_k.comp` /
+`mvd_q8_0.comp` for the idle-group question, and `cargo check --workspace` (green). Findings
+are in `docs/IDEAS.md` as the fifty-third pass (items 299–302); the full report is appended to
+`docs/PROGRESS.md`.
+
+## Result: no engine code changed; no patch note
+
+- **The idle-thread-group class, priced on MAD's shapes and already carried** (item 299) —
+  PR #34261 fixes llama.cpp's generic K-quant mat-vec leaving thread groups idle at K = 512
+  (half) and K = 256 (three quarters), by letting spare groups compute other rows of the same
+  workgroup. MAD's `xp_hc_up_q6_k.comp` already assigns 16 lanes per row inside a 256-lane
+  workgroup that walks 64 rows — no idle groups — and the gaining formats (Q2_K–Q6_K) are not
+  what MAD ships (experts are UD-IQ4_XS; the PR's own table shows IQ4_XS unchanged). The
+  transfer is the guard: no new kernel ships a row-per-group form at small K without the
+  K11/Z4-style per-shape census.
+- **The coactivation mechanism, priced from the training side** (item 300) — Apple's routers
+  trained for high expert coactivation cut distinct experts per verification window and win
+  +21 % throughput at on-par accuracy. That is the mechanism behind item 3's open per-window
+  question and O2's bar, but it is a train-time router change — the model-change family the KL
+  gate owns; MAD serves released weights. Recorded as corroboration of the heat census
+  (top-32/layer 47 %, neighbour Jaccard 0.016–0.123), declined like every model change.
+- **The batch and the nulls** (items 301–302) — v1.2.0's expert-streaming/MoE-cache work and
+  #34096's IQ1/IQ2 int-dot are offload-family and formats MAD does not carry; 2KB Token and
+  DESA re-appear (standing declines); arXiv RSS empty (twenty-ninth flake); DSpine2 GGUF-less
+  (tenth pass, downloads unmoved); stew675/rdna-boosts 404s (third pass); Crimson unmoved
+  (`26954af`); the DDG band-pricing returned only below-band or offload cells, including a
+  third sighting of Theblackcat98's bespoke workspace under a new owner; the wpnews Vulkan
+  profiling gains are prefill-side, not the decode round.
+
+**Why no code shipped**: the window's headline class is already carried by MAD's kernels, the
+coactivation lever is a model change the KL gate owns, and everything else is offload-family or
+a null. The plan stands unchanged (**R3 tree → S5(c)**, with the item-18 occupancy knob and the
+I2 step-3 A/B on the card list behind them). The serving route stayed up and the card was not
+touched; the only build command run was `cargo check --workspace` (green). The pre-existing
+dirty worktree (the Glimmer MG4 session's) is untouched, and only this session's files were
+committed.
+
 # PROGRESS — 2026-12-25 session: fifty-second web pass — DSpine2's first third-party close-read (OrcaRouter post): the checkpoint is real (608.7 M params, Apache 2.0, 1.22 GB, uploaded 12-17) but still safetensors-only and GGUF-less (ninth pass), the 4.02-vs-2.50 acceptance claim is vendor-measured with no error bars and no independent reproduction, and the zero-draft-KV/CLSM design is recorded as the external shape of the draft-KV-window family, not a lever; NInferno #1764 prices the fixed-workspace-reserve demotion class on MAD's exact model shape — the MTP block's input projection loses its tile route from 410-token chunks, 1.7–2.3× on that call but under 1 % of prompt-read time, prefill-side on a route-selecting engine MAD does not carry; tessera #4473's staged-write fence fix is the sixth sighting of the boundary-sensitive cached-state class and lands as a status note on patches/mtp-draft-kv-window.md; the arXiv RSS returns after twenty-eight empty flakes with one training-side model-change paper (declined family); Crimson unmoved (26954af), stew675/rdna-boosts still 404 (second pass) — no engine code changed
 
 The user asked for a fresh survey against the 600 tok/s goal. The fifty-second pass ran on the

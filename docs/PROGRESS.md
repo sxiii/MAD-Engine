@@ -3412,3 +3412,46 @@ plan stands unchanged (**R3 tree → S5(c)**, with the item-18 occupancy knob an
 on the card list behind them). The serving route stayed up and the card was not touched; the only
 build command run was `cargo check --workspace` (green). The pre-existing dirty worktree (the
 Glimmer MG4 session's) is untouched, and only this session's files were committed.
+
+## Fifty-third pass, 2026-12-25 (window ≈12:00→12:30 UTC 12-25)
+
+The user asked for a fresh survey against the 600 tok/s goal. Sources: DDG (three queries —
+one returned the llama.cpp Vulkan dossier and PR #34261, one the Apple coactivation cluster,
+one the band-pricing batch), PR #34261 extracted in full (description, µs tables, test lists),
+the Apple ML Research post and arXiv:2609.22471 abstract, the HF daily-papers API (50 entries),
+the DSpine2 and derivative model APIs, the arXiv RSS (empty — twenty-ninth flake), the stew675
+release/tag APIs (rdna-boosts 404s — third pass; b-tag line unmoved at b10673), plus local
+reads: `git fetch crimson` (unmoved at `26954af`), MAD's own `xp_hc_up_q6_k.comp`,
+`hc_up_q6_k.comp` and `mvd_q8_0.comp` (the idle-group question), and `cargo check --workspace`
+(green). Findings are items 299–302 in `docs/IDEAS.md`; summary:
+
+- **llama.cpp PR #34261 — idle thread groups on MAD's exact small-K shapes** (item 299):
+  spare groups in the generic K-quant mat-vec compute other rows of the workgroup; 34.4→17.9 µs
+  on the Q6_K hc projection (K = 256), 51.5→45.7 µs on the Q4_K expert down projection
+  (K = 512), IQ4_XS unchanged, +4.6 % e2e on an RX 580 with partial offload, perplexity
+  identical. MAD's hand-written kernels already pack rows (16 lanes per row, 64 rows per
+  256-lane workgroup in `xp_hc_up_q6_k.comp`; one-lane-per-row walks in the mvd/mvr forms),
+  and MAD ships no Q2_K–Q6_K decode weights. The guard that transfers: no new kernel ships a
+  row-per-group form at small K without the per-shape census (K11/Z4's rule). No code.
+- **Apple's expert-coactivation paper** (item 300): train-time router choices raise
+  coactivation, cut distinct experts per verification window, +21 % throughput at on-par
+  accuracy — the first outside price of the mechanism behind item 3's open per-window question
+  and O2's bar. Model-change family (KL gate) — declined; recorded as corroboration of the
+  heat census (top-32/layer 47 %, neighbour Jaccard 0.016–0.123). No code.
+- **The v1.2.0 MoE-cache batch and #34096** (item 301): in-graph expert lookup, pipelined
+  direct-I/O reads, prefill-scratch reuse, IQ1/IQ2 int-dot — offload-family and formats MAD
+  does not carry; the scratch-reuse note is the same workspace-reserve reading as item 295.
+  No counterpart.
+- **The nulls** (item 302): 2KB Token and DESA re-appear (standing declines); arXiv RSS empty
+  (twenty-ninth flake); DSpine2 GGUF-less (tenth pass, 7,457 downloads unmoved, derivatives
+  unchanged); stew675/rdna-boosts 404s (third pass); Crimson unmoved (item 277's merge queue
+  stands); the DDG band cells are below-band or offload-family, including a third sighting of
+  Theblackcat98's workspace as `fischerf/rdna3-qwen4-opt`; the wpnews prefill gains are not
+  the decode round.
+
+**Why no code shipped**: the headline class is already carried by MAD's kernels, the
+coactivation lever is a model change, and the rest is offload-family or null. The plan stands
+unchanged (**R3 tree → S5(c)**, with the item-18 occupancy knob and the I2 step-3 A/B on the
+card list behind them). The serving route stayed up and the card was not touched; the only
+build command run was `cargo check --workspace` (green). The pre-existing dirty worktree (the
+Glimmer MG4 session's) is untouched, and only this session's files were committed.
