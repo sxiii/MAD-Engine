@@ -3622,3 +3622,41 @@ occupancy knob and the I2 step-3 A/B on the card list behind them). The serving 
 and the card was not touched; the only build command run was `cargo check --workspace` (green).
 The pre-existing dirty worktree (the Glimmer MG4 session's) is untouched, and only this session's
 files were committed.
+
+# PROGRESS — 2026-12-25 session: fifty-seventh web pass — NInferno #1789 takes Qwen4's Engram table out of every file's bits count and reads split GGUFs whole (registry/planning family, no MAD counterpart; the host-resident table rides the declined offload family); #1788 cuts the prefix-cache digest 41 → 3 ns/token and a 211K-token turn's first token 43 → 28 ms (host-side TTFT family, item 311's line — MAD's single stream has no queue for a digest to stall); #1786 extends Volta tensor-core tiles to all twenty block formats while stating "a token's bytes stay the same at every width of a call" — an outside example of the shape-invariance invariant enforced by design, landing as a status line on patches/draft-tree-r3.md; llama.cpp #35874's JSON-schema type-array grammar conversion blows up to 2^n branches (host-side grammar — MAD's native.rs path is linear, item 246's reading stands); DSpine2 unmoved since the fifty-sixth pass's read (fourteenth GGUF-less pass); arXiv RSS empty (thirty-second flake); Crimson unmoved (26954af), stew675/rdna-boosts still 404s (seventh pass), b-tag line unmoved (b10673), DDG's band all below MAD's or already tallied — no engine code changed, one patch status line
+
+The user asked for a fresh survey against the 600 tok/s goal. The fifty-seventh pass ran on the
+window ≈12:30→13:00 UTC 12-25: the Brontir/NInferno issue list (#1786–#1789 updated in-window,
+with #1789/#1788/#1786 read in full), the llama.cpp issue/PR list updated in-window (#35874 read
+in full), the stew675 release API (empty list; tag line unmoved at b10673, r632 stands) and the
+rdna-boosts API (still 404s), the HF daily-papers API (50) and the DSpine2 model API (model + file
+tree), the arXiv RSS (892 bytes, zero items), DDG (one query), plus local reads: `git fetch
+crimson` (head unmoved at `26954af`) and `cargo check --workspace` (green). Findings are in
+`docs/IDEAS.md` as the fifty-seventh pass (items 320–325).
+
+## Result: no engine code changed; one patch status line
+
+- **The registry/planning family priced from outside a third time** (item 320) — #1789's Engram
+  table out of the bits count and whole-file reads for split GGUFs have no MAD counterpart (one
+  local UD-IQ4_XS GGUF, no plan, no registry, no auto-start), and the host-resident table itself
+  rides the declined offload family. The transfer is the measurement discipline.
+- **The host-side TTFT family's second price** (item 321) — #1788's digest speedup (43 → 28 ms at
+  211K tokens) stalls a queue MAD does not carry (one worker, one queue, one stream); its
+  compare-before-reuse discipline corroborates the cached-state boundary rule.
+- **The shape-invariance invariant's first enforcement example** (item 322) — #1786's Volta tiles
+  state the invariant outright across 20 formats × 4 shapes; the status line lands on
+  `patches/draft-tree-r3.md` beside the three violation sightings. No new gate.
+- **The grammar-conversion blowup** (item 323) — #35874's 2^n-branch schema conversion is
+  host-side; MAD's template path is linear (`native.rs`), item 246's reading stands.
+- **The standing lead did not move** (item 324) — DSpine2 is unmoved since the fifty-sixth pass's
+  read: fourteenth GGUF-less pass, file list still safetensors-only, item 158's blocker and its
+  362–425 tok/s projection stand. The arXiv RSS flaked (thirty-second).
+- **The batch and the nulls** (item 325) — stew675/Crimson/DDG all null or below band; Theblackcat98
+  re-surfaced already tallied (item 41). Nothing in the window reaches 600.
+
+**Why no code shipped**: the window's headline is three pricings of families MAD does not carry and
+one enforcement example of an invariant MAD already enforces; the plan stands unchanged (**R3 tree
+→ S5(c)**, with the item-18 occupancy knob and the I2 step-3 A/B on the card list behind them). The
+serving route stayed up and the card was not touched; the only build command run was `cargo check
+--workspace` (green). The pre-existing dirty worktree (the Glimmer MG4 session's) is untouched, and
+only this session's files were committed.

@@ -1,3 +1,54 @@
+# PROGRESS — 2026-12-25 session: fifty-seventh web pass — NInferno #1789 takes Qwen4's 160M-row Engram table out of every file's bits-per-weight count and reads split GGUFs whole (the registry/planning family MAD does not carry — one local UD-IQ4_XS GGUF, no plan, no auto-start — and the host-resident table itself rides the declined offload family); #1788 cuts the prefix-cache digest 41 → 3 ns a token and a 211K-token turn's first token 43 → 28 ms (the host-side TTFT family of item 311's line — MAD's single stream has no queue for a digest to stall); #1786 extends Volta tensor-core tiles to all twenty block formats while stating its invariant outright ("a token's bytes stay the same at every width of a call") — an outside example of the shape-invariance invariant enforced by design, landing as a status line on patches/draft-tree-r3.md beside the three violation sightings; llama.cpp #35874's JSON-schema type-array grammar conversion duplicating nested schemas into 2^n branches (host-side grammar — MAD's native.rs path is linear, item 246's reading stands); DSpine2 unmoved since the fifty-sixth pass's read — fourteenth GGUF-less pass, file list still safetensors-only, item 158's blocker and its 362–425 tok/s projection stand; arXiv RSS empty (thirty-second flake); nulls: 2KB Token, ReSink, DESA, Polyphase re-appear (standing items), stew675/rdna-boosts still 404s (seventh pass), b-tag line unmoved (b10673), r632 stands as newest release, Crimson unmoved (26954af), DDG's band all below MAD's or already tallied (Theblackcat98 = item 41) — docs + one patch status line, no tree code
+
+The user asked for a fresh survey against the 600 tok/s goal. The fifty-seventh pass ran on the
+window ≈12:30→13:00 UTC 12-25: the Brontir/NInferno issue list (#1786–#1789 updated in-window, with
+#1789/#1788/#1786 read in full), the llama.cpp issue/PR list updated in-window (#35874 read in
+full), the stew675 release API (empty list; the tag line is unmoved at b10673, so r632 stands as
+newest) and the stew675/rdna-boosts API (still 404s — seventh pass), the HF daily-papers API (50
+entries) and the DSpine2 model API (model + file tree), the arXiv RSS (892 bytes, zero items — the
+thirty-second flake), DDG (one query, returned), plus local reads: `git fetch crimson` (head unmoved
+at `26954af`), and `cargo check --workspace` (green). Findings are in `docs/IDEAS.md` as the
+fifty-seventh pass (items 320–325).
+
+## Result: no engine code changed; one patch status line
+
+- **The registry/planning family priced from outside a third time** (item 320) — #1789 removes
+  Qwen4's Engram table (160M rows, 10.7–20.3 GiB, host-resident) from every bits-per-weight count
+  and reads split GGUFs whole; the automatic-start pricing jumps 55 → 142 tok/s on a 4090 at C4.
+  MAD carries no plan, no registry and no auto-start, and the host-resident table is the declined
+  offload family; the transfer is the measurement discipline (an estimate must count what the
+  machine does) and the "a file that lists no layer is no model" validation shape.
+- **The host-side TTFT family's second price** (item 321) — #1788's single-product digest lane
+  (41 → 3 ns a token) takes a 211K-token turn's first token from 43 to 28 ms; the stall it removes
+  is a queue MAD does not carry (one engine worker, one queue, one stream), and TTFT is not the 600
+  decode goal. Its compare-before-reuse discipline corroborates the cached-state boundary rule.
+- **The shape-invariance invariant's first enforcement example** (item 322) — #1786's Volta tiles
+  read twenty block formats across four ≤8-column shapes and state "a token's bytes stay the same
+  at every width of a call"; the status line lands on `patches/draft-tree-r3.md` beside #1772's and
+  #35693's violation sightings. No new gate — the existing one is now also priced from the enforcing
+  side. Their whole-file compile (10–30 registers a thread) is one more outside price of the
+  register-pressure rule `patches/rdna3-few-waves-occupancy.md`'s census carries.
+- **The grammar-conversion blowup** (item 323) — #35874's `type`-array duplication builds ~2^n
+  branches past a depth-only guard; host-side, and MAD's template path is a linear walk
+  (`native.rs`, item 246's reading stands). #32891 (registry), #35870 (tallied) and #35866 (SYCL)
+  are batch.
+- **The standing lead did not move** (item 324) — DSpine2 is unchanged from the fifty-sixth pass's
+  read (lastModified 12-25 12:24 UTC, downloads 7,457, safetensors-only): the fourteenth GGUF-less
+  pass with no in-window move at all. Item 158's blocker stands; its projection (362–425 tok/s at
+  face value) still does not reach 600.
+- **The batch and the nulls** (item 325) — stew675: rdna-boosts still 404s, tag line unmoved at
+  b10673; Crimson unmoved (item 277's merge queue stands); DDG's band is Theblackcat98 (item 41's
+  record, 144–194 tok/s), two low-band workspaces, and a 3090 MTP post corroborating the closed
+  family. Nothing in the window reaches 600.
+
+**Why no code shipped**: the window's batch is three pricings of families MAD does not carry and
+one enforcement example of an invariant MAD already enforces; no safe decode-round lever appeared.
+The 600 goal's arithmetic stands as item 162 priced it (≈4.7 committed tokens in the 7.79 ms round)
+and the plan stands unchanged (**R3 tree → S5(c)**, with the item-18 occupancy knob and the I2
+step-3 A/B on the card list behind them). The serving route stayed up and the card was not touched;
+the only build command run was `cargo check --workspace` (green). The pre-existing dirty worktree
+(the Glimmer MG4 session's) is untouched, and only this session's files were committed.
+
 # PROGRESS — 2026-12-25 session: fifty-sixth web pass — llama.cpp #35873 frees a taken-over slot before retrying a prompt restore (under --kv-unified a restore meets the previous occupant's cells and #30997's retry only clears idle slots — 41K-token chat 26.9 s → 1.4 s with the fix) — the eighth sighting of the boundary-sensitive cached-state class, landing as a status line on patches/mtp-draft-kv-window.md beside the seventh, with MAD's multi-slot axis absent by construction (one worker, one queue, one stream); NInferno #1781 prices a token by its layer visits in the plan's speed estimate (Inkling 2: 48 visits over 24 layers, planned 320.7 → 116.8 vs measured 115.1 on an RTX 4090 — the route-selecting-plan family MAD does not carry, planned-over-measured within 1.01–1.13 on eight of ten boards, corroborating the measurement discipline); NInferno #1782 reports a self-calling chat-template macro crashing their server (stack overflow, exit 139) and MAD's counterpart checked locally has no crash surface — crates/template runs GGUF templates through minijinja 2, which enforces its own recursion limits and answers with an error, and MAD's Effort contract already matches llama-server's (#1784); Trees from Marginals (arXiv:2607.06763v4) enters the R3 reading list as the drafter-architecture line; DSpine2's lastModified moves in-window (12-22 → 12-25 12:24 UTC) but downloads are unmoved at 7,457 and the file list is still safetensors-only — the thirteenth GGUF-less pass, a metadata-only move; nulls: 2KB Token, DESA, ReSink, Rivus, PlateauTree re-appear (standing items), PSA/Godwit decline on the VRAM-resident/model-change rules, NumericBridge corroborates the parity class from the NPU side, stew675/rdna-boosts still 404s (sixth pass), b-tag line unmoved (b10673), Crimson unmoved (26954af) — docs + one patch status line, no tree code
 
 The user asked for a fresh survey against the 600 tok/s goal. The fifty-sixth pass ran on the

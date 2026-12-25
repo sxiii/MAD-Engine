@@ -479,3 +479,18 @@ fixed-shape kernels per call, the `window_vs_steps`/`mv_cols`/`moe_cols` bit-gat
 gate note's rule that R3's widened window stays shape-invariant across column counts. No new
 gate; the existing one is priced from outside a third time. The R3 ship decision (default off,
 closed on the 2026-12-22 sweep) stands.
+
+## Status delta, fifty-seventh pass (2026-12-25)
+
+NInferno #1786 (IDEAS item 322) is an outside example of this file's shape-invariance invariant
+*enforced by design* rather than broken: their Volta tensor-core tile reads all twenty GGUF block
+formats straight into matrix fragments across four ≤8-column call shapes and one >32-column
+chunked form, and states the invariant outright — "a token's bytes stay the same at every width of
+a call" — with the whole-file compile (not relocatable) keeping the register cost predictable
+(10–30 registers a thread). That is the same law the gate note (item 31's transfer) and the
+#1772/#35693 sightings (items 303/312) price from outside, now from the enforcing side: a kernel
+family that varies its arithmetic by call shape must prove the bytes do not move, and the cheapest
+proof is the one #1786 ships — one fragment-fill path per format, widths varying only in how many
+fragments a call carries. No new gate; the existing one gains an enforcement example beside its
+three violation sightings. The R3 ship decision (default off, closed on the 2026-12-22 sweep)
+stands.
