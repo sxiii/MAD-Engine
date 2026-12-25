@@ -181,3 +181,18 @@ answers from cells (here: addresses) the boundary does not know about. MAD carri
 cache — the hand-written Vulkan kernels' inputs are arena-owned buffers with kernel-declared
 lifetimes — so there is no counterpart; the rule widens to: any cache that stores a view of
 someone else's buffer must store the identity resolved at insertion, not the pointer.
+
+## Status delta, sixty-eighth pass (2026-12-25)
+
+The class's **lifetime side, second price** (IDEAS item 378): llama.cpp #30954 — RPC + Vulkan tensor
+splitting (two Polaris10 workers, `-sm tensor`; layer splitting unaffected) reproducibly segfaults
+the worker. `rpc_server::comm_allreduce()` submits a temporary reduction graph whose tensors belong
+to the function-local `ggml_context_ptr`; the Vulkan backend records pointers to those temporary
+tensors in its `unsynced_nodes_read`/`unsynced_nodes_written` dependency sets; the function returns
+and frees the context; the next `ggml_vk_build_graph()` dependency check dereferences the dead
+metadata. One synchronization call before the context dies fixes it. Same family as r636's
+stack-local activation-cache views, from the other side of the same rule: a recorded pointer
+outliving the buffer it points at. MAD carries neither axis — no RPC (one engine worker, one queue,
+one device) and no graph dependency tracking on the hand-written Vulkan path — so the sighting
+stands as the rule's widening beside r636's: a recorded dependency set must not outlive the context
+that owns it. No gate added, no code.
