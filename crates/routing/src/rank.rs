@@ -94,6 +94,19 @@ impl Ranker {
         self.worker = Some(vector::Worker::start(assets)?);
         Ok(())
     }
+    /// TR14: pays the weight and vector cost at startup, so the first request never waits.
+    pub fn warm(&mut self, snap: &Snapshot) -> Result<(), String> {
+        let wait = LOAD.max(self.wait.unwrap_or(Duration::from_millis(250)));
+        let w = self.worker.as_mut().ok_or("no encoder configured")?;
+        let old = self.vectors.clone();
+        match w.build(&snap.entries, &old, wait) {
+            Ok((vectors, _)) => {
+                (self.vectors, self.vectors_for) = (vectors, snap.hash.clone());
+                Ok(())
+            }
+            Err(e) => Err(e),
+        }
+    }
     pub fn bundle(&mut self, dir: &std::path::Path) {
         self.head = None;
         match Head::load(dir) {

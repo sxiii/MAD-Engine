@@ -3,9 +3,16 @@ use super::*;
 use std::sync::MutexGuard;
 
 #[derive(Clone, Default)]
-pub struct Shared(pub(super) Option<Arc<Mutex<Router>>>);
+pub struct Shared(
+    pub(super) Option<Arc<Mutex<Router>>>,
+    pub(super) Option<String>,
+);
 
 impl Shared {
+    /// TR14: why the chosen mode cannot run, when it cannot. Said once, at startup.
+    pub fn note(&self) -> Option<&str> {
+        self.1.as_deref()
+    }
     pub(super) fn lock(&self) -> Option<MutexGuard<'_, Router>> {
         Some(self.0.as_ref()?.lock().unwrap_or_else(|e| e.into_inner()))
     }
@@ -29,7 +36,13 @@ impl Shared {
         event["branch"] = json!(db.branch);
         let tools = json!(r.tools);
         drop(r);
-        db.save(s, "tool_route", event, false)?;
+        db.save(s, "tool_route", event.clone(), false)?;
+        // TR16: the terminal sees the routing that picked today's tools.
+        events::signal(
+            &json!({"session_id":db.id,"branch_id":db.branch,"turn_id":s.turn,"request_id":Value::Null}),
+            "tool_route",
+            event,
+        );
         Ok(tools)
     }
     pub fn shown(&self) -> Option<Vec<Value>> {

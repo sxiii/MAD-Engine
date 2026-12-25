@@ -16,7 +16,7 @@ pub(super) fn private_command(line: &str) -> bool {
     fields.next() == Some("/mcp")
         && matches!(
             fields.next(),
-            Some("call" | "allow" | "project" | "session")
+            Some("call" | "allow" | "approve" | "project" | "session")
         )
 }
 
@@ -152,7 +152,7 @@ impl Ui {
         self.enqueue(line, placement)
     }
 
-    fn local_panel(&mut self, line: &str) -> bool {
+    pub(super) fn local_panel(&mut self, line: &str) -> bool {
         if let Some(role) = line.strip_prefix("/role ")
             && self.roles.get(role).is_some()
         {
@@ -188,20 +188,55 @@ impl Ui {
             return true;
         }
         if line == "/tools" {
-            self.open(
-                "Tool results",
-                self.tools
-                    .iter()
-                    .rev()
-                    .map(|s| {
-                        let (name, body) = s.split_once('\n').unwrap_or((s, ""));
-                        (
-                            format!("{name} · {} bytes · Enter to expand", body.len()),
-                            s.clone(),
-                        )
-                    })
-                    .collect(),
-            );
+            // TR16: the routing that picked today's tools, with its fallback, first.
+            let mut items: Vec<(String, String)> = vec![];
+            if let Some(d) = &self.routing {
+                let mode = d["mode"].as_str().unwrap_or("active");
+                let used = d["used"].as_str().unwrap_or("none");
+                let mut head = format!(
+                    "Routing · {mode} · used {used} · selected {} · visible {}",
+                    d["selected_count"].as_u64().unwrap_or_default(),
+                    d["visible_count"].as_u64().unwrap_or_default()
+                );
+                if let Some(fallback) = d["fallback"].as_str() {
+                    head.push_str(&format!(" · fallback: {fallback}"));
+                }
+                let body = serde_json::to_string_pretty(d).unwrap_or_default();
+                items.push((head, body));
+                let chosen: Vec<&str> = d["selected"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .collect();
+                if !chosen.is_empty() {
+                    let shown = chosen.len().min(6);
+                    let more = chosen.len() - shown;
+                    items.push((
+                        format!(
+                            "Chosen · {}{}",
+                            chosen[..shown].join(", "),
+                            if more > 0 {
+                                format!(" (+{more})")
+                            } else {
+                                String::new()
+                            }
+                        ),
+                        chosen.join("\n"),
+                    ));
+                }
+                if let Some(why) = d["candidate"]["fallback"].as_str() {
+                    items.push((format!("Shadow fallback · {why}"), String::new()));
+                }
+            }
+            items.extend(self.tools.iter().rev().map(|s| {
+                let (name, body) = s.split_once('\n').unwrap_or((s, ""));
+                (
+                    format!("{name} · {} bytes · Enter to expand", body.len()),
+                    s.clone(),
+                )
+            }));
+            self.open("Tool results", items);
             return true;
         }
         false

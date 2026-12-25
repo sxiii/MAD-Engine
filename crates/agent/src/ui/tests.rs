@@ -271,6 +271,79 @@ fn settings_review_survives_a_busy_panel_and_precedes_queued_work() {
     assert_eq!(ui.queue.pop_front().unwrap().text, "later");
 }
 
+/// TR16: the tool view shows the routing that picked today's tools, with its fallback.
+#[test]
+fn the_tool_view_shows_routing_and_fallback() {
+    let mut ui = Ui {
+        identity: "s".into(),
+        branch: "b".into(),
+        ..Default::default()
+    };
+    let event = json!({"event":"tool_route","session":"s","revision":0,"branch":"b","seq":1,
+        "data":{"v":1,"mode":"shadow","used":"bm25","fallback":"unverified model and routing combination",
+        "selected":["src__alpha"],"selected_count":1,"visible_count":2,
+        "candidate":{"used":"hybrid","fallback":"no encoder configured"}}});
+    ui.receive(event);
+    assert!(ui.routing.is_some());
+    assert!(ui.local_panel("/tools"));
+    let labels: Vec<&str> = ui.items.iter().map(|(a, _)| a.as_str()).collect();
+    assert!(
+        labels[0].starts_with("Routing · shadow · used bm25"),
+        "{}",
+        labels[0]
+    );
+    assert!(labels[0].contains("fallback: unverified"), "{}", labels[0]);
+    assert!(labels.iter().any(|l| l.starts_with("Chosen · src__alpha")));
+    assert!(
+        labels
+            .iter()
+            .any(|l| l.starts_with("Shadow fallback · no encoder configured"))
+    );
+}
+
+/// TR16: a request that needs input is marked as a question, not as an incomplete turn.
+#[test]
+fn a_question_is_marked_not_an_incomplete_turn() {
+    let mut ui = Ui::default();
+    ui.finish(
+        "hi",
+        Ok(json!({"answer":"What should I run?","needs_input":true,
+            "status":{"ending":"input","result":"incomplete"}})),
+    );
+    let text = ui
+        .log
+        .lines
+        .iter()
+        .map(|l| l.text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(text.contains("Waiting for your answer"), "{text}");
+    assert!(!text.contains("Turn incomplete"), "{text}");
+}
+
+/// TR16: the refused call's approval is one confirmation with the arguments visible.
+#[test]
+fn the_refused_call_offers_one_confirmation() {
+    let mut ui = Ui::default();
+    let review = json!({"confirm":"/mcp approve srv tool {\"q\":1}"});
+    assert!(ui.panel_result("", &review));
+    assert_eq!(ui.panel, "Review change");
+    assert!(ui.pending_review.is_some());
+    assert!(
+        ui.items
+            .iter()
+            .any(|(_, action)| action == "/mcp approve srv tool {\"q\":1}")
+    );
+    assert!(ui.items.iter().any(|(label, _)| label.contains("Cancel")));
+    // The arguments stay visible in the preview, which wraps the whole review.
+    let text = ui
+        .pending_review
+        .as_ref()
+        .map(|d| d["confirm"].as_str().unwrap_or_default().to_owned())
+        .unwrap_or_default();
+    assert!(text.contains("/mcp approve srv tool {\"q\":1}"), "{text}");
+}
+
 mod queue;
 
 #[test]

@@ -25,6 +25,7 @@ mod panels;
 mod pending;
 mod preferences;
 mod project;
+mod receive;
 mod render;
 mod settings;
 mod style;
@@ -130,6 +131,8 @@ struct Ui {
     config: Value,
     values: Option<control::Values>,
     tools: Vec<String>,
+    /// TR16: the last `tool_route` event, for the tool view.
+    routing: Option<Value>,
     last_mcp_error: Option<String>,
     number: String,
     engine_tab: Option<usize>,

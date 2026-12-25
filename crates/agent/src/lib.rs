@@ -127,11 +127,16 @@ async fn cli(
         let data = session::portable::migrate(&root, action.session, action.collect)?;
         return say(json!({"schema":1,"session":action.session,"data":data}));
     }
+    let mut notes = vec![];
     opts.policy.route = route::Shared::open(&setup, &opts.policy)?;
+    // TR14: when the chosen mode cannot run, say it once — on stderr and for the terminal.
+    if let Some(note) = opts.policy.route.note() {
+        eprintln!("mad-engine: {note}");
+        notes.push(note.to_owned());
+    }
     if action.command == "catalog" {
         return route::catalog(&root, action.session, &action.task, &opts);
     }
-    let mut notes = vec![];
     // Take the session lease before allocating the model.
     let session_store = action.open(&root, &opts, status_only, &mut notes)?;
     let _server = if start_engine {

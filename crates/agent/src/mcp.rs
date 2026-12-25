@@ -274,6 +274,36 @@ impl Registry {
                 json!({"loaded":policy.loaded.iter().map(Loaded::qualified).collect::<Vec<_>>() }),
             );
         }
+        if op == "approve" {
+            // TR16: the one confirmation a refused call offers — load when missing, then allow.
+            if !policy
+                .loaded
+                .iter()
+                .any(|l| l.server == name && l.name == key)
+            {
+                let loaded = Loaded {
+                    server: name.into(),
+                    name: key.into(),
+                    client: client.clone(),
+                    schema: schema.clone(),
+                    grant: Default::default(),
+                    config_id: id,
+                    root: root.into(),
+                    trusted: policy.trust,
+                    persistent: spec.command.is_some() && policy.trust,
+                    references: self.references.clone(),
+                };
+                ensure!(
+                    policy.loaded.len() < 8
+                        && !policy
+                            .loaded
+                            .iter()
+                            .any(|l| l.qualified() == loaded.qualified()),
+                    "schema limit or name conflict"
+                );
+                policy.loaded.push(loaded);
+            }
+        }
         if op == "deny" {
             return policy
                 .loaded
@@ -307,15 +337,16 @@ impl Registry {
             return Ok(v);
         }
         ensure!(
-            matches!(op, "allow" | "session" | "project"),
-            "use allow, session, project or deny"
+            matches!(op, "allow" | "session" | "project" | "approve"),
+            "use allow, session, project, approve or deny"
         );
         let l = policy
             .loaded
             .iter()
             .find(|l| l.server == name && l.name == key)
             .context("load tool first")?;
-        l.approve(obj, op, &args)?;
-        Ok(json!({"approved":l.qualified(),"scope":op}))
+        let scope = if op == "approve" { "session" } else { op };
+        l.approve(obj, scope, &args)?;
+        Ok(json!({"approved":l.qualified(),"scope":scope}))
     }
 }

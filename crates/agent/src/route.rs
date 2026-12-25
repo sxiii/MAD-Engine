@@ -25,7 +25,7 @@ mod shared;
 mod symbol;
 #[cfg(test)]
 mod tests;
-pub use run::run;
+pub use run::{Refused, run};
 pub use setup::{Setup, catalog};
 pub use shared::Shared;
 

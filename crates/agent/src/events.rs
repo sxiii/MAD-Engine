@@ -39,6 +39,22 @@ pub async fn emit(meta: &Value, kind: &str, data: impl FnOnce() -> Value) {
         })
     }
 }
+/// TR16: a view of an event that is already saved. Synchronous, because the router holds
+/// the feed but cannot await. Dropped when nobody reads or the channel is full.
+pub fn signal(meta: &Value, kind: &str, data: Value) {
+    if FEED.try_with(|_| ()).is_err() {
+        return;
+    }
+    FEED.with(|bus| {
+        let seq = bus.seq.get() + 1;
+        bus.seq.set(seq);
+        let _ = bus
+            .sender
+            .try_send(json!({"schema":1,"seq":seq,"revision":bus.revision,
+            "event":kind,"session":meta["session_id"],"turn":meta["turn_id"],
+            "branch":meta["branch_id"],"request":meta["request_id"],"data":data}));
+    });
+}
 pub async fn tool(db: &Store, s: &session::State, c: &wire::Call, out: Option<&Value>) {
     if FEED.try_with(|_| ()).is_err() {
         return;

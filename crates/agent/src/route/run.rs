@@ -8,6 +8,24 @@ enum Step {
     Mcp(String, Value),
 }
 
+/// TR16: a refused MCP call carries the exact approval the terminal can confirm in one step.
+#[derive(Debug)]
+pub struct Refused {
+    pub server: String,
+    pub name: String,
+    pub args: Value,
+}
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "The user must approve this call first: /mcp approve {} {} {}",
+            self.server, self.name, self.args
+        )
+    }
+}
+impl std::error::Error for Refused {}
+
 pub async fn run(
     c: &Call,
     a: &Value,
@@ -68,9 +86,19 @@ pub async fn run(
                     part.next().unwrap_or_default(),
                     part.next().unwrap_or_default(),
                 );
-                bail!(
-                    "The user must approve this call first: /mcp load {server} {name}, then /mcp allow {server} {name} {args}"
+                let refused = Refused {
+                    server: server.to_owned(),
+                    name: name.to_owned(),
+                    args,
+                };
+                // TR16: the terminal gets the structured refusal as one event,
+                // while the model still sees the plain error as a tool result.
+                events::signal(
+                    &json!({"session_id":db.id,"branch_id":db.branch,"turn_id":s.turn,"request_id":c.id}),
+                    "mcp_refused",
+                    json!({"server":refused.server,"name":refused.name,"args":refused.args}),
                 );
+                return Err(anyhow::Error::new(refused));
             };
             tool.invoke(&db.obj, &args).await
         }

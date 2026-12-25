@@ -130,15 +130,18 @@ impl Shared {
                 Mode::Bm25
             });
         }
+        // TR14: the chosen mode either runs, or says why, once.
+        let mut asked = None;
         if let Show::Ranked(requested) = show
             && requested.encoder()
         {
+            asked = Some(requested);
             r.show = Show::Ranked(Mode::Bm25);
             if !shadow || setup.bundle.is_none() {
                 r.shadow = Some(requested);
             }
         }
-        if let Some(dir) = assets
+        if let Some(dir) = assets.clone()
             && r.shadow.is_some_and(Mode::encoder)
         {
             r.ranker.encoder(Some(dir))?;
@@ -154,7 +157,27 @@ impl Shared {
                 r.servers.push(server);
             }
         }
-        Ok(Self(Some(Arc::new(Mutex::new(r)))))
+        // TR14: the weights load at startup, and a mode that cannot run says why once.
+        let mut note = None;
+        if r.shadow.is_some_and(Mode::encoder)
+            && let Some(m) = asked.or(r.shadow)
+        {
+            note = match &assets {
+                None => Some(format!(
+                    "tool routing: {m:?} needs the Blink encoder but no weights directory; falling back to BM25"
+                )),
+                Some(_) => {
+                    let snap = r.registry.snapshot();
+                    match r.ranker.warm(&snap) {
+                        Ok(()) => None,
+                        Err(e) => Some(format!(
+                            "tool routing: {m:?} cannot run ({e}); falling back to BM25"
+                        )),
+                    }
+                }
+            };
+        }
+        Ok(Self(Some(Arc::new(Mutex::new(r))), note))
     }
 }
 

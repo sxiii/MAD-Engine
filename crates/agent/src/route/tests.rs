@@ -56,6 +56,111 @@ fn an_unclear_selection_gets_one_wider_host_side_pass() -> Result<()> {
     Ok(())
 }
 
+/// The catalog every TR14 test routes over: one tiny source, one tool.
+fn tr14_catalog(dir: &Path) -> Result<PathBuf> {
+    let catalog = dir.join("catalog.json");
+    fs::write(
+        &catalog,
+        json!({"version":1,"servers":[{"name":"src","tools":[
+            {"name":"alpha","description":"A paired tool","effects":["read"],
+             "synonyms":["zebra"],"parameters":{"type":"object","properties":{}}}]}]})
+        .to_string(),
+    )?;
+    Ok(catalog)
+}
+
+/// TR14: no weights directory at all. The chosen mode says why, once, and the first
+/// routing event still carries the fallback.
+#[test]
+fn tr14_missing_weights_say_why_once() -> Result<()> {
+    let dir = std::env::temp_dir().join(format!("mad-tr14a-{}", std::process::id()));
+    fs::create_dir_all(&dir)?;
+    let catalog = tr14_catalog(&dir)?;
+    let policy = Policy::default();
+    let shared = Shared::open(&setup("hybrid", "5", &catalog), &policy)?;
+    let note = shared.note().context("no note")?;
+    assert!(note.contains("needs the Blink encoder"), "{note}");
+    assert!(note.contains("no weights"), "{note}");
+    let mut r = shared.lock().unwrap();
+    let event = r.refresh(&policy, &state(), &json!({}), 0)?;
+    assert_eq!(event["mode"], json!("shadow"));
+    assert!(event["candidate"]["fallback"].as_str().is_some(), "{event}");
+    let _ = fs::remove_dir_all(&dir);
+    Ok(())
+}
+
+/// TR14: a weights directory this build cannot read. The message appears once, as one note.
+#[test]
+fn tr14_unreadable_weights_say_why_once() -> Result<()> {
+    let dir = std::env::temp_dir().join(format!("mad-tr14b-{}", std::process::id()));
+    fs::create_dir_all(&dir)?;
+    let catalog = tr14_catalog(&dir)?;
+    let policy = Policy::default();
+    let mut setup = setup("hybrid", "5", &catalog);
+    let assets = dir.to_str().unwrap().to_owned();
+    assert!(
+        setup
+            .option("--tool-assets", &mut || Ok(assets.as_str()))
+            .unwrap()
+    );
+    let shared = Shared::open(&setup, &policy)?;
+    let note = shared.note().context("no note")?;
+    assert!(note.contains("cannot run"), "{note}");
+    assert!(note.contains("falling back to BM25"), "{note}");
+    let _ = fs::remove_dir_all(&dir);
+    Ok(())
+}
+
+/// TR14: a damaged bundle — a file of the wrong size — is reported the same single time.
+#[test]
+fn tr14_damaged_bundle_says_why_once() -> Result<()> {
+    let dir = std::env::temp_dir().join(format!("mad-tr14c-{}", std::process::id()));
+    fs::create_dir_all(&dir)?;
+    let catalog = tr14_catalog(&dir)?;
+    fs::write(dir.join("config.json"), b"not the pinned config")?;
+    let policy = Policy::default();
+    let mut setup = setup("hybrid", "5", &catalog);
+    let assets = dir.to_str().unwrap().to_owned();
+    assert!(
+        setup
+            .option("--tool-assets", &mut || Ok(assets.as_str()))
+            .unwrap()
+    );
+    let shared = Shared::open(&setup, &policy)?;
+    let note = shared.note().context("no note")?;
+    assert!(note.contains("cannot run"), "{note}");
+    let _ = fs::remove_dir_all(&dir);
+    Ok(())
+}
+
+/// TR14: after `warm`, the first request does not wait for the encoder.
+#[test]
+fn tr14_the_first_request_after_warm_stays_under_ten_millis() -> Result<()> {
+    let dir = std::env::temp_dir().join(format!("mad-tr14d-{}", std::process::id()));
+    fs::create_dir_all(&dir)?;
+    let catalog = tr14_catalog(&dir)?;
+    let policy = Policy::default();
+    let shared = Shared::open(&setup("hybrid", "5", &catalog), &policy)?;
+    let mut r = shared.lock().unwrap();
+    // The in-memory encoder stands in for the pinned weights, as in ma09.
+    r.ranker.encoder(None)?;
+    r.ranker.wait = Some(Duration::from_secs(30));
+    let snap = r.registry.snapshot();
+    match r.ranker.warm(&snap) {
+        Ok(()) => {}
+        Err(e) => bail!("{e}"),
+    }
+    let start = Instant::now();
+    r.refresh(&policy, &state(), &json!({}), 0)?;
+    assert!(
+        start.elapsed().as_millis() < 10,
+        "first request took {} ms",
+        start.elapsed().as_millis()
+    );
+    let _ = fs::remove_dir_all(&dir);
+    Ok(())
+}
+
 /// The tool block says tools are hidden only when they are: the selecting modes name
 /// the catalog and its sources, the `all` arm keeps the text it was measured with.
 #[test]

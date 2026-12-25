@@ -13,6 +13,7 @@ impl Ui {
                 "/undo ",
                 "/mcp start ",
                 "/mcp reconnect ",
+                "/mcp approve ",
             ]
             .iter()
             .any(|prefix| action.starts_with(prefix))
