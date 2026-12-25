@@ -12,6 +12,9 @@ mod search;
 #[derive(Default, Clone)]
 pub struct Policy {
     pub edit: bool,
+    /// TR15: `/plan` and `/review` keep the tool block as it is and refuse the edit
+    /// tools at the call, so the prompt prefix never changes.
+    pub read_only: bool,
     pub new_project: bool,
     pub trust: bool,
     pub control_tools: bool,
@@ -335,7 +338,7 @@ pub async fn execute(
     let field = |k: &str| a[k].as_str().unwrap_or_default();
     match c.name.as_str() {
         "apply_patch" | "write_file" => {
-            ensure!(policy.edit, "read only");
+            ensure!(policy.edit && !policy.read_only, "read only");
             let path = field("path");
             match policy.role.as_deref() {
                 Some("A") => ensure!(

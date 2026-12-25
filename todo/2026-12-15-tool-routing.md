@@ -4,7 +4,8 @@ Requested 2026-12-15, built on `feat/harness-tool-routing`, merged into `harness
 [Report](../docs/tool-routing-report.md). Routing is off by default. TR10 applies to greedy text requests with tools
 even when routing is off. Each tick records its measurement or test. [TR11–TR18](#open-findings--tr11tr18) remain open;
 the host-side parts of TR11 and TR12 are in (2026-12-20) and of TR13 too (2026-12-25, `--tool-routing auto`), their
-bars still need a card run. TR14 and TR16 are done (2026-12-25, `9377ab9`).
+bars still need a card run, and the host-side part of TR15 too (2026-12-25, `/plan` and `/review` keep the block and
+refuse edits at the call). TR14 and TR16 are done (2026-12-25, `9377ab9`).
 
 **Question.** How can a local coding agent use many tools without losing time to wrong choices, extra model rounds or
 repeated prefill? Solved tasks decide first. Time, memory and simplicity decide between equals.
@@ -115,6 +116,10 @@ Found while building and measuring TR00–TR09. The order is the priority. Boxes
   24.9 s. They also clear the handles of the conversation.
   *Do.* Keep the block and refuse edits in the gate, which already checks rights before every call.
   *Bar.* Same tool block before, during and after. No edit runs during `/plan` or `/review`.
+  *Host side, 2026-12-25.* `/plan` and `/review` keep the tool block untouched and set `Policy::read_only`; the edit
+  tools are refused at the call (`"read only"`). Covered end to end by
+  `tools/tool-routing/tests/test_native.py::test_tr15_plan_keeps_the_tool_block_and_refuses_edits_at_the_call`. The card
+  bar (same block before/during/after, no edit runs) is still owed.
 - [x] **TR16 · host · Routing in the terminal interface.**
   *Evidence.* Merged after the interface was built. Covered by tests: `run`, line `chat`, a session change and the event
   stream. Not covered: the full-screen interface. It shows neither which tools were chosen nor a refusal as such, and a

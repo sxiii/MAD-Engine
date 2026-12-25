@@ -170,10 +170,11 @@ impl Chat {
                 json!({"roles":["P contract","A implementation","B independent tests","C review"],"slots":self.engine.config["seqs"],"required":"isolated-edit and --check","enabled":opt.settings.swarm,"use":"/swarm TASK or /swarm2 TASK"})
             }
             "/plan" | "/review" => {
+                // TR15: the tool block stays exactly as it is — a block that changes at
+                // the start of the prompt loses the whole prefix and re-prefills it.
+                // The edit tools are refused at the call instead (Policy::read_only).
                 let mut read = opt.clone();
-                read.policy.loaded.clear();
-                read.policy.edit = false;
-                read.policy.check = None;
+                read.policy.read_only = true;
                 let scope = if cmd == "/plan" {
                     "Plan the work without edits."
                 } else {

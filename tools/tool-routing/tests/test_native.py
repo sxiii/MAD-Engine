@@ -136,6 +136,23 @@ class Native(base.Case):
         out = fake.last_result(server.requests[1])
         self.assertEqual((out["kind"], out["start"], out["end"]), ("method", 3, 5))
 
+    def test_tr15_plan_keeps_the_tool_block_and_refuses_edits_at_the_call(self):
+        steps = iter([{"content": "ok"},
+                      {"tool_calls": [call("apply_patch", {
+                          "path": "calc.py", "version": "v0", "old": "a + b", "new": "a - b"})]},
+                      {"content": "ok"}])
+        server = self.endpoint(lambda _: next(steps, {"content": "ok"}))
+        self.chat(["hello", "/plan reorder calc.py", "hello"], "--mode", "isolated-edit",
+                  port=server.port)
+        blocks = [names(request) for request in server.requests]
+        # 2 + the plan job + its follow-up + the last line: the block never moves.
+        self.assertEqual(len(blocks), 4)
+        self.assertTrue(all(block == blocks[0] for block in blocks))
+        self.assertIn("apply_patch", blocks[0])
+        refused = fake.last_result(server.requests[2])
+        self.assertIn("read only", refused["error"])
+        self.assertEqual((self.project / "calc.py").read_text(), GOOD)
+
     def test_catalog_commands(self):
         rows = self.run_agent("catalog", *self.routed(), "list tickets/")["tools"]
         self.assertEqual(len(rows), 7)
