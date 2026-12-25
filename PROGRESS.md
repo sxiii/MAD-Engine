@@ -1,47 +1,53 @@
-# PROGRESS — 2026-12-25 session: sixty-eighth web pass — a quiet window on every axis: the standing drafter source has not moved since r639, the nine in-window llama.cpp updates land on no MAD axis (the one worth reading, #30954's RPC + Vulkan tensor-split lifetime crash, runs on machinery MAD does not carry and widens the cached-state class rule beside r636's), DSpine2's twenty-fifth GGUF-less pass, both arXiv feeds flaked, the HF papers and the DDG band all tallied — docs + one patch status line, no engine code
+# PROGRESS — 2026-12-25 session: sixty-ninth web pass — a quiet window again, but the arXiv feeds stop flaking: the returned band (SIEVE, LiveDraft, DualGate, Rivus, TorchSpec, 2DSD, Good-Readers) prices entirely against settled families, the one Qwen4-specific llama.cpp read (#35464's Adreno narrow-batch and 260-row hyper-connection matmuls) confirms the census-form decode from the other side, stew675 unmoved since r639, DSpine2's twenty-sixth GGUF-less pass — docs only, no code, no patch line
 
-The user asked for a fresh survey against the 600 tok/s goal. The sixty-eighth pass ran on the
-window ≈20:30→21:00 UTC 12-25: the llama.cpp issue/PR list updated since 20:30 UTC (9 entries —
-#30954 and #35905 read in full, the rest from their abstracts), the stew675 release and commit APIs
-(unmoved since r639; #650's closure read), Brontir/NInferno's issue list since 20:30 (empty), the
-DSpine2 model API, `git fetch crimson` (unmoved at `26954af`), the arXiv RSS on cs.CL and cs.LG
-(0 items each), the HF daily-papers API (50 entries) and three DDG sweeps. Findings are in
-`docs/IDEAS.md` as the sixty-eighth pass (items 378–380).
+The user asked for a fresh survey against the 600 tok/s goal. The sixty-ninth pass ran on the
+window ≈21:00→22:10 UTC 12-25: the llama.cpp issue/PR list updated since 21:00 UTC (6 entries —
+#35464 and #35906 read in full, #35587 from its body, the rest from titles), the stew675 release
+and commit APIs (unmoved since r639), Brontir/NInferno's issue list (zero in-window), the DSpine2
+model API, `git fetch crimson` (unmoved at `26954af`), the arXiv RSS on cs.CL and cs.LG (**returned**
+— 208 + 365 items, the ten relevant ones read by abstract), the HF daily-papers API (50) and two DDG
+sweeps. Findings are in `docs/IDEAS.md` as the sixty-ninth pass (items 381–383).
 
 ## What the window added
 
-- **#30954** (item 378) — the window's one substantive item: RPC + Vulkan tensor splitting crashes
-  reproducibly because `rpc_server::comm_allreduce()`'s temporary reduction graph tensors (in a
-  function-local `ggml_context_ptr`) stay recorded in Vulkan's `unsynced_nodes_read/written`
-  dependency sets after the context is freed, and the next graph's dependency check dereferences
-  dead metadata; a one-line sync before the context dies fixes it. Read against the class ledger, it
-  is the **cached-state / dangling-view class's second lifetime-side price** after r636 (item 334),
-  and it lands as one status line on `patches/mtp-draft-kv-window.md` — the class's home — widening
-  the rule: a recorded dependency set must not outlive the context that owns it. MAD carries neither
-  axis of the machinery (no RPC — one worker, one queue, one device; no graph dependency tracking on
-  the hand-written Vulkan path), so there is no counterpart to fix.
-- **The batch** (item 379) — #35905 (Metal TQ1_0 few-row MMA, op-level on one Apple device),
-  #35904 (G9v3-39A5B conversion — model-change family), #35903 (json-schema node cap — the
-  host-side grammar family's next price; MAD's template path is linear), #35681 (Vulkan
-  `SIGMOID_BACK` — training-path, MAD ships inference-only), #34259 (test-only). #35902 was tallied
-  at the sixty-seventh pass and its in-window update changes nothing.
-- **The standing sources and the nulls** (item 380) — stew675 unmoved since r639 (item 373's
-  reading stands as its latest state); NInferno unmoved (12:41 UTC, nothing updated in-window);
-  DSpine2 unmoved and still safetensors-only — the **twenty-fifth GGUF-less pass**, item 158's
-  blocker and its 362–425 tok/s projection standing; Crimson unmoved (`26954af`), item 277's merge
-  queue stands; arXiv RSS flaked on both feeds; HF papers (50) with no MoE/spec/GDN/KV lever (The
-  2KB Token and Looped WSP re-appearing, both tallied); the DDG band all tallied (the RTX 5090
-  512 tok/s SGLang headline is the faster-card pricing family item 162 priced; the v1.2.0 MoE-cache
-  cluster is item 301's tally; sudoingX and the OrcaRouter DSpine2 post were tallied earlier).
+- **#35464** (item 381) — the window's one MAD-model item, closed PR: Qwen4-35B-A3B matmul tuning on
+  **Adreno OpenCL** (split-K narrow-output GEMMs, per-column q4_0/q5_0 GEMVs for the 2..8-column
+  spec-verify band, a 4-row q4_K GEMV, the 260-row hyper-connection projections admitted to dp4a,
+  a tiled concat and a local-memory width-4 `ssm_conv` prefill tile): pp512 +24.5 %, tg128 +2.2 %
+  on an X2-90 at 30 tok/s tg128. It resolves at three layers — the runtime GEMM/GEMV routing family
+  MAD does not carry (hand-written Vulkan, per-shape census), the forms it adds are the ones MAD
+  already ships (the 2..8-column verify band is the routed mat-vec at 1–4 columns and 0 spills per
+  the shaderstats census — item 375(a)'s reading of #35586 stands; the hc projections are the
+  `hc_*` family), and prefill is not the 600 goal's bottleneck on MAD's side (item 162's
+  arithmetic). A below-band re-price that confirms MAD's census form from the other side.
+- **The arXiv return** (item 382) — the feeds returned for the first time in many passes, and the
+  band is the records' band: **SIEVE** (query-induced clustering for sparse-attention indices —
+  lossy retrieval change, parity-gate family, attention off MAD's critical path), **LiveDraft**
+  (streaming-VL revision drafting — external-drafter family, guide p.1), **DualGate** (reasoning
+  early stopping via KV probing — output-budget family, moves total tokens not tokens/round),
+  **Rivus** (remote CPU KV at ~95–99 % of local speed — the offload family declined on the
+  VRAM-resident rule), **TorchSpec** (draft-training infrastructure — training-side), **2DSD** and
+  **Good Readers Can Be Poor Writers** (the looped-LM family — MAD has no loop axis), plus the
+  re-appearances (Godwit, KVSteer, The 2KB Token — all tallied).
+- **The batch and the nulls** (items 381, 383) — #35906 (TQ1_G ternary for Loyal Puli 1.5 — the
+  quant-change family the KL gate owns + the Glimmer plan-only track), #35587 (chat-parser
+  refactor — host-side template family, MAD's path is `crates/template`), #29823 (Ouro looped LM —
+  looped family + model change), #35878/#31674 (OpenCL/Hexagon — backends MAD does not carry);
+  stew675 unmoved since r639 (item 373's reading stands), NInferno dark, DSpine2 unmoved and still
+  safetensors-only — the **twenty-sixth GGUF-less pass**, item 158's blocker and its 362–425 tok/s
+  projection standing; Crimson unmoved (`26954af`), item 277's merge queue stands; the DDG band is
+  the Qwen3.5 spec-decoding measurement page on NVIDIA hardware (vLLM/L40S) — different model
+  generation, different backend, its MTP self-speculation the family MAD built (M1).
 
 ## What shipped
 
-No behavioural engine code — and the window offered no candidate that was not already priced, so
-the honest output is the ledger entry and the class-rule widening:
+No engine code — and the window offered no candidate that was not already priced, so the honest
+output is the ledger entry:
 
-- `docs/IDEAS.md` — the pass, items 378–380.
-- `patches/mtp-draft-kv-window.md` — the sixty-eighth status delta (#30954), the class's lifetime
-  side's second price, no new gate.
+- `docs/IDEAS.md` — the pass, items 381–383.
+- `PROGRESS.md` — this report.
+
+No patch status line: unlike the sixty-eighth pass, nothing in this window widened a class rule.
 
 ## Gates and state
 
@@ -51,8 +57,8 @@ the honest output is the ledger entry and the class-rule widening:
   `tools/card-cycle.sh` cycle was needed and no measurement is claimed.
 - The pre-existing dirty worktree (the Glimmer MG session's `glimmer.rs` / `glimmer_step.rs` /
   `reference` changes, the two `docs/img/*.png`, the three `tools/run-qwen4-*.sh` edits and the
-  untracked `bench/results/` dumps) is **untouched and uncommitted**; only this session's three
-  files were committed.
+  untracked `bench/results/` dumps) is **untouched and uncommitted**; only this session's files
+  were committed.
 
 ## Where the goal stands
 
