@@ -130,3 +130,23 @@ reserve around it — or the restore fails on cells the boundary does not know a
 multi-slot axis is absent by construction (one engine worker, one queue, one stream — no slot
 takeover to fence), and the exposed copies remain the checkpoint cache and the window kernels'
 scratch (point 3); the sighting stands as a design requirement beside the seventh, no gate added.
+
+## Status delta, fifty-eighth pass (2026-12-25)
+
+The ninth sighting of the boundary-sensitive cached-state class (IDEAS item 327), and its first in
+**crash form**: llama.cpp #35876 — `lfm3`'s integrated-SWA cache answers `Compute error. ret = -3`
+once a single prefill crosses ~21–22K tokens, deterministically at the start of a batch boundary
+(`off = 0`), identically on CPU and on Vulkan (a Maxwell), with the threshold moving under `-b`/`-ub`
+(11×2048+1, 42×512+1) but never removable, the sliding-window KV itself tiny (1.95/4.0 GiB at
+`-c 65536`) so not memory, and `--swa-full` failing even earlier, at the first batch boundary — the
+reporter's own read points at the integrated-SWA handling when one prefill spans many ubatches. The
+eight earlier prices (items 308/314 and this file's fifth–eighth) answered from cells, a mirror or a
+mapping the boundary arithmetic did not know about; this one **ends at the boundary itself** — a path
+that spans a cache boundary across batch boundaries without defining the arithmetic dies in a hard
+compute error instead of answering a wrong token. The architecture is not MAD's (lfm3's integrated
+SWA + shortconv `l_cache`, not qwen4exp's tiered cache + GDN state) and the backends are not MAD's
+(CPU + Maxwell), but the axis is: MAD's tiered K/V cache (T2) and window kernels are the same class
+of path, and MAD polices their **answer side** with the `window_vs_steps`/`mv_cols` bit-gates while
+the **crash side** rests on the per-shape censuses and the parity suite alone. The sighting stands
+as a design requirement beside the eighth — any path that spans a windowed/cached state across
+batch boundaries must define the boundary arithmetic or it fails there — no gate added, no code.

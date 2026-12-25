@@ -3660,3 +3660,52 @@ one enforcement example of an invariant MAD already enforces; the plan stands un
 serving route stayed up and the card was not touched; the only build command run was `cargo check
 --workspace` (green). The pre-existing dirty worktree (the Glimmer MG4 session's) is untouched, and
 only this session's files were committed.
+# PROGRESS — 2026-12-25 session: fifty-eighth web pass — llama.cpp #35876 prices the boundary-sensitive cached-state class in crash form for the first time (lfm3's integrated-SWA cache dies with a deterministic `ret = -3` at a batch boundary when one prefill spans many ubatches — backend-independent, CPU and Vulkan alike) — the ninth sighting of the class, landing as a status line on patches/mtp-draft-kv-window.md; #35877's literal-star JSON-schema grammar fix is the host-side grammar family's third price (MAD carries no schema→grammar conversion); #35464 prices Qwen4's narrow shapes on Adreno OpenCL (260-row hyper-connection projections, 2–8-column GEMVs, width-4 ssm_conv tile — prefill-side, and MAD's own narrow shapes are hand-written fixed-shape kernels already); #35875 fixes a CPU SVE tail predicate on Mamba-1 ssm_scan (MAD's GDN state is 128 — no tail — and MAD has no CPU path); DSpine2's downloads move for the first time without a metadata move (7,457 → 7,904), file list still safetensors-only — the fifteenth GGUF-less pass, item 158's blocker standing; arXiv RSS empty on both cs.CL and cs.LG (thirty-third/thirty-fourth flakes); NInferno unmoved in-window; Crimson unmoved (26954af), stew675/rdna-boosts still 404s (eighth pass), b-tag line unmoved (b10673), r632 stands as newest, DDG's returned band all tallied or the shipped MTP family — docs + one patch status line, no tree code
+
+The user asked for a fresh survey against the 600 tok/s goal. The fifty-eighth pass ran on the
+window ≈13:00→13:30 UTC 12-25: the llama.cpp issue/PR list updated in-window (#35877, #35876,
+#35875 and #35464 read in full), the Brontir/NInferno issue list (no update in-window — newest
+12:41 UTC, all read in earlier passes), the stew675 release API (empty list) and tag line (unmoved
+at b10673) and the rdna-boosts API (still 404s — eighth pass), the HF daily-papers API (50 entries)
+and the DSpine2 model API (model + file tree), the arXiv RSS (0 bytes on cs.CL and cs.LG), DDG
+(three queries: two empty, one returned the general MTP/spec-decoding guide band), plus local
+reads: `git fetch crimson` (head unmoved at `26954af`) and `cargo check --workspace` (green).
+Findings are in `docs/IDEAS.md` as the fifty-eighth pass (items 326–331).
+
+## Result: no engine code changed; one patch status line
+
+- **The boundary-sensitive cached-state class, ninth sighting, first in crash form** (item 327) —
+  #35876's lfm3 integrated-SWA cache answers `Compute error. ret = -3` once a single prefill spans
+  many ubatches: deterministic at the batch boundary, identical on CPU and Vulkan (a Maxwell),
+  threshold moving under `-b`/`-ub` but never removable, `--swa-full` failing at the first
+  boundary. The eight earlier prices answered from cells the boundary did not know about; this one
+  ends at the boundary itself. The architecture and backends are not MAD's, but the axis is: MAD's
+  tiered K/V cache (T2) and window kernels police the answer side with the bit-gates, the crash
+  side rests on the censuses and the parity suite. The status line lands on
+  `patches/mtp-draft-kv-window.md`. No new gate.
+- **The grammar family's third price** (item 326) — #35877's literal-`"*"` property fix is
+  host-side; MAD's template path is a linear walk (`native.rs`), item 246's reading stands.
+- **The Adreno narrow-shape census** (item 328) — #35464's gaining shapes are MAD's own (the
+  260-row `hc_*_down_inject` projection, the 2–8-column verify GEMVs, the width-4 `ssm_conv`), but
+  on a backend MAD does not share and prefill-side (+24.5 % pp512, +2.2 % tg128); MAD carries the
+  narrow shapes as hand-written fixed-shape kernels already. The per-shape census rule stands,
+  restated from the Adreno side.
+- **The CPU SVE tail fix** (item 329) — #35875's whole-vector `ssm_scan` stores past `d_state` have
+  no MAD counterpart: GDN state 128 is a multiple of any vector length (no tail), and MAD has no
+  CPU path. The fixed-shape specialisations are why the class has no MAD surface.
+- **The standing lead moved on downloads only** (item 330) — DSpine2 7,457 → 7,904 with
+  lastModified unmoved and the file list still safetensors-only: the fifteenth GGUF-less pass, and
+  the first download-only move. Item 158's blocker and its 362–425 tok/s projection stand.
+- **The batch and the nulls** (item 331) — NInferno unmoved in-window; the HF papers' re-appearing
+  titles all tallied (items 249/242/251 + DESA/Looped WSP); the arXiv RSS flaked twice more;
+  stew675/Crimson null as standing; DDG's returned band is the shipped MTP family and the
+  expert-parallel-communication family MAD does not carry. Nothing in the window reaches 600.
+
+**Why no code shipped**: the window's headline is a crash-form sighting on an architecture MAD does
+not carry (landing as a patch design requirement, not a change), and the rest is families MAD does
+not carry or already carries; no safe decode-round lever appeared. The 600 goal's arithmetic stands
+as item 162 priced it (≈4.7 committed tokens in the 7.79 ms round) and the plan stands unchanged
+(**R3 tree → S5(c)**, with the item-18 occupancy knob and the I2 step-3 A/B on the card list behind
+them). The serving route stayed up and the card was not touched; the only build command run was
+`cargo check --workspace` (green). The pre-existing dirty worktree (the Glimmer MG4 session's) is
+untouched, and only this session's files were committed.
