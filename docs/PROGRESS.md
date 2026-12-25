@@ -3766,3 +3766,70 @@ as item 162 priced it (≈4.7 committed tokens in the 7.79 ms round) and the pla
 them). The serving route stayed up and the card was not touched; the only build command run was
 `cargo check --workspace` (green). The pre-existing dirty worktree (the Glimmer MG session's) is
 untouched, and only this session's files were committed.
+# PROGRESS — 2026-12-25 session: sixty-fifth web pass — the standing drafter lead moves: stew675 r638 in-window (commit `da8b38e9`, 18:58 UTC; tag still prepared, newest published stays r637) — PR #646 integrated: a head-128 GQA-16 q8_0-K RDNA3 WMMA attention kernel + one-launch DFlash-2 conv fusion on gfx1100 with Muse Glimmer 1.5 30B — lossy by its own record (KLD ≈4e-4, greedy differs at 48K/108K), wrong shape for MAD's sparse-indexer attention on Vulkan, off the round's critical path, external-drafter half declined — docs only, no code
+
+The user asked for a fresh survey against the 600 tok/s goal. The sixty-fifth pass ran on the
+window ≈18:30→19:00 UTC 12-25: DDG (two queries, one returned), the llama.cpp list updated
+in-window (#35898, #35899, #35897 read in full), the stew675 commit list and PR #646's
+README/RESOLUTION/benchmark record (read in full), the NInferno issue list, the DSpine2 model
+API + file tree, the HF daily-papers API (25), the arXiv RSS (0 bytes on both feeds),
+`git fetch crimson` (unmoved at `26954af`), and `cargo check --workspace` (green). Findings are
+in `docs/IDEAS.md` as the sixty-fifth pass (items 364–367).
+
+## Result: no engine code changed; docs only, no patch line
+
+- **The standing drafter lead moves — PR #646 on MAD's own card generation** (item 364) —
+  stew675 r638 integrates a head-128 GQA-16 q8_0-K RDNA3 WMMA attention kernel (prefill from 192
+  tokens, decode/verify 1..8, fixed 96-part key partition; prefill +5/+11/+18 % at 8K/48K/108K
+  re-measured +3.5 % pp2048 / +0.8 % tg64 at review, VRAM ≈400 MiB lower) plus a one-launch
+  DFlash-2 draft-conv fusion, measured on a 7900 XTX with Muse Glimmer 1.5 30B UD-Q4_K_XL and its
+  DFlash2 drafter. Three families, none open on MAD's side: the kernel is lossy by its own record
+  (f32 accumulation, KLD 0.00042–0.00044, 98.8 % same-top-p, greedy text differs at 48K/108K — a
+  rounding change is the KL gate's family); its shape does not match MAD's side (MAD's
+  full-attention layers are the sparse-indexer shape — 4 heads × 128, top-k 2048 — over 10 layers
+  of a 41-block hybrid, on hand-written Vulkan, not dense 32-on-2 GQA on ROCm WMMA); and MAD's
+  round is bandwidth-bound on trunk-dense + expert weights (item 162: ≈4.7 committed tokens in the
+  7.79 ms round) with attention off the critical path at single-stream depth 2 — the fork's own
+  re-measured decode side (+0.8 % tg64 at 2K) confirms it. The conv half is an external drafter —
+  the guide p.1 model-change family declined (MAD's drafter is the in-file MTP block; DFlash2 died
+  on MAD's own CPU-reference gate, DF8's note stands). Glimmer is MAD's plan-only second-model
+  track (MG0–MG8, no code): if it ever runs, this kernel is the first place to look and the lossy
+  verdict gets re-priced against MAD's own gates. The review adaptations are worth keeping as
+  lines: the packed-mask finite-bias fix (6 failing cases → 7991/7991) and the width-purity fix
+  (boundary maxdiff 0.2251 → 0 at a fixed partition stride) are two more prices on the
+  validate-at-the-boundary line; the WMMA codegen note (clang splitting 32-bit-word operands into
+  `v_lshrrev_b32`/`v_mov_b16` pairs, an empty asm barrier avoiding it, 30.5 → 26.9 ms) is a
+  ROCm-clang observation with no Vulkan counterpart. No code, no patch line — no open MAD patch
+  family corresponds.
+- **The llama.cpp in-window batch** (item 365) — #35898 (the server saves the outgoing
+  conversation to the RAM prompt cache when another conversation takes the slot and ≥256 tokens
+  would be lost; 7k re-processed tokens per switch → 25, turn 2.7–4.1 s → 1.2–1.7 s on two 21k
+  conversations sharing a 14.5k system prompt, greedy matching the no-cache run): the server-side
+  cached-state family, absent by construction on MAD's one-worker queue — one more price on the
+  boundary-sensitive cached-state class line (`patches/mtp-draft-kv-window.md`'s family). #35899
+  (OpenCL Conv3D_GMEM routed through `create_buffer_with_properties` so ggml-opencl does not
+  reference the OpenCL 3.0 symbol directly; startup on OpenCL 2.0 Adreno, silent fallback to the
+  standard conv3d kernel): a backend MAD does not carry; the guard shape joins the measure-first
+  line. #35897 (causal `Gemma3TextModel` checkpoints convert as `gemma3`, the bidirectional graph
+  giving cosine 0.55–0.81 vs transformers): the converter family, n/a — MAD ships one fixed GGUF
+  and its registry validates at the boundary.
+- **The DDG band and the nulls** (items 366–367) — SpecMoE/SP-MoE re-surfaces (arXiv:2604.10152,
+  offload-prefetch class, item 136's tally stands under the VRAM-resident rule); wiseaser's
+  8 GB-card run (RTX 3060, 70–87 t/s), the Niko1221/Strata q4_lite recipe on 3× V100 (multi-GPU,
+  `research/12`'s territory), the szafranski Qwen3.8-27B tuning log (different model) and
+  luochenyi2025/AMD-Engine-7900XTX (a fork of MAD's own lineage carrying the implementation
+  guide) are all tallied, below the band, or confirmation of the engine shape. NInferno unmoved
+  (12:41 UTC; #1780–#1789 read in earlier passes); DSpine2 unmoved — the twenty-second GGUF-less
+  pass, item 158's blocker and its 362–425 tok/s projection standing; Crimson unmoved (`26954af`,
+  item 277's merge queue stands); arXiv RSS empty on both feeds; HF papers with no MoE/spec/GDN/KV
+  lever (The 2KB Token and Looped WSP re-appearing, both tallied).
+
+**Why no code shipped**: the window's one genuinely new fact is an outside price on the
+attention-kernel family from MAD's own card generation — and it lands on MAD's side as a lossy,
+wrong-shape, off-critical-path kernel for a plan-only second model, with an external-drafter half
+the records decline. There is no safe tree change here and nothing that could break the engine.
+The 600 goal's arithmetic stands as item 162 priced it and the plan stands unchanged (**R3 tree →
+S5(c)**, with the item-18 occupancy knob and the I2 step-3 A/B on the card list behind them). The
+serving route stayed up and the card was not touched; the only build command run was `cargo check
+--workspace` (green). The pre-existing dirty worktree (the Glimmer MG session's) is untouched,
+and only this session's files were committed.

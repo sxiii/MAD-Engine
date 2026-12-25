@@ -1,3 +1,55 @@
+# PROGRESS — 2026-12-25 session: sixty-fifth web pass — the standing drafter lead moves for the first time since r637: stew675 r638 lands in-window (commit `da8b38e9`, 18:58 UTC; release tag still prepared, newest published stays r637) — contributor PR #646 integrated into blocks 0004/0012/0014/0016: a head-128 GQA-16 q8_0-K WMMA flash-attention kernel for RDNA3 (prefill from 192 tokens, decode/verify 1..8, fixed 96-part key partition; prefill +5/+11/+18 % at 8K/48K/108K re-measured +3.5 %/+0.8 % at review, VRAM ≈400 MiB lower) plus a one-launch DFlash-2 draft-conv fusion, measured on gfx1100 (MAD's own card generation) with Muse Glimmer 1.5 30B + its DFlash2 drafter — but the kernel is NOT bit-identical (KLD 0.00042–0.00044, greedy differs at 48K/108K: the KL gate's family, and MAD's attention is the sparse-indexer shape on hand-written Vulkan, nowhere near the round's critical path), and the conv fusion is an external drafter (the guide p.1 model-change family declined); the llama.cpp in-window batch (#35898 server prompt-cache save on slot switch — the server-side cached-state family absent by construction, #35899 OpenCL 2.0 Adreno symbol guard — a backend MAD does not carry, #35897 Gemma3TextModel conversion — n/a) is families MAD does not carry; the DDG band re-surfaces SpecMoE (item 136's tally stands), the wiseaser 8 GB run (below the band), the Niko1221/Strata q4_lite 3× V100 recipe (multi-GPU), the szafranski Qwen3.8-27B log (different model) and luochenyi2025/AMD-Engine-7900XTX (MAD's own lineage); every other standing source unmoved (NInferno 12:41 UTC, DSpine2 16:24 UTC safetensors-only — twenty-second GGUF-less pass, Crimson 26954af); arXiv RSS empty on both feeds; HF papers with no MoE/spec/GDN/KV lever — docs only, no code, no patch line
+
+The user asked for a fresh survey against the 600 tok/s goal. The sixty-fifth pass ran on the
+window ≈18:30→19:00 UTC 12-25: DDG (two queries, one returned), the llama.cpp list updated
+in-window (#35898, #35899, #35897 read in full; the rest tallied as the prior passes' in-window
+updates), the stew675 commit list and PR #646's README/RESOLUTION/benchmark record (read in full),
+the NInferno issue list, the DSpine2 model API + file tree, the HF daily-papers API (25), the
+arXiv RSS (0 bytes on both feeds), `git fetch crimson` (unmoved at `26954af`), and `cargo check
+--workspace` (green). Findings are in `docs/IDEAS.md` as the sixty-fifth pass (items 364–367);
+the full report is appended to `docs/PROGRESS.md`.
+
+## Result: no engine code changed; docs only, no patch line
+
+- **The standing drafter lead moves — PR #646 on MAD's own card generation** (item 364) —
+  stew675 r638 integrates a head-128 GQA-16 q8_0-K RDNA3 WMMA attention kernel plus a one-launch
+  DFlash-2 conv fusion, measured on a 7900 XTX with Muse Glimmer 1.5 30B. Three families, none
+  open on MAD's side: the kernel is lossy by its own record (f32 accumulation, KLD ≈4e-4, greedy
+  differs at 48K/108K — the KL gate's family), its shape does not match MAD's sparse-indexer
+  attention on hand-written Vulkan, and MAD's round is bandwidth-bound on trunk-dense + expert
+  weights with attention off the critical path at single-stream depth 2 — the fork's own
+  re-measured decode side (+0.8 % tg64 at 2K) says the same. The conv half is an external
+  drafter (declined on the guide p.1 fixed-model rule; DFlash2 died on MAD's own CPU-reference
+  gate). Glimmer is MAD's plan-only second-model track (MG0–MG8) — if it ever runs, this kernel
+  is the first place to look and the lossy verdict gets re-priced against MAD's own gates. The
+  WMMA codegen note (clang splitting 32-bit-word operands; an empty asm barrier 30.5 → 26.9 ms)
+  is a ROCm-clang observation with no Vulkan counterpart. No code, no patch line.
+- **The llama.cpp in-window batch** (item 365) — #35898 (the server saves the outgoing
+  conversation to the RAM prompt cache when another conversation takes the slot; 7k re-processed
+  tokens per switch → 25, turn 2.7–4.1 s → 1.2–1.7 s, greedy matching): the server-side
+  cached-state family, absent by construction on MAD's one-worker queue — one more price on the
+  boundary-sensitive cached-state class line. #35899 (OpenCL Conv3D_GMEM avoiding a direct
+  OpenCL 3.0 symbol on Adreno, silent fallback to the standard kernel): a backend MAD does not
+  carry; its guard shape joins the measure-first line. #35897 (causal Gemma3TextModel converts
+  as gemma3): the converter family, n/a.
+- **The DDG band and the nulls** (items 366–367) — SpecMoE re-surfaces (item 136's offload-
+  prefetch tally stands); wiseaser's 8 GB-card run, the Strata q4_lite 3× V100 recipe, the
+  szafranski Qwen3.8-27B log and luochenyi2025's fork of MAD's own lineage are all tallied,
+  below the band, or confirmation of the engine shape. NInferno unmoved, DSpine2 unmoved — the
+  twenty-second GGUF-less pass, item 158's blocker standing — Crimson unmoved (`26954af`),
+  arXiv RSS flaked on both feeds, HF papers with no lever (The 2KB Token and Looped WSP
+  re-appearing, both tallied).
+
+**Why no code shipped**: the window's one genuinely new fact is an outside price on the
+attention-kernel family from MAD's own card generation — and it lands on MAD's side as a
+lossy, wrong-shape, off-critical-path kernel for a plan-only second model, with an external-
+drafter half the records decline. There is no safe tree change here and nothing that could
+break the engine. The 600 goal's arithmetic stands as item 162 priced it (≈4.7 committed
+tokens in the 7.79 ms round) and the plan stands unchanged (**R3 tree → S5(c)**, with the
+item-18 occupancy knob and the I2 step-3 A/B on the card list behind them). The serving route
+stayed up and the card was not touched; the only build command run was `cargo check
+--workspace` (green). The pre-existing dirty worktree (the Glimmer MG session's) is untouched,
+and only this session's files were committed.
 # PROGRESS — 2026-12-25 session: sixty-fourth web pass — the DDG band around MAD's own engine lineage surfaces SelfRef/exllamav3-rdna, a ROCm EXL3 fork with measured gfx1100 tunings (projection bundles −3.7 %, act/gnorm folded into the input transform, the GDN b/a projection's weight re-read fixed ~34 → ~5 µs per call) — the GDN-fusion family's next outside price, landing as one status line on patches/gdn-fusion-strata-0007.md (the family stays open on Strata's recipe, referee unchanged; MAD's own `ba` mass is 11.5 µs per round, where the fork's fix would land); routhjim/llama.cpp-lab prices the ragged-verify/adaptive-gate family from the gfx1151 side ("a per-token p_min gate lost every test" on ubatch splits — the I1/S3 closure line); the llama.cpp in-window batch (#35872 the #35860 Vulkan backward fix, #35896/#35886 json-schema-to-grammar pattern classes, #35895 CUDA IQ4_NL get_rows naming qwen4exp's per-layer n-gram table, #31156 graph arenas per topology, #29738 re-updated) is families MAD does not carry or lines already standing; the zubenelakrab/victoralcazardev/jarojarojaro fork band is MAD's own lineage below MAD's band or on the SC117 quant family the KL gate owns (the 7900 XT fork's native Vulkan DFlash2 drafter is an external drafter — the model-change family declined on the guide p.1 fixed-model rule); every standing source unmoved (stew675 r637 newest, NInferno 12:41, DSpine2 16:24 — twenty-first GGUF-less pass, Crimson 26954af); arXiv RSS flaked on both feeds; HF papers with no MoE/spec/GDN/KV lever — docs + one patch status line, no engine code
 
 The user asked for a fresh survey against the 600 tok/s goal. The sixty-fourth pass ran on the
