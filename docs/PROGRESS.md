@@ -3355,3 +3355,60 @@ plan stands unchanged (**R3 tree → S5(c)**, with the item-18 occupancy knob an
 on the card list behind them). The serving route stayed up and the card was not touched; the only
 build command run was `cargo check --workspace` (green). The pre-existing dirty worktree (the
 Glimmer MG4 session's) is untouched, and only this session's files were committed.
+
+# PROGRESS — 2026-12-25 session: fifty-second web pass — DSpine2's first third-party close-read (OrcaRouter post): the checkpoint is real (608.7 M params, Apache 2.0, 1.22 GB, uploaded 12-17) but still safetensors-only and GGUF-less (ninth pass), the 4.02-vs-2.50 acceptance claim is vendor-measured with no error bars and no independent reproduction, and the zero-draft-KV/CLSM design is recorded as the external shape of the draft-KV-window family, not a lever; NInferno #1764 prices the fixed-workspace-reserve demotion class on MAD's exact model shape — the MTP block's input projection loses its tile route from 410-token chunks, 1.7–2.3× on that call but under 1 % of prompt-read time, prefill-side on a route-selecting engine MAD does not carry; tessera #4473's staged-write fence fix is the sixth sighting of the boundary-sensitive cached-state class and lands as a status note on patches/mtp-draft-kv-window.md; the arXiv RSS returns after twenty-eight empty flakes with one training-side model-change paper (declined family); Crimson unmoved (26954af), stew675/rdna-boosts still 404 (second pass), DSpine2 derivatives unchanged — no engine code changed
+
+The user asked for a fresh survey against the 600 tok/s goal. The fifty-second pass ran on the
+window ≈10:00→10:30 UTC 12-25: the Brontir/NInferno issue list (#1763–#1764 read in full — both
+opened inside the window), kindlingai/tessera (#4471–#4474 read as opened in-window), the llama.cpp
+issue/PR list updated in-window (#35864–#35866), the stew675 release and tag APIs (rdna-boosts
+still 404s; the tag line unmoved at b10673), the HF daily-papers API (50) and the DSpine2 model
+API plus its two derivatives, the OrcaRouter DSpine2 engineering post (extracted in full), the
+arXiv RSS (208 items — the flake streak ends at twenty-eight) and one arXiv API hit (read), DDG
+(three queries — two returned, one empty), the extra2byte/qwen4-fast README (extracted), plus local
+reads: `git fetch crimson` (head unmoved at `26954af`), a workspace-reserve census of MAD's own
+budget/scratch path, and `cargo check --workspace` (green). Findings are in `docs/IDEAS.md` as the
+fifty-second pass (items 294–298).
+
+## Result: no engine code changed; one patch-note status line
+
+- **DSpine2, read honestly from outside** (item 294) — the first third-party description of
+  Tencent's `Qwen4-35B-A3B-DSpine2-b8`. The acceptance claim (4.02 mean accepted tokens vs the
+  native MTP head's 2.50, leading every baseline in every category, widening with context) is
+  vendor-measured on a suite not yet shipped, against community baselines, with no error bars and
+  no wall-clock. The GGUF blocker (item 158) stands for the ninth pass: nine files, one
+  safetensors, SGLang-1.0.0-plus-plugin recipe only. The zero-draft-KV design (CLSM shares the
+  target's sparse-attention KV and gates in GDN state) is recorded as the external shape of
+  `patches/mtp-draft-kv-window.md`'s family — a drafter borrowing the target's cache instead of
+  duplicating it — and the post's own caution ("acceptance alone does not rank serving cost") is
+  R3's committed-tokens bar restated. No MAD lever today.
+- **The fixed-reserve demotion class, priced on MAD's model shape** (item 295) — NInferno #1764:
+  Qwen4's MTP block input projection keeps a fixed 8 MB of scratch in the workspace plan and is
+  demoted from its tile route to the register MMA from 410-token prompt chunks on — 1.7–2.3× on
+  that call, under 1 % of the prompt-read time. MAD carries no route-selecting plan to demote
+  inside (fixed-shape hand-written kernels; `budget.rs` reserves device memory as a whole), and
+  the win is prefill-side while the 600 goal is the decode round. The transfer is the method:
+  their proposed "no warm-up call demoted for want of workspace" invariant is the shape a plan-level
+  self-check would take if one ever grew. Recorded as a design requirement, not a change.
+- **The sixth sighting of the staged-state class** (item 297) — tessera #4473 fences async staged
+  uploads and routes bounded-KV slot-bias uploads through the staged path after two regressions.
+  MAD is one worker behind one queue with no multi-slot KV staging — no counterpart — and the
+  sighting lands as a status-delta note on `patches/mtp-draft-kv-window.md` beside the pending
+  Crimson #25 restore read, reinforcing point 4's invalidation requirement.
+- **The batch and the nulls** (item 298) — arXiv returns after twenty-eight empty flakes with
+  `Look It Up` (arXiv:2612.39962, a static token table recovering 85 % of a router's gain in a
+  newly trained model — training-side, model-change family, declined); llama.cpp's in-window three
+  are SYCL (off-arch) and a host-side until-parser skip (no MAD grammar surface); qwen4-fast
+  (vLLM, RTX 6000 Ada, 139 → 312 tok/s single stream) is outside band-pricing built on a
+  load-time 4-bit requantization (+3 % perplexity, not bit-exact) — the quant-change family the
+  KL gate owns; the 8 GB-card spec-decode tuning post is the offload family, declined; 2KB Token
+  and DESA re-appear (standing declines); stew675/rdna-boosts still 404s (item 291 confirmed);
+  Crimson unmoved; DSpine2's derivatives unchanged.
+
+**Why no code shipped**: the window's substantive fact (DSpine2) is a status delta on a standing
+blocker, the one class that touches MAD's model shape (#1764) is prefill-side on machinery MAD does
+not carry, and the sixth staged-state sighting is a note on a design patch, not a tree change. The
+plan stands unchanged (**R3 tree → S5(c)**, with the item-18 occupancy knob and the I2 step-3 A/B
+on the card list behind them). The serving route stayed up and the card was not touched; the only
+build command run was `cargo check --workspace` (green). The pre-existing dirty worktree (the
+Glimmer MG4 session's) is untouched, and only this session's files were committed.

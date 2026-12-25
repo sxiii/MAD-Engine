@@ -27,6 +27,17 @@ change gated by output identity (greedy match against the plain path), not by ac
 acceptance can rise while the round loses.** The gate order below stands; output identity is read
 first of all of them for anything that touches the rollback path.
 
+**Status delta, 2026-12-25 (fifty-second pass, IDEAS item 297):** kindlingai/tessera #4473 fixes
+two runner staging regressions — async staged uploads that were not tracked by the queue fence,
+and bounded-KV slot-bias uploads that bypassed the staged path and went direct. The failure shape
+is this class again: a bounded view over a cached state whose **upload path is not fenced or
+routed** can answer from a mirror the fence does not know about. That is the **sixth independent
+sighting** of the submission-boundary-sensitive cached-state class (after the forty-fourth pass's
+five). MAD is one engine worker behind one queue with no multi-slot KV staging, so there is no
+counterpart today; the sighting reinforces point 4's invalidation requirement for any future
+draft-KV-window build — a bounded draft view must define its upload, fence and invalidation paths
+together, not only its arithmetic.
+
 ## The class
 
 stew675/llama-cpp-rdna-boosts r626 (2026-12-24, PR #632, block 0014) bounds the **drafter's KV by

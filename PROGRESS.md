@@ -1,3 +1,43 @@
+# PROGRESS — 2026-12-25 session: fifty-second web pass — DSpine2's first third-party close-read (OrcaRouter post): the checkpoint is real (608.7 M params, Apache 2.0, 1.22 GB, uploaded 12-17) but still safetensors-only and GGUF-less (ninth pass), the 4.02-vs-2.50 acceptance claim is vendor-measured with no error bars and no independent reproduction, and the zero-draft-KV/CLSM design is recorded as the external shape of the draft-KV-window family, not a lever; NInferno #1764 prices the fixed-workspace-reserve demotion class on MAD's exact model shape — the MTP block's input projection loses its tile route from 410-token chunks, 1.7–2.3× on that call but under 1 % of prompt-read time, prefill-side on a route-selecting engine MAD does not carry; tessera #4473's staged-write fence fix is the sixth sighting of the boundary-sensitive cached-state class and lands as a status note on patches/mtp-draft-kv-window.md; the arXiv RSS returns after twenty-eight empty flakes with one training-side model-change paper (declined family); Crimson unmoved (26954af), stew675/rdna-boosts still 404 (second pass) — no engine code changed
+
+The user asked for a fresh survey against the 600 tok/s goal. The fifty-second pass ran on the
+window ≈10:00→10:30 UTC 12-25: the Brontir/NInferno issue list (#1763–#1764 read in full),
+kindlingai/tessera (#4471–#4474), the llama.cpp issue/PR list updated in-window (#35864–#35866),
+the stew675 release and tag APIs, the HF daily-papers API (50) and the DSpine2 model APIs, the
+OrcaRouter DSpine2 post (extracted in full), the arXiv RSS (208 items — the flake streak ends at
+twenty-eight) plus one arXiv API hit, DDG (three queries), the extra2byte/qwen4-fast README, plus
+local reads: `git fetch crimson` (unmoved), a workspace-reserve census of MAD's budget/scratch path,
+and `cargo check --workspace` (green). Findings are in `docs/IDEAS.md` as the fifty-second pass
+(items 294–298); the full report is appended to `docs/PROGRESS.md`.
+
+## Result: no engine code changed; one patch-note status line
+
+- **DSpine2, read honestly from outside** (item 294) — the first third-party description of Tencent's
+  `Qwen4-35B-A3B-DSpine2-b8`. The acceptance claim (4.02 vs the native MTP head's 2.50) is
+  vendor-measured on a suite not yet shipped, with no error bars and no wall-clock; the GGUF
+  blocker (item 158) stands for the ninth pass (nine files, one safetensors, SGLang-plugin recipe
+  only). The zero-draft-KV/CLSM design is recorded as the external shape of the draft-KV-window
+  family — a drafter borrowing the target's cache — not a MAD lever.
+- **The fixed-reserve demotion class, on MAD's model shape** (item 295) — NInferno #1764: Qwen4's
+  MTP block input projection keeps a fixed 8 MB of scratch and loses its tile route from 410-token
+  chunks (1.7–2.3× on that call, under 1 % of prompt-read time). MAD carries no route-selecting
+  plan to demote inside, and the win is prefill-side while the 600 goal is decode; the transfer is
+  their "no warm-up call demoted for want of workspace" invariant as a design requirement.
+- **The sixth sighting of the staged-state class** (item 297) — tessera #4473 fences async staged
+  uploads and routes bounded-KV slot-bias uploads through the staged path. No MAD counterpart (one
+  worker, one queue); the sighting lands as a status-delta note on `patches/mtp-draft-kv-window.md`
+  beside the pending Crimson #25 restore read.
+- **The batch and the nulls** (item 298) — arXiv returns (208 items) with `Look It Up`
+  (arXiv:2612.39962 — training-side, model-change family, declined); llama.cpp's in-window three
+  are SYCL/off-arch and a host-side parser skip; qwen4-fast (139 → 312 tok/s on vLLM/RTX 6000 Ada)
+  is outside band-pricing built on a declined quant change; stew675/rdna-boosts still 404s;
+  Crimson unmoved (`26954af`); 2KB Token and DESA re-appear (standing declines).
+
+The plan stands unchanged (**R3 tree → S5(c)**, with the item-18 occupancy knob and the I2 step-3
+A/B on the card list behind them). The serving route stayed up and the card was not touched; the
+only build command run was `cargo check --workspace` (green). The pre-existing dirty worktree (the
+Glimmer MG4 session's) is untouched, and only this session's files were committed.
+
 # PROGRESS — 2026-12-25 session: fifty-first web pass — NInferno's companion family grows seven issues inside the window (#1755–#1761) — every one rides a co-resident prefetch kernel and/or captured graphs, the two things MAD's graphless Vulkan path does not carry, with #1757's A3B-drafter cell +0.33 % *slower* as another sighting of the kernel-is-not-faster-until-it-matches rule; the one in-window item on MAD's model shape — #1759's DRAM-trip-free MoE routing at 1–2 % off a step with Qwen4-35B-A3B cells — prices routing latency from the NVIDIA SIMT side against MAD's own separate route kernels (`moe_route.comp`, `xp_route_grid.comp`), a measurement question below the round noise floor, not a shippable lever; stew675/rdna-boosts disappears as a standing source (repo API 404s this window; the b-tag line on stew675/llama.cpp is unmoved); the int8-coopmat news note declines on the bandwidth arithmetic (int8 reads more bytes per weight than IQ4_XS on a bandwidth-bound decode); DSpine2 still GGUF-less (eighth pass) with Apple-only and Blackwell-only derivatives; Crimson unmoved (26954af) — no engine code changed
 
 The user asked for a fresh survey against the 600 tok/s goal. The fifty-first pass ran on the
