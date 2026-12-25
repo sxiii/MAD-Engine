@@ -1,3 +1,94 @@
+# PROGRESS — 2026-12-25 session: forty-fifth web pass — the fused-MoE spill class arrives from the opposite direction: llama.cpp #35715 measures a fused RDNA `MOE_GATE_UP` for Qwen4-35B-A3B at 2.5× *slower* than its own two unfused `MUL_MAT_ID_VEC` through register spilling — and MAD's own coopmat expert kernels census at 0 spills, with the fused family prefill-only, so the class closes without a patch; NInferno retracts its depth-4 claim (third closure of the per-request depth family, plus a method rule for I2's bar); Avalon #203 prices the mixed-draft recurrent-state copy at 17 % of decode — no engine code changed
+
+The user asked for a fresh survey against the 600 tok/s goal. The forty-fifth pass ran on the
+window ≈07:30→08:00 UTC 12-25: the llama.cpp issue/PR list in-window (five bodies read full —
+#35715 with its bisect table and all 11 comments, #35719, #34718, #33248, #33869/#33843), the
+stew675 release API (r630 still newest — no release in this window), the Brontir/NInferno issues
+(#1557 with all four comments, #1561), kindlingai/tessera (#2020, #2005), freriadoc/Avalon (#203,
+#200), the HF daily papers (50) and model APIs (DSpine2, `qwen4exp`), the arXiv RSS and API (both
+empty — seventeenth and eighteenth flakes), the re-surfaced card-class repos (Theblackcat98/
+rdna3-qwen4-opt + fork, nerdrx/rdna3-fusions, ROCm/hrx-system, DrBoria's XTX gist) and three DDG
+sweeps. Findings are in `docs/IDEAS.md` as the forty-fifth pass (items 257–261); the full report is
+appended to `docs/PROGRESS.md`.
+
+## Result: no engine code changed; one measurement requirement recorded beside `patches/`
+
+- **#35715, the fused-MoE register-spill class — closed with a cardless census** (item 257) — on an
+  RDNA3-class driver a fused `MOE_GATE_UP` for Qwen4-35B-A3B UD-IQ4_XS costs 40 × ≈6,500 µs where
+  the two separate `MUL_MAT_ID_VEC iq4_xs` cost 80 × ≈226 µs: decode 2.5× slower, restored by
+  `GGML_VK_DISABLE_FUSION=1`. The mechanism is named in the reporter's pipeline stats — 445 spills /
+  936 fills, 718 live registers, 10,669 instructions — and it is register pressure, not subgroup
+  geometry (slow at SG = 32/16/8); a split-K patch that removes the spills recovers 1.8×, still short
+  of unfused. Instead of leaving this as "measure later", it was answered the same session with
+  `tools/shaderstats.sh` (RADV's null winsys, which asserts `RADV_FORCE_FAMILY` is set precisely so
+  it cannot open the card). At the shipped shapes, wave32, MAD's coopmat expert kernels:
+  **`gemm_expgu_iq4_xs` 192 VGPRs / 8 waves / 0 spilled / 0 scratch / 5,539 instructions / 32,768 B
+  LDS**, `gemm_exps_iq4_xs` 168 / 9 / 0 / 0 / 767 / 17,408, `gemm_exp_iq4_xs` 144 / 8 / 0 / 0 / 755 /
+  32,768, `gemm_expi_q4_k` 168 / 9 / 0 / 0 / 1,068 / 19,456, `gemm_exp_q4_k` 96 / 8 / 0 / 0 / 759 /
+  32,768 — no spills anywhere, against the reporter's 718 live registers and 445 spills. The census
+  also corrected two assumptions in this pass's first draft, both in MAD's favour: the fused coopmat
+  expert family is **prefill-only** here (the decode round's routed experts are per-row matvecs —
+  `mv_q8_0` / `mvd_*`, 96 VGPRs, 0 spills at 1–4 columns — beside separate `swiglu` / `moe_combine`
+  dispatches, i.e. the *unfused* side of #35715's comparison, the side that was faster on the
+  reporter's device, so there is no decode-side exposure to close), and the one number worth keeping
+  is that `gemm_expgu_iq4_xs` sits exactly at the 32 KB workgroup-shared-memory line the records
+  price as a halving cliff — a kernel that wins anyway (F13: 86–90 → 62–65 ms per 2,048-token chunk,
+  cold prefill 4,587 → 4,857–4,878 tok/s). No new box, no code: the census, the two corrections and
+  the standing "a shape that spills is rejected" rule are written into `patches/README.md`, so the
+  next fusion proposal (a decode-side gate+up coopmat kernel in stow675 r628/PR #629's shape, say)
+  is screened cardlessly before it is ever timed.
+- **NInferno #1557 retracted, #1561 priced** (item 258) — the reporter withdraws the "+15 % at depth
+  4 on long text" claim: that cell was one 21K request whose output text moves with the verify width,
+  so it was the text, not the depth. The real adaptive-depth A/B is −4.1 % on both cards against a
+  mis-priced cost model (`kMoeRoutedShare` 0.30 vs a measured ≈0.5), and the served oracle's best
+  depth falls with concurrency (3 at C2 → 1 at C8). Third independent closure of the per-request
+  depth family (after S3's replay, S5's causal sweep) plus I1's card run; the transferable part is a
+  **method rule for I2's `--depth-long` bar** — a single long request is no evidence for a depth, so
+  many requests per class or text pinned across arms (B7's 5 seeds × 512 tokens is the shape that
+  survives this test).
+- **Avalon #203 / #200** (item 259) — a per-draft-token recurrent-state copy costs up to 17 % of
+  decode on a mixed-draft round (163 → 136 t/s code, 180 → 153 maths before the `n + 1` states fix).
+  MAD's ngram is a selection beside MTP rather than a per-step state copy, so the bug has no
+  counterpart here — but the price is recorded against any future "share the rollback window across
+  draft sources" idea (stew675 r624/PR #626, item 240) and against `patches/mtp-draft-kv-window.md`'s
+  drafter-side arithmetic. #200's host-commit growth is the buffer-sizing class; MAD's host side is
+  sized per seat from `budget.rs`, no counterpart found.
+- **The bespoke-engines band and the batch** (items 260–261) — Theblackcat98/rdna3-qwen4-opt's
+  Wave-2 engine reports 191.75 / 177.95 t/s at 64K on a 7900 XT with a 11.2–11.5 ms T=3 trunk: a
+  *longer* round than MAD's 7.8 ms, so its committed-token win is drafter-side — the same reading
+  item 162 gives DSpine2. nerdrx/rdna3-fusions' kernel-library-depth thesis ("a weaker RDNA4 card
+  outruns an XTX on fusion depth, not silicon") is the RDNA4-fusion family the records decline
+  (hipEngine's AGPL rule; item 6's Strata recipe is the one that survived triage and sits in
+  `patches/`). ROCm/hrx-system now carries gfx1100 device tests — a status delta on the runtime
+  (`research/02`'s "watch, do not depend"), not a kernel lever, and MAD is Vulkan on this card.
+  DrBoria's independent 376.7 t/s peak on an XTX with this engine at 262144 is a third machine in
+  MAD's band with the same acceptance spread (100 % counting / 84 % code / 54 % prose). In the
+  batch: #35719 (the RDNA3 coopmat1 masked-`V` 1-ulp flip and its scalar fallback — a parity
+  question MAD's window-vs-steps referee already owns, with a reproducer shape worth copying),
+  #34718 (the GEMV family closed twice at K9/N3, plus the detail that a few-row budget must count
+  experts-used or the fused path goes 0.60×), #33248 (the offload/host-tier family, declined — items
+  191/192/204/211/226), #33869/#33843 (the LoRA-half merge: MAD's `lora::TARGETS` carries no
+  `in_proj_qkv` / `in_proj_z` name, so such an adapter is refused loudly at `load_adapter` — the
+  honest version of upstream's failure). Nulls: no MoE/spec/GDN/KV lever in 50 HF papers (ReSink
+  re-appears, item 242 stands); **DSpine2 still GGUF-less** (7,457 downloads — item 158's blocker
+  unchanged since the forty-first pass); the `qwen4exp` search identical to item 251's baseline;
+  arXiv empty twice more; no stew675 release in-window; tessera #2020's own verdict ("a per-stream
+  depth choice is not worth it at 2+ streams") matches S3/I1 at batch 1.
+
+**The 600 goal's arithmetic stands as item 162 priced it** (≈4.7 committed tokens in the 7.8 ms
+round) and the plan stands unchanged (**R3 tree → S5(c)**, with `patches/draft-tree-plateau.md` the
+external referee). No GPU touched, the serving route stayed up, the engine never ran with a model —
+the only command run was the cardless `tools/shaderstats.sh` census;
+`cargo check --workspace --all-targets` is green
+(RC 0) and only this session's files were committed — the pre-existing dirty worktree (the Glimmer
+MG4 session's: `glimmer.rs`, `glimmer_step.rs`, the two reference Glimmer files and the run scripts)
+is untouched. **Repo note for whoever picks it up**: `./check.sh` is red on master before this
+session and stays red after it, for two reasons that are not this session's — the dirty
+`crates/engine/src/glimmer.rs` (1,197 lines against the 400-line rule, and unformatted) and
+`crates/model/src/config.rs` (560 lines, committed, and not in `tools/lint-lines.baseline`, so
+`tools/lint-lines.sh` fails at HEAD on it too). Both need their own session: a split, or a baseline
+entry.
+
 # PROGRESS — 2026-12-25 session: forty-fourth web pass — stew675 r630 lands with a real fix: fork issue #635's stale KV-stage mirror on spilled-cell writes (a second long prompt answered from the first one's cache) puts a named invalidation requirement into `patches/mtp-draft-kv-window.md` and gives the submission-boundary cached-state class its fifth sighting; #35740 corroborates the Glimmer MG4 order from outside; #35798 prices the recurrent-state-growth hazard class — no engine code changed
 
 The user asked for a fresh survey against the 600 tok/s goal. The forty-fourth pass ran on the

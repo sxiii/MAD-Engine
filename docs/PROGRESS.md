@@ -3146,18 +3146,28 @@ DrBoria's XTX gist) and three DDG sweeps. Findings are in `docs/IDEAS.md` as the
 
 ### Result: no engine code changed; one measurement requirement recorded beside `patches/`
 
-- **#35715 / the fused-MoE spill class** (item 257) — the window's one new fact, and it runs the
-  other way from the usual survey: a fused `MOE_GATE_UP` for Qwen4-35B-A3B UD-IQ4_XS measured
-  **40 × ≈6,500 µs against 80 × ≈226 µs** for the two separate `MUL_MAT_ID_VEC iq4_xs` — decode
-  2.5× slower, restored by `GGML_VK_DISABLE_FUSION=1`; the mechanism is register spilling in the
-  pipeline stats (445 spills / 936 fills, 718 live regs, 10,669 instructions), not subgroup geometry
-  (slow at SG=32/16/8), and a split-K patch that removes the spills recovers only 1.8×, still short
-  of unfused. The device is an iGPU (INTEL_XE1/UMA/SG32), so nothing transfers as a claim against
-  gfx1100 — but the class is new to the records, and MAD's own fused decode family
-  (`gemm_expgu_iq4_xs`, `gemm_exps`, `swiglu_pack`) has never had its spill counts read. Recorded as
-  a requirement **inside S5(c)'s existing profile run** (spill counts beside the per-kernel
-  `trunk_wait` split): no new box, no code. A section to that effect is appended to
-  `patches/README.md`.
+- **#35715 / the fused-MoE spill class — closed with a cardless census** (item 257) — the window's
+  one new fact, and it runs the other way from the usual survey: a fused `MOE_GATE_UP` for
+  Qwen4-35B-A3B UD-IQ4_XS measured **40 × ≈6,500 µs against 80 × ≈226 µs** for the two separate
+  `MUL_MAT_ID_VEC iq4_xs` — decode 2.5× slower, restored by `GGML_VK_DISABLE_FUSION=1`; the
+  mechanism is register spilling in the pipeline stats (445 spills / 936 fills, 718 live regs,
+  10,669 instructions), not subgroup geometry (slow at SG = 32/16/8), and a split-K patch that
+  removes the spills recovers only 1.8×, still short of unfused. Rather than leave this as "measure
+  later", it was answered the same session with `tools/shaderstats.sh` — RADV's null winsys, which
+  asserts `RADV_FORCE_FAMILY` is set precisely so it cannot open the card. At the shipped shapes,
+  wave32: `gemm_expgu_iq4_xs` **192 VGPRs / 8 waves / 0 spilled / 0 scratch / 5,539 instructions /
+  32,768 B LDS**, `gemm_exps_iq4_xs` 168 / 9 / 0 / 0 / 767 / 17,408, `gemm_exp_iq4_xs` 144 / 8 / 0 /
+  0 / 755 / 32,768, `gemm_expi_q4_k` 168 / 9 / 0 / 0 / 1,068 / 19,456, `gemm_exp_q4_k` 96 / 8 / 0 /
+  0 / 759 / 32,768 — no spills anywhere, against the reporter's 718 live registers and 445 spills.
+  The reading also corrects two assumptions in the first draft of this pass's notes, both in MAD's
+  favour: the fused coopmat expert family is **prefill-only** here (the decode round's routed
+  experts are per-row matvecs — `mv_q8_0` / `mvd_*`, 96 VGPRs, 0 spills at 1–4 columns — beside
+  separate `swiglu` / `moe_combine` dispatches, i.e. the *unfused* side of #35715's comparison, the
+  side that was faster), and the only number worth carrying is that `gemm_expgu_iq4_xs` sits exactly
+  at the 32 KB LDS line the records price as a halving cliff — a kernel that wins anyway (F13:
+  86–90 → 62–65 ms per 2,048-token chunk). No new box, no code; the census and the standing "a shape
+  that spills is rejected" rule are written into `patches/README.md`, so the next fusion proposal is
+  screened cardlessly before it is timed.
 - **NInferno #1557 retracted, #1561 priced** (item 258) — the "+15 % at depth 4 on long text" claim
   is the reporter's own retraction: the long cell was one 21K request whose output text moves with
   the width, so it was the text, not the depth. The real adaptive-depth A/B is −4.1 % on both cards
@@ -3191,6 +3201,12 @@ DrBoria's XTX gist) and three DDG sweeps. Findings are in `docs/IDEAS.md` as the
 
 **The 600 goal's arithmetic stands as item 162 priced it** (≈4.7 committed tokens in the 7.8 ms
 round) and the plan stands unchanged (**R3 tree → S5(c)**, with `patches/draft-tree-plateau.md` the
-external referee and #35715's spill reading now a premise inside S5(c)). No GPU touched, the serving
-route stayed up, the engine never ran with a model; the pre-existing dirty worktree (the Glimmer
-MG4 session's) is untouched, and only this session's files were committed.
+external referee). No GPU touched, the serving route stayed up, the engine never ran with a model —
+the only command run was the cardless `tools/shaderstats.sh` census; the pre-existing dirty worktree
+(the Glimmer MG4 session's) is untouched, and only this session's files were committed.
+
+**Repo note**: `./check.sh` is red on master before this session and stays red after it, for two
+reasons that are not this session's — the dirty `crates/engine/src/glimmer.rs` (1,197 lines against
+the 400-line rule, unformatted) and `crates/model/src/config.rs` (560 lines, committed, and absent
+from `tools/lint-lines.baseline`, so `tools/lint-lines.sh` fails at HEAD on it as well). Both want
+their own session: a split, or a baseline entry.

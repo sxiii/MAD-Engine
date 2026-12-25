@@ -15,17 +15,44 @@ measured number. See `IDEAS.md` (2026-12-19, fourth pass) for why these and not 
 | `mid-draft-stop-trim.md` | The mid-draft stop-boundary trim (llama.cpp #32771's class, IDEAS item 223; #32771 merged upstream in-window, IDEAS item 241) — a stop-string/disconnect inside an accepted group still books the group's tail into the session; boundary-aware `OnTokens` + boundary checkpoint design | `spec_equals_plain`, stop-string parity with and without speculation, long-context quality suite, round-time A/B ≈ 0 |
 | `mtp-draft-kv-window.md` | The MTP draft KV window (stew675 r626/PR #632's class, IDEAS item 240; r630/#635 added the named invalidation requirement, IDEAS item 252) — bound the drafter's KV view by a window on qwen4exp; drafter-side only, target arithmetic untouched by construction if proven | premise (`round_profile` drafter share at depth), draft-distribution KL/top-1 report, `spec_equals_plain`, endpoint A/B, default off |
 | `draft-tree-plateau.md` | Draft-tree verification on hardware tile plateaus (PlateauTree, arXiv:2612.40521, IDEAS item 248) — the external design that addresses R3's measured failure modes (uniform-width acceptance loss, the write-then-repair conversion class, the per-branch GDN snapshot blocker); does not reopen R3's ship decision | S5(c) premise, `window_vs_steps` without the repair path, the `nv > 512` parity repro, GDN no-snapshot bit-gates, plateau calibration from the round log, endpoint A/B, default off |
-## Not a patch: the standing measurement list this pass added
 
-`docs/IDEAS.md` item 257 (llama.cpp #35715, 2026-12-25) records that a fused RDNA `MOE_GATE_UP` on
-Qwen4-35B-A3B UD-IQ4_XS measured **2.5× slower** than its own two unfused `MUL_MAT_ID_VEC` on an
-RDNA3 driver, with the mechanism named in the pipeline stats: 445 spills / 936 fills, 718 live
-registers, 10,669 instructions — register pressure, not subgroup geometry (slow at every forced
-subgroup size), and a split-K patch that removes the spills recovers only 1.8×, still short of
-unfused. The device is an iGPU (INTEL_XE1, UMA, 32-wide subgroup), so it does not transfer as a
-claim against gfx1100 — but it is a named counter-example to "the fusion is why", and MAD's own
-fused decode family (`gemm_expgu_iq4_xs`, `gemm_exps`, `swiglu_pack`) has never had its spill counts
-read. The reading belongs **inside S5(c)'s existing profile run** (the per-kernel `trunk_wait`
-split, `docs/TODO.md`): spill counts beside the stage shares, no new box, no code. If a fused decode
-kernel on this card is spill-bound, S5(c) will show it as a stage share that does not scale with
-rows — and that is the one place a "unfuse it" experiment would come from.
+## Closed here without a patch: the fused-MoE spill class (llama.cpp #35715, 2026-12-25)
+
+`docs/IDEAS.md` item 257 records that on an RDNA3-class driver a fused `MOE_GATE_UP` for
+Qwen4-35B-A3B UD-IQ4_XS measured **2.5× slower** than its own two unfused `MUL_MAT_ID_VEC`, with the
+mechanism named in the reporter's pipeline stats: 445 spills / 936 fills, 718 live registers, 10,669
+instructions — register pressure, not subgroup geometry (slow at every forced subgroup size), and a
+split-K patch that removes the spills recovers only 1.8×, still short of unfused.
+
+Answered against MAD's own kernels the same day, cardlessly (`tools/shaderstats.sh`, RADV's null
+winsys — it asserts `RADV_FORCE_FAMILY` is set precisely so it cannot open the card), wave32 at the
+shipped shapes:
+
+| kernel | VGPRs | waves/SIMD | spilled | scratch | instructions | LDS (B) |
+| --- | --- | --- | --- | --- | --- | --- |
+| `gemm_expgu_iq4_xs` (fused gate + up + SwiGLU) | 192 | 8 | **0** | **0** | 5,539 | 32,768 |
+| `gemm_exps_iq4_xs` | 168 | 9 | **0** | **0** | 767 | 17,408 |
+| `gemm_exp_iq4_xs` | 144 | 8 | **0** | **0** | 755 | 32,768 |
+| `gemm_expi_q4_k` | 168 | 9 | **0** | **0** | 1,068 | 19,456 |
+| `gemm_exp_q4_k` | 96 | 8 | **0** | **0** | 759 | 32,768 |
+
+Two things follow, and neither is a patch:
+
+1. **The class does not apply at MAD's shipped shapes.** Zero spilled VGPRs and zero scratch on all
+   five coopmat expert kernels, against the reporter's 718 live registers and 445 spills. The
+   standing rule already owns this: `tools/shaderstats.sh`'s contract is "a shape that spills is
+   rejected", so any future fusion — a decode-side gate+up coopmat kernel in stow675 r628/PR #629's
+   shape, say — is screened cardlessly before it is ever timed.
+2. **The fused coopmat family is prefill-only here.** The decode round's routed experts run as
+   per-row matvec kernels (`mv_q8_0` / `mvd_*`: 96 VGPRs, 0 spills at 1–4 columns in the window
+   census) beside separate `swiglu` / `moe_combine` dispatches — so MAD's decode sits on the
+   *unfused* side of #35715's comparison, which is the side that was faster on the reporter's
+   device. There is no decode-side exposure to close, and no reason to reach for a fused decode
+   MoE kernel on the strength of that issue.
+
+The one number worth keeping is that `gemm_expgu_iq4_xs` sits exactly at the 32 KB
+workgroup-shared-memory line the records price as a halving cliff (above 32 KB halves a kernel's
+speed: 35.8 KB → 67 ms against 19.5 KB → 43 ms for the same work). That kernel wins anyway (F13:
+86–90 → 62–65 ms per 2,048-token chunk; cold prefill 4,587 → 4,857–4,878 tok/s on `long`), so the
+line is not binding at this shape today — but a fusion that pushes past 32 KB of LDS is a different
+experiment from one that pushes VGPRs, and the census is where both are caught.
