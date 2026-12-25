@@ -1,3 +1,41 @@
+# PROGRESS — 2026-12-25 session: sixtieth web pass — a quiet window: the four in-window llama.cpp items (#29738 session-keyed automatic slot save/restore, #35887 named tool_choice honored in every parser, #35886 a schema-to-grammar pattern class that can match `"` eats the string's closing quote, #35884 gguf-py validates safetensors tensor layout) are all host-side/server families MAD does not carry; NInferno unmoved in-window (newest 12:41 UTC); stew675 unmoved past r636 (newest commit 15:34 UTC); DSpine2's lastModified moves a third time in-window (15:49 → 16:24 UTC) with downloads unmoved at 7,904 and the file list still safetensors-only — the seventeenth GGUF-less pass; arXiv RSS empty on both cs.CL and cs.LG (thirty-seventh/thirty-eighth flakes); Crimson unmoved (26954af); DDG's band all tallied (DrBoria, Sikianri re-surfaces) or below MAD's — docs only, no code, no patch line
+
+The user asked for a fresh survey against the 600 tok/s goal. The sixtieth pass ran on the
+window ≈16:05→16:30 UTC 12-25: the llama.cpp issue/PR list updated in-window (#29738, #35887,
+#35886, #35884 read in full; #31156 re-read as updated — already tallied), the Brontir/NInferno
+repo state (no update in-window — newest 12:41 UTC), the stew675/rdna-boosts release API (r636
+still newest) and commit line (no in-window commit) with the WORKLOG archive table re-read, the
+HF daily-papers API (50 entries) and the DSpine2 model API (model + file tree), the arXiv RSS
+(both feeds 0 items), DDG (one query, returned), plus local reads: `git fetch crimson` (head
+unmoved at `26954af`) and `cargo check --workspace` (green). Findings are in `docs/IDEAS.md` as
+the sixtieth pass (items 338–343).
+
+## Result: no engine code changed; docs only
+
+- **Four in-window llama.cpp items, four families MAD does not carry** (items 338–340) —
+  session-keyed slot save/restore (the multi-slot axis absent by construction: one engine worker,
+  one queue, one stream), parser-side `tool_choice` grammar restriction (MAD's tool surface is the
+  TR13/TR15 routing, a server-semantics axis), the schema→grammar pattern-class boundary bug (the
+  host-side grammar family's next price; MAD carries no schema→grammar conversion — `native.rs`'s
+  linear walk stands) and the converter-side safetensors layout validation (item 320's
+  registry-validation shape from the converter side; MAD has no converter path).
+- **The standing lead moved on metadata only, third time** (item 341) — DSpine2 15:49 → 16:24 UTC,
+  downloads still 7,904, file list still safetensors-only: the seventeenth GGUF-less pass, item
+  158's blocker and its 362–425 tok/s projection standing.
+- **The batch and the nulls** (item 342) — NInferno and stew675 unmoved in-window (the
+  fifty-ninth pass's r634–r636 reads stand), both arXiv feeds flaked, the HF papers' re-appearing
+  titles all tallied, Crimson unmoved (item 277's merge queue stands), DDG's band all tallied or
+  below MAD's 310–340.
+
+**Why no code shipped**: the window's batch is four prices of families whose MAD axis is absent by
+construction or already closed, the standing sources did not move, and no sighting landed on any MAD
+axis — so not even a patch status line this time. The 600 goal's arithmetic stands as item 162
+priced it (≈4.7 committed tokens in the 7.79 ms round) and the plan stands unchanged (**R3 tree →
+S5(c)**, with the item-18 occupancy knob and the I2 step-3 A/B on the card list behind them). The
+serving route stayed up and the card was not touched; the only build command run was `cargo check
+--workspace` (green). The pre-existing dirty worktree (the Glimmer MG session's) is untouched, and
+only this session's files were committed.
+
 # PROGRESS — 2026-12-25 session: fifty-ninth web pass — the standing 404 source returns: rdna-boosts is back with r634–r636 in-window after eight 404 passes, and its two substantive items are both cached-state-family prices (r636's Q8_1 activation-cache fix — the class's lifetime-side price: a cache entry that stores a stack-local view of a transient buffer faults at invalidation, and the fix stores the root identity resolved at insertion, never the pointer; r635's PR #639 — adaptive draft depth 3/7 from a per-sequence recent-acceptance score for probabilistic DFlash2, +30.7 % on code-reasoning-mixed under sampling vs fixed 7, the first outside price of MAD's closed I1/S3 adaptive family from the *working* direction, reopening nothing because MAD's drafter is the dense MTP block at depth 2 and S3 measured the signals cannot see the +6.4 % oracle headroom); llama.cpp #35879's `get_reuse` rejects the live state for prompts shorter than `n_swa` (`pos_min_thold` clamps to 0, `0 < 0` never true, reuse falls back to the newest pre-split checkpoint — cached_tokens 456 of 960) — the tenth boundary sighting, landing with the r636 lifetime price as a status line on patches/mtp-draft-kv-window.md; the in-window llama.cpp batch (#35882 MoE-cache fail-fast — offload, declined; #31156 graph arenas per topology — graphs MAD does not carry; #31793 Gemma4 contiguous embeddings — multi-device NPU) is families MAD does not carry; DSpine2's lastModified moves again (12:24 → 15:49 UTC) with downloads unmoved at 7,904 and the file list still safetensors-only — the sixteenth GGUF-less pass, item 158's blocker standing; arXiv RSS empty on cs.CL and cs.LG (thirty-fifth/thirty-sixth flakes); NInferno unmoved in-window; Crimson unmoved (26954af); DDG's band all tallied (Theblackcat98's re-surfacing carries a prefill-side headline) — docs + one patch status line, no tree code
 
 The user asked for a fresh survey against the 600 tok/s goal. The fifty-ninth pass ran on the
