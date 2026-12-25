@@ -3508,3 +3508,48 @@ unchanged (**R3 tree → S5(c)**, with the item-18 occupancy knob and the I2 ste
 card list behind them). The serving route stayed up and the card was not touched; the only
 build command run was `cargo check --workspace` (green). The pre-existing dirty worktree (the
 Glimmer MG4 session's) is untouched, and only this session's files were committed.
+
+## Fifty-fifth pass, 2026-12-25 (window ≈11:30→12:00 UTC 12-25)
+
+Sources: the stew675 APIs (r631/r632 releases read in full via the tag API + WORKLOG.md), the
+Brontir/NInferno issue list (#1758–#1780, with #1779/#1561/#1780 read in full), llama.cpp
+(#35693 read in full), the HF daily-papers API (50) and DSpine2 model API, the arXiv RSS (empty —
+thirtieth flake), DDG (one query), plus local reads (`git fetch crimson` unmoved at `26954af`,
+MAD's ckpt/seat/tier and template surfaces, `cargo check --workspace` green). Items 308–313 in
+`docs/IDEAS.md`; headline in the root `PROGRESS.md`.
+
+- **stew675 r631/r632** (item 308): r631 (PR #634) — the KV-window slot-restore fix is the
+  seventh sighting of the boundary-sensitive cached-state class and lands as a status line on
+  `patches/mtp-draft-kv-window.md` beside the pending Crimson #25 read; MAD's ckpt park/ahead and
+  seat fork have no windowed slot restore today, so no counterpart. r632 (PR #637) — the
+  pipeline-staging depth cap is the offload family (declined, VRAM-resident rule). The fork's two
+  new issues: #639 (adaptive DFlash2 depth — the closed I1/S3 family, corroborated) and #640
+  (moe-cache floor, offload family, gfx1101).
+- **NInferno #1779** (item 309): #1764's fixed-reserve class closed on MAD's exact model
+  prefill-side (chunked MTP stem, all six reserves gone) — no MAD counterpart (no route resolver);
+  the format-awareness find (the MTP block's mixer running the trunk's form at Q4_K-under-Q8_0)
+  is a parity-check note for MAD's mtp-q4k block at the next parity session, not a lever.
+- **NInferno #1561** (item 310): the oracle depth table on MAD's model — best depth falls with
+  load, fixed-default regret ≤ 3.8 % and **0.1 % at C1** (MAD's single-stream cell) — the closed
+  fixed-depth family (I1/S3) corroborated from outside.
+- **The in-window batch** (item 311): #1780's chat-template interpreter (host-side TTFT — against
+  the server/template surface if TTFT ever becomes the target, not the 600 decode goal), #1765/
+  #1742/#1766/#1777/#1758/#1773 — TTFT/caching/registry/offload/host-side families, none on the
+  decode round.
+- **llama.cpp #35693** (item 312): thread-count-dependent CPU flash attention at temp 0 — the
+  shape-invariance class's third and fourth outside sighting; lands as a status line on
+  `patches/draft-tree-r3.md`. #31793/#35804 — host-side, no counterpart.
+- **The band-pricing find and the nulls** (item 313): DrBoria's gist prices the same engine
+  lineage (pre-rename, 36ccb52) at 376.7/330.2/163.0 t/s on an XTX — 2.65 ms/token at 100 %
+  acceptance, the same round shape item 162 priced; the spread is acceptance, not kernel speed.
+  2KB Token and DESA re-appear (standing declines); DSpine2 GGUF-less (twelfth pass); arXiv empty
+  (thirtieth flake); rdna-boosts 404s (fifth pass); b-tag line unmoved (b10673); Crimson unmoved
+  (item 277's merge queue stands).
+
+**Why no code shipped**: the window's headline is a seventh pricing of a class MAD gates from
+inside (the cached-state boundary rule), the two transfers land as patch status lines, and the
+rest is no-counterpart batch or nulls. The plan stands unchanged (**R3 tree → S5(c)**, with the
+item-18 occupancy knob and the I2 step-3 A/B on the card list behind them). The serving route
+stayed up and the card was not touched; the only build command run was `cargo check
+--workspace` (green). The pre-existing dirty worktree (the Glimmer MG4 session's) is untouched,
+and only this session's files were committed.

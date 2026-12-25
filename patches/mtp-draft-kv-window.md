@@ -95,3 +95,23 @@ Not a KV-eviction idea for the **target** — the target's q8_0 KV ships full-wi
 eviction-seam family is closed by ReSink (arXiv:2612.32186, IDEAS item 242): evicting target KV
 under retained recurrent state drives hybrids into repetition loops. This design bounds only the
 drafter's view, never the target's committed state.
+
+## Status delta, fifty-fifth pass (2026-12-25)
+
+The seventh sighting of the boundary-sensitive cached-state class (IDEAS item 308): stew675
+r631 integrates PR #634 — a slot/state restore under `--kv-window` wrote the whole restored
+extent into fresh VRAM instead of sliding the resident window first, so at the VRAM limit the
+mapping was refused, the range guard refused the writes, and the restored sequence answered
+with unwritten cells (14 refused writes / 28 error lines pre-fix on their repro; 0 and a
+byte-identical restored prefix post-fix, restore 5.20 s → 0.18 s). The fix is the shape this
+file's point 4 already demands of a bounded view: the restore slides the window exactly as the
+next batch's `apply()` would, commits the padded steady footprint plus a slide reserve, and
+the region layer pre-takes and refcounts the reserve per device. With #635/r630's stale mirror
+(fifth sighting) and tessera #4473's staged-write fence (sixth), the rule now has seven
+outside prices: **any path that writes or restores into a windowed/cached state must define
+its own boundary arithmetic — slide, fence, reserve, or invalidate — or the state answers from
+a copy the boundary does not know about.** MAD's exposed copies remain the checkpoint cache and
+the window kernels' scratch (point 3); the engine's session-persistence surfaces (ckpt park/
+ahead, seat fork) have no slot save/restore over a windowed KV view today, so there is no
+counterpart to fix — the sighting stands as a design requirement for this patch's restore path
+if it is ever built, beside the pending Crimson #25 restore read (item 277). No gate added.

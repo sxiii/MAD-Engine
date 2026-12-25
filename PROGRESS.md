@@ -1,3 +1,45 @@
+# PROGRESS — 2026-12-25 session: fifty-fifth web pass — stew675 releases twice in-window: r631 (PR #634) fixes the KV-window slot restore (a restore maps the whole restored extent into fresh VRAM instead of sliding the window, so at the VRAM limit it is refused and the restored sequence answers differently — the seventh sighting of the boundary-sensitive cached-state class, landing as a status line on patches/mtp-draft-kv-window.md beside the pending Crimson #25 read) and r632 (PR #637) caps the pipeline staging depth against live free-VRAM headroom (offload family, declined); NInferno #1779 closes #1764's fixed-reserve class on MAD's exact model prefill-side (chunked MTP stem, all six reserves gone — no MAD counterpart) and carries a format-awareness find (the MTP block's mixer borrowing the trunk's form at Q4_K-under-Q8_0) as a parity-check note for MAD's mtp-q4k block; NInferno #1561 (closed in-window) serves the oracle depth table on MAD's model — best depth falls with load, fixed-default regret ≤ 3.8 % and 0.1 % at C1, MAD's single-stream cell — corroborating the closed I1/S3 fixed-depth family; llama.cpp #35693 reports CPU flash attention answering differently at temp 0 by thread count (split-KV slices regroup with -t; fixed 256-row slices restore identity) — the third and fourth outside sighting of the shape-invariance class, landing as a status line on patches/draft-tree-r3.md; DrBoria's gist band-prices the same engine lineage (pre-rename, 36ccb52) at 376.7 t/s on fully predictable text / 330 default / 163 spec-0 on an XTX — 2.65 ms/token at 100 % acceptance, the round shape item 162 priced, the spread acceptance not kernel speed; nulls: 2KB Token and DESA re-appear, DSpine2 still GGUF-less (twelfth pass), arXiv empty (thirtieth flake), stew675/rdna-boosts still 404s (fifth pass), b-tag line unmoved (b10673), Crimson unmoved (26954af), the offload family keeps declining on the VRAM-resident rule — docs + two patch status lines, no tree code
+
+The user asked for a fresh survey against the 600 tok/s goal. The fifty-fifth pass ran on the
+window ≈11:30→12:00 UTC 12-25: the stew675 APIs (r631/r632 read in full via the tag API and
+WORKLOG.md), the Brontir/NInferno issue list (#1758–#1780, with #1779/#1561/#1780 read in full),
+the llama.cpp issue/PR list updated in-window (#35693 read in full), the HF daily-papers API
+(50) and the DSpine2 model API, the arXiv RSS (892 bytes, zero items — the thirtieth flake), DDG
+(one query), plus local reads: `git fetch crimson` (head unmoved at `26954af`), the engine's
+checkpoint/seat/tier and template surfaces for the two transfer questions, and `cargo check
+--workspace` (green). Findings are in `docs/IDEAS.md` as the fifty-fifth pass (items
+308–313); the full report is appended to `docs/PROGRESS.md`.
+
+## Result: no engine code changed; two patch status lines
+
+- **The seventh sighting of the cached-state boundary class** (item 308) — stew675's own
+  restore path (r631/#634) needed the lesson #635 and tessera #4473 priced: a path that writes
+  or restores into a windowed/cached state must define its own boundary arithmetic (slide,
+  fence, reserve, or invalidate). MAD's ckpt park/ahead and seat fork have no windowed slot
+  restore today, so the sighting lands as a design-requirement status line on
+  `patches/mtp-draft-kv-window.md`, beside the pending Crimson #25 restore read.
+- **The format-awareness find** (item 309) — #1779's MTP-block mixer borrowing the trunk head
+  mixer's scratch at Q4_K-under-Q8_0 is a parity question on MAD's own mtp-q4k block, recorded
+  as a check for the next parity session; any kernel arithmetic change is the parity gate's
+  family, not a web-pass lever.
+- **The closed family corroborated** (item 310) — #1561's oracle depth table puts MAD's
+  single-stream fixed depth at 0.1 % regret at C1 (their C1 cell); the depth-vs-load rows are
+  the auto-routing family MAD does not carry.
+- **The invariance class, third and fourth sighting** (item 312) — #35693's thread-count-dependent
+  CPU flash attention lands as a status line on `patches/draft-tree-r3.md` beside #1772's; MAD's
+  fixed-shape kernels and bit-gates are unchanged.
+- **The batch and the nulls** (items 311/313) — #1780's template interpreter is host-side TTFT
+  (against the server/template surface if TTFT ever becomes the target); the gist band-prices the
+  same engine lineage at the round shape item 162 priced; every null keeps every standing item
+  standing.
+
+**Why no code shipped**: the window's headline is a class MAD already gates from inside, the
+transfers land as patch status lines, and the rest is no-counterpart batch or nulls. The plan
+stands unchanged (**R3 tree → S5(c)**, with the item-18 occupancy knob and the I2 step-3 A/B on
+the card list behind them). The serving route stayed up and the card was not touched; the only
+build command run was `cargo check --workspace` (green). The pre-existing dirty worktree (the
+Glimmer MG4 session's) is untouched, and only this session's files were committed.
+
 # PROGRESS — 2026-12-25 session: fifty-fourth web pass — NInferno #1772 prices the column-invariance class a second time from outside (Inkling 2's attention derives its split count from the call's column count, so a token's bytes move with how many columns carry it — 1–2 of 8 and 10–17 of 70 differing bit-for-bit — breaking alone-vs-beside, prefix-frontier, and verify-round-vs-decode-step identity) and MAD's carry is unchanged (fixed `NUM_COLS`/`TUNE_DELTA` specialisations + the `window_vs_steps`/`mv_cols` bit-gates that catch exactly this class), so the sighting lands as a status line on patches/draft-tree-r3.md beside item 31's gate note; NInferno #1768/#1774 price the board-clock measurement discipline (idle-clock winners kept in 8 of 10 first starts; a tune must measure the rounds a server runs at the board's own clocks with heat re-runs) — the third and fourth outside sightings of the "tests hold no clock" / round-referee rule, recorded against the card list; llama.cpp #35870's six-spot CPU false-sharing audit has no counterpart (one engine worker, one queue, native Vulkan); PlateauTree re-surfaces on the returned arXiv RSS already tallied (item 248); nulls: 2KB Token and DESA re-appear, DSpine2 still GGUF-less (eleventh pass), stew675/rdna-boosts still 404s (fourth pass), Crimson unmoved (26954af), the offload-family keeps declining on the VRAM-resident rule — docs + one patch note, no tree code
 
 The user asked for a fresh survey against the 600 tok/s goal. The fifty-fourth pass ran on the

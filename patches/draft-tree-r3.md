@@ -462,3 +462,20 @@ bit-gates that exist to catch exactly this class, and the gate note's rule that 
 widened window must stay shape-invariant across column counts. #1772 adds no new gate —
 it prices the existing one from outside, on a kernel that did not read its invariant
 profile. The R3 ship decision (default off, closed on the 2026-12-22 sweep) stands.
+
+## Status delta, fifty-fifth pass (2026-12-25)
+
+llama.cpp #35693 (IDEAS item 312) is the third and fourth outside sighting of the
+shape-invariance class this file's gate note (item 31's transfer, item 303's #1772) carries:
+CPU flash attention answers the same prompt differently at temperature 0 when only the thread
+count changes — the split-KV decode path divides KV rows into one slice per thread, so the
+partial sums regroup with `-t` and the low bits move; the reporter's fixed-size 256-row slices
+with a fixed merge order restore identical text at 4 and 8 threads, deterministically per
+thread count. The class is identical to #1772's and item 31's: **a token's bytes must not depend
+on the call shape that carries it** — and the reporter's own suspicion (split-KV grouping) is
+the decode-side twin of R3's verify-round concern, since a verify round is exactly a decode
+step re-carried in a different shape. MAD's carry is unchanged: single-stream Vulkan with
+fixed-shape kernels per call, the `window_vs_steps`/`mv_cols`/`moe_cols` bit-gates, and the
+gate note's rule that R3's widened window stays shape-invariant across column counts. No new
+gate; the existing one is priced from outside a third time. The R3 ship decision (default off,
+closed on the 2026-12-22 sweep) stands.
