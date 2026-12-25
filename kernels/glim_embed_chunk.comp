@@ -1,0 +1,40 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// Chunk token embedding for the MG5 prefill (Muse Glimmer): one workgroup of 256 threads per
+// (256-value block, token column). `toks` is u32[cols], `res` is f32[cols][res_stride]. Same
+// Q4_K dequantisation as `glim_embed` (26 blocks of 144 B per 6656-column row), kept separate so
+// the proven single-token path stays untouched.
+#include "common.glsl"
+layout(local_size_x = 256) in;
+layout(push_constant, scalar) uniform P {
+    U8Buf emb;      // token_embd, 3744 B per row (26 x 144)
+    U32Buf toks;    // token ids, one per column
+    F32Buf res;     // out f32[cols][res_stride]
+    uint res_stride; // floats between token columns (6656)
+    uint pad;
+} p;
+
+void main() {
+    uint sb = gl_WorkGroupID.x; // 256-value block
+    uint t = gl_WorkGroupID.y;  // token column
+    uint j = gl_LocalInvocationIndex;
+    uint64_t row = uint64_t(p.emb) + uint64_t(p.toks.v[t]) * 3744ul + uint64_t(sb) * 144ul;
+    U8Buf b = U8Buf(row);
+    vec2 dm = unpackHalf2x16(uint(b.v[0]) | (uint(b.v[1]) << 8) | (uint(b.v[2]) << 16) | (uint(b.v[3]) << 24));
+    precise float d = float(dm.x);
+    precise float dmin = float(dm.y);
+    uint sub = j >> 5; // 8 sub-blocks of 32 values; even subs hold low nibbles, odd the high
+    // The 6-bit scale/min unpack of the K-quants (ggml get_scale_min_k4), inlined
+    uint sc, mn;
+    if (sub < 4u) {
+        sc = uint(b.v[4u + sub]) & 63u;
+        mn = uint(b.v[4u + sub + 4u]) & 63u;
+    } else {
+        sc = (uint(b.v[4u + sub + 4u]) & 0x0Fu) | ((uint(b.v[4u + sub - 4u]) & 0xC0u) >> 2u);
+        mn = (uint(b.v[4u + sub + 4u]) >> 4u) | ((uint(b.v[4u + sub]) & 0xC0u) >> 2u);
+    }
+    // nibbles: chunk (sub >> 1) of 32 B, low half for even sub, high for odd (ggml dequantize_row_q4_K)
+    uint q = (uint(b.v[16u + (sub >> 1u) * 32u + (j & 31u)]) >> (4u * (sub & 1u))) & 15u;
+    precise float y = d * (float(sc) * float(q)) - dmin * float(mn);
+    p.res.v[t * p.res_stride + sb * 256u + j] = y;
+}

@@ -1,0 +1,21 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// Copy a chunk of raw V rows (f32[cols][src_stride]) into the F32 V cache at the cells
+// `pos0 .. pos0 + cols - 1` (256 floats per cell). One 256-thread workgroup per column.
+// K needs no such copy: `glim_qk_cols` writes the normed, roped row straight into the K cache.
+#include "common.glsl"
+layout(local_size_x = 256) in;
+layout(push_constant, scalar) uniform P {
+    F32Buf src;       // v, f32[cols][src_stride]
+    F32Buf dst;       // V cache, f32[cap * 256]
+    uint src_stride;  // floats per column of src (256)
+    uint pos0;        // cache cell of column 0
+    uint pad;
+} p;
+void main() {
+    uint tid = gl_LocalInvocationID.x;
+    uint col = gl_WorkGroupID.y;
+    uint64_t s = uint64_t(p.src) + uint64_t(col) * uint64_t(p.src_stride) * 4ul;
+    uint64_t d = uint64_t(p.dst) + uint64_t(p.pos0 + col) * 256ul * 4ul;
+    F32Buf(d).v[tid] = F32Buf(s).v[tid];
+}

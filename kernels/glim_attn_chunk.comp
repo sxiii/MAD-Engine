@@ -1,0 +1,75 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// Chunked causal attention for the MG5 prefill (Muse Glimmer, head_dim 128, GQA 32/2): one
+// 128-thread workgroup per (Q head, query column). Column `c` sits at absolute position
+// `pos0 + c` and attends the cache cells [start, pos] with `start = pos - window + 1` on local
+// (SWA) layers and `0` on global ones (`window == 0` means unbounded). K/V entries are
+// f32[256] per cell (already normed and roped for K, raw for V). Online softmax with the
+// unnormalised weight — the epilogue divides `acc` by `ssum` exactly once — and the sigmoid
+// gate (read from the pre-attention hidden state) applied to the output.
+#include "common.glsl"
+layout(local_size_x = 128) in;
+layout(push_constant, scalar) uniform P {
+    F32Buf q;           // normed+roped queries, f32[cols][q_stride]
+    F32Buf gate;        // gate input, f32[cols][gate_stride]
+    F32Buf kc;          // K cache, f32[cap * 256]
+    F32Buf vc;          // V cache, f32[cap * 256]
+    F32Buf o;           // out f32[cols][o_stride]
+    uint q_stride;      // floats per column (nheads * 128)
+    uint gate_stride;   // floats per column (nheads * 128)
+    uint o_stride;      // floats per column (nheads * 128)
+    uint pos0;          // absolute position of column 0
+    uint window;        // 2048 on local layers, 0 = unbounded (global)
+    float scale;        // 1 / sqrt(128)
+    uint pad;
+} p;
+shared float sh[128];
+shared float red[4];
+shared float acc[128];
+shared float smax;
+shared float ssum;
+shared float sprob;
+shared float resc;
+void main() {
+    uint head = gl_WorkGroupID.x;
+    uint col = gl_WorkGroupID.y;
+    uint tid = gl_LocalInvocationID.x;
+    uint64_t qb = uint64_t(p.q) + uint64_t(col) * uint64_t(p.q_stride) * 4ul;
+    sh[tid] = F32Buf(qb).v[head * 128u + tid];
+    barrier();
+    uint pos = p.pos0 + col;
+    uint start = (p.window == 0u) ? 0u : (pos >= p.window ? pos - p.window + 1u : 0u);
+    acc[tid] = 0.0;
+    if (tid == 0u) {
+        // only tid 0 initialises the running state (a race here clobbers the -inf)
+        smax = -3.402823466e38;
+        ssum = 0.0;
+    }
+    barrier();
+    uint koff = (head / 16u) * 128u; // 32 Q heads over 2 KV heads
+    for (uint s = start; s <= pos; s++) {
+        float part = sh[tid] * p.kc.v[s * 256u + koff + tid];
+        float sc = subgroupAdd(part);
+        if (gl_SubgroupInvocationID == 0u) red[gl_SubgroupID] = sc;
+        barrier();
+        if (tid == 0u) {
+            float tot = red[0] + red[1] + red[2] + red[3];
+            tot *= p.scale;
+            float nm = max(smax, tot);
+            resc = exp(smax - nm); // rescale the running acc before smax moves
+            ssum = ssum * exp(smax - nm) + exp(tot - nm);
+            smax = nm;
+            // unnormalised weight: the epilogue divides `acc` by `ssum` once. Dividing here
+            // as well under-weights the newest cell by 1/ssum.
+            sprob = exp(tot - nm);
+        }
+        barrier();
+        acc[tid] *= resc;
+        acc[tid] += sprob * p.vc.v[s * 256u + koff + tid];
+        barrier();
+    }
+    uint64_t ob = uint64_t(p.o) + uint64_t(col) * uint64_t(p.o_stride) * 4ul;
+    uint64_t gb = uint64_t(p.gate) + uint64_t(col) * uint64_t(p.gate_stride) * 4ul;
+    F32Buf(ob).v[head * 128u + tid] =
+        acc[tid] / ssum * (1.0 / (1.0 + exp(-F32Buf(gb).v[head * 128u + tid])));
+}

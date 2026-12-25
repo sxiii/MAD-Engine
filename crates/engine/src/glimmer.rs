@@ -121,6 +121,10 @@ pub struct GlimmerStep {
     attn: Kernel,
     head: Kernel,
     swiglu: Kernel,
+    embed_chunk: Kernel,
+    qk_cols: Kernel,
+    vcache_cols: Kernel,
+    attn_chunk: Kernel,
     layers: Vec<LayerW>,
     emb: u64,
     output_norm: u64,
@@ -220,6 +224,10 @@ impl GlimmerStep {
             attn: gpu.kernel("glim_attn", kernels::GLIM_ATTN, 32, &[])?,
             head: gpu.kernel("glim_head", kernels::GLIM_HEAD, 32, &[])?,
             swiglu: gpu.kernel("swiglu", kernels::SWIGLU, 32, &[])?,
+            embed_chunk: gpu.kernel("glim_embed_chunk", kernels::GLIM_EMBED_CHUNK, 32, &[])?,
+            qk_cols: gpu.kernel("glim_qk_cols", kernels::GLIM_QK_COLS, 32, &[])?,
+            vcache_cols: gpu.kernel("glim_vcache_cols", kernels::GLIM_VCACHE_COLS, 32, &[])?,
+            attn_chunk: gpu.kernel("glim_attn_chunk", kernels::GLIM_ATTN_CHUNK, 32, &[])?,
             layers,
             emb: addr("token_embd.weight"),
             output_norm: addr("output_norm.weight"),
@@ -251,6 +259,7 @@ impl GlimmerStep {
     /// Q/K/V/gate and FFN gate/up projections, `NH * HD` for `attn_output`,
     /// `FFN` for `ffn_down`. Passing `D` unconditionally reads past `o`
     /// (4096) in `attn_output` — a GPU page fault.
+    #[allow(clippy::too_many_arguments)] // a kernel recording call
     fn mat(&self, r: &mut Recorder<'_>, w: u64, rb: u64, k: u32, rows: u32, x: u64, y: u64) {
         self.mv.record(r, GgmlType::Q4_K, w, u64::from(k), rb, rows, x, y);
         // producer/consumer visibility between dispatches in one command buffer
@@ -662,8 +671,360 @@ impl GlimmerStep {
         self.norm(r, self.res.addr, self.ones.addr, self.res.addr, self.cfg.rms_eps);
     }
 
+    // --- MG5 prefill helpers ---------------------------------------------------------
+
+    #[allow(clippy::too_many_arguments)] // a kernel recording call
+    fn norm_cols(
+        &self,
+        r: &mut Recorder<'_>,
+        x: u64,
+        gamma: u64,
+        y: u64,
+        sx: u32,
+        sy: u32,
+        eps: f32,
+        cols: u32,
+    ) {
+        self.plain.record_norm_cols(r, x, gamma, y, sx, sy, eps, cols);
+        r.barrier();
+    }
+
+    #[allow(clippy::too_many_arguments)] // a kernel recording call
+    fn add_cols(
+        &self,
+        r: &mut Recorder<'_>,
+        a: u64,
+        b: u64,
+        y: u64,
+        sa: u32,
+        sb: u32,
+        sy: u32,
+        cols: u32,
+    ) {
+        self.plain.record_add_cols(r, a, b, y, sa, sb, sy, cols);
+        r.barrier();
+    }
+
+    /// `y[cols][rows] = W[rows, k] · x[cols][k]` for a chunk: the mat-vec path takes four
+    /// columns per dispatch, so a wider chunk is walked in sub-batches. Same pipeline as the
+    /// single-token `mat`, hence the same arithmetic per (row, column).
+    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // a kernel recording call
+    fn mat_cols(
+        &self,
+        r: &mut Recorder<'_>,
+        w: u64,
+        rb: u64,
+        k: u32,
+        rows: u32,
+        x: u64,
+        y: u64,
+        x_col: u32,
+        y_col: u32,
+        cols: u32,
+    ) {
+        let mut c0 = 0u32;
+        while c0 < cols {
+            let nb = (cols - c0).min(PF_COLS);
+            self.mv.record_batch(
+                r,
+                GgmlType::Q4_K,
+                w,
+                u64::from(k),
+                rb,
+                rows,
+                x + u64::from(c0) * u64::from(x_col) * 4,
+                y + u64::from(c0) * u64::from(y_col) * 4,
+                &crate::matvec::Batch::cols(nb, x_col, y_col),
+            );
+            r.barrier();
+            c0 += nb;
+        }
+    }
+
+    /// Allocate the chunk buffers of [`Self::record_prefill`] (`chunk` tokens).
+    pub fn prefill_bufs(&self, gpu: &Gpu, chunk: u32) -> Result<PfBufs> {
+        assert!((1..=PF_CHUNK).contains(&chunk), "prefill chunk {chunk}");
+        let f = |n: u64| gpu.buffer(Heap::Device, n).unwrap();
+        let c = u64::from(chunk);
+        Ok(PfBufs {
+            // Mapped and coherent, like `ones`: the caller writes the token ids while the
+            // card is idle. (`Heap::Bar` is what the Qwen4 prefill uses through
+            // `pending::buffer`; here the plain host heap is the proven one.)
+            toks: gpu.buffer(Heap::Host, u64::from(chunk) * 4).unwrap(),
+            res: f(c * u64::from(D)),
+            xn: f(c * u64::from(D)),
+            q: f(c * u64::from(NH * HD)),
+            k: f(c * u64::from(KV_DIM)),
+            v: f(c * u64::from(KV_DIM)),
+            gate: f(c * u64::from(NH * HD)),
+            o: f(c * u64::from(NH * HD)),
+            ffn_g: f(c * u64::from(FFN)),
+            ffn_u: f(c * u64::from(FFN)),
+            ffn_h: f(c * u64::from(FFN)),
+            ffn_out: f(c * u64::from(D)),
+            chunk,
+        })
+    }
+
+    /// Run `toks` (at most `pf.chunk()` tokens) from absolute position `pos0` through the whole
+    /// trunk, writing their K/V into the caches; returns the logits address of the last column
+    /// (run the recording, then download [`Self::logits_buffer`]). Exact f32 throughout — the
+    /// mat-vec path is the decode pipeline's, four columns per dispatch — so the gate against
+    /// [`Self::record_step`] can be tight.
+    pub fn record_prefill(
+        &self,
+        r: &mut Recorder<'_>,
+        pf: &mut PfBufs,
+        toks: &[u32],
+        pos0: u32,
+    ) -> Result<u64> {
+        self.record_prefill_stop(r, pf, toks, pos0, 0)
+    }
+
+    /// [`Self::record_prefill`] with the trunk cut, for the MG5 bisection: `stop` 0 = no cut
+    /// (the head runs), 1 = embedding + unit norm only, 2 = layer 0 up to its attention output
+    /// (`o`), 3 = layer 0 complete. Returns the logits address only when the head ran.
+    pub fn record_prefill_stop(
+        &self,
+        r: &mut Recorder<'_>,
+        pf: &mut PfBufs,
+        toks: &[u32],
+        pos0: u32,
+        stop: u32,
+    ) -> Result<u64> {
+        let cfg = &self.cfg;
+        let n = toks.len() as u32;
+        assert!(!toks.is_empty() && n <= pf.chunk, "chunk of {n} tokens over a {}-column buffer", pf.chunk);
+        assert!(
+            pos0 + n <= self.cap,
+            "prefill at {pos0}+{n} would write past the {}-cell cache",
+            self.cap
+        );
+        {
+            // SAFETY: the card is idle between recordings (`run` waits for the fence).
+            let b = unsafe { pf.toks.bytes_mut() };
+            for (i, &t) in toks.iter().enumerate() {
+                b[i * 4..i * 4 + 4].copy_from_slice(&t.to_le_bytes());
+            }
+        }
+        self.dispatch_b(
+            r,
+            &self.embed_chunk,
+            [N_BLOCKS, n, 1],
+            &EmbedChunkArgs {
+                emb: self.emb,
+                toks: pf.toks.addr,
+                res: pf.res.addr,
+                res_stride: D,
+                pad: 0,
+            },
+        );
+        self.norm_cols(r, pf.res.addr, self.ones.addr, pf.res.addr, D, D, cfg.rms_eps, n);
+        if stop == 1 {
+            return Ok(0);
+        }
+        for (il, l) in self.layers.iter().take(if stop == 0 { usize::MAX } else { 1 }).enumerate() {
+            let use_rope = cfg.use_rope(il);
+            // the projections read the *normed* residual (`xn`), as the step does — feeding
+            // them the raw `res` was the MG5 first-cut bug: the embedding was bit-exact and
+            // every projection downstream of it was not
+            self.norm_cols(r, pf.res.addr, l.attn_norm, pf.xn.addr, D, D, cfg.rms_eps, n);
+            self.mat_cols(r, l.q, l.q_rb, D, NH * HD, pf.xn.addr, pf.q.addr, D, NH * HD, n);
+            self.mat_cols(r, l.k, l.k_rb, D, KV_DIM, pf.xn.addr, pf.k.addr, D, KV_DIM, n);
+            self.mat_cols(r, l.v, l.v_rb, D, KV_DIM, pf.xn.addr, pf.v.addr, D, KV_DIM, n);
+            self.mat_cols(
+                r,
+                l.gate,
+                l.gate_rb,
+                D,
+                NH * HD,
+                pf.xn.addr,
+                pf.gate.addr,
+                D,
+                NH * HD,
+                n,
+            );
+            self.dispatch_b(
+                r,
+                &self.vcache_cols,
+                [1, n, 1],
+                &VcacheColsArgs {
+                    src: pf.v.addr,
+                    dst: self.v_cache[il].addr,
+                    src_stride: KV_DIM,
+                    pos0,
+                    pad: 0,
+                },
+            );
+            for (x, gamma, y, ys, grid) in [
+                (
+                    pf.q.addr,
+                    l.q_norm,
+                    pf.q.addr,
+                    NH * HD,
+                    NH, // Q: normed and roped in place
+                ),
+                (
+                    pf.k.addr,
+                    l.k_norm,
+                    self.k_cache[il].addr + u64::from(pos0) * u64::from(KV_DIM) * 4,
+                    KV_DIM,
+                    NKV, // K: straight into the cache at cell `pos0`
+                ),
+            ] {
+                self.dispatch_b(
+                    r,
+                    &self.qk_cols,
+                    [grid, n, 1],
+                    &QkColsArgs {
+                        x,
+                        gamma,
+                        y,
+                        x_stride: if grid == NH { NH * HD } else { KV_DIM },
+                        y_stride: ys,
+                        pos0,
+                        base: cfg.rope_freq_base_swa as f32,
+                        do_rope: use_rope as u32,
+                        eps: cfg.rms_eps,
+                        pad: 0,
+                    },
+                );
+            }
+            let window = if cfg.is_swa(il) {
+                cfg.sliding_window as u32
+            } else {
+                0 // unbounded: the global layers attend the whole context
+            };
+            self.dispatch_b(
+                r,
+                &self.attn_chunk,
+                [NH, n, 1],
+                &AttnChunkArgs {
+                    q: pf.q.addr,
+                    gate: pf.gate.addr,
+                    kc: self.k_cache[il].addr,
+                    vc: self.v_cache[il].addr,
+                    o: pf.o.addr,
+                    q_stride: NH * HD,
+                    gate_stride: NH * HD,
+                    o_stride: NH * HD,
+                    pos0,
+                    window,
+                    scale: 1.0 / (HD as f32).sqrt(),
+                    pad: 0,
+                },
+            );
+            if stop == 2 {
+                return Ok(0);
+            }
+            self.mat_cols(
+                r,
+                l.attn_output,
+                l.attn_output_rb,
+                NH * HD,
+                D,
+                pf.o.addr,
+                pf.xn.addr,
+                NH * HD,
+                D,
+                n,
+            );
+            self.norm_cols(
+                r,
+                pf.xn.addr,
+                l.post_attention_norm,
+                pf.xn.addr,
+                D,
+                D,
+                cfg.post_norm_eps,
+                n,
+            );
+            self.add_cols(r, pf.res.addr, pf.xn.addr, pf.res.addr, D, D, D, n);
+            self.norm_cols(r, pf.res.addr, l.ffn_norm, pf.xn.addr, D, D, cfg.rms_eps, n);
+            self.mat_cols(r, l.ffn_gate, l.ffn_gate_rb, D, FFN, pf.xn.addr, pf.ffn_g.addr, D, FFN, n);
+            self.mat_cols(r, l.ffn_up, l.ffn_up_rb, D, FFN, pf.xn.addr, pf.ffn_u.addr, D, FFN, n);
+            self.dispatch_b(
+                r,
+                &self.swiglu,
+                [(FFN * n).div_ceil(256), 1, 1],
+                &SwigluArgs {
+                    g: pf.ffn_g.addr,
+                    u: pf.ffn_u.addr,
+                    h: pf.ffn_h.addr,
+                    n: FFN * n,
+                    pad: 0,
+                },
+            );
+            r.barrier();
+            self.mat_cols(
+                r,
+                l.ffn_down,
+                l.ffn_down_rb,
+                FFN,
+                D,
+                pf.ffn_h.addr,
+                pf.ffn_out.addr,
+                FFN,
+                D,
+                n,
+            );
+            self.norm_cols(
+                r,
+                pf.ffn_out.addr,
+                l.post_ffw_norm,
+                pf.xn.addr,
+                D,
+                D,
+                cfg.post_norm_eps,
+                n,
+            );
+            self.add_cols(r, pf.res.addr, pf.xn.addr, pf.res.addr, D, D, D, n);
+        }
+        if stop != 0 {
+            return Ok(0);
+        }
+        // the head only matters for the last column: that is the one whose next token we sample
+        let last = pf.res.addr + u64::from(n - 1) * u64::from(D) * 4;
+        self.norm_cols(r, last, self.output_norm, self.fin.addr, D, D, cfg.rms_eps, 1);
+        self.mat(
+            r,
+            self.output,
+            self.output_rb,
+            D,
+            cfg.vocab as u32,
+            self.fin.addr,
+            self.logits.addr,
+        );
+        self.dispatch_b(
+            r,
+            &self.head,
+            [(cfg.vocab as u32).div_ceil(256), 1, 1],
+            &HeadArgs {
+                x: self.logits.addr,
+                y: self.logits.addr,
+                scale: cfg.logit_scale as f32,
+                softcap: cfg.logit_softcap as f32,
+                n: cfg.vocab as u32,
+                pad: 0,
+            },
+        );
+        Ok(self.logits.addr)
+    }
+
     pub fn destroy(self, gpu: &Gpu) {
-        for k in [self.embed, self.qk, self.vcache, self.attn, self.head, self.swiglu] {
+        for k in [
+            self.embed,
+            self.qk,
+            self.vcache,
+            self.attn,
+            self.head,
+            self.swiglu,
+            self.embed_chunk,
+            self.qk_cols,
+            self.vcache_cols,
+            self.attn_chunk,
+        ] {
             gpu.destroy_kernel(k);
         }
         let free = |b: gpu::Buffer| gpu.free(b);
@@ -698,3 +1059,139 @@ struct SwigluArgs {
     pad: u32,
 }
 unsafe impl Args for SwigluArgs {}
+
+// --- MG5: chunked prefill -------------------------------------------------------------
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct EmbedChunkArgs {
+    emb: u64,
+    toks: u64,
+    res: u64,
+    res_stride: u32,
+    pad: u32,
+}
+unsafe impl Args for EmbedChunkArgs {}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct QkColsArgs {
+    x: u64,
+    gamma: u64,
+    y: u64,
+    x_stride: u32,
+    y_stride: u32,
+    pos0: u32,
+    base: f32,
+    do_rope: u32,
+    eps: f32,
+    pad: u32,
+}
+unsafe impl Args for QkColsArgs {}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct VcacheColsArgs {
+    src: u64,
+    dst: u64,
+    src_stride: u32,
+    pos0: u32,
+    pad: u32,
+}
+unsafe impl Args for VcacheColsArgs {}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct AttnChunkArgs {
+    q: u64,
+    gate: u64,
+    kc: u64,
+    vc: u64,
+    o: u64,
+    q_stride: u32,
+    gate_stride: u32,
+    o_stride: u32,
+    pos0: u32,
+    window: u32,
+    scale: f32,
+    pad: u32,
+}
+unsafe impl Args for AttnChunkArgs {}
+
+/// Tokens per prefill chunk. The mat-vec path takes at most four columns per dispatch (the
+/// window's `MAX_COLS`), so a chunk is walked in sub-batches of four; the chunk size only sets
+/// how many columns the norms, the attention and the cache writes cover at once.
+pub const PF_CHUNK: u32 = 64;
+/// Columns per mat-vec dispatch.
+const PF_COLS: u32 = 4;
+
+/// Chunk buffers of [`GlimmerStep::record_prefill`]. Everything is `[cols][stride]` f32 except
+/// `toks` (a mapped u32 buffer the caller fills while the card is idle).
+pub struct PfBufs {
+    toks: gpu::Buffer,
+    res: gpu::Buffer,
+    xn: gpu::Buffer,
+    q: gpu::Buffer,
+    k: gpu::Buffer,
+    v: gpu::Buffer,
+    gate: gpu::Buffer,
+    o: gpu::Buffer,
+    ffn_g: gpu::Buffer,
+    ffn_u: gpu::Buffer,
+    ffn_h: gpu::Buffer,
+    ffn_out: gpu::Buffer,
+    chunk: u32,
+}
+
+impl PfBufs {
+    pub fn chunk(&self) -> u32 {
+        self.chunk
+    }
+    pub fn res_buffer(&self) -> &gpu::Buffer {
+        &self.res
+    }
+    pub fn toks_debug(&self) -> &gpu::Buffer {
+        &self.toks
+    }
+    /// Debug getters (MG5 bisection): every buffer is `[chunk][stride]` f32.
+    pub fn xn_buffer(&self) -> &gpu::Buffer {
+        &self.xn
+    }
+    pub fn q_buffer(&self) -> &gpu::Buffer {
+        &self.q
+    }
+    pub fn k_buffer(&self) -> &gpu::Buffer {
+        &self.k
+    }
+    pub fn v_buffer(&self) -> &gpu::Buffer {
+        &self.v
+    }
+    pub fn gate_buffer(&self) -> &gpu::Buffer {
+        &self.gate
+    }
+    pub fn o_buffer(&self) -> &gpu::Buffer {
+        &self.o
+    }
+    pub fn ffn_out_buffer(&self) -> &gpu::Buffer {
+        &self.ffn_out
+    }
+    pub fn destroy(self, gpu: &Gpu) {
+        let free = |b: gpu::Buffer| gpu.free(b);
+        for b in [
+            self.toks,
+            self.res,
+            self.xn,
+            self.q,
+            self.k,
+            self.v,
+            self.gate,
+            self.o,
+            self.ffn_g,
+            self.ffn_u,
+            self.ffn_h,
+            self.ffn_out,
+        ] {
+            free(b);
+        }
+    }
+}

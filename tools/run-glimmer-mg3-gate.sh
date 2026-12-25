@@ -80,7 +80,7 @@ else
 fi
 
 # 2. Run the gate. --no-restore: a test, not a serving route; leave the card free after.
-TEST=${MG3_TEST:-glimmer_plain_step_matches_reference}
+TEST=${MG3_TEST:-glimmer_prefill_matches_step}
 log "launching card-cycle: MAD_ENGINE_GLIMMER=$GLIMMER cargo test --locked -p engine --release --test glimmer_step -- --ignored --nocapture $TEST"
 tools/card-cycle.sh --timeout 1700 --no-restore -- env MAD_ENGINE_GLIMMER="$GLIMMER" \
     cargo test --locked -p engine --release --test glimmer_step -- --ignored --nocapture "$TEST" >>"$LOG" 2>&1

@@ -524,7 +524,7 @@ fn glimmer_step_positions() {
         step.record_step(&mut rec, tok, pos);
         let cmds = rec.finish().unwrap();
         g.run(&cmds).unwrap();
-        dl(&step.logits_buffer(), w.cfg.vocab)
+        dl(step.logits_buffer(), w.cfg.vocab)
     };
     for (name, ids) in PROMPTS {
         let mut st = GlimmerState::new(&w);
@@ -593,6 +593,231 @@ fn glimmer_step_positions() {
             }
         }
     }
+    step.destroy(&g);
+    dw.free(&g);
+}
+
+/// MG5 gate: the chunked prefill against the plain step and the MG2 reference.
+///
+/// For every prompt: the plain step token by token, the prefill in one chunk, the prefill in
+/// chunks of two (chunk boundaries), and the reference. The prefill's last-column logits must
+/// match the plain step's (same f32 pipeline, four columns per dispatch) and the reference's
+/// within the KL gate; then one plain step on top of the prefill's caches must match the
+/// reference fed the same tokens — that is what proves the K/V cells the prefill wrote.
+/// Finally a synthetic 512-token prompt is timed for prefill tok/s.
+#[test]
+#[ignore = "needs the GPU and MAD_ENGINE_GLIMMER"]
+fn glimmer_prefill_matches_step() {
+    let Ok(mp) = std::env::var("MAD_ENGINE_GLIMMER") else {
+        return eprintln!("MAD_ENGINE_GLIMMER absent, skipped");
+    };
+    let w = model::glimmer::open(&mp).unwrap();
+    let g = Gpu::new().unwrap();
+    let (dw, _) = load(&g, &w.model, 1 << 30).unwrap();
+    let step = GlimmerStep::new(&g, &dw, &w.cfg, CAP).unwrap();
+    let mut pf = step.prefill_bufs(&g, 64).unwrap();
+    let r = GlimmerReference::new(&w, GlimmerOpts { act: Act::F32 });
+    let dl = |buf: &gpu::Buffer, n: usize| -> Vec<f32> {
+        let mut bytes = vec![0u8; n * 4];
+        g.download(buf, 0, &mut bytes).unwrap();
+        bytes
+            .chunks_exact(4)
+            .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+            .collect()
+    };
+    let run = |f: &mut dyn FnMut(&mut gpu::Recorder)| -> Vec<f32> {
+        let mut rec = g.record_span().unwrap();
+        f(&mut rec);
+        let cmds = rec.finish().unwrap();
+        g.run(&cmds).unwrap();
+        dl(step.logits_buffer(), w.cfg.vocab)
+    };
+    let mut worst_ref = 0f64;
+    let mut worst_step = 0f64;
+    for (name, ids) in PROMPTS {
+        // (a) the plain step, one token at a time
+        let mut plain: Vec<f32> = Vec::new();
+        for pos in 0..ids.len() {
+            let p = pos as u32;
+            let t = ids[pos];
+            plain = run(&mut |r| {
+                step.record_step(r, t, p);
+            });
+        }
+        // (b) the prefill, once in a single chunk and once in chunks of two
+        for (tag, chunk) in [("one chunk", ids.len()), ("chunks of 2", 2)] {
+            let t0 = Instant::now();
+            let mut pos = 0usize;
+            let mut lg: Vec<f32> = Vec::new();
+            while pos < ids.len() {
+                let n = chunk.min(ids.len() - pos);
+                let slice = &ids[pos..pos + n];
+                let p = pos as u32;
+                lg = run(&mut |r| {
+                    step.record_prefill(r, &mut pf, slice, p).unwrap();
+                });
+                pos += n;
+            }
+            let dt = t0.elapsed().as_secs_f64();
+            // (c) the reference
+            let mut st = GlimmerState::new(&w);
+            let rf = r.logits(&mut st, ids);
+            let (k_step, l2_step) = (kl(&softmax(&plain), &softmax(&lg)), rel_l2(&lg, &plain));
+            let (k_ref, l2_ref) = (kl(&softmax(&rf), &softmax(&lg)), rel_l2(&lg, &rf));
+            worst_ref = worst_ref.max(k_ref);
+            worst_step = worst_step.max(k_step);
+            println!(
+                "  {name} prefill {tag}: vs step kl {k_step:.3e} rel-L2 {l2_step:.3e} (argmax {} / {}), \
+                 vs ref kl {k_ref:.3e} rel-L2 {l2_ref:.3e} (argmax {} / {}), {} tok in {:.3} s",
+                argmax(&lg),
+                argmax(&plain),
+                argmax(&rf),
+                argmax(&plain),
+                ids.len(),
+                dt
+            );
+            assert_eq!(
+                argmax(&lg),
+                argmax(&plain),
+                "{name} {tag}: prefill and plain step disagree on the greedy pick"
+            );
+            assert!(
+                l2_step < 1e-3,
+                "{name} {tag}: prefill vs plain step rel-L2 {l2_step:.3e}"
+            );
+            // (d) one plain step on top of the prefill's caches vs the reference's next token
+            let next = argmax(&lg) as u32;
+            let cont = run(&mut |r| {
+                step.record_step(r, next, ids.len() as u32);
+            });
+            let rf_next = r.logits(&mut st, &[next]);
+            let (k_c, l2_c) = (kl(&softmax(&rf_next), &softmax(&cont)), rel_l2(&cont, &rf_next));
+            println!(
+                "  {name} {tag} + 1 step: vs ref kl {k_c:.3e} rel-L2 {l2_c:.3e} (argmax {} / {})",
+                argmax(&cont),
+                argmax(&rf_next)
+            );
+            assert!(
+                k_c < 2.5e-2,
+                "{name} {tag}: the cache the prefill wrote does not continue (KL {k_c:.3e})"
+            );
+        }
+    }
+    // throughput on a synthetic prompt (correctness is not the point here)
+    let n = 512usize;
+    let toks: Vec<u32> = (0..n).map(|i| (1000 + (i * 37) % 199_000) as u32).collect();
+    let t0 = Instant::now();
+    let mut pos = 0usize;
+    while pos < n {
+        let m = 64.min(n - pos);
+        let slice = &toks[pos..pos + m];
+        let p = pos as u32;
+        run(&mut |r| {
+            step.record_prefill(r, &mut pf, slice, p).unwrap();
+        });
+        pos += m;
+    }
+    let dt = t0.elapsed().as_secs_f64();
+    println!("prefill throughput: {n} tok in {dt:.3} s = {:.1} tok/s", n as f64 / dt);
+    println!("worst KL vs ref {worst_ref:.3e}, vs step {worst_step:.3e}");
+    assert!(worst_ref < 2.5e-2, "worst prefill KL {worst_ref:.3e}");
+    pf.destroy(&g);
+    step.destroy(&g);
+    dw.free(&g);
+}
+
+/// MG5 bisection: run the plain step and the prefill over the same tokens and compare the
+/// prefill's last column against the step's buffers, stage by stage. The first buffer that
+/// differs is where the prefill goes wrong.
+/// MG5 bisection: cut the prefill at the embedding, at layer 0's attention output and at
+/// layer 0's end, and compare every buffer of the last column against the plain step's
+/// (`record_step_n(1)` leaves layer 0's q / o / k_raw / v_raw / res / xn in place).
+#[test]
+#[ignore = "needs the GPU and MAD_ENGINE_GLIMMER"]
+fn glimmer_prefill_debug() {
+    let Ok(mp) = std::env::var("MAD_ENGINE_GLIMMER") else {
+        return eprintln!("MAD_ENGINE_GLIMMER absent, skipped");
+    };
+    let w = model::glimmer::open(&mp).unwrap();
+    let g = Gpu::new().unwrap();
+    let (dw, _) = load(&g, &w.model, 1 << 30).unwrap();
+    let step = GlimmerStep::new(&g, &dw, &w.cfg, CAP).unwrap();
+    let mut pf = step.prefill_bufs(&g, 64).unwrap();
+    let ids = PROMPTS[0].1; // hello, 3 tokens
+    let d = (w.cfg.n_embd) as u64;
+    let qd = (w.cfg.n_head * w.cfg.head_dim) as u64;
+    let kd = (w.cfg.n_head_kv * w.cfg.head_dim) as u64;
+    let col = |buf: &gpu::Buffer, c: u64, stride: u64, n: usize| -> Vec<f32> {
+        let mut bytes = vec![0u8; n * 4];
+        g.download(buf, c * stride * 4, &mut bytes).unwrap();
+        bytes
+            .chunks_exact(4)
+            .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+            .collect()
+    };
+    let whole = |buf: &gpu::Buffer, n: usize| -> Vec<f32> { col(buf, 0, 0, n) };
+    let show = |name: &str, a: &[f32], b: &[f32]| {
+        let mut m = 0f32;
+        for (x, y) in a.iter().zip(b) {
+            m = m.max((x - y).abs());
+        }
+        let finite = a.iter().chain(b).all(|x| x.is_finite());
+        println!(
+            "  {name}: max_abs_diff {m:.3e} finite {finite} step[:4] {sa:?} prefill[:4] {sb:?}",
+            sa = &a[..4.min(a.len())],
+            sb = &b[..4.min(b.len())]
+        );
+        m
+    };
+    macro_rules! prefill {
+        ($stop:expr, $n:expr) => {{
+            let mut rec = g.record_span().unwrap();
+            step.record_prefill_stop(&mut rec, &mut pf, &ids[..$n], 0, $stop)
+                .unwrap();
+            let cmds = rec.finish().unwrap();
+            g.run(&cmds).unwrap();
+        }};
+    }
+    for n in 1..=ids.len() {
+        println!("== {n} token(s) ==");
+        let c = (n - 1) as u64; // the prefill column of the last token
+        // the reference embedding: the plain step's own embed + unit norm, last token alone
+        {
+            let mut rec = g.record_span().unwrap();
+            step.record_embed_only(&mut rec, ids[n - 1]);
+            let cmds = rec.finish().unwrap();
+            g.run(&cmds).unwrap();
+        }
+        let s_emb = whole(step.res_buffer(), 16);
+        // 1. embedding only
+        prefill!(1u32, n);
+        show("embed+norm", &s_emb, &col(pf.res_buffer(), c, d, 16));
+        // 2. layer 0 of the plain step over all tokens (its buffers stay at layer 0)
+        for pos in 0..n {
+            let mut rec = g.record_span().unwrap();
+            step.record_step_n(&mut rec, ids[pos], pos as u32, 1);
+            let cmds = rec.finish().unwrap();
+            g.run(&cmds).unwrap();
+        }
+        let (s_q, s_o) = (whole(step.q_buffer(), 16), whole(step.o_buffer(), 16));
+        let (s_k, s_v) = (whole(step.k_raw_buffer(), 16), whole(step.v_raw_buffer(), 16));
+        let (s_res, s_xn, s_ffn) = (
+            whole(step.res_buffer(), 16),
+            whole(step.xn_buffer(), 16),
+            whole(step.ffn_out_buffer(), 16),
+        );
+        prefill!(2u32, n);
+        show("embed again (stop 2)", &s_emb, &col(pf.res_buffer(), c, d, 16));
+        show("layer0 q", &s_q, &col(pf.q_buffer(), c, qd, 16));
+        show("layer0 k row", &s_k, &col(pf.k_buffer(), c, kd, 16));
+        show("layer0 v row", &s_v, &col(pf.v_buffer(), c, kd, 16));
+        show("layer0 o", &s_o, &col(pf.o_buffer(), c, qd, 16));
+        prefill!(3u32, n);
+        show("layer0 res", &s_res, &col(pf.res_buffer(), c, d, 16));
+        show("layer0 xn", &s_xn, &col(pf.xn_buffer(), c, d, 16));
+        show("layer0 ffn_out", &s_ffn, &col(pf.ffn_out_buffer(), c, d, 16));
+    }
+    pf.destroy(&g);
     step.destroy(&g);
     dw.free(&g);
 }

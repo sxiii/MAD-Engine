@@ -1,0 +1,57 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// QK-norm + optional NORM RoPE for a prefill chunk (Muse Glimmer): one 128-thread workgroup per
+// (head, token column). Column `c` of the query sits at absolute position `pos0 + c`, which is
+// the angle the RoPE ladder starts from — the LLAMA_ROPE_TYPE_NORM ladder of `glim_qk`, local
+// (SWA) layers only. `x` is f32[cols][x_stride], `y` f32[cols][y_stride]; for Q, `y == x` (the
+// kernel reads the whole head into shared memory before writing, so in place is safe), for K, `y`
+// is the K cache at cell `pos0`.
+#include "common.glsl"
+layout(local_size_x = 128) in;
+layout(push_constant, scalar) uniform P {
+    F32Buf x;       // raw q or k, f32[cols][x_stride]
+    F32Buf gamma;   // f32[128], shared by all heads
+    F32Buf y;       // out f32[cols][y_stride]
+    uint x_stride;  // floats per column of x
+    uint y_stride;  // floats per column of y
+    uint pos0;      // absolute position of column 0
+    float base;     // RoPE frequency base (500000)
+    uint do_rope;   // 1 on local (SWA) layers, 0 on global (NoPE) layers
+    float eps;      // rms_eps (1e-5)
+    uint pad;
+} p;
+shared float sh[128];
+shared float red[4];
+shared float sscale; // own slot: `sh[0]` would be clobbered by the `sh[tid] = nv` store below
+void main() {
+    uint head = gl_WorkGroupID.x;
+    uint col = gl_WorkGroupID.y;
+    uint tid = gl_LocalInvocationID.x;
+    uint64_t xb = uint64_t(p.x) + uint64_t(col) * uint64_t(p.x_stride) * 4ul;
+    uint64_t yb = uint64_t(p.y) + uint64_t(col) * uint64_t(p.y_stride) * 4ul;
+    float v = F32Buf(xb).v[head * 128u + tid];
+    float s = subgroupAdd(v * v);
+    if (gl_SubgroupInvocationID == 0u) red[gl_SubgroupID] = s;
+    barrier();
+    if (tid == 0u) {
+        float tot = 0.0;
+        for (uint w = 0u; w < 4u; w++) tot += red[w];
+        sscale = 1.0 / sqrt(tot / 128.0 + p.eps);
+    }
+    barrier();
+    float nv = v * sscale * p.gamma.v[tid];
+    if (p.do_rope == 0u) {
+        F32Buf(yb).v[head * 128u + tid] = nv;
+        return;
+    }
+    sh[tid] = nv;
+    barrier();
+    uint m = tid >> 1u;
+    float ang = float(p.pos0 + col);
+    float ratio = pow(p.base, -2.0 / 128.0);
+    for (uint i = 0u; i < m; i++) ang *= ratio;
+    float c = cos(ang), sn = sin(ang);
+    float x0 = sh[2u * m], x1 = sh[2u * m + 1u];
+    F32Buf(yb).v[head * 128u + 2u * m] = x0 * c - x1 * sn;
+    F32Buf(yb).v[head * 128u + 2u * m + 1u] = x0 * sn + x1 * c;
+}
