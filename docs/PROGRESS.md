@@ -3210,3 +3210,24 @@ reasons that are not this session's — the dirty `crates/engine/src/glimmer.rs`
 the 400-line rule, unformatted) and `crates/model/src/config.rs` (560 lines, committed, and absent
 from `tools/lint-lines.baseline`, so `tools/lint-lines.sh` fails at HEAD on it as well). Both want
 their own session: a split, or a baseline entry.
+
+## Forty-seventh web pass, 2026-12-25 (window ≈08:00→08:30 UTC 12-25)
+
+Survey against the 600 tok/s goal; findings at `docs/IDEAS.md` items 267–272. No engine code
+changed; no new patch note. The window's headline is the **MTP hnorm near-miss**: the
+luochenyi2025/AMD-Engine-7900XTX mirror (Crimson lineage, same card/model/quant as MAD) ships a
+`mtp_in.comp` "full-width RMS" fix whose primary-spec citation says per-stream — MAD already matches
+the spec on both kernel and reference (`research/01:508` ← `qwen4exp.cpp:642`;
+`crates/reference/src/mtp.rs:47–58`), validated end-to-end; declined, recorded as a guard. The
+mirror's Mesa 26.3.2 A/B (+5.3–8.1 % decode) is moot here (this machine: RADV Mesa 27.0.0-devel);
+its `PF_GEMM_AHEAD=4` occupancy loss corroborates item 262. StateTier (tessera #2812,
+arXiv:2612.07603) prices checkpoint compression against MAD's own 66 MB-a-checkpoint arithmetic and
+corroborates the existing decline (TODO.md "not pursued; reopen with T5"). coutinhomarco/
+llama.cpp-rdna3 (273–305 t/s, 11.6–12.9 ms steps on a 7900 XT) lands below MAD's band on the same
+card class; NInferno #1638/#1637/#1640 are multi-stream or NVIDIA-board pricing of families MAD's
+batch-1 small-window decode does not sit on. Nulls: r630 still newest, DSpine2 still GGUF-less
+(7,457), arXiv empty twice more, no lever in 50 HF papers. One observation recorded for the next
+pass: RADV's on-disk shader cache is disabled on this machine ("filesystem timestamp for the cache
+is bogus") — beside item 262's missing pipeline-cache surface, nothing warms here; system state,
+not acted on. Serving route stayed up; card untouched; `cargo check --workspace` green; the
+pre-existing dirty worktree (Glimmer MG4) untouched; only this session's files committed.

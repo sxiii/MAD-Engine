@@ -499,3 +499,56 @@ method rule, or a null. The serving route stayed up, the card was not touched, a
 work in the tree is untouched by this pass. The only command run was `tools/shaderstats.sh` with
 `SHADERSTATS_ASM` (cardless by construction). Docs-only change; the engine build was checked before
 commit (`cargo check --workspace`).
+
+## 2026-12-25 09:00 — forty-seventh web pass (window ≈08:00→08:30 UTC 12-25): a Crimson-lineage mirror on exactly MAD's card ships an MTP hnorm "full-width fix" — checked against the primary spec (`qwen4exp.cpp:642` per-stream, as `research/01:508` cites) and declined, MAD's kernel and reference already match it; StateTier prices checkpoint compression against MAD's own 66 MB arithmetic (the declined family, corroborated); the Mesa delta is moot on this 27.0.0-devel stack — no engine code changed
+
+The user asked for a fresh survey against the 600 tok/s goal. The window is the half-hour after the
+forty-sixth pass: the two card-class repos the DDG band surfaced (luochenyi2025/AMD-Engine-7900XTX —
+README and the full v2 hnorm patch diff read; coutinhomarco/llama.cpp-rdna3 — Waves 1–26 README),
+the NInferno issue list (#1638/#1637/#1640/#1633/#1626 bodies read full), Avalon (#192/#150/#148
+bodies read full), tessera #2812 (full), the llama.cpp issue/PR lists in-window, the stew675
+release+issue pages (r630 still newest), the HF daily-papers and model APIs, the arXiv RSS/API (both
+empty — twenty-first and twenty-second flakes), three DDG queries, and two local reads: `vulkaninfo`
+(RADV **Mesa 27.0.0-devel** git-874418e5f7) and the spec lines the hnorm question turns on. Findings
+are in `docs/IDEAS.md` as the forty-seventh pass (items 267–272); the full report is appended to
+`docs/PROGRESS.md`.
+
+## Result: no engine code changed; one near-miss guard recorded, one observation for the next pass
+
+- **The MTP hnorm near-miss (item 267)** — the mirror's `kernels/mtp_in.comp` "fix" rewrites the h
+  RMS from per-stream (2048) to full-width (8192) and replaces its reference with a full-width
+  version, claiming prefill +16.5 % (with its earlier −23 % claim retracted in its own docs). The
+  primary spec says per-stream: `research/01-model-spec.md:508` cites `qwen4exp.cpp:642` —
+  `hn[:, s] = rms(h[:, s]) * hnorm[:, s]`, h viewed as `[D, HC]` — and `research/04:267` agrees.
+  MAD's `mtp_in.comp` / `pf_mtp_in.comp` and `crates/reference/src/mtp.rs:47–58` already implement
+  per-stream and are validated end-to-end. The patch would change draft arithmetic against the spec
+  and break reference parity by construction; declined and recorded so it is not mistaken for an
+  upstream fix to merge. Its Mesa 26.2.4→26.3.2 A/B (+5.3–8.1 % decode) is moot here — this machine
+  runs Mesa 27.0.0-devel — and its `PF_GEMM_AHEAD=4` occupancy regression corroborates item 262 from
+  the other direction.
+- **StateTier (item 271)** — tessera #2812 (arXiv:2612.07603) prices value-axis INT8 resting
+  checkpoints (60 → 15.47 MiB, active slots FP32, error contraction under `0 ≤ gamma < 1`, admission
+  floor) against the same 60–66 MiB-a-landmark figure MAD measures (A1). MAD already declined this
+  family (TODO.md: "checkpoints are 1.6 GB of 62 GiB — not pursued; reopen with T5 if restore time
+  asks"); the outside pricing corroborates the decline, and the two design requirements join the T5
+  reopen line. No code, no patch note.
+- **The two bespoke forks (items 268–270)** — coutinhomarco's gfx1100 fork lands at 273–305 t/s /
+  11.6–12.9 ms steps, below MAD's 310–340 / 7.8 ms on the same card class; its dispatch-reduction
+  win is the graph-replay mechanism MAD does not have, its atomic-last-block pattern is not the
+  forbidden spin barrier, and its Adaptive-K is the depth family closed a third time. NInferno
+  #1638 (GDN fold-across-rounds) is gated "on from 4 streams" and its own 1-stream column is noise —
+  MAD is batch-1; #1637/#1640 are NVIDIA-board, multi-stream pricing of families MAD's small-window
+  per-row decode does not sit on. All recorded; nothing transfers.
+- **Observation for the next pass** — `vulkaninfo` on this machine also shows the driver printing
+  "The provided filesystem timestamp for the cache is bogus! Disabling On-disk cache." — RADV's
+  on-disk shader cache is disabled here today. Beside item 262 (MAD's pipeline path passes no
+  pipeline cache), nothing warms on this machine; steady-state decode is untouched, first-round-
+  after-start is where it would show. Recorded, not acted on — it is system state and wants a
+  session of its own.
+
+**Why no code shipped**: the window's one headline is a near-miss against the primary spec, the
+rest is corroboration of declined or closed families, and the two observations (Mesa moot, disk
+cache off) are system state outside the repo's scope. The plan stands unchanged (**R3 tree →
+S5(c)**). The serving route stayed up and the card was not touched; the only build command run was
+`cargo check --workspace` (green). The pre-existing dirty worktree (the Glimmer MG4 session's) is
+untouched, and only this session's files were committed.
