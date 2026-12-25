@@ -552,3 +552,92 @@ cache off) are system state outside the repo's scope. The plan stands unchanged 
 S5(c)**). The serving route stayed up and the card was not touched; the only build command run was
 `cargo check --workspace` (green). The pre-existing dirty worktree (the Glimmer MG4 session's) is
 untouched, and only this session's files were committed.
+
+# PROGRESS — 2026-12-25 session: forty-eighth web pass — NInferno #1752 prices the cooperative-launch stall class against MAD's graphless Vulkan path (no counterpart; the no-second-workload rule is the same lesson held as policy); the forty-seventh pass's RADV cache observation resolves the other way — the on-disk shader cache is enabled and actively written here, leaving only the engine-side pipeline-cache gap (item 262); upstream Crimson moves three commits (#25–#29), priced for a merge session of its own with the `wide.rs` wide-solo-verification change first — no engine code changed
+
+The user asked for a fresh survey against the 600 tok/s goal. The forty-eighth pass ran on the
+window ≈08:00→08:30 UTC 12-25: the Brontir/NInferno issue list (#1752 and #1750 read full), the
+kindlingai/tessera list (#4456 and #4461 read, #4463/#4462/#4460 titles), the llama.cpp
+issue/PR list updated in-window (seven items — all tallied at prior passes or off-arch), stew675
+(release API now reads empty; tags `b10612`/`b10650`/`b10673` — a delta for the next pass),
+freriadoc/Avalon (nothing new in-window), the HF daily-papers API (50) and model APIs (DSpine2,
+the `qwen4exp` search), the arXiv RSS and API (both empty — twenty-third and twenty-fourth
+flakes), DDG (unblocked after two blocked windows — three queries), and local reads: the running
+route's `/proc/<pid>/environ`, the Mesa cache-dir write history, `strings` on the installed RADV
+library, Mesa main's cache sources at the installed build's commit, flatpak #6309, `git fetch
+crimson`, and `cargo check --workspace`. Findings are in `docs/IDEAS.md` as the forty-eighth pass
+(items 273–278); the full report is appended to `docs/PROGRESS.md`.
+
+## Result: no engine code changed; one standing observation resolved; one pending merge item recorded
+
+- **NInferno #1752, the cooperative-launch stall class — priced, no counterpart** (item 273) — a
+  Qwen4 decode graph stood still for 70 ms because `qwen4_ple_post` launched cooperatively (32
+  blocks a token, up to every board place) while the `--weight-walk` companion held 9/16 of the
+  SMs until the graph ended: the graph waited for the companion, the companion for the graph's end,
+  and after the companion gave up at 70 ms the stall returned every other round (the 17th, 51st
+  …). The fix refuses any cooperative grid wider than the places the companion leaves and adds a
+  host test that forbids other cooperative launches. Every moving part is absent from MAD — no
+  decode graph (no replay), no weight-walk companion (VRAM-resident model, per-row decode reads),
+  no cooperative *launches* (MAD's "coopmat" kernels use cooperative *matrix* operations, and the
+  kernel path has no grid-wide sync — item 13's spin-barrier constraint stands). Two things
+  transfer and are recorded: the stall shape is why the no-second-workload rule is a hard rule and
+  not a preference, and the test shape — "the tests hold no clock", structural grid assertions
+  instead of timed ones — is the third standing test rule from outside, beside item 258's
+  single-request rule and item 263's compared-rows rule.
+- **NInferno #1750, the prefill wide-tile zero-fill class — ecosystem pricing** (item 274) — the
+  wide tile asked for the last unit's whole activation while only the call's own tokens were
+  written, so the unwritten columns came from DRAM instead of the just-written bytes' L2; zero-
+  filling the unit whole costs ≤48 small CTAs and buys 4–13 % on 40–80-token calls and 2–8 % on
+  100–600 across six RTX boards, byte-identical. MAD's prefill is chunked at exactly 2,048 tokens
+  and the 600 goal is the decode round (item 162), so there is no lever here; the
+  zero-fill-vs-L2-resident detail is one more price on the warm-data-locality family item 262's
+  pipeline-cache question belongs to.
+- **tessera #4456/#4461/#4463–#4460 — engine plumbing MAD does not carry** (item 275) — the
+  work-lane/overlap-lane fence split (CUDA/ROCm; MAD is single-stream, one worker, one queue), the
+  TP MoE-router replication (MAD is single-rank; the family closed at item 141's #35158) and the
+  CUDA NVFP4/MXFP8/TMA batch. #4461's "replicate the small collective's source instead of
+  synchronizing on it" shape is recorded against any future multi-seat idea, and there are none.
+- **The RADV cache observation resolves the other way** (item 276) — the forty-seventh pass recorded
+  "RADV's on-disk shader cache is disabled here ('bogus filesystem timestamp') … nothing warms on
+  this machine". The message does exist in the installed library, but the cache is **enabled and
+  actively written**: 530 files since local midnight, 15 since 08:00 local, the newest 09:01 local;
+  the running route shares `XDG_CACHE_HOME=/home/sn/.cache` with no disable flag in its environ;
+  Mesa's cache sources at the installed build's commit do not carry the string, and the one outside
+  hit (flatpak #6309) shows the trigger is a cache dir whose timestamp reads as *future* inside the
+  sandbox — a clock-skew shape, not this host's (the top cache dir's mtime is 2025-09-10, past).
+  So the driver-side cache works, and the only warming gap left is the engine-side one item 262
+  already named — `crates/gpu/src/exec.rs:54` passes no pipeline cache and no flags — which stays a
+  card-session candidate under `patches/rdna3-few-waves-occupancy.md`. No system-state change was
+  made or is wanted.
+- **Upstream Crimson moves, priced for a merge session** (item 277) — `git fetch crimson` brings
+  three commits (`ff54b5d..26954af`, all 12-22): the README harness-section removal (README stays
+  ours — rule 5, nothing to take); #25's conversation persistence across unloads/restarts (opt-in,
+  checkpoints bound to model/device/decoder — non-performance, but it touches **verify-window
+  restore semantics**, the class `patches/mtp-draft-kv-window.md` and item 264's spec-replay fix
+  own, so its "preserve the accepted verify window on restore" claim needs a read against MAD's
+  checkpoint-cache rollback before a merge); and #27–29's Q8_0 host embeddings (the residency
+  family MAD declines — VRAM-resident whole), **wide solo verification** on eligible text requests
+  with two slots or a loaded projector (`decode/wide.rs` +158 lines — performance-affecting, rule
+  2, and its gate includes MAD's running route: `--mmproj` is on the cmdline), and the zero-budget
+  prompt finalization (server admission). The merge is its own gated session per CLAUDE.md's
+  mechanics (scratch worktree, `cargo check --workspace` + `./check.sh` green before commit) — not
+  this docs pass; `wide.rs` is recorded as the first piece a merge session reads.
+- **The batch and the nulls** (item 278) — llama.cpp in-window: #35770/#35860/#33869/#32194/#35219/
+  #33248 all tallied or off-arch, #35857 already priced; Avalon quiet in-window; stew675's release
+  API now reads empty where r630 was newest (tags `b10612`/`b10650`/`b10673` — a delta for the next
+  pass to verify); DSpine2 still GGUF-less at 7,457 downloads (item 158's blocker stands, fifth
+  pass); `qwen4exp` search unchanged; 50 HF daily papers with no MoE/spec/GDN/KV lever (ReSink and
+  Polyphase re-appear — items 242/272 stand); arXiv empty twice more; DDG unblocked — DrBoria's
+  gist (recorded), llamaperf's XTX vanilla lines (214.8/112.6 — item 195's family),
+  `phoenixhaxor/exllamav3-rocm` (EXL3 ROCm port, different quant family), Strata #5134 (MTP prefill
+  aborts at 50–72k on RDNA3 with a restart loop — the wrapper-crash family whose MAD-side surfaces
+  are the tiered K/V cache and the `mtp-draft-kv-window` patch), Strata #8136 (already item 62).
+
+**Why no code shipped**: the window's one headline (#1752) is a stall class MAD's architecture
+cannot carry, #1750 and the tessera batch are prefill/plumbing/TP families off the decode lever,
+the cache observation closes as a clarification with no system change wanted, and the upstream move
+is a merge-session item under the repo's own gated-merge mechanics. The plan stands unchanged
+(**R3 tree → S5(c)**, with the item-18 occupancy knob and the I2 step-3 A/B on the card list behind
+them). The serving route stayed up and the card was not touched; the only build command run was
+`cargo check --workspace` (green). The pre-existing dirty worktree (the Glimmer MG4 session's) is
+untouched, and only this session's files were committed.

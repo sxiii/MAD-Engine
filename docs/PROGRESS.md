@@ -3231,3 +3231,24 @@ pass: RADV's on-disk shader cache is disabled on this machine ("filesystem times
 is bogus") — beside item 262's missing pipeline-cache surface, nothing warms here; system state,
 not acted on. Serving route stayed up; card untouched; `cargo check --workspace` green; the
 pre-existing dirty worktree (Glimmer MG4) untouched; only this session's files committed.
+
+## Forty-eighth web pass, 2026-12-25 (window ≈08:00→08:30 UTC 12-25)
+
+Survey against the 600 tok/s goal; findings at `docs/IDEAS.md` items 273–278. No engine code
+changed; no new patch note. NInferno #1752 prices the cooperative-launch stall class (a 70 ms round
+stall from a co-resident weight-walk companion + a cooperative grid too wide for the SMs it leaves)
+— every moving part absent from MAD's graphless Vulkan path, recorded with the no-second-workload
+rule and the "tests hold no clock" method rule; #1750 prices the prefill wide-tile zero-fill class
+(NVIDIA, 2–8 % on 100–600-token calls — not the decode lever); tessera #4456/#4461/#4463–#4460 are
+work-lane/TP/CUDA plumbing MAD does not carry. The forty-seventh pass's RADV cache observation
+closes the other way: the on-disk cache is enabled and actively written on this machine (530 files
+since midnight, the route shares the cache dir, no disable flag), so only the engine-side
+pipeline-cache gap (item 262, `exec.rs:54`) remains — still a card-session candidate under
+`patches/rdna3-few-waves-occupancy.md`. Upstream Crimson moves three commits (`ff54b5d..26954af`,
+#25–#29): recorded as a pending merge session, with #27–29's `wide.rs` wide-solo-verification
+change the performance-affecting piece whose gate ("two slots or a loaded projector") includes
+MAD's `--mmproj` route. Nulls: DSpine2 still GGUF-less (7,457), arXiv empty twice more, no lever
+in 50 HF papers, stew675's release API reads empty (tags `b10612`/`b10650`/`b10673` — delta for
+next pass); DDG unblocked after two blocked windows. Serving route stayed up; card untouched;
+`cargo check --workspace` green; the pre-existing dirty worktree (Glimmer MG4) untouched; only
+this session's files committed.
