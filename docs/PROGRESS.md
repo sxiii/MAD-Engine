@@ -3553,3 +3553,72 @@ item-18 occupancy knob and the I2 step-3 A/B on the card list behind them). The 
 stayed up and the card was not touched; the only build command run was `cargo check
 --workspace` (green). The pre-existing dirty worktree (the Glimmer MG4 session's) is untouched,
 and only this session's files were committed.
+
+# PROGRESS — 2026-12-25 session: fifty-sixth web pass — llama.cpp #35873 (a taken-over slot freed before a prompt-restore retry) is the eighth sighting of the boundary-sensitive cached-state class and lands as a status line on patches/mtp-draft-kv-window.md; NInferno #1781 prices the plan-estimator family from outside (visits-priced decode estimate, planned-over-measured 1.01–1.13) with no MAD counterpart; #1782's self-calling-template crash class has no MAD counterpart — verified locally, minijinja refuses deep recursion with an error and MAD's Effort contract already matches llama-server's; Trees from Marginals (arXiv:2607.06763v4) enters the R3 reading list; DSpine2's lastModified moves in-window but the file list is still safetensors-only (thirteenth GGUF-less pass); arXiv RSS returns (393 items) with PSA/Godwit/NumericBridge/2DSD all in declined or absent families; Crimson unmoved (26954af), stew675/rdna-boosts still 404s (sixth pass), b-tag line unmoved (b10673) — no engine code changed, one patch status line
+
+The user asked for a fresh survey against the 600 tok/s goal. The fifty-sixth pass ran on the
+window ≈12:00→12:30 UTC 12-25, the half-hour after the fifty-fifth pass. Sources: the
+Brontir/NInferno issue list (#1781–#1785 updated in-window; #1781 and #1782 read in full), the
+llama.cpp issue/PR list updated in-window (#35873 read in full), the stew675 release API (nothing
+newer than r632 — the fifty-fifth pass's read stands) and the rdna-boosts API (still 404s), the
+HF daily-papers API (50 entries) and the DSpine2 model API, the arXiv RSS (393 items — returned;
+the fifty-fifth pass's zero-byte read was the thirty-first flake), DDG (two queries, one
+returned, one empty), plus local reads: `git fetch crimson` (head unmoved at `26954af`), the
+llama.cpp b-tag line (unmoved at b10673), MAD's own template crate (`crates/template/src/lib.rs`)
+for the #1782/#1784 questions, and `cargo check --workspace` (green).
+
+## What shipped
+
+Nothing in the tree. The window's one artifact is a status line:
+
+- **patches/mtp-draft-kv-window.md** — "Status delta, fifty-sixth pass": the eighth sighting of
+  the boundary-sensitive cached-state class (llama.cpp #35873). Under `--kv-unified`, a restore
+  meets the previous slot occupant's cells, #30997's retry clears only idle slots, and the fix
+  clears a taken-over waiting slot before the retry (41K-token chat: 26.9 s → 1.4 s). The rule
+  now has eight outside prices: any path that writes or restores into a windowed/cached state
+  must define its own boundary arithmetic — slide, fence, reserve, or invalidate. MAD's multi-slot
+  axis is absent by construction (one engine worker, one queue, one stream), so there is no
+  counterpart to fix; the sighting stands as a design requirement beside the seventh.
+
+## Findings (docs/IDEAS.md, items 314–319)
+
+- **Item 314** — #35873 and the eighth sighting (above).
+- **Item 315** — NInferno #1781: the plan's speed estimate counts layer visits (Inkling 2: 48
+  visits over 24 layers, 1947 kernels a step) and prices bytes/kernels/arithmetic by
+  `1 + revisit_share` — planned 320.7 → 116.8 against a measured 115.1 on an RTX 4090, ratios
+  1.01–1.13 on eight of ten boards with the thermal counters unmoved. The route-selecting-plan
+  family MAD does not carry; the transfer is the method (an estimate must count what the machine
+  does; the round-referee discipline), and their unfound 2.9 prefill factor is the parity rule
+  restated from the estimator side.
+- **Item 316** — NInferno #1782: a self-calling chat-template macro crashes their C++ server
+  (stack overflow, exit 139; parser and interpreter recursion unbounded to 5,000–50,000 levels;
+  the fix is depth caps that refuse). MAD checked locally: `crates/template` runs GGUF templates
+  through minijinja 2, which enforces its own recursion and nesting limits and answers with a
+  `Result::Err` — a hostile template is refused, not fatal; the native renderer has no
+  template-driven recursion. #1784's `reasoning_effort` contract is already MAD's (`Effort::parse`
+  matches llama-server's off/none/low/high/xhigh and rejects the rest). No counterpart, no code.
+- **Item 317** — Trees from Marginals (arXiv:2607.06763v4): factorized drafters' independence
+  assumption degrades acceptance at later draft positions; v4 drafts from factorized priors. The
+  drafter-architecture line R3 and the PlateauTree record occupy; recorded on the R3 re-cut
+  reading list (acceptance at deep draft positions), no patch change.
+- **Item 318** — DSpine2's `lastModified` moves in-window (12-22 → 12-25 12:24 UTC) for the first
+  time since the record began, but downloads are unmoved at 7,457 and the file list is unchanged
+  (safetensors only) — a metadata-only move, the thirteenth GGUF-less pass, item 158's blocker
+  stands. The returned arXiv RSS (393 items) carries: PSA/Keys Before Queries (host-memory key
+  prefetch — offload family, declined), Godwit (burns weights for KV — model change, declined),
+  NumericBridge (GPU/NPU numerical-discrepancy diagnostics — corroborates the parity/invariance
+  class from the tooling side, NPU stack, no lever), 2DSD and Good Readers (looped-LM families),
+  MacroFit and GLUQuant (quant family, KL gate), SherryOmni (spoken-dialogue adaptation); the
+  re-surfacing ReSink/Rivus/PlateauTree/2KB Token/DESA/LigerMoE/SAGER keep their tallied items.
+- **Item 319** — the batch and the nulls: #1783 (registry/format family), #1785 (vision family);
+  stew675 has no release newer than r632, rdna-boosts still 404s (sixth pass), b-tag line unmoved
+  at b10673, Crimson unmoved at `26954af` (item 277's merge queue stands); DDG's band-pricing
+  batch is all offload-family or below-band.
+
+**Why no code shipped**: the window's headline is an eighth pricing of a class MAD gates from
+inside, the transfers land as a patch status line and a reading-list entry, and the rest is
+no-counterpart batch or nulls. The plan stands unchanged (**R3 tree → S5(c)**, with the item-18
+occupancy knob and the I2 step-3 A/B on the card list behind them). The serving route stayed up
+and the card was not touched; the only build command run was `cargo check --workspace` (green).
+The pre-existing dirty worktree (the Glimmer MG4 session's) is untouched, and only this session's
+files were committed.

@@ -115,3 +115,18 @@ the window kernels' scratch (point 3); the engine's session-persistence surfaces
 ahead, seat fork) have no slot save/restore over a windowed KV view today, so there is no
 counterpart to fix — the sighting stands as a design requirement for this patch's restore path
 if it is ever built, beside the pending Crimson #25 restore read (item 277). No gate added.
+
+## Status delta, fifty-sixth pass (2026-12-25)
+
+The eighth sighting of the boundary-sensitive cached-state class (IDEAS item 314): llama.cpp
+#35873 — under `--kv-unified` with several slots, a short request takes a long chat's slot, the
+chat's next turn arrives before the short request starts, and the slot still holds the old cells,
+so the prompt-cache restore finds no room (`state_read_meta: failed to find 40828 available
+cells`); #30997's retry clears only *idle* slots, which the taken-over slot no longer is. The fix
+clears a waiting slot before the restore retry when the new task shares under half its old prompt
+(41K-token chat: 26.9 s → 1.4 s). The shape is the rule's eighth price: **the restore path meets
+cached state its own accounting does not know about, and must define how to clear, slide or
+reserve around it — or the restore fails on cells the boundary does not know about.** MAD's
+multi-slot axis is absent by construction (one engine worker, one queue, one stream — no slot
+takeover to fence), and the exposed copies remain the checkpoint cache and the window kernels'
+scratch (point 3); the sighting stands as a design requirement beside the seventh, no gate added.
