@@ -641,3 +641,77 @@ is a merge-session item under the repo's own gated-merge mechanics. The plan sta
 them). The serving route stayed up and the card was not touched; the only build command run was
 `cargo check --workspace` (green). The pre-existing dirty worktree (the Glimmer MG4 session's) is
 untouched, and only this session's files were committed.
+
+# PROGRESS — 2026-12-25 session: forty-ninth web pass — SelfRef/llama.cpp-rdna, a same-card-family Vulkan fork new to the records, prices two families MAD touches from outside: KV row padding against power-of-2 channel aliasing is null on gfx1100, and full-checkpoint MTP rollback is rejected at −23 % with a greedy-output change (acceptance up, round loses) — one `patches/` note; NInferno's step-price/drafter-selection law is auto-routing MAD does not carry; the stew675 release-API delta resolves as a wrong-repo reading; Crimson unmoved — no engine code changed
+
+The user asked for a fresh survey against the 600 tok/s goal. The forty-ninth pass ran on the
+window ≈08:30→09:00 UTC 12-25: the Brontir/NInferno issue list (#1753 and #1744 read full, the
+rest re-read as updated), kindlingai/tessera (#4464 read full), the llama.cpp issue/PR list
+updated in-window (#35861, #35059, #35863, #35862), **stew675** (both repos — releases and tags
+read on each), freriadoc/Avalon (#34 read full), the HF daily-papers API (50) and model APIs
+(DSpine2, the `qwen4exp` search), the arXiv RSS and API (both empty — twenty-fifth and
+twenty-sixth flakes), DDG (two queries returned, one timed out — the SelfRef find arrived through
+them), plus local reads: `git fetch crimson` (head unmoved at `26954af`) and `cargo check
+--workspace` (green). Findings are in `docs/IDEAS.md` as the forty-ninth pass (items 279–283);
+the full report is appended to `docs/PROGRESS.md`.
+
+## Result: no engine code changed; one patch design note, two family closures priced from outside
+
+- **SelfRef/llama.cpp-rdna — two closure prices** (item 279) — an RDNA3-only Vulkan fork (7900
+  XTX / 7800 XT / Strix Halo, last push 12-06) that no prior pass had tallied. (a) Its opt-in KV
+  cache row padding against power-of-2 channel aliasing (`LLAMA_KV_ROW_PAD`) is **measured null on
+  gfx1100** and kept as a gfx1151 knob only — the first outside measurement of that family on
+  exactly MAD's card generation, and it says there is nothing to win here; the question closes.
+  (b) Its "Tried and parked" rejection of "full checkpoints for MTP rollback" is the **first
+  outside pricing of the rollback-granularity family**: −23 % prose / −24 % json, the greedy
+  output changes on a path supposed to be lossless, and draft acceptance *rises* (53 % vs 44 %)
+  while throughput falls — the rollback pays on every accepted token. Beside Crimson #25's
+  pending restore-semantics read (item 277), it becomes a design-requirement note on
+  `patches/mtp-draft-kv-window.md`: a rollback-path change is a distribution change gated by
+  output identity, not by acceptance. (c) The fork's measure-first lesson and its
+  silent-CPU-fallback guards (a cut fence definition → `dlopen` failure → 2.7 t/s on CPU with
+  correct output) corroborate rules MAD's bench protocol already holds (`--list-devices` before
+  results count); MAD is one Rust binary with hard device acquisition, so the undefined-symbol
+  half has no counterpart. The ROCmFPx quant family (+33–38 % decode at −4.3 % perplexity on
+  Qwen3.8-27B) is the quant-change family MAD declines — a model change the KL gate owns.
+- **NInferno #1744 + #1753 — the step-price law family, no counterpart** (item 280) — one
+  four-constant law pricing a decode step (matrix + expert prices + launch and state terms over
+  SMs × clock) replaces ~140 timing records and picks drafter and depth per request (Qwen3.8-27B
+  on an RTX 3090 +18 % at one request; 846 plans reprice, 50 flip MTP→DFlash); #1753 corrects the
+  DRAM row-open term (an RTX 4090 gives 144-byte runs 790 GB/s, 288 bytes 932) and the SM clock
+  term. MAD is one model, one stream, one fixed depth-2 config hand-tuned on the round — no route
+  analyzer, no per-request drafter choice; the family closes as absent. What transfers: their own
+  loss row — "the registry promised 4.3 tokens a round … these requests yield 3.6. It had been
+  tuned on textbook functions" — is the acceptance-registry caveat MAD's I2/S3 closures already
+  hold, and R3's gate keeps counting tokens a round on real workloads; the row-open burst pricing
+  joins the read-burst locality family.
+- **tessera #4464 — Metal GDN fusion, off-arch** (item 281) — WY-scan parallelisation, fused
+  transfer-matrix prep (one dense matmul per chunk in `rec` instead of four) and 4-simdgroup rec
+  for Qwen4-35B-A3B + DFlash2 on an M5 Ultra, with MAD's own gate shape (KL vs sequential, greedy
+  first-token match counts, zero spills). Metal-only; the GDN-fusion family stays open with
+  Strata's recipe (`patches/gdn-fusion-strata-0007.md`) as MAD's one candidate, referee unchanged.
+- **The stew675 delta resolves, Crimson unmoved** (item 282) — the b-tags (`b10612`/`b10650`/
+  `b10673`) live on **stew675/llama.cpp** (zero releases); the rdna-boosts fork's release API is
+  healthy and reads **r630 (12-25 06:17 UTC) as newest** — the same reading the forty-seventh
+  pass had; nothing moved, and the forty-eighth pass was reading the wrong repo's tag list.
+  `git fetch crimson` reads the same head (`26954af`); the pending merge items (item 277,
+  `wide.rs` first) stand unchanged.
+- **The batch and the nulls** (item 283) — llama.cpp in-window: #35861 (ggml 2D batch-copy
+  overlap-row correctness fix — host-side copy path MAD does not carry), #35059 (Hy4-flash's
+  f8_e4m3 PLE tensor fails to load without a scale — the PLE table is a converter-side load
+  contract; MAD ships a fixed IQ4_NL PLE shard), #35863/#35862 (host-side/Intel). Avalon #34
+  (Windows, 48 GB RAM, model larger than RAM — the declined offload family, Windows-specific);
+  salvatoretrimarchi/llama.cpp_build_7900XTX (Qwen3.6-27B at 41.7 t/s on an XTX — below MAD's
+  band, different model); IdioticRemi and Theblackcat98 re-surfaced through DDG, both already
+  tallied. DSpine2 still GGUF-less (7,457 — sixth pass); arXiv empty twice more; 50 HF papers with
+  only The 2KB Token re-appearing (item 249 stands); DDG one timeout.
+
+**Why no code shipped**: the window's two genuinely new facts are closure prices, not levers —
+the KV row-padding question closes as null on MAD's card generation, and the rollback-granularity
+rejection is a design requirement for the patch notes and the pending Crimson merge read, not a
+change to the tree. The step-price law and the Metal fusion are families MAD does not carry or
+cannot reach from its single-stream Vulkan path. The plan stands unchanged (**R3 tree → S5(c)**,
+with the item-18 occupancy knob and the I2 step-3 A/B on the card list behind them). The serving
+route stayed up and the card was not touched; the only build command run was `cargo check
+--workspace` (green). The pre-existing dirty worktree (the Glimmer MG4 session's) is untouched,
+and only this session's files were committed.

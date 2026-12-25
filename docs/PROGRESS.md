@@ -3252,3 +3252,30 @@ in 50 HF papers, stew675's release API reads empty (tags `b10612`/`b10650`/`b106
 next pass); DDG unblocked after two blocked windows. Serving route stayed up; card untouched;
 `cargo check --workspace` green; the pre-existing dirty worktree (Glimmer MG4) untouched; only
 this session's files committed.
+
+## Forty-ninth web pass, 2026-12-25 (window ≈08:30→09:00 UTC 12-25)
+
+Survey against the 600 tok/s goal; findings at `docs/IDEAS.md` items 279–283. No engine code
+changed; one `patches/` note. The headline is **SelfRef/llama.cpp-rdna** — an RDNA3-only Vulkan
+fork on exactly MAD's card class (7900 XTX / 7800 XT / Strix Halo) that had never been tallied,
+surfaced through DDG, with two closure prices: **KV row padding against power-of-2 channel
+aliasing measures null on gfx1100** (kept as a gfx1151 knob only — the family closes from outside
+on MAD's card generation), and **"full checkpoints for MTP rollback" is rejected at −23 % prose /
+−24 % json with a greedy-output change while draft acceptance rises (53 % vs 44 %)** — the first
+outside pricing of the rollback-granularity family against MAD's checkpoint-cache rollback; it
+lands as a design-requirement note on `patches/mtp-draft-kv-window.md` (output identity gates a
+rollback-path change, not acceptance) beside the pending Crimson #25 restore read. The fork's
+measure-first lesson ("a patch gets carried when a benchmark says so") and its silent-CPU-fallback
+guards corroborate rules MAD's `bench/PROTOCOL.md` already holds (`--list-devices` before results
+count). NInferno #1744/#1753 price the step-price/drafter-selection law family — auto-routing MAD
+does not carry — with the "tuned on textbook functions" registry caveat and the DRAM row-open
+burst pricing (144 B → 790, 288 B → 932 GB/s) as transfers; tessera #4464's Metal GDN WY/rec
+fusion keeps the GDN-fusion family open without moving MAD's gated recipe. The forty-eighth
+pass's stew675 release-API delta **resolves as a wrong-repo reading** (the b-tags live on
+stew675/llama.cpp, which has zero releases; rdna-boosts reads r630, 12-25 06:17 UTC, as newest —
+unchanged); `git fetch crimson` reads the same head (`26954af`), so the pending merge items stand.
+Nulls: DSpine2 still GGUF-less (7,457 — sixth pass), arXiv empty twice more (twenty-fifth and
+twenty-sixth flakes), 50 HF papers with only The 2KB Token re-appearing (item 249 stands), Avalon
+#34 and the salvatoretrimarchi build are offload-family / below-band ecosystem pricing. Serving
+route stayed up; card untouched; `cargo check --workspace` green; the pre-existing dirty worktree
+(Glimmer MG4) untouched; only this session's files committed.

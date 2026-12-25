@@ -15,6 +15,18 @@ this note: the design below gains a named invalidation requirement (point 4), an
 the **fifth independent sighting** of the submission-boundary-sensitive cached-state class (after
 AR4's radv wedge, #33871's CUDA race, r626's graph-capture bug, #35848's Gen9.5 watchdog).
 
+**Status delta, 2026-12-25 (forty-ninth pass, IDEAS item 279):** SelfRef/llama.cpp-rdna (an
+RDNA3-only Vulkan fork on exactly MAD's card class) carries a measured rejection of
+"Reapply `common: use full checkpoints for MTP rollback`": on their 7900 XTX the full-checkpoint
+rollback path costs **−23 % prose / −24 % json and changes the greedy output** on a path supposed
+to be lossless, while draft acceptance *rises* (53 % vs 44 %) — the rollback pays on every accepted
+token. This is the first outside pricing of the rollback-granularity family against MAD's
+checkpoint-cache rollback, and it sits beside the Crimson #25 restore-semantics read (IDEAS item
+277). One design requirement joins the list below: **a rollback-path change is a distribution
+change gated by output identity (greedy match against the plain path), not by acceptance —
+acceptance can rise while the round loses.** The gate order below stands; output identity is read
+first of all of them for anything that touches the rollback path.
+
 ## The class
 
 stew675/llama-cpp-rdna-boosts r626 (2026-12-24, PR #632, block 0014) bounds the **drafter's KV by
