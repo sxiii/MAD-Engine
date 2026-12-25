@@ -4,6 +4,10 @@ Status: **design, not built, not gated.** Nothing here is tree code. It becomes 
 through the normal route: its own box in `TODO.md`, a switch beside the plain path, the parity
 gates below, and a measured number.
 
+Update 2026-12-25 (IDEAS item 241): #32771 **merged upstream in-window** — the class is no longer
+an upstream PR in flight, and MAD's side of it is unchanged and still open. The merge changes
+nothing about the gates below.
+
 ## The class
 
 llama.cpp PR #32771 (server: "fix stale tokens in slot cache when generation stops inside an

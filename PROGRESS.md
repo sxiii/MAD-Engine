@@ -196,3 +196,47 @@ second). Diagnostics kept as ignored tests, incl. `glimmer_step_positions`
 `tools/run-glimmer-mg3-gate.sh` (`MG3_TEST` selects the test). Open:
 the 2048-cell SWA boundary needs a ctx > 2048 run (MG4/MG5). Qwen4 and
 AREX2 paths untouched.
+
+## 2026-12-25 06:00 — forty-second web pass (wide window 12-22→12-25): stew675 r618–r628 priced block by block, one new drafter-side lead into `patches/`, #32771 merged upstream, ReSink recorded against the eviction family — no engine code changed, no GPU touched
+
+The user asked for a fresh survey against the 600 tok/s goal for Qwen4-35B-A3B. The pass ran on
+the wide window ≈03:25 UTC 12-22 → 06:00 UTC 12-25 (the Glimmer MG3–MG4 sessions occupied most of
+it): the stew675/llama-cpp-rdna-boosts commit API (r618–r628, eleven releases on 12-24 alone, every
+release message read), the llama.cpp issue/PR lists updated in-window (#32771's merge, plus the
+#35848/#35845/#35844/#35846/#34851/#35794/#35800/#35847 batch), the HF daily papers (ReSink), the
+arXiv API (0 bytes twice — thirteenth/fourteenth flakes; the direct id_list fetch of 2612.32186
+worked, abstract read), and three DDG sweeps (the Qwen4-35B-A3B speed band, RDNA3+MTP, standing
+repos). Findings are in `docs/IDEAS.md` as the forty-second pass (items 240–243).
+
+## Result: no engine code changed; one design note, one status update, one recorded constraint
+
+- **stew675 r618–r628** (item 240) — the 12-24 burst on exactly MAD's card class. The one lead MAD
+  does not already ship or decline is **r626/PR #632, the qwen4exp sparse-MTP draft KV window**:
+  bounding the drafter's KV view by a window. It changes what the drafter sees, so it is
+  engine-core by MAD's own rules and lands as **`patches/mtp-draft-kv-window.md`** — design only,
+  with a premise check first (`round_profile` drafter share at 80K/128K/240K; if the drafter's
+  share is inside noise the box closes there), then the draft-distribution KL/top-1 report,
+  `spec_equals_plain`, endpoint A/B, default off. The rest of the burst is closed families:
+  r624's ngram rollback-window share (mixed-draft semantics, engine-core, same patch family),
+  r625's gfx1100 Q8_0 verify-width rows (MAD's own `attn_topk_wide1/2`/`pf_attn_q8` family,
+  card-gated kernel work under the standing open lever), r628's non-identity gate+up+GLU fusion
+  with independent gate_ids (MAD ships fused gate+up; Qwen4-35B-A3B has no independent gate_ids),
+  r627's arena/fit/offload balance (the under-VRAM trade MAD declines), r621's RDNA3.5 MXFP4
+  (n/a on gfx1100), r623's MTP-vocab subset (a drafter-vocab decision, not a round-time lever),
+  r622's graph-cache retention (no graph replay on MAD's path).
+- **#32771 merged upstream** (item 241) — the stop-boundary class of item 223 is no longer an
+  upstream PR in flight; MAD's `patches/mid-draft-stop-trim.md` design and gates are unchanged
+  and still open. Its status line records the merge.
+- **ReSink** (arXiv:2612.32186, item 242) — hybrid LLMs that evict KV under retained recurrent
+  state fall into repetition loops; training-free boundary re-evaluation as the fix. Speed-side
+  n/a (MAD does not evict); recorded as the **referee any future eviction/compaction idea must
+  pass**, against the LW depth boxes, so eviction never re-appears as a "speed" lever.
+- **The ecosystem band** (item 243) — n1n 114,662 t/s (batched aggregate, different metric),
+  RTX 5090 710 t/s (hardware band, corroborates item 162's arithmetic), RTX 3060 expert-cache and
+  Strata-laptop posts (closed families). The 600 goal's arithmetic and the plan (R3 tree → S5(c))
+  stand unchanged.
+
+**Why no code shipped**: the window's only new lead changes drafter semantics (patch note), the
+merge changes nothing on MAD's side, and ReSink is a constraint, not a lever. The serving route
+stayed up, the card was not touched, and the Glimmer MG4 work in the tree is untouched by this
+pass. The engine build was checked before commit (docs-only change; `cargo check --workspace`).
