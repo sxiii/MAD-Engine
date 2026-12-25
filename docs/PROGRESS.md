@@ -3130,3 +3130,67 @@ sweep came back empty. Findings are in `docs/IDEAS.md` as the forty-fourth pass 
 round) and the plan stands unchanged (**R3 tree → S5(c)**, with `patches/draft-tree-plateau.md`
 the external referee). No GPU touched, the serving route stayed up, the engine never ran with a
 model; the pre-existing dirty worktree (the Glimmer MG4 session's) is untouched.
+
+## Forty-fifth web pass, 2026-12-25 (window ≈07:30→08:00 UTC 12-25)
+
+The user asked for a fresh survey against the 600 tok/s goal, safe ideas into code and risky ones
+into `patches/`. The pass ran on the half-hour after the forty-fourth pass: the llama.cpp issue/PR
+list in-window (bodies read full: #35715 with its bisect table and all 11 comments, #35719, #34718,
+#33248, #33869/#33843), the stew675 release API (r630 still newest — no release this window), the
+Brontir/NInferno issues (#1557 with all four comments, #1561) and kindlingai/tessera (#2020, #2005),
+the freriadoc/Avalon issues (#203, #200), the HF daily papers (50) and the HF model APIs (DSpine2,
+`qwen4exp`), the arXiv RSS and API (both empty — seventeenth and eighteenth flakes), the re-surfaced
+card-class repos (Theblackcat98/rdna3-qwen4-opt and its fork, nerdrx/rdna3-fusions, ROCm/hrx-system,
+DrBoria's XTX gist) and three DDG sweeps. Findings are in `docs/IDEAS.md` as the forty-fifth pass
+(items 257–261).
+
+### Result: no engine code changed; one measurement requirement recorded beside `patches/`
+
+- **#35715 / the fused-MoE spill class** (item 257) — the window's one new fact, and it runs the
+  other way from the usual survey: a fused `MOE_GATE_UP` for Qwen4-35B-A3B UD-IQ4_XS measured
+  **40 × ≈6,500 µs against 80 × ≈226 µs** for the two separate `MUL_MAT_ID_VEC iq4_xs` — decode
+  2.5× slower, restored by `GGML_VK_DISABLE_FUSION=1`; the mechanism is register spilling in the
+  pipeline stats (445 spills / 936 fills, 718 live regs, 10,669 instructions), not subgroup geometry
+  (slow at SG=32/16/8), and a split-K patch that removes the spills recovers only 1.8×, still short
+  of unfused. The device is an iGPU (INTEL_XE1/UMA/SG32), so nothing transfers as a claim against
+  gfx1100 — but the class is new to the records, and MAD's own fused decode family
+  (`gemm_expgu_iq4_xs`, `gemm_exps`, `swiglu_pack`) has never had its spill counts read. Recorded as
+  a requirement **inside S5(c)'s existing profile run** (spill counts beside the per-kernel
+  `trunk_wait` split): no new box, no code. A section to that effect is appended to
+  `patches/README.md`.
+- **NInferno #1557 retracted, #1561 priced** (item 258) — the "+15 % at depth 4 on long text" claim
+  is the reporter's own retraction: the long cell was one 21K request whose output text moves with
+  the width, so it was the text, not the depth. The real adaptive-depth A/B is −4.1 % on both cards
+  against a mis-priced cost model (`kMoeRoutedShare` 0.30 vs a measured ≈0.5), and the served
+  oracle's best depth *falls* with concurrency. Third independent closure of the per-request depth
+  family (after S3's replay and S5's causal sweep) plus I1's card run; the transferable part is a
+  **method rule for I2's `--depth-long` bar**: a single long request is no evidence for a depth —
+  many requests per class, or text pinned across arms. No code.
+- **Avalon #203 / #200** (item 259) — a per-draft-token recurrent-state copy costs up to 17 % of
+  decode on a mixed-draft round (163 → 136 code, 180 → 153 maths before the `n + 1` states fix).
+  MAD's ngram is a selection beside MTP, not a per-step state copy, so the bug has no counterpart —
+  but the price is recorded against any future "share the rollback window across draft sources"
+  idea (stew675 r624, item 240) and against `patches/mtp-draft-kv-window.md`'s drafter arithmetic.
+  #200's host-commit growth is the buffer-sizing class; MAD's host side is sized per seat from
+  `budget.rs`, no counterpart. Recorded; no code.
+- **The bespoke-engines band and the batch** (items 260–261) — Theblackcat98/rdna3-qwen4-opt's
+  Wave-2 engine (191.75 / 177.95 t/s at 64K, a 11.2–11.5 ms T=3 trunk — a *longer* round than
+  MAD's 7.8 ms, so its win is drafter-side, the same reading item 162 gives DSpine2), nerdrx/
+  rdna3-fusions' kernel-library-depth thesis (the RDNA4-fusion family, ideas only), HRX now carrying
+  gfx1100 device tests (a status delta on the runtime, not a kernel lever) and DrBoria's independent
+  376.7 t/s XTX peak on this engine (a third machine in MAD's band, same acceptance spread). In the
+  batch: #35719 (the RDNA3 coopmat1 masked-`V` 1-ulp flip and its scalar fallback — a parity
+  question MAD's window-vs-steps referee already owns), #34718 (the GEMV family closed twice, with
+  the useful detail that a few-row budget must count experts-used), #33248 (the offload family,
+  declined), #33869/#33843 (the LoRA-half merge: MAD's `lora::TARGETS` has no `in_proj_qkv` /
+  `in_proj_z` name and refuses the adapter loudly — upstream's failure mode, honestly reproduced).
+  Nulls: no MoE/spec/GDN/KV lever in 50 HF papers; **DSpine2 still GGUF-less** (7,457 downloads —
+  item 158's blocker unchanged); the `qwen4exp` search identical to item 251's baseline; arXiv
+  empty twice more; no stew675 release in-window; tessera #2020's own verdict ("a per-stream depth
+  choice is not worth it at 2+ streams") matches S3/I1 at batch 1.
+
+**The 600 goal's arithmetic stands as item 162 priced it** (≈4.7 committed tokens in the 7.8 ms
+round) and the plan stands unchanged (**R3 tree → S5(c)**, with `patches/draft-tree-plateau.md` the
+external referee and #35715's spill reading now a premise inside S5(c)). No GPU touched, the serving
+route stayed up, the engine never ran with a model; the pre-existing dirty worktree (the Glimmer
+MG4 session's) is untouched, and only this session's files were committed.
