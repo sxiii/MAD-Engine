@@ -3,8 +3,10 @@
 //! move with the usage text's contract — every entry must appear in `args::USAGE` and vice versa.
 
 /// Options that take a value.
-pub(crate) const VALUES: [&str; 48] = [
+pub(crate) const VALUES: [&str; 50] = [
     "--confirm-context",
+    "--disk-cache",
+    "--disk-cache-gib",
     "--web-port",
     "--fwsp",
     "--fwsp-journal",

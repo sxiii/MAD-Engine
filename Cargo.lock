@@ -1323,6 +1323,8 @@ version = "0.6.0"
 dependencies = [
  "gguf",
  "quant",
+ "serde_json",
+ "sha2",
  "tokenizer",
 ]
 
@@ -1956,6 +1958,7 @@ dependencies = [
  "image",
  "libc",
  "model",
+ "rustix",
  "serde_json",
  "sha2",
  "stdio",

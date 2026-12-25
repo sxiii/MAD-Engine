@@ -310,7 +310,6 @@ The server and CLI use the first matching **Part 1** file in this order and look
 
 For any other folder, or to choose between multiple copies, set `MAD_ENGINE_MODEL` to the **Part 1 file**
 before running the quick start. Replace `/path/to` with your directory.
-
 ```sh
 git clone https://github.com/sxiii/MAD-Engine.git
 cd MAD-Engine

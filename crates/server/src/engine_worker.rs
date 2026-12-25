@@ -18,6 +18,11 @@ mod marks;
 mod options;
 pub mod placement;
 pub use options::Options;
+#[cfg(target_os = "linux")]
+pub(crate) mod disk;
+#[cfg(not(target_os = "linux"))]
+#[path = "engine_worker/disk/disabled.rs"]
+pub(crate) mod disk;
 mod held;
 mod jobs;
 mod request;
@@ -65,7 +70,10 @@ pub fn run(
     loaded: Arc<AtomicBool>,
     stopped: Arc<AtomicBool>,
 ) {
+    #[cfg(target_os = "linux")]
     let mut weights = w;
+    #[cfg(not(target_os = "linux"))]
+    let weights = w;
     run_loop(&rx, opt.preload, stopped, opt.hud.clone(), |next| {
         let _unload = Unload(&loaded);
         let result = serve(&rx, next, &weights, &eog, &special, &opt, &loaded);
@@ -322,7 +330,7 @@ fn session(
     // the tower's scratch is the prefill scratch: after it exists
     let mut tower: Option<Tower> = None;
     if let (Ok(()), Some(v)) = (&result, &opt.vision) {
-        match Tower::load(g, &dec, v) {
+        match Tower::load(g, &dec, v, opt.disk.is_some()) {
             Ok(t) => tower = Some(t),
             Err(e) => result = Err(e),
         }
@@ -348,13 +356,13 @@ fn session(
         setup.commit(&opt.placement);
         opt.load_refused.store(false, Ordering::Release);
         let memory = dec.memory_report(&dw);
-        *opt.resources.lock().unwrap() = Some(resources::Resources::from_load(
-            g,
-            &memory,
-            private,
-            dec.verify_cols(),
-            opt.auto_solo,
-        ));
+        let mut resources =
+            resources::Resources::from_load(g, &memory, private, dec.verify_cols(), opt.auto_solo);
+        if let Some(disk) = &opt.disk {
+            resources.plan["disk_cache"] = disk.bind(opt, g, &dw, &dec, tower.as_ref());
+            load_s = t_load.elapsed().as_secs_f64();
+        }
+        *opt.resources.lock().unwrap() = Some(resources);
         loaded.store(true, Ordering::Release);
         eprintln!("engine: model loaded in {load_s:.2} s");
         if !waited {
@@ -381,6 +389,9 @@ fn session(
                 // MAD-FWSP: plegg table is already resident heap memory.
                 eprintln!("engine: n-gram table is an owned plegg mirror, no mlock needed");
                 return true;
+            }
+            if gpu::paged_ple() {
+                return false;
             }
             let bytes = w.model.files[w.ple_table.t.shard].mmap.len() as u64;
             if gpu::available_ram().is_some_and(|free| free < bytes.saturating_add(1 << 30)) {
@@ -428,6 +439,9 @@ fn session(
             promoted_last: [0; 2],
         };
         result = jobs::serve_jobs(&mut shop, rx, next, opt.idle);
+        if let (Ok(()), Some(d)) = (&result, &opt.disk) {
+            result = disk::save(d, &mut dec, &mut sess);
+        }
     }
     if let Some(p) = opt.expert_heat.as_deref()
         && let Some(h) = dec.expert_heat()

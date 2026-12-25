@@ -219,6 +219,12 @@ fn start_app(
     let special = app.tok.special_ids();
     let mut config_w = None;
     if let Some(w) = &w {
+        if flag("--disk-cache") {
+            match engine_worker::disk::unsupported(&opt, checkpoint.is_some()) {
+                Some(reason) => eprintln!("engine: disk cache: off, {reason}"),
+                None => opt.disk_requested = true,
+            }
+        }
         if flag("--print-plan") {
             engine_worker::placement::print(w, &opt, &special, arg("--heap-snapshot"))
                 .unwrap_or_else(|e| die(e));
@@ -302,6 +308,11 @@ fn start_app(
             return None;
         }
     }
+    opt.disk = w.as_ref().and_then(|w| flags.disk(&opt, w, &app.config));
+    opt.disk_requested = opt.disk.is_some();
+    if flag("--disk-cache") {
+        app.config["disk_cache_enabled"] = serde_json::json!(opt.disk_requested);
+    }
     if shutdown.load(Ordering::Acquire) {
         return None;
     }
@@ -334,3 +345,8 @@ fn cancelled_before_model_lookup() {
         .is_none()
     );
 }
+
+#[cfg(feature = "disk-validation")]
+mod replay;
+#[cfg(feature = "disk-validation")]
+pub use replay::replay_plans;

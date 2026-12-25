@@ -14,6 +14,7 @@ use gguf::{GgmlType, Model, TensorInfo};
 
 pub use gguf;
 
+pub mod hash;
 pub mod ngram;
 pub mod ple;
 
