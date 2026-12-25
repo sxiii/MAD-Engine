@@ -1,4 +1,61 @@
-# PROGRESS — 2026-12-25 session: sixty-third web pass — DDG surfaces two un-tallied items, both landing on families the records already closed or declined: Orthrus-Qwen3's trainable diffusion module with an "identical output distribution" claim (the model-change family, declined on the guide p.1 fixed-model rule — a trainable module on frozen weights is a different model, and MAD's drafter is the in-file MTP block by construction) and Speculative Verification (arXiv:2509.24328 — a companion model adapting verification length on information gain; the adaptive-depth family I1/S3 closed by measurement, priced from outside a third time, at batch sizes 4–80 the single-stream goal does not count); the llama.cpp in-window batch (#35894/#35414 K-multiple rejection, #35890 AVX2 repack, #33715 FreeTPU, #31802 CUDA fused KV dequant, #33639 on-demand shaderc, #35893/#35891/#35892 server n_predict=0) is families MAD does not carry; #24055 updated (ctx-checkpoints invalidated on hybrid/recurrent models) is the server-side cached-state family with no MAD counterpart; every standing source unmoved (stew675 r637, NInferno 12:41, DSpine2 16:24 — twentieth GGUF-less pass, Crimson 26954af); arXiv RSS flaked; HF papers with no MoE/spec/GDN/KV lever — docs only, no code
+# PROGRESS — 2026-12-25 session: sixty-fourth web pass — the DDG band around MAD's own engine lineage surfaces SelfRef/exllamav3-rdna, a ROCm EXL3 fork with measured gfx1100 tunings (projection bundles −3.7 %, act/gnorm folded into the input transform, the GDN b/a projection's weight re-read fixed ~34 → ~5 µs per call) — the GDN-fusion family's next outside price, landing as one status line on patches/gdn-fusion-strata-0007.md (the family stays open on Strata's recipe, referee unchanged; MAD's own `ba` mass is 11.5 µs per round, where the fork's fix would land); routhjim/llama.cpp-lab prices the ragged-verify/adaptive-gate family from the gfx1151 side ("a per-token p_min gate lost every test" on ubatch splits — the I1/S3 closure line); the llama.cpp in-window batch (#35872 the #35860 Vulkan backward fix, #35896/#35886 json-schema-to-grammar pattern classes, #35895 CUDA IQ4_NL get_rows naming qwen4exp's per-layer n-gram table, #31156 graph arenas per topology, #29738 re-updated) is families MAD does not carry or lines already standing; the zubenelakrab/victoralcazardev/jarojarojaro fork band is MAD's own lineage below MAD's band or on the SC117 quant family the KL gate owns (the 7900 XT fork's native Vulkan DFlash2 drafter is an external drafter — the model-change family declined on the guide p.1 fixed-model rule); every standing source unmoved (stew675 r637 newest, NInferno 12:41, DSpine2 16:24 — twenty-first GGUF-less pass, Crimson 26954af); arXiv RSS flaked on both feeds; HF papers with no MoE/spec/GDN/KV lever — docs + one patch status line, no engine code
+
+The user asked for a fresh survey against the 600 tok/s goal. The sixty-fourth pass ran on the
+window ≈18:00→18:30 UTC 12-25: DDG/Tavily (four queries, all returned), the llama.cpp list updated
+in-window (#35872, #35896, #35886, #35895, #31156 read in full; #29738 tallied as re-updated), the
+SelfRef/exllamav3-rdna and routhjim/llama.cpp-lab repo states and read-me bands, the fork-band repo
+states (zubenelakrab, victoralcazardev, jarojarojaro, ryanmurf), the HF daily-papers API (25), the
+arXiv RSS (892 bytes on both feeds), the standing-source APIs (stew675 releases/tags/commits,
+NInferno, DSpine2 + file tree), `git fetch crimson` (unmoved at `26954af`), and `cargo check
+--workspace` (green). Findings are in `docs/IDEAS.md` as the sixty-fourth pass (items 359–363);
+the full report is appended to `docs/PROGRESS.md`.
+
+## Result: no engine code changed; one patch status line
+
+- **The GDN-fusion family's next outside price, on MAD's own card generation** (item 359) —
+  SelfRef/exllamav3-rdna (ROCm, last push 12-06) carries measured gfx1100 tunings: projection
+  bundles as one launch (−3.7 % on the XTX), act/gnorm folds into the next matmul's input
+  transform, and the GDN b/a projection's per-token re-read of the 1 MB weight fixed to one packed
+  pass (~34 → ~5 µs). MAD's side of the same family is already measured end to end — three
+  bit-exact negatives rejected by the endpoint referee, the trial space closed 2026-12-19 — and
+  MAD's round mass table puts `ba` at 11.5 µs, two orders of magnitude below the mass the fork's
+  fix buys. The status line lands on `patches/gdn-fusion-strata-0007.md`; the family stays open on
+  Strata's recipe with the referee unchanged.
+- **The ragged-verify price from gfx1151** (item 360) — routhjim/llama.cpp-lab: mixed draft lengths
+  split the decode into small ubatches (~205 ms per step) and a per-token `p_min` gate "lost every
+  test" because of that — the adaptive/verify-shape family's failure mode priced from the Strix
+  Halo side; the I1/S3 closures stand. The dense-dominance row (57 % dense vs 21 % experts at np1)
+  corroborates MAD's own single-stream expert-union accounting; the n-gram row joins NInferno
+  #1789's reading.
+- **The llama.cpp in-window batch** (item 361) — #35872 (the #35860 Vulkan backward-strided fix —
+  item 278's training-path tally; the support-predicate shape joins the "validate at the boundary"
+  line), #35896/#35886 (json-schema-to-grammar pattern classes — the host-side grammar family's
+  next price), #35895 (CUDA IQ4_NL get_rows for non-256-multiple rows, naming qwen4exp's
+  `per_layer_token_embd.weight` — CUDA, and MAD's IQ4_NL path is fixed-shape under the per-shape
+  census), #31156 (graph arenas per topology — the graph family absent by construction, item 253's
+  tally stands), #29738 re-updated (server-side slot save/restore, tallied at the fifty-eighth
+  pass).
+- **The fork band around MAD's own lineage** (item 362) — zubenelakrab's 7900 XT fork carries a
+  native Vulkan DFlash2 drafter (7 drafts in 0.95 ms): an external model file, the model-change
+  family declined on the guide p.1 fixed-model rule (DFlash2 died on MAD's own CPU-reference gate;
+  DF8's note stands), and the SC117 quants are the KL gate's family. jarojarojaro (254.7 t/s) and
+  victoralcazardev (179–260 t/s to 337K) are below MAD's band; ryanmurf/qwen-kernel is pre-window;
+  the news band (5090/Basalt/Strix Halo/GB10) is NVIDIA hardware, external engines, or below the
+  band.
+- **The standing sources and the nulls** (item 363) — stew675 r637 newest with the commit list quiet
+  since 16:47 UTC (item 344's read stands); NInferno unmoved; DSpine2 unmoved — the twenty-first
+  GGUF-less pass, item 158's blocker and its 362–425 tok/s projection standing; Crimson unmoved;
+  arXiv RSS flaked twice more; the HF papers' re-appearing titles all tallied.
+
+**Why no code shipped**: the window's headline is an outside price on a family MAD has already
+measured to closure on its own side — the fork's b/a win is priced against an upstream kernel shape
+MAD never carried, and the launch-folding premise is the one the endpoint referee rejected here.
+Everything else lands on closed, declined or not-carried families. The 600 goal's arithmetic stands
+as item 162 priced it (≈4.7 committed tokens in the 7.79 ms round) and the plan stands unchanged
+(**R3 tree → S5(c)**, with the item-18 occupancy knob and the I2 step-3 A/B on the card list behind
+them). The serving route stayed up and the card was not touched; the only build command run was
+`cargo check --workspace` (green). The pre-existing dirty worktree (the Glimmer MG session's) is
+untouched, and only this session's files were committed.# PROGRESS — 2026-12-25 session: sixty-third web pass — DDG surfaces two un-tallied items, both landing on families the records already closed or declined: Orthrus-Qwen3's trainable diffusion module with an "identical output distribution" claim (the model-change family, declined on the guide p.1 fixed-model rule — a trainable module on frozen weights is a different model, and MAD's drafter is the in-file MTP block by construction) and Speculative Verification (arXiv:2509.24328 — a companion model adapting verification length on information gain; the adaptive-depth family I1/S3 closed by measurement, priced from outside a third time, at batch sizes 4–80 the single-stream goal does not count); the llama.cpp in-window batch (#35894/#35414 K-multiple rejection, #35890 AVX2 repack, #33715 FreeTPU, #31802 CUDA fused KV dequant, #33639 on-demand shaderc, #35893/#35891/#35892 server n_predict=0) is families MAD does not carry; #24055 updated (ctx-checkpoints invalidated on hybrid/recurrent models) is the server-side cached-state family with no MAD counterpart; every standing source unmoved (stew675 r637, NInferno 12:41, DSpine2 16:24 — twentieth GGUF-less pass, Crimson 26954af); arXiv RSS flaked; HF papers with no MoE/spec/GDN/KV lever — docs only, no code
 
 The user asked for a fresh survey against the 600 tok/s goal. The sixty-third pass ran on the
 window ≈17:35→19:00 UTC 12-25: DDG (three queries, two returned), the Orthrus-Qwen3 write-up

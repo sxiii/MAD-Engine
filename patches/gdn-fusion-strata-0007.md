@@ -379,3 +379,18 @@ The shipped geometry stays (128 × 8, grid `[4, 32, 1]`); `256x2` remains benchm
 theme closes: three measured negatives (MV_COLZ, GDN_CONV_BA, 256x2), each bit-exact, each
 rejected by the endpoint referee. The remaining GDN mass would need kernel-body work with a
 different premise, not launch fusion or workgroup geometry. (PROGRESS.md, geometry-sweep verdict.)
+
+## Status delta, sixty-fourth pass (2026-12-25)
+
+One outside price on this file's family, not reopening the closure: **SelfRef/exllamav3-rdna**
+(IDEAS item 359, last push 12-06) is an exllamav3 fork for RDNA3 on **ROCm** carrying measured
+gfx1100 tunings on the 7900 XTX — shared-input/sliced projection bundles as one launch (−3.7 %),
+act/gnorm folded into the next matmul's input transform, and the GDN b/a projection's per-token
+4-byte re-read of the 1 MB weight fixed to one packed pass (~34 → ~5 µs per call). The launch-
+folding premise is the one this file's verdict already rejected on MAD's side (three bit-exact
+negatives rejected by the endpoint referee, the trial space closed 2026-12-19, "piece-level µs are
+for ordering, never for shipping; the endpoint is the referee"), and the b/a re-read buys nothing
+here: MAD's own round mass table puts `ba` at 11.5 µs per round — the fork's win is priced against
+upstream's kernel shape, which MAD never carried. The family stays open with Strata's recipe as the
+one candidate and the referee unchanged; the backend difference (ROCm vs MAD's hand-written Vulkan)
+keeps this a price, not a port. No new gate.
