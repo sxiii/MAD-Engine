@@ -17,6 +17,11 @@
 // row adds the four wave sums. Each block is loaded and decoded once and dotted with every column.
 // `precise` on the sums: every column must run the arithmetic of the 1-column kernel whatever NCOL is
 // (the window is bit-identical to plain steps; see mvr_q4_k.comp for what contraction did there).
+// Load width (recorded 2026-12-25, IDEAS item 375): the nine covering words go through two W32V4
+// (16-byte) loads plus one scalar word, and the activations stay in registers as vec4 per column —
+// the same "fewer, wider loads" form llama.cpp #35586 buys on q4_K/q5_K (+5…+9 % / +17…+28 % at
+// m >= 2560, k >= 2048, on a Polaris RX 580). Do not "fix" the ninth word into a second vec4 pair:
+// on an odd block its last two bytes are the next block's, so a pair doubles the weight traffic.
 #define RPG_MAX 64u
 shared float pw[NCOL * RPG_MAX * 4];
 vec4 xr[NCOL][8];

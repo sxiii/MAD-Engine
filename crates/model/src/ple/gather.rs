@@ -7,6 +7,13 @@ const DIM: usize = 128;
 const HALF: usize = GROUP * DIM;
 pub const WIDTH: usize = N_HEADS * DIM;
 
+/// Transport (recorded 2026-12-25, IDEAS item 373): every row here is a slice of the page-cache
+/// mapping of `per_layer_token_embd`; no read path in `crates/` uses `O_DIRECT`. That is the side
+/// stew675 r639 (issue #650) had to walk back — its unbounded lazy PLE pool took `transport::direct`
+/// from the *load mode* flag and turned these random row gathers into per-row unbuffered reads
+/// (−45 % prefill / −25 % decode on a gfx1101 reporter). The rule to keep if a host-resident pool is
+/// ever added: key the transport on the bounded budget, never on the mode.
+///
 /// Fill a small verification window or a single step, without a cache.
 pub fn window_into(w: &Weights, history: &[u32], tokens: &[u32], out: &mut [f32]) {
     fill(

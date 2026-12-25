@@ -394,3 +394,18 @@ here: MAD's own round mass table puts `ba` at 11.5 µs per round — the fork's 
 upstream's kernel shape, which MAD never carried. The family stays open with Strata's recipe as the
 one candidate and the referee unchanged; the backend difference (ROCm vs MAD's hand-written Vulkan)
 keeps this a price, not a port. No new gate.
+
+## Status delta, sixty-seventh pass (2026-12-25)
+
+One more outside price on the GDN kernel family, again not reopening the closure: **llama.cpp
+#35618** (open, 2026-12-23) — a `GATED_DELTA_NET` regression from #35036 that the NV compiler did not
+fold when the reduction was written as scalar `subgroupAdd`s, fixed by switching to a **vector
+`subgroupAdd`** (one subgroup reduction per token). The lesson is a codegen one, and MAD's side of
+the same axis is already past it: `kernels/inc/rows_q8_0.glsl`'s `rows_walk()` — the row walk the
+GDN output and `ssm_out` share — reduces each lane's block dot with an explicit five-step
+`subgroupShuffleXor` tree into shared memory and lets one lane per row add the four wave sums, i.e.
+the hand-written form of "one reduction per token" rather than a chain the backend compiler has to
+reassemble; and MAD compiles Vulkan through shaderc/SPIR-V into RADV/ACO, so the NV-compiler-specific
+folding failure has no counterpart here. No new gate, no candidate: the file's verdict stands (three
+bit-exact negatives rejected by the endpoint referee, the trial space closed 2026-12-19), and the GDN
+theme's remaining mass still needs kernel-body work with a different premise. (IDEAS item 375.)
