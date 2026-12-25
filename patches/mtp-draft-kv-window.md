@@ -150,3 +150,34 @@ of path, and MAD polices their **answer side** with the `window_vs_steps`/`mv_co
 the **crash side** rests on the per-shape censuses and the parity suite alone. The sighting stands
 as a design requirement beside the eighth — any path that spans a windowed/cached state across
 batch boundaries must define the boundary arithmetic or it fails there — no gate added, no code.
+
+## Status delta, fifty-ninth pass (2026-12-25)
+
+The **tenth sighting** of the boundary-sensitive cached-state class (IDEAS item 332): llama.cpp
+#35879 — `server_prompt::get_reuse` clamps `pos_min_thold` to 0 when the prompt is shorter than
+`n_swa`, and the live-state condition `pos_min < pos_min_thold` then reads `0 < 0` and is never
+true, so the **live state is never accepted** and the reuse path falls back to the newest
+checkpoint before the media/split boundary (a 973-token prompt with a 960-token shared prefix
+reports `cached_tokens = 456`; a text-only 644-token prompt the same at Muse-Glimmer's
+`n_swa = 2048`; the one-line extension `pos_min < pos_min_thold || (n_swa > 0 && pos_min == 0)`
+restores 456 → 964/633 with answers unchanged). The rule's shape holds: **the reuse path meets
+live cached state its own clamp arithmetic does not know about, and the checkpoint filter already
+accepted `pos_min == 0` while the live-state check did not** — two acceptance rules for the same
+boundary, disagreeing at the edge. MAD's counterpart surface is absent by construction on the
+axis (one engine worker, one queue, one stream — no concurrent slots, no prompt-cache restore
+over a windowed view), so the sighting stands as a design requirement beside the ninth, no gate
+added.
+
+Beside it, the class's **lifetime-side price** (IDEAS item 334): rdna-boosts r636 (block 0012) —
+the `MUL_MAT_ID` sort/scatter fallback in the CUDA backend constructed stack-local per-expert
+`src1_slice` views over transient pool buffers and the dense MMVQ launcher **registered them in
+the Q8_1 activation cache**; the inserting node was skipped via `old_count`, so a later node's
+invalidation walked the dead stack slot's `view_src` and faulted (SIGSEGV on the first forward
+pass, gfx1201/ROCm), with a pointer-ABA false-hit risk across two `MUL_MAT_ID` nodes as the
+silent half. The fix resolves and stores root/root-data identity **at insertion** while the
+caller's tensor is live, and the invalidation never dereferences a cached `ggml_tensor *`. That
+is the same family from the lifetime side: a cache entry that outlives the tensor it points at
+answers from cells (here: addresses) the boundary does not know about. MAD carries no activation
+cache — the hand-written Vulkan kernels' inputs are arena-owned buffers with kernel-declared
+lifetimes — so there is no counterpart; the rule widens to: any cache that stores a view of
+someone else's buffer must store the identity resolved at insertion, not the pointer.

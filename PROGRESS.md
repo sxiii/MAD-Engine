@@ -1,3 +1,52 @@
+# PROGRESS — 2026-12-25 session: fifty-ninth web pass — the standing 404 source returns: rdna-boosts is back with r634–r636 in-window after eight 404 passes, and its two substantive items are both cached-state-family prices (r636's Q8_1 activation-cache fix — the class's lifetime-side price: a cache entry that stores a stack-local view of a transient buffer faults at invalidation, and the fix stores the root identity resolved at insertion, never the pointer; r635's PR #639 — adaptive draft depth 3/7 from a per-sequence recent-acceptance score for probabilistic DFlash2, +30.7 % on code-reasoning-mixed under sampling vs fixed 7, the first outside price of MAD's closed I1/S3 adaptive family from the *working* direction, reopening nothing because MAD's drafter is the dense MTP block at depth 2 and S3 measured the signals cannot see the +6.4 % oracle headroom); llama.cpp #35879's `get_reuse` rejects the live state for prompts shorter than `n_swa` (`pos_min_thold` clamps to 0, `0 < 0` never true, reuse falls back to the newest pre-split checkpoint — cached_tokens 456 of 960) — the tenth boundary sighting, landing with the r636 lifetime price as a status line on patches/mtp-draft-kv-window.md; the in-window llama.cpp batch (#35882 MoE-cache fail-fast — offload, declined; #31156 graph arenas per topology — graphs MAD does not carry; #31793 Gemma4 contiguous embeddings — multi-device NPU) is families MAD does not carry; DSpine2's lastModified moves again (12:24 → 15:49 UTC) with downloads unmoved at 7,904 and the file list still safetensors-only — the sixteenth GGUF-less pass, item 158's blocker standing; arXiv RSS empty on cs.CL and cs.LG (thirty-fifth/thirty-sixth flakes); NInferno unmoved in-window; Crimson unmoved (26954af); DDG's band all tallied (Theblackcat98's re-surfacing carries a prefill-side headline) — docs + one patch status line, no tree code
+
+The user asked for a fresh survey against the 600 tok/s goal. The fifty-ninth pass ran on the
+window ≈13:30→17:00 UTC 12-25: the llama.cpp issue/PR list updated in-window (#35879, #35882,
+#31156, #31793 read in full; the OpenCL/Metal/webgpu/registry batch re-read as updated), the
+Brontir/NInferno repo state (no update in-window — newest 12:41 UTC), the **stew675/llama-cpp-
+rdna-boosts API (returned — the item-291 status delta reverses)** with releases r633–r636, the
+commit line and the WORKLOG.md entries 261225.011–.014 read in full, the HF daily-papers API (50
+entries) and the DSpine2 model API (model + file tree), the arXiv RSS (0 bytes on cs.CL and cs.LG),
+DDG (one query, returned), plus local reads: `git fetch crimson` (head unmoved at `26954af`) and
+`cargo check --workspace` (green). Findings are in `docs/IDEAS.md` as the fifty-ninth pass (items
+332–337).
+
+## Result: no engine code changed; one patch status line carrying two prices
+
+- **The tenth boundary sighting** (item 332) — #35879's `get_reuse` clamp makes the live-state
+  test `0 < 0` for prompts shorter than `n_swa`, so the live cached state is never accepted and
+  reuse falls back to the newest pre-split checkpoint while the checkpoint filter already accepts
+  `pos_min == 0`: two acceptance rules for the same boundary, disagreeing at the edge. MAD's
+  multi-slot/prompt-cache axis is absent by construction; the sighting lands on
+  `patches/mtp-draft-kv-window.md` as the rule's tenth outside price.
+- **The cached-state family's lifetime-side price** (item 334) — rdna-boosts r636's block 0012:
+  stack-local `MUL_MAT_ID` fallback views registered in the Q8_1 activation cache, invalidation
+  walking a dead stack slot (SIGSEGV, gfx1201), fixed by storing root identity at insertion and
+  never dereferencing a cached tensor pointer. MAD carries no activation cache (arena-owned
+  buffers, kernel-declared lifetimes); the rule widens on the patch file: a cache that stores a
+  view of someone else's buffer must store the identity resolved at insertion.
+- **The closed adaptive-depth family priced from the working direction** (item 333) — r635's PR
+  #639: recent-acceptance-score feedback choosing depth 3/7 before each sampled block pays +30.7 %
+  on a wide depth spread, and the maintainer's own gates keep it off under graph-churning tensor
+  splits. MAD's closure stands: dense MTP drafter at depth 2, margins 0.5/1, S3's measured
+  unpredictability, and sudoingX's vanity-metric record as the opposite-side price. No lever.
+- **The standing lead moved on metadata only, second time** (item 336) — DSpine2 12:24 → 15:49
+  UTC, downloads still 7,904, file list still safetensors-only: the sixteenth GGUF-less pass,
+  item 158's blocker and its 362–425 tok/s projection stand.
+- **The batch and the nulls** (item 337) — offload/graphs/multi-device families (MAD carries none
+  of the three), the arXiv flakes, NInferno/Crimson nulls, and DDG's tallied band with a
+  prefill-side headline on Theblackcat98's re-surfacing.
+
+**Why no code shipped**: the window's two headline prices are both on families whose MAD axis is
+absent by construction (multi-slot prompt-cache reuse; activation caching), and the one family
+that priced from outside MAD's records (adaptive depth) is closed by measurement with the
+closure's own conditions unchanged. The 600 goal's arithmetic stands as item 162 priced it
+(≈4.7 committed tokens in the 7.79 ms round) and the plan stands unchanged (**R3 tree → S5(c)**,
+with the item-18 occupancy knob and the I2 step-3 A/B on the card list behind them). The serving
+route stayed up and the card was not touched; the only build command run was `cargo check
+--workspace` (green). The pre-existing dirty worktree (the Glimmer MG session's) is untouched,
+and only this session's files were committed.
+
 # PROGRESS — 2026-12-25 session: fifty-eighth web pass — llama.cpp #35876 prices the boundary-sensitive cached-state class in crash form for the first time (lfm3's integrated-SWA cache dies with a deterministic `ret = -3` at a batch boundary when one prefill spans many ubatches — backend-independent, CPU and Vulkan alike) — the ninth sighting of the class, landing as a status line on patches/mtp-draft-kv-window.md; #35877's literal-star JSON-schema grammar fix is the host-side grammar family's third price (MAD carries no schema→grammar conversion); #35464 prices Qwen4's narrow shapes on Adreno OpenCL (260-row hyper-connection projections, 2–8-column GEMVs, width-4 ssm_conv tile — prefill-side, and MAD's own narrow shapes are hand-written fixed-shape kernels already); #35875 fixes a CPU SVE tail predicate on Mamba-1 ssm_scan (MAD's GDN state is 128 — no tail — and MAD has no CPU path); DSpine2's downloads move for the first time without a metadata move (7,457 → 7,904), file list still safetensors-only — the fifteenth GGUF-less pass, item 158's blocker standing; arXiv RSS empty on both cs.CL and cs.LG (thirty-third/thirty-fourth flakes); NInferno unmoved in-window; Crimson unmoved (26954af), stew675/rdna-boosts still 404s (eighth pass), b-tag line unmoved (b10673), r632 stands as newest, DDG's returned band all tallied or the shipped MTP family — docs + one patch status line, no tree code
 
 The user asked for a fresh survey against the 600 tok/s goal. The fifty-eighth pass ran on the
