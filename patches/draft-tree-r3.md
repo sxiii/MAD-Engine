@@ -444,3 +444,21 @@ bytes ≈ 20 % of the round — inside LoopSeer's lock at this width.
   `n_pend = n_max + 1` is the suspect class. Different backend (CUDA) and trigger (two slots,
   which MAD's one-sequence decoder does not have), but it is the same shape: deep speculation
   replaying recurrent state. It prices the R3 gates as load-bearing, not ceremony.
+
+## Status delta, fifty-fourth pass (2026-12-25)
+
+NInferno #1772 (IDEAS item 303) is the second outside pricing of the column-invariance
+class this file's gate note (item 31's transfer) carries. Inkling 2's attention splits a
+token's keys by a count derived from the call's columns and the card's SMs (16 parts at one
+column, 3 at eight, a different sum shape in prefill), so under `--activations exact` a
+token's bytes move with how many columns its call carries — 1–2 of 8 columns and 10–17 of
+70 differing bit-for-bit versus the token's own call, on an op test inside their invariant
+route profile. Their own reading names the three identities it breaks: the same request
+alone vs beside others, a prompt prefilled whole vs behind a prefix-cache frontier, and —
+directly this file's concern — "a speculative verify round would not give the bytes of the
+decode steps it replaces". MAD's carry is unchanged and already in place: fixed column
+specialisations (`NUM_COLS`, `TUNE_DELTA`), the `window_vs_steps` and `mv_cols`-at-1…=8
+bit-gates that exist to catch exactly this class, and the gate note's rule that R3's
+widened window must stay shape-invariant across column counts. #1772 adds no new gate —
+it prices the existing one from outside, on a kernel that did not read its invariant
+profile. The R3 ship decision (default off, closed on the 2026-12-22 sweep) stands.

@@ -1,3 +1,43 @@
+# PROGRESS — 2026-12-25 session: fifty-fourth web pass — NInferno #1772 prices the column-invariance class a second time from outside (Inkling 2's attention derives its split count from the call's column count, so a token's bytes move with how many columns carry it — 1–2 of 8 and 10–17 of 70 differing bit-for-bit — breaking alone-vs-beside, prefix-frontier, and verify-round-vs-decode-step identity) and MAD's carry is unchanged (fixed `NUM_COLS`/`TUNE_DELTA` specialisations + the `window_vs_steps`/`mv_cols` bit-gates that catch exactly this class), so the sighting lands as a status line on patches/draft-tree-r3.md beside item 31's gate note; NInferno #1768/#1774 price the board-clock measurement discipline (idle-clock winners kept in 8 of 10 first starts; a tune must measure the rounds a server runs at the board's own clocks with heat re-runs) — the third and fourth outside sightings of the "tests hold no clock" / round-referee rule, recorded against the card list; llama.cpp #35870's six-spot CPU false-sharing audit has no counterpart (one engine worker, one queue, native Vulkan); PlateauTree re-surfaces on the returned arXiv RSS already tallied (item 248); nulls: 2KB Token and DESA re-appear, DSpine2 still GGUF-less (eleventh pass), stew675/rdna-boosts still 404s (fourth pass), Crimson unmoved (26954af), the offload-family keeps declining on the VRAM-resident rule — docs + one patch note, no tree code
+
+The user asked for a fresh survey against the 600 tok/s goal. The fifty-fourth pass ran on the
+window ≈11:00→11:30 UTC 12-25: the NInferno issue list (#1767–#1776, with #1772/#1768/#1774
+read in full), the llama.cpp issue/PR list updated in-window (#35867–#35871, #35870 read in
+full), the HF daily-papers API (50) and the DSpine2 model API, the arXiv RSS (39 items —
+returned after the fifty-third pass's empty flake), DDG (three queries), plus local reads:
+`git fetch crimson` (unmoved), the stew675 APIs (rdna-boosts still 404s), and `cargo check
+--workspace` (green). Findings are in `docs/IDEAS.md` as the fifty-fourth pass (items
+303–307); the full report is appended to `docs/PROGRESS.md`.
+
+## Result: no engine code changed; one patch status line
+
+- **The column-invariance class, priced a second time** (item 303) — NInferno #1772: an
+  attention op whose split count follows the call's columns changes a token's bytes with the
+  call shape, and its own reading names the verify-round-vs-decode-step identity R3's
+  `window_vs_steps` gate exists to hold. MAD's carry is unchanged — fixed column
+  specialisations and the bit-gates — and the sighting lands as a status line on
+  `patches/draft-tree-r3.md` beside item 31's gate note. No new gate; the existing one is
+  priced from outside.
+- **The board-clock measurement discipline** (item 304) — #1768 (wake the board before
+  timing; a slower kernel kept in 8 of 10 first starts) and #1774 (a tune must measure the
+  rounds a server runs, at the board's own clocks, re-running heat-slowed requests) are the
+  third and fourth outside sightings of the "tests hold no clock" / round-referee rule. The
+  transfers land on the card-session list: wake/warm the board before the per-shape censuses
+  (K11/Z4, the item-18 occupancy census), and re-run thermally-slowed requests in the
+  endpoint A/Bs. No protocol change ships without a card session to validate it.
+- **The batch and the nulls** (items 305–307) — #35870's false-sharing audit: no counterpart
+  on a one-worker, one-queue Vulkan path; PlateauTree/TreeWY re-surface as re-listings of
+  tallied records; the in-window NInferno/llama.cpp batch carries nothing past the grammar,
+  drafter-selection, off-arch and host-side families already recorded; the offload-family
+  papers (SpecPrefetch, 2612.31103, FreeToken #677, Rivus) decline on the standing
+  VRAM-resident rule; every null keeps every standing item standing.
+
+The plan stands unchanged (**R3 tree → S5(c)**, with the item-18 occupancy knob and the I2
+step-3 A/B on the card list behind them). The serving route stayed up and the card was not
+touched; the only build command run was `cargo check --workspace` (green). The pre-existing
+dirty worktree (the Glimmer MG4 session's) is untouched, and only this session's files were
+committed.
+
 # PROGRESS — 2026-12-25 session: fifty-third web pass — llama.cpp PR #34261 prices the idle-thread-group class on MAD's exact model shapes (spare thread groups in small-K K-quant mat-vec compute other rows; 34.4→17.9 µs on the Q6_K hc projection at K = 256, +4.6 % e2e on an RX 580 with partial offload) — and MAD's hand-written kernels already carry the class (the 256-lane hc-up workgroup walks 64 rows, 16 lanes per row; the expert path is IQ4_XS, the format the PR's own table shows unchanged), so the census rule stands and no code moved; Apple ML Research's expert-coactivation paper (arXiv:2609.22471, +21 % throughput from train-time router choices) is the first outside price of the mechanism behind O2/item 3 — fewer unique experts per verification window — and declines on the standing model-change rule; the llama.cpp v1.2.0 MoE-cache streaming batch and #34096's IQ1/IQ2 dot-MMA are offload-family/format families MAD does not carry; arXiv RSS empties again (twenty-ninth flake); DSpine2 still GGUF-less (tenth pass), stew675/rdna-boosts still 404s (third pass), Crimson unmoved — no engine code changed
 
 The user asked for a fresh survey against the 600 tok/s goal. The fifty-third pass ran on the

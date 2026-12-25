@@ -3455,3 +3455,56 @@ unchanged (**R3 tree → S5(c)**, with the item-18 occupancy knob and the I2 ste
 card list behind them). The serving route stayed up and the card was not touched; the only
 build command run was `cargo check --workspace` (green). The pre-existing dirty worktree (the
 Glimmer MG4 session's) is untouched, and only this session's files were committed.
+
+## Fifty-fourth pass, 2026-12-25 (window ≈11:00→11:30 UTC 12-25)
+
+The user asked for a fresh survey against the 600 tok/s goal. Sources: the Brontir/NInferno
+issue list (#1767–#1776 — #1772/#1768/#1774 read in full, the rest read as opened in-window
+10:52–11:25 UTC), the llama.cpp issue/PR list updated in-window (#35867–#35871; #35870 read
+in full), the HF daily-papers API (50 entries) and the DSpine2 model API, the arXiv RSS
+(39 items — returned after the fifty-third pass's empty flake), DDG (three queries returned),
+plus local reads: `git fetch crimson` (unmoved at `26954af`), the stew675 APIs (rdna-boosts
+still 404s — fourth pass; b-tag line unmoved at b10673), and `cargo check --workspace`
+(green). Findings are items 303–307 in `docs/IDEAS.md`; summary:
+
+- **NInferno #1772 — the column-invariance class, priced a second time** (item 303):
+  Inkling 2's attention derives its key-split count from the call's columns and the card's
+  SMs, so under `--activations exact` a token's bytes move with how many columns carry it
+  (1–2 of 8 columns, 10–17 of 70 differing bit-for-bit vs the token's own call). Its own
+  reading names the three identities broken — alone-vs-beside, prefix-frontier, and
+  verify-round-vs-decode-step — the last being exactly R3's `window_vs_steps` gate. MAD's
+  carry is unchanged (fixed `NUM_COLS`/`TUNE_DELTA` specialisations; the `window_vs_steps`,
+  `mv_cols`-at-1…=8 and `spec_equals_plain` bit-gates), so the sighting lands as a status
+  line on `patches/draft-tree-r3.md` beside item 31's gate note. No new gate; the existing
+  one is priced from outside. No code.
+- **NInferno #1768/#1774 — the board-clock measurement discipline** (item 304): a rested
+  board keeps idle-clock winners in 8 of 10 first starts (#1768's `wake_board`), and a tune
+  must measure the rounds a server runs at the board's own clocks, re-running heat-slowed
+  requests after rests (#1774; with rests, three tunes agree within 0.1 %). The third and
+  fourth outside sightings of the "tests hold no clock" / round-referee rule (#1752,
+  forty-eighth pass). Transfers land on the card-session list: wake/warm the board before
+  the per-shape censuses (K11/Z4, the item-18 occupancy census), re-run thermally-slowed
+  requests in the endpoint A/Bs. No protocol change ships without a card session. No code.
+- **llama.cpp #35870 — the CPU false-sharing audit** (item 305): six spots where
+  independently written concurrent state shares a 64-byte line (threadpool `n_graph` vs the
+  `stop`/`pause`/`abort` flags, the back-to-back worker `pending` flags, split-KV FA decode
+  spots), with pure layout fixes. No MAD counterpart — one engine worker, one queue, native
+  Vulkan (the same reading as #1752's companion class and #35857's slot side channel). No code.
+- **The re-surfacing pair and the batch** (item 306): PlateauTree (arXiv:2612.40521) and
+  TreeWY (arXiv:2608.20961) re-surface as re-listings of tallied records (item 248 +
+  `patches/draft-tree-plateau.md`; item 5's parked blocker). The in-window NInferno/llama.cpp
+  batch carries nothing past the grammar (item 286), drafter-selection, off-arch and
+  host-side families already recorded. No code.
+- **The nulls** (item 307): 2KB Token and DESA re-appear (standing declines); DSpine2
+  GGUF-less (eleventh pass, 7,457 downloads unmoved); the offload-family keeps pricing from
+  outside (SpecPrefetch 2607.24787, 2612.31103, FreeToken #677, Rivus) and declines on the
+  standing VRAM-resident rule; stew675/rdna-boosts 404s (fourth pass); Crimson unmoved
+  (item 277's merge queue stands); Theblackcat98's workspace re-surfaces (fourth sighting).
+
+**Why no code shipped**: the headline class is already carried and gated inside MAD, the
+measurement transfers land on the card-session list (nothing validates a protocol change
+without the card), and the rest is a no-counterpart batch or nulls. The plan stands
+unchanged (**R3 tree → S5(c)**, with the item-18 occupancy knob and the I2 step-3 A/B on the
+card list behind them). The serving route stayed up and the card was not touched; the only
+build command run was `cargo check --workspace` (green). The pre-existing dirty worktree (the
+Glimmer MG4 session's) is untouched, and only this session's files were committed.
