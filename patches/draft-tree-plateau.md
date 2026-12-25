@@ -63,3 +63,15 @@ own card. Not a port — vllm-ascend/Triton code is not reusable (and hipEngine-
 does not apply here, but the stack simply is not MAD's). It is the external referee a future R3
 re-cut designs against: budget to plateaus, verify read-only, commit once, replay GDN trees
 without snapshots.
+## Status delta, fiftieth pass (2026-12-25)
+
+NInferno #1754 (IDEAS item 284) corroborates the tree shape from the router side, without touching
+MAD's ship decision: its auto-drafter start weighs a round "as a server runs it" — behind MTP/DFlash2
+the verifier checks the likeliest places of the drafts' tree **beside the chain** — and re-measuring
+the registry on 32 real-traffic requests (instead of textbook functions) is what makes the choice
+right at all (+3.8 % mean at one request, four losing cells each with a named cause). Two transfers
+for a future R3 re-cut: (1) a round priced *with* tree verification prefers trees whose positions
+are verified beside the chain — the PlateauTree read-only-verify + single-commit shape this note
+already designs against; (2) the drafter's tokens-per-round number must come from real traffic or
+the depth it buys is mis-priced (9 vs 4 tokens a round flipped a drafter choice) — the same
+real-workload rule as gate 5's endpoint A/B, applied to the tree-width calibration of gate 4.

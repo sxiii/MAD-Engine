@@ -3279,3 +3279,28 @@ twenty-sixth flakes), 50 HF papers with only The 2KB Token re-appearing (item 24
 #34 and the salvatoretrimarchi build are offload-family / below-band ecosystem pricing. Serving
 route stayed up; card untouched; `cargo check --workspace` green; the pre-existing dirty worktree
 (Glimmer MG4) untouched; only this session's files committed.
+
+## Fiftieth web pass, 2026-12-25 (window ≈09:00→09:30 UTC 12-25)
+
+Survey against the 600 tok/s goal; findings at `docs/IDEAS.md` items 284–288. No engine code
+changed; one `patches/` note. The headline is **NInferno #1754** — the drafter registry re-measured
+on 32 real-traffic requests, which puts a *measured* price on the "tuned on textbook functions"
+caveat: a block drafter's 9 tokens/round on textbook functions is 4 on ordinary code, the
+mis-priced choice flipped MTP→DFlash and drafted deeper than pays, and the fix (registry re-measured
+on real traffic, round weighed as a server runs it — tree positions verified beside the chain, MoE
+priced over per-expert rows) wins +3.8/+5.2/+1.6 % at one/two/four requests on mean, with four
+losing cells each carrying a named cause. The family is auto-routing MAD does not carry, but the
+transfer is that MAD's own gate choices (B7's real workloads, R3's committed-tokens-in-the-round
+bar) are the same lesson held from inside — recorded, with the tree-beside-chain weighting landing
+as a status-delta note on `patches/draft-tree-plateau.md`. **sudoingX/qwen38-mtp** (new to the
+records) prices the confidence-gate rule from the opposite direction — on fast cards "acceptance is
+a vanity metric: gating raised it and lowered throughput" — corroborating the closed margins family
+(S3/I1/#1557) and item 279(b)'s output-identity reading. vLLM's grammar-forced draft rows have **no
+MAD counterpart** — no grammar surface exists in server/template/agent — recorded against
+engine-core commit semantics if a schema-forced toolcall drafter ever grows. The in-window batch
+(tessera #4465's regression-restore, llama.cpp #35847/#35856/#35859, the release chore) is
+plumbing/off-arch/ecosystem. Nulls: stew675 r630 still newest (no release in-window), Crimson
+unmoved (`26954af`), DSpine2 still GGUF-less (7,457 — seventh pass), arXiv empty (twenty-seventh
+flake), 42 HF papers with no lever. Serving route stayed up; card untouched;
+`cargo check --workspace` green; the pre-existing dirty worktree (Glimmer MG4/MG5) untouched; only
+this session's files committed.

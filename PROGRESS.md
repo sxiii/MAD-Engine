@@ -1,3 +1,58 @@
+# PROGRESS — 2026-12-25 session: fiftieth web pass — NInferno #1754 re-measures the drafter registry on 32 real-traffic requests and puts a *measured* price on the "tuned on textbook functions" caveat (a block drafter's 9 tokens/round on textbook functions is 4 on ordinary code; the mis-priced choice flipped MTP→DFlash and drafted deeper than pays; +3.8 % mean at one request after the fix, four losing cells each with a named cause) — the auto-routing family MAD does not carry, but the transfer lands on MAD's own gate choices (real workloads, committed tokens in the round) and as a status-delta note on patches/draft-tree-plateau.md (round weighed with tree-beside-chain verification prefers trees); sudoingX/qwen38-mtp's community record prices the confidence-gate rule from the opposite direction ("acceptance is a vanity metric: gating raised it and lowered throughput" on fast cards) — corroborating the closed margins family; vLLM's grammar-forced draft rows have no MAD counterpart (no grammar surface in server/template/agent) — recorded against engine-core commit semantics if a schema-forced toolcall drafter ever grows; the in-window batch (tessera #4465 regression-restore, llama.cpp #35847/#35856/#35859) is plumbing/off-arch; nulls: stew675 r630 still newest, Crimson unmoved (26954af), DSpine2 still GGUF-less (7,457, seventh pass), arXiv empty (twenty-seventh flake), 42 HF papers with no lever — no engine code changed
+
+The user asked for a fresh survey against the 600 tok/s goal. The fiftieth pass ran on the
+window ≈09:00→09:30 UTC 12-25: the Brontir/NInferno issue list (#1754 read full — opened in-window;
+#1746/#1747/#1749/#1750/#1752/#1753 tallied or re-read), the llama.cpp issue/PR list updated
+in-window (#35847, #35296, #35859, #35856 read or tallied), kindlingai/tessera (#4465 read, the
+rest tallied), sudoingX/qwen38-mtp (new to the records — README and its seven community rules read),
+the vLLM spec-decode docs (the grammar-forced-draft note), the HF daily-papers API (42) and model
+APIs (DSpine2), the arXiv API (empty — twenty-seventh flake), DDG (two queries), plus local reads:
+`git fetch crimson` (head unmoved), the stew675 release API (r630 still newest) and
+`cargo check --workspace` (green). Findings are in `docs/IDEAS.md` as the fiftieth pass
+(items 284–288); the full report is appended to `docs/PROGRESS.md`.
+
+## Result: no engine code changed; one `patches/` note
+
+- **NInferno #1754, the registry re-measured on real traffic** (item 284) — the drafter-selection
+  start of #1744 priced tokens from a "textbook functions" registry; re-measured on 32 requests of
+  the kind people send now (plus tree-beside-chain round weighing and per-expert-row MoE pricing),
+  it wins +3.8/+5.2/+1.6 % at one/two/four requests on mean over 40 held-out requests on ten
+  boards, with four 4–6 % losers each carrying a named cause. Their Qwen4-35B cell (RTX 4090,
+  UD-IQ3_XXS) reads 402 → 403 tok/s — a different card, in MAD's band. The family is auto-routing
+  MAD does not carry; the transfer is that the textbook/real-traffic gap now has a measured price
+  (9 vs 4 tokens a round flipped a choice) — the same lesson MAD's closures hold from inside (I2's
+  per-class widths, S3's unpredictability, item 162's band-spread-is-acceptance reading) and the
+  reason the standing gates are real workloads (B7's 5 seeds × 512 tokens) and committed tokens in
+  the round (R3's bar). The tree-beside-chain weighting lands as a status-delta note on
+  `patches/draft-tree-plateau.md` (gates 4 and 5 of the re-cut design now carry an outside
+  corroboration).
+- **sudoingX/qwen38-mtp** (item 285) — the community MTP-flag record (53 configs, 40 contributors):
+  rule 2 prices the confidence gate from the opposite direction — it helps starved cards, hurts
+  fast ones, and on three RTX 5090s the fastest run was ungated ("acceptance is a vanity metric
+  there: gating raised it and lowered throughput"). The MTP family is built in MAD (item 1: depth 2,
+  margins 0.5/1); the rule corroborates the closed margins/depth family (S3/I1/#1557) and item
+  279(b)'s output-identity reading. Their q4_0-KV-for-window-fit is the tiered-cache family MAD
+  ships for context fit (T2), not speed; the speed variant stays parked in X.
+- **vLLM's grammar-forced draft rows** (item 286) — when a grammar uniquely forces the next token
+  sequence, the scheduler plans the forced tokens directly into the draft row. MAD has no grammar
+  surface (checked: server/template/agent carry no GBNF/regex path; the closest analogue is the
+  toolcall/FWSP structure), and such a feature would target engine-core commit semantics — the
+  class the stop-boundary (item 271) and rollback-granularity (item 279b) families own — so it is
+  recorded as a family with no counterpart today, patch-design-if-ever.
+- **The batch and the nulls** (items 287–288) — tessera #4465 (a perf PR restoring a gate-caught
+  regression — the kernel-is-not-faster-until-it-matches rule held from outside), llama.cpp
+  #35847 (Nanbeige hybrid-SWA KV export — converter family), #35856 (FreeRKNPU backend — new
+  backend note), #35859 (Xe2 MV — off-arch); stew675 r630 still newest; Crimson unmoved (pending
+  merge items stand, `wide.rs` first); DSpine2 still GGUF-less (seventh pass); arXiv empty; 42 HF
+  papers with no MoE/spec/GDN/KV lever.
+
+**The 600 goal's arithmetic stands as item 162 priced it** and the plan stands unchanged
+(**R3 tree → S5(c)**, with the item-18 occupancy knob and the I2 step-3 A/B on the card list
+behind them). No GPU touched, the serving route stayed up, the engine never ran with a model —
+the only build command run was `cargo check --workspace` (green) and only this session's files
+were committed; the pre-existing dirty worktree (the Glimmer MG4/MG5 session's: `glimmer.rs`,
+`glimmer_step.rs`, the images and the run scripts) is untouched.
+
 # PROGRESS — 2026-12-25 session: forty-fifth web pass — the fused-MoE spill class arrives from the opposite direction: llama.cpp #35715 measures a fused RDNA `MOE_GATE_UP` for Qwen4-35B-A3B at 2.5× *slower* than its own two unfused `MUL_MAT_ID_VEC` through register spilling — and MAD's own coopmat expert kernels census at 0 spills, with the fused family prefill-only, so the class closes without a patch; NInferno retracts its depth-4 claim (third closure of the per-request depth family, plus a method rule for I2's bar); Avalon #203 prices the mixed-draft recurrent-state copy at 17 % of decode — no engine code changed
 
 The user asked for a fresh survey against the 600 tok/s goal. The forty-fifth pass ran on the
