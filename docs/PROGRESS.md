@@ -3833,3 +3833,53 @@ S5(c)**, with the item-18 occupancy knob and the I2 step-3 A/B on the card list 
 serving route stayed up and the card was not touched; the only build command run was `cargo check
 --workspace` (green). The pre-existing dirty worktree (the Glimmer MG session's) is untouched,
 and only this session's files were committed.
+# PROGRESS — 2026-12-25 session: sixty-sixth web pass — a ROCm-side 4× decode headline on MAD's exact card and model (ROCm/plasm PR #114) resolves as a VRAM-spill fix whose premise the VRAM-resident rule declines and whose KFD placement family is absent by construction on MAD's Vulkan path; kernel-anvil prices the profile-guided per-shape kernel-config family and lands as the methodology note on the occupancy patch's card sweep; citri re-prices the Vulkan-on-XTX band below MAD's — docs + one patch status line, no engine code
+
+The user asked for a fresh survey against the 600 tok/s goal. The sixty-sixth pass ran on the
+window ≈19:00→20:00 UTC 12-25: DDG (three queries), the GitHub commit/repo search (`hot buffers`
+Qwen4, `citri`), ROCm/plasm PR #114's body read in full, kazuho/citri's README, the llama.cpp
+list updated in-window (#34109, #35888 read; #33639 re-updated), the standing-source APIs (stew675
+releases + commits — both 404 again, Brontir/NInferno issue list — unmoved 12:41 UTC, DSpine2
+model API + file tree — unmoved 16:24 UTC, safetensors-only, the twenty-third GGUF-less pass),
+`git fetch crimson` (unmoved at `26954af`), the arXiv RSS (0 bytes on cs.CL), and `cargo check
+--workspace` (green). Findings are in `docs/IDEAS.md` as the sixty-sixth pass (items 368–372).
+
+## What the window added
+
+- **ROCm/plasm PR #114** (item 368) — the headline: 4.02× decode (58.27 → 234.30 tok/s) and
+  6.73× TTFT on an RX 7900 XTX with Qwen4-35B-A3B, by keeping the hot repack buffer and the
+  kernarg arena in VRAM (spill whole-GiB chunks first; kernargs in uncached PUBLIC VRAM). The
+  premise is a Q4_K_M build that does not fit 24 GiB — MAD serves UD-IQ4_XS VRAM-resident at
+  131072 with 657 MiB free, so there is no spill to fix; the mechanism is ROCm KFD placement,
+  absent by construction on MAD's Vulkan path; its 234 tok/s ceiling is below MAD's 270–370
+  band. The transfer is the sizing heuristic — spill the largest chunks first so the per-step
+  hot buffers stay resident — the second outside price of the buffer-sizing rule stew675 r637
+  carried.
+- **apollosenvy/kernel-anvil** (item 369) — profile-guided per-shape GEMV config generation for
+  llama.cpp on ROCm/Triton; the runtime kernel-config family MAD does not carry (fixed-shape
+  Vulkan, per-shape census), and its claim sits in an underfit regime far below MAD's band. The
+  transfer is methodological and lands as one status line on `patches/rdna3-few-waves-occupancy.md`:
+  a guided per-shape cap sweep is the instrument that makes #636's "every shape is its own
+  measurement" census affordable across the seven 192-VGPR shipped shapes — a candidate-list
+  generator, never a verdict, under the patch's own gates.
+- **kazuho/citri-qwen4-rx7900xtx** (item 370) — an independent Vulkan Qwen4 engine on exactly
+  this card (IQ3_XXS + external DFlash2, 256K window): decode 170–304 tok/s, below MAD's band;
+  its two distinguishing arms are the quant-change family (the KL gate's) and the external-drafter
+  family (guide p.1 declined). A below-band re-price and one more engine-shape confirmation.
+- **The batch and the nulls** (items 371–372) — llama.cpp #34109 prices the closed adaptive-depth
+  family from outside a fourth time; #35888/#33639 are tallied families; the DDG band (Backboard's
+  114k tok/s batch-throughput regime, AMD's APU day-0 numbers, Junie Local's expert-cache story,
+  the RTX 3060 run) is all closed-family or below the band; stew675's API 404s again on both
+  endpoints; NInferno, DSpine2 and Crimson all unmoved; arXiv RSS flaked.
+
+## Why no engine code shipped
+
+Every item in the window lands on a family the records closed (adaptive depth, offload/VRAM-resident,
+quant change, external drafter), a backend MAD does not carry (ROCm KFD placement, llama.cpp runtime
+configs), or a band below MAD's. The one open MAD patch family the window touches — the occupancy
+cap — is kernel work whose every step past the cache needs the card as referee; shipping a cap blind
+would break the bit-identity and no-spill gates the patch itself sets. The plan stands unchanged
+(**R3 tree → S5(c)**, with the item-18 occupancy knob — now with a profiling instrument noted beside
+it — and the I2 step-3 A/B on the card list behind them). The serving route stayed up and the card
+was not touched; the only build command run was `cargo check --workspace` (green). The pre-existing
+dirty worktree (the Glimmer MG session's) is untouched, and only this session's files were committed.

@@ -82,3 +82,17 @@ Every step past (1) changes what the compiler makes of a kernel the serving roun
 card is the referee. Step (1) alone (the cache) is a safe host-side change but belongs with the
 first card session that needs it, so the start-up win has a measurement too. The card list order is
 unchanged: R3 tree / S5(c) first, I2 step-3 A/B, then this knob beside item 18's MI325X candidate.
+## Status line, 2026-12-25 (sixty-sixth web pass, IDEAS item 369): a profiling instrument for the sweep
+
+`apollosenvy/kernel-anvil` (71 stars, last push 11-22) is a profile-guided kernel optimizer for
+AMD/RDNA3: it reads a GGUF, profiles every unique (quant, N, K) GEMV shape on the actual GPU via
+a guided Triton sweep, and writes a JSON config llama.cpp loads at startup (2.25× decode claimed
+on Qwen3.5-27B, 12 → 27 tok/s on a 7900 XTX — an underfit regime far below MAD's band). MAD does
+not carry the runtime kernel-config family (hand-written fixed-shape Vulkan, the per-shape
+census), so this is not a lever — but its **method** is the instrument step (2) lacks: #636's own
+lesson is that the best cap depends on how ACO schedules that specific kernel and the curve is not
+smooth, so every shape is its own measurement; a guided per-shape sweep is exactly how to make
+that census affordable across the seven 192-VGPR shipped shapes instead of hand-picking caps. If
+the card session opens this knob, the sweep runs under the same gates as any candidate — per-kernel
+bit-identity, the shaderstats no-spill rule, then the round referee; the tool's output is a
+candidate list, never a verdict. Nothing here changes the patch's design or its gates.
