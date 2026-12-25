@@ -1,3 +1,41 @@
+# PROGRESS — 2026-12-25 session: sixty-third web pass — DDG surfaces two un-tallied items, both landing on families the records already closed or declined: Orthrus-Qwen3's trainable diffusion module with an "identical output distribution" claim (the model-change family, declined on the guide p.1 fixed-model rule — a trainable module on frozen weights is a different model, and MAD's drafter is the in-file MTP block by construction) and Speculative Verification (arXiv:2509.24328 — a companion model adapting verification length on information gain; the adaptive-depth family I1/S3 closed by measurement, priced from outside a third time, at batch sizes 4–80 the single-stream goal does not count); the llama.cpp in-window batch (#35894/#35414 K-multiple rejection, #35890 AVX2 repack, #33715 FreeTPU, #31802 CUDA fused KV dequant, #33639 on-demand shaderc, #35893/#35891/#35892 server n_predict=0) is families MAD does not carry; #24055 updated (ctx-checkpoints invalidated on hybrid/recurrent models) is the server-side cached-state family with no MAD counterpart; every standing source unmoved (stew675 r637, NInferno 12:41, DSpine2 16:24 — twentieth GGUF-less pass, Crimson 26954af); arXiv RSS flaked; HF papers with no MoE/spec/GDN/KV lever — docs only, no code
+
+The user asked for a fresh survey against the 600 tok/s goal. The sixty-third pass ran on the
+window ≈17:35→19:00 UTC 12-25: DDG (three queries, two returned), the Orthrus-Qwen3 write-up
+(aitrove.ai, read in full), the Speculative Verification abstract (arXiv:2509.24328), the
+llama.cpp list updated in-window (#24055, #33639, #35894 read in full; the rest tallied), the HF
+daily-papers API (20), the arXiv RSS (flaked), the standing-source APIs (stew675, NInferno,
+DSpine2 + file tree), `git fetch crimson` (unmoved at `26954af`), and `cargo check --workspace`
+(green). Findings are in `docs/IDEAS.md` as the sixty-third pass (items 354–358).
+
+## Result: no engine code changed; docs only, no patch line
+
+- **Orthrus-Qwen3** (item 354) — a trainable diffusion module attached to frozen Qwen3 dense
+  models claiming identical output distribution at 4.25–7.8×. The model-change family: declined on
+  the guide p.1 fixed-model rule (no external/trainable drafter; MAD's is the in-file MTP block,
+  M1). Blog-only claim, no paper or weights named. Recorded, no code.
+- **Speculative Verification** (item 355) — companion-model adaptive verification length at batch
+  4–80. The adaptive-depth family MAD closed by measurement (I1, S3; r635's PR #639 already priced
+  it from the working direction at item 333); the companion model is itself an external drafter
+  (guide p.1), and the batched regime is outside the single-stream goal. Third outside price on the
+  closure; nothing reopened.
+- **The llama.cpp batch and #24055** (items 356–357) — K-multiple validation (the registry family's
+  next price; MAD's fixed-shape census has no general K to validate), CPU/backend/CUDA/server
+  families MAD does not carry, and the server-side checkpoint-invalidation bug on hybrid models —
+  an eleventh-plus price on the cached-state class line, on an axis absent by construction on
+  MAD's side. Recorded, no code.
+- **The nulls** (item 358) — every standing source unmoved; DSpine2's twentieth GGUF-less pass
+  leaves item 158's blocker standing; the arXiv RSS flaked again; the HF band had no lever.
+
+**Why no code shipped**: the window's new facts are two prices on closed/declined families and a
+batch on families MAD does not carry — nothing lands on a MAD axis, and no records rule leaves a
+shippable lever open without a card run. The plan stands unchanged (**R3 tree → S5(c)**, with the
+item-18 occupancy knob and the I2 step-3 A/B on the card list behind them). The serving route
+stayed up (VRAM at 94 %, route loaded) and the card was not touched — no `card-cycle.sh` run was
+needed. The only build command run was `cargo check --workspace` (green), so the work is committed
+and pushed. The pre-existing dirty worktree (the Glimmer MG session's) is untouched, and only this
+session's files were committed.
+
 # PROGRESS — 2026-12-25 session: sixty-second web pass — the arXiv RSS returns after forty flakes with a band entirely on families the records already priced or declined (PSA's host-KV key prefetch — offload premise; Weaver's trained drafter adapter — model change; KVSteer's mixed-precision KV — lossy, the KL gate's family; GLUQuant's 2-bit diffusion-MoE quant — n/a; Godwit's weight-burning — single-sequence n/a; NumericBridge's numerical-discrepancy framework — the parity-gate family from the tooling side); SpecFit (arXiv:2610.15417) and EVICT (EMNLP 2026 Findings) price the closed tree/adaptive-depth family from two new angles — subtree search on predicted throughput and lossless tree truncation on offline-profiled verification cost — landing as one status line on patches/draft-tree-r3.md; the llama.cpp in-window batch (#34485 V100 cmoe+MTP — offload declined with the MTP step's +30 % corroborating the built-in drafter, #35889 Muse parser fallback, #32302/#32286 OpenCL kernels, #35888 gguf reader validation) is families MAD does not carry; every standing source unmoved (stew675 r637, NInferno 12:41, DSpine2 16:24 — nineteenth GGUF-less pass, Crimson 26954af); the bearblog GDN note re-derives the MSInfer compact form already priced at patches/gdn-prescale-form.md — docs + one patch status line, no code
 
 The user asked for a fresh survey against the 600 tok/s goal. The sixty-second pass ran on the
