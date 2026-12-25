@@ -96,3 +96,20 @@ that census affordable across the seven 192-VGPR shipped shapes instead of hand-
 the card session opens this knob, the sweep runs under the same gates as any candidate — per-kernel
 bit-identity, the shaderstats no-spill rule, then the round referee; the tool's output is a
 candidate list, never a verdict. Nothing here changes the patch's design or its gates.
+
+## Status line, 2026-12-25 (seventieth web pass, IDEAS item 384): the family ships upstream — r640, on gfx1100, bit-identical, under the same switch
+
+stew675 **r640** (tag `v20-9c6a37dab-r640`, 21:59 UTC, PR #644 integrated) lands this patch's family
+as release practice: `GGML_CUDA_MMQ_FEW_MULTI` (one wide few-row WMMA launch for neighbouring dense
+MUL_MATs sharing src1 at 9..16 columns, +6.1…+6.7 % on pp7..pp12) and `GGML_CUDA_MMVQ_X2_HALF`
+(repacked-activation Q4_K MMVQ at 7..8 columns), both gated by **`GGML_CUDA_RDNA_FEW_WAVES=0`** —
+the same switch name this patch tracks from #636's wip — measured bit-identical on **gfx1100, MAD's
+own card generation** (KLD −0.000001 / 100.000 %, greedy text identical, width-purity PASS), with a
+gfx1201 trial of the multi launch explicitly **not** a win and the scope kept to RDNA3_0. The
+release's gate shape is worth recording beside this patch's own: presence censuses plus exactness,
+"not a timing gate" — the census rule MAD already runs (`tools/shaderstats.sh`, per-kernel
+bit-identity). Read against this patch: the shipped win band (9..16 columns) is MAD's prefill/dense
+side, MAD's decode-window mat-vec census runs 1–4 columns, and the launch-fusion mechanism is the
+`pf_*` family MAD already carries; the patch's design, gates and card-list position are unchanged.
+One more external price for the per-shape lesson the patch opens with: the best arm did not carry to
+the next arch either. Nothing here changes the design.
