@@ -1,3 +1,47 @@
+# PROGRESS — 2026-12-25 session: fifty-first web pass — NInferno's companion family grows seven issues inside the window (#1755–#1761) — every one rides a co-resident prefetch kernel and/or captured graphs, the two things MAD's graphless Vulkan path does not carry, with #1757's A3B-drafter cell +0.33 % *slower* as another sighting of the kernel-is-not-faster-until-it-matches rule; the one in-window item on MAD's model shape — #1759's DRAM-trip-free MoE routing at 1–2 % off a step with Qwen4-35B-A3B cells — prices routing latency from the NVIDIA SIMT side against MAD's own separate route kernels (`moe_route.comp`, `xp_route_grid.comp`), a measurement question below the round noise floor, not a shippable lever; stew675/rdna-boosts disappears as a standing source (repo API 404s this window; the b-tag line on stew675/llama.cpp is unmoved); the int8-coopmat news note declines on the bandwidth arithmetic (int8 reads more bytes per weight than IQ4_XS on a bandwidth-bound decode); DSpine2 still GGUF-less (eighth pass) with Apple-only and Blackwell-only derivatives; Crimson unmoved (26954af) — no engine code changed
+
+The user asked for a fresh survey against the 600 tok/s goal. The fifty-first pass ran on the
+window ≈09:30→10:00 UTC 12-25: the Brontir/NInferno issue list (#1755–#1761 all read — seven
+issues opened inside the window), kindlingai/tessera (#4466–#4470), the llama.cpp issue/PR list
+updated in-window (#35857 read, the rest tallied), the stew675 release and tag APIs, the HF
+daily-papers API (50) and model APIs (DSpine2 and its two new derivatives), the arXiv RSS (empty —
+twenty-eighth flake), DDG (three queries), one news article extracted, plus local reads:
+`git fetch crimson` (head unmoved) and `cargo check --workspace` (green). Findings are in
+`docs/IDEAS.md` as the fifty-first pass (items 289–293); the full report is appended to
+`docs/PROGRESS.md`.
+
+## Result: no engine code changed; no patch note
+
+- **The companion family's busiest half-hour, on the two things MAD does not carry** (item 289) —
+  #1756 (companion told the experts' read volume, trial on neighbouring rounds), #1757 (int8 ring
+  tile fed past eight tokens; the A3B cell +0.33 % slower), #1760 (DFlash round graph cut at a
+  seam so the companion rides both halves) — all ride a co-resident prefetch kernel and/or
+  captured graphs; MAD has neither, so the class stays closed from the outside a third time.
+  #1756's trial-stability detail corroborates MAD's round-referee method rule.
+- **#1759 prices routing latency against MAD's own route kernels** (item 290) — 1–2 % off a step
+  from DRAM-trip-free MoE routing, byte-identical answers, ≈0.2 % on their own A3B cells; MAD
+  carries separate route kernels, so the class is a measurement question, not
+  absent-by-construction — but the mechanism is NVIDIA SIMT code-fetch locality and launch
+  merging, below MAD's round noise floor. Recorded; card-list question only, behind R3.
+- **stew675/rdna-boosts leaves the standing-source list** (item 291) — the repo API 404s this
+  window where two passes ago it read healthy with r630 newest; the b-tag lineage behind
+  `patches/rdna3-few-waves-occupancy.md` is unaffected.
+- **tessera and llama.cpp in-window** (item 292) — all CUDA/Blackwell/host-side; #4469's one-pass
+  WY GDN prefill is prefill-only and off-arch against the Strata recipe patch's close; #35857's
+  MoE slot timing side channel has no counterpart (one engine worker, one queue, no slot sharing).
+- **The batch and the nulls** (item 293) — int8-coopmat declines on the bandwidth arithmetic;
+  DSpine2 still GGUF-less (eighth pass), new derivatives Apple-only/Blackwell-only; The 2KB Token
+  re-appears (item 249 stands); arXiv empty; DDG's hits are below-band/API/datacenter/offload;
+  Crimson unmoved.
+
+**Why no code shipped**: the window's seven fresh issues are the companion family MAD's path has
+closed twice already, and the one item that prices MAD's model shape lands below the noise floor
+with an off-arch mechanism. Nothing in the window is a safe-now lever; the plan stands unchanged
+(**R3 tree → S5(c)**, with the item-18 occupancy knob and the I2 step-3 A/B on the card list behind
+them). The serving route stayed up and the card was not touched; the only build command run was
+`cargo check --workspace` (green). The pre-existing dirty worktree (the Glimmer MG4 session's) is
+untouched, and only this session's files were committed.
+
 # PROGRESS — 2026-12-25 session: fiftieth web pass — NInferno #1754 re-measures the drafter registry on 32 real-traffic requests and puts a *measured* price on the "tuned on textbook functions" caveat (a block drafter's 9 tokens/round on textbook functions is 4 on ordinary code; the mis-priced choice flipped MTP→DFlash and drafted deeper than pays; +3.8 % mean at one request after the fix, four losing cells each with a named cause) — the auto-routing family MAD does not carry, but the transfer lands on MAD's own gate choices (real workloads, committed tokens in the round) and as a status-delta note on patches/draft-tree-plateau.md (round weighed with tree-beside-chain verification prefers trees); sudoingX/qwen38-mtp's community record prices the confidence-gate rule from the opposite direction ("acceptance is a vanity metric: gating raised it and lowered throughput" on fast cards) — corroborating the closed margins family; vLLM's grammar-forced draft rows have no MAD counterpart (no grammar surface in server/template/agent) — recorded against engine-core commit semantics if a schema-forced toolcall drafter ever grows; the in-window batch (tessera #4465 regression-restore, llama.cpp #35847/#35856/#35859) is plumbing/off-arch; nulls: stew675 r630 still newest, Crimson unmoved (26954af), DSpine2 still GGUF-less (7,457, seventh pass), arXiv empty (twenty-seventh flake), 42 HF papers with no lever — no engine code changed
 
 The user asked for a fresh survey against the 600 tok/s goal. The fiftieth pass ran on the
