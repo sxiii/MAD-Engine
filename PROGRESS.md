@@ -1,3 +1,40 @@
+# PROGRESS — 2026-12-25 session: sixty-second web pass — the arXiv RSS returns after forty flakes with a band entirely on families the records already priced or declined (PSA's host-KV key prefetch — offload premise; Weaver's trained drafter adapter — model change; KVSteer's mixed-precision KV — lossy, the KL gate's family; GLUQuant's 2-bit diffusion-MoE quant — n/a; Godwit's weight-burning — single-sequence n/a; NumericBridge's numerical-discrepancy framework — the parity-gate family from the tooling side); SpecFit (arXiv:2610.15417) and EVICT (EMNLP 2026 Findings) price the closed tree/adaptive-depth family from two new angles — subtree search on predicted throughput and lossless tree truncation on offline-profiled verification cost — landing as one status line on patches/draft-tree-r3.md; the llama.cpp in-window batch (#34485 V100 cmoe+MTP — offload declined with the MTP step's +30 % corroborating the built-in drafter, #35889 Muse parser fallback, #32302/#32286 OpenCL kernels, #35888 gguf reader validation) is families MAD does not carry; every standing source unmoved (stew675 r637, NInferno 12:41, DSpine2 16:24 — nineteenth GGUF-less pass, Crimson 26954af); the bearblog GDN note re-derives the MSInfer compact form already priced at patches/gdn-prescale-form.md — docs + one patch status line, no code
+
+The user asked for a fresh survey against the 600 tok/s goal. The sixty-second pass ran on the
+window ≈17:00→17:35 UTC 12-25: DDG (three queries), the SpecFit and EVICT abstract pages, the
+bearblog GDN-decoding note, the arXiv RSS (**the feeds return — cs.CL 437 KB, cs.LG 781 KB after
+forty empty-feed flakes**; 573 titles scanned, six read in abstract), the llama.cpp list updated
+in-window (#34485/#35889 read in full), the standing-source APIs, `git fetch crimson` (unmoved), a
+re-check of the O2 host-half in `crates/engine/src/decode/experts.rs` (the per-window expert log,
+`ExpertIds::distinct` and the `--expert-heat`/`--expert-windows` plumbing all stand as built), and
+`cargo check --workspace` (green). Findings are in `docs/IDEAS.md` as the sixty-second pass
+(items 349–353).
+
+## Result: no engine code changed; docs + one patch status line
+
+- **SpecFit and EVICT** (items 349–350) — both price the tree-cost side of the closed
+  adaptive-depth/tree family: SpecFit's throughput-predicted subtree search rides the declined
+  offload premise; EVICT's lossless truncation is distribution-preserving but its family is closed
+  by I1/S3 measurement, and R3's tree is closed on its own A/B (default off since the 2026-12-22
+  sweep). EVICT's offline-profiled per-candidate verification cost is recorded as the measurement a
+  reopened tree would gate on — its input (per-window unique experts) is already built into the
+  expert log. The status line lands on `patches/draft-tree-r3.md`.
+- **The arXiv band** (item 351) — six papers, six closed/declined families; the 2KB Token's
+  re-appearance is tallied (item 249).
+- **The llama.cpp batch and the nulls** (items 352–353) — #34485's MTP step corroborates M1 from
+  the weakest hardware in the band; the rest are families MAD does not carry; every standing source
+  unmoved; DSpine2's nineteenth GGUF-less pass leaves item 158's blocker standing.
+
+**Why no code shipped**: the window's new facts are two prices on the closed tree/adaptive family
+(the closures stand, the patch status line records them) and six papers on declined or n/a
+families — nothing lands on a MAD axis, and the records' rules give no shippable lever without a
+card-measured gate. The 600 goal's arithmetic stands as item 162 priced it (≈4.7 committed tokens
+in the 7.79 ms round) and the plan stands unchanged (**R3 tree → S5(c)**, with the item-18
+occupancy knob and the I2 step-3 A/B on the card list behind them). The serving route stayed up
+and the card was not touched; the only build command run was `cargo check --workspace` (green).
+The pre-existing dirty worktree (the Glimmer MG session's) is untouched, and only this session's
+files were committed.
+
 # PROGRESS — 2026-12-25 session: sixty-first web pass — stew675 releases r637 in-window (16:47 UTC): issue #641's prefill MoE up+gate merge had staged both same-layer host tables in one split while the slab H2D transport unit was still sized from the largest single table, so the merged pipeline buffer blew the per-slot capacity, slot 1 was refused and every merged split fell back to serial upload (12–18 % prefill loss on 1× R9700 with host experts; pair-aware sizing restores +24.1 % prompt eval, gate 83) — the offload family declined on the VRAM-resident rule, prefill-side on a transport path MAD does not carry, with the sizing rule ("size a buffer from the largest set a path can stage, not from one member of it") as the transfer; llama.cpp #35740 re-reads as updated in-window — item 253's graph-reuse tally stands (the DFlash2 inject/draft arena collision and its +3.2–3.6 % CUDA fix price a family MAD's graphless Vulkan path does not carry); the in-window batch (#34105 rpc bounds validation, #32383 RDNA1 dp4a emulation, #35845 AVX2 Q4_0 GEMM, #35829 SYCL MoE-cache direct-I/O) is families and ISAs MAD does not carry; DSpine2 unmoved in-window — the eighteenth GGUF-less pass and the first of the day with no move at all; NInferno unmoved (12:41 UTC); arXiv RSS empty on both feeds (thirty-ninth/fortieth flakes); Crimson unmoved (26954af); DDG's band all below MAD's or on other hardware — docs only, no code, no patch line
 
 The user asked for a fresh survey against the 600 tok/s goal. The sixty-first pass ran on the

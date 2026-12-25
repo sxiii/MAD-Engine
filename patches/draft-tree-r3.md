@@ -494,3 +494,19 @@ proof is the one #1786 ships — one fragment-fill path per format, widths varyi
 fragments a call carries. No new gate; the existing one gains an enforcement example beside its
 three violation sightings. The R3 ship decision (default off, closed on the 2026-12-22 sweep)
 stands.
+
+## Status delta, sixty-second pass (2026-12-25)
+
+Two outside prices on this file's tree-cost family, neither reopening the ship decision
+(default off, closed on the 2026-12-22 sweep): **SpecFit** (IDEAS item 349, arXiv:2610.15417)
+searches ancestor-closed draft subtrees by *predicted throughput* — committed tokens minus a
+predicted per-layer expert-union cost — instead of acceptance length, on offloaded experts where
+the tree's H2D cost is the bottleneck; the offload premise is declined on the VRAM-resident rule,
+and the decision half is the adaptive-depth family I1/S3 closed. **EVICT** (IDEAS item 350, EMNLP
+2026 Findings) truncates the draft tree before verification to a cost-effective prefix using
+drafter signals plus an **offline-profiled verification cost** — lossless by construction, since
+the target verifies whatever is kept. Its profiled-cost ingredient is the one piece worth keeping:
+if a tree ever reopened (the long-class parity bug root-caused and the A/B rerun), the truncation
+gate would want per-candidate verification cost, and the per-window unique-expert counts the built
+expert log records (`ExpertIds::distinct`, `--expert-windows`) are exactly the input such a
+profile is built from. No new gate; the existing closures stand.
