@@ -3,6 +3,12 @@
 Status: notes only, 2026-12-19. R3 is an open box in `TODO.md` (section R)
 reopened 2026-12-16 by O1's measurement; this file only records what a web pass
 (EAGLE-3-style trees) adds to it. The box itself owns the work.
+**Status delta 2026-12-25 (IDEAS item 248):** PlateauTree (arXiv:2612.40521) prices this
+note's three failure modes from the outside (uniform-width acceptance loss, the
+write-then-repair conversion class, the per-branch GDN snapshot blocker); the design that
+answers them is recorded in `patches/draft-tree-plateau.md`. R3's ship decision (default
+off, closed on the 2026-12-22 sweep) stands; the plateau note is the referee a future
+re-cut designs against, not a reason to reopen `--spec-tree`.
 
 **Build progress (2026-12-19):** P0 landed (b922229 — `tree_verdict` + depth-mapped
 draws in `spec/tree.rs`, parity test green); P1 landed (host wiring behind

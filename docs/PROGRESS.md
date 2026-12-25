@@ -3047,3 +3047,44 @@ DDG sweeps. Findings are in `docs/IDEAS.md` as the forty-first pass (items 229�
 round) and the plan stands unchanged (**R3 tree → S5(c)**, the draft in
 `patches/draft-tree-r3.md`). No GPU touched, the serving route stayed up, the engine never ran
 with a model.
+
+## Forty-third web pass, 2026-12-25 (window ≈06:30→07:00 UTC 12-25)
+
+The user asked for a fresh survey against the 600 tok/s goal, safe ideas into code and risky ones
+into `patches/`. The pass ran on the half-hour after the forty-first pass: the stew675 release API
+(r629 still newest — already priced), the llama.cpp issue/PR list since 12-24 12:00 (50 entries,
+five bodies read full: #35847, #35840, #35827, #35820, #35848), the arXiv `cs.DC` RSS (30 titles,
+two abstracts read full), the HF daily-papers API (40 entries) and the HF model APIs (DSpine2,
+`qwen4exp`). DDG was blocked (202 challenge, both endpoints) — recorded as a null. Findings are in
+`docs/IDEAS.md` as the forty-third pass (items 248–251).
+
+### Result: no tree code; one design note into `patches/`
+
+- **PlateauTree** (arXiv:2612.40521, item 248) — a training-free lossless draft-tree runtime on
+  Ascend for exactly MAD's architecture family (GDN + sliding-window hybrids; Muse Glimmer 1.5 30B
+  +15.7 %, Qwen3.8-27B +6.0 % at c=1–16). Its three mechanisms answer R3's three measured failure
+  modes one-to-one: tile-plateau-aligned tree budgets (vs the uniform-width acceptance loss,
+  item 233), read-only Split-KV FA with a single-launch commit (vs the write-then-repair
+  conversion class and the `nv > 512` parity divergence), and ragged GDN trees verified in
+  on-chip buffers (vs the per-branch GDN snapshot blocker and #35350's 4–9× checkpoint price,
+  item 141). It does **not** reopen R3's ship decision — the numbers are batched Ascend/Triton
+  throughput, the plateaus need gfx1100 re-calibration, and MAD's own `--spec-tree` regression
+  stands. Lands as `patches/draft-tree-plateau.md` (design + gate order), with a status line on
+  `patches/draft-tree-r3.md` and a row in `patches/README.md`.
+- **The 2KB Token** (arXiv:2612.40502, item 249) — trained cross-layer int4 KV codec; the win
+  shape is batch capacity (21–32× larger batches), not the single-stream round the 600 goal lives
+  on (item 162). Recorded; no code.
+- **#35848** (item 250) — Vulkan FA device-lost on Gen9.5, a long-dispatch watchdog timeout: the
+  fourth independent sighting of the submission-boundary class (after AR4's radv wedge, #33871's
+  CUDA race, r626's graph-capture bug). Recorded as a constraint; no code.
+- **The batch and the nulls** (item 251) — #35840 confirms the qwen4exp multi-stream HC reading
+  from the tooling side; #35847/#35827/#35820 are closed families or no-counterpart; DSpine2 is
+  still GGUF-less (7,457 downloads, lastModified 12-22); the `qwen4exp` HF search no longer tops
+  with urakozz (now `Lynxpda/micro-qwen4exp`, `enzinol/...-GGUF`) — recorded for the next diff;
+  the HF papers carry no lever; DDG blocked.
+
+**The 600 goal's arithmetic stands as item 162 priced it** (≈4.7 committed tokens in the 7.8 ms
+round) and the plan stands unchanged (**R3 tree → S5(c)**), now with `patches/draft-tree-plateau.md`
+as the external referee any R3 re-cut designs against. No GPU touched, the serving route stayed
+up, the engine never ran with a model. The workspace builds (`cargo check --workspace
+--all-targets`, RC 0) with the pre-existing dirty worktree untouched.

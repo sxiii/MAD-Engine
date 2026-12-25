@@ -1,3 +1,36 @@
+# PROGRESS — 2026-12-25 session: forty-third web pass — PlateauTree (arXiv:2612.40521) prices MAD's R3 tree failure modes from the outside and lands as `patches/draft-tree-plateau.md`; the 2KB-token KV codec prices the trained-compression family against the batch-1 round; #35848 is the fourth sighting of the long-dispatch watchdog class — no engine code changed
+
+The user asked for a fresh survey against the 600 tok/s goal. The forty-third pass ran on the
+window ≈06:30→07:00 UTC 12-25: the stew675 release API (r629 still newest, already priced), the
+llama.cpp issue/PR list since 12-24 12:00 (50 entries; five bodies read full — #35847, #35840,
+#35827, #35820, #35848), the arXiv `cs.DC` RSS (30 titles; two abstracts read full), the HF
+daily-papers API (40 entries) and the HF model APIs (DSpine2, `qwen4exp`). DDG was blocked this
+window (202 challenge on both endpoints) — recorded as a null. Findings are in `docs/IDEAS.md` as
+the forty-third pass (items 248–251); the full report is appended to `docs/PROGRESS.md`.
+
+## Result: no engine code changed; one design note into `patches/`
+
+- **PlateauTree** (item 248) — the first external design that answers all three of R3's measured
+  failure modes at once (uniform-width acceptance loss, the write-then-repair conversion class,
+  the per-branch GDN snapshot blocker), on exactly MAD's architecture family. Batched Ascend/Triton
+  numbers, so it does not reopen `--spec-tree` (MAD's own regression, item 233, stands); it lands
+  as `patches/draft-tree-plateau.md` with the gate order S5(c) premise → `window_vs_steps` without
+  the repair path → the `nv > 512` parity repro → GDN no-snapshot bit-gates → plateau calibration
+  → endpoint A/B, default off. Status line added to `patches/draft-tree-r3.md`; row added to
+  `patches/README.md`.
+- **The batch and the nulls** (items 249–251) — the 2KB Token (trained int4 KV codec) prices the
+  compression family against the batch-1 round (batch capacity, not round time); #35848's Gen9.5
+  Vulkan watchdog device-lost is the fourth sighting of the long-dispatch class; #35840 confirms
+  the qwen4exp multi-stream HC reading; DSpine2 still GGUF-less; the `qwen4exp` HF search's top
+  changed (urakozz out, `Lynxpda/micro-qwen4exp` in) — recorded for the next diff; no HF-paper
+  lever; DDG blocked.
+
+**The 600 goal's arithmetic stands as item 162 priced it** (≈4.7 committed tokens in the 7.8 ms
+round) and the plan stands unchanged (**R3 tree → S5(c)**). No GPU touched, the serving route
+stayed up, the engine never ran with a model; `cargo check --workspace --all-targets` is green
+(RC 0) and only this session's files were committed — the pre-existing dirty worktree (the Glimmer
+MG4 session's) is untouched.
+
 # PROGRESS — 2026-12-22 session: forty-first web pass — stew675/llama-cpp-rdna-boosts (625★, pushed in-window) joins the standing list: the most active RDNA patch series on exactly MAD's card class and model family, every block in a family MAD already ships or declines; the qwen4exp CUDA IMA thread (#33871) deepens into a drafter-triggered FA-kernel fault — no engine code changed
 
 The user asked for a fresh survey against the 600 tok/s goal. The forty-first pass ran on the
