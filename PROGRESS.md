@@ -1,3 +1,48 @@
+# PROGRESS — 2026-12-25 session: sixty-first web pass — stew675 releases r637 in-window (16:47 UTC): issue #641's prefill MoE up+gate merge had staged both same-layer host tables in one split while the slab H2D transport unit was still sized from the largest single table, so the merged pipeline buffer blew the per-slot capacity, slot 1 was refused and every merged split fell back to serial upload (12–18 % prefill loss on 1× R9700 with host experts; pair-aware sizing restores +24.1 % prompt eval, gate 83) — the offload family declined on the VRAM-resident rule, prefill-side on a transport path MAD does not carry, with the sizing rule ("size a buffer from the largest set a path can stage, not from one member of it") as the transfer; llama.cpp #35740 re-reads as updated in-window — item 253's graph-reuse tally stands (the DFlash2 inject/draft arena collision and its +3.2–3.6 % CUDA fix price a family MAD's graphless Vulkan path does not carry); the in-window batch (#34105 rpc bounds validation, #32383 RDNA1 dp4a emulation, #35845 AVX2 Q4_0 GEMM, #35829 SYCL MoE-cache direct-I/O) is families and ISAs MAD does not carry; DSpine2 unmoved in-window — the eighteenth GGUF-less pass and the first of the day with no move at all; NInferno unmoved (12:41 UTC); arXiv RSS empty on both feeds (thirty-ninth/fortieth flakes); Crimson unmoved (26954af); DDG's band all below MAD's or on other hardware — docs only, no code, no patch line
+
+The user asked for a fresh survey against the 600 tok/s goal. The sixty-first pass ran on the
+window ≈16:30→17:00 UTC 12-25: the llama.cpp issue/PR list updated in-window (#34105, #32383,
+#35845 and #35829 read in full; #35740/#31156/#29678/#29738/#35887/#35886 re-read as updated —
+already tallied at items 253/335/338/339/340), the **stew675/llama-cpp-rdna-boosts release API (r637 in-window, published
+16:47 UTC)** with its release note, issue #641 and the WORKLOG entries 261225.015–.016 read in
+full, the Brontir/NInferno repo state (no update in-window — newest 12:41 UTC), the HF
+daily-papers API (50 entries) and the DSpine2 model API (model + file tree), the arXiv RSS (both
+feeds 0 bytes), DDG (one query, returned), plus local reads: `git fetch crimson` (head unmoved at
+`26954af`) and `cargo check --workspace` (green). Findings are in `docs/IDEAS.md` as the
+sixty-first pass (items 344–348).
+
+## Result: no engine code changed; docs only
+
+- **r637 — the offload family's next price, declined again** (item 344) — the transport-unit
+  sizing fix for r619's prefill MoE up+gate merge: host experts, ROCm slab transport, CUDA
+  backend, prefill-side — every axis absent on MAD's VRAM-resident single-GPU Vulkan path. The
+  transfer recorded is the sizing rule itself (a buffer sized from one member of a set that can
+  become a pair is sized wrong the day the pair path lands); MAD carries no H2D transport staging
+  to mis-size, so there is nothing to apply it to and no sighting on any MAD rule.
+- **#35740 re-read as updated — item 253's tally stands** (item 345) — the DFlash2
+  inject/draft arena separation behind a lazy child scheduler (+3.2–3.6 % decode on CUDA,
+  outputs unchanged) is the graph-reuse family's price, tallied at the forty-fourth pass; the
+  in-window update adds no new claim. MAD's graphless Vulkan path carries no captured graphs
+  and no scheduler-reuse axis — absent by construction, corroborating the records' rule that
+  the graphless design declines this class rather than missing one.
+- **The batch and the nulls** (items 346–347) — #34105 (rpc bounds validation — no RPC surface),
+  #32383 (RDNA1 dp4a emulation — different ISA generation; gfx1100 has dp4a natively), #35845
+  (AVX2 Q4_0 GEMM — no CPU path), #35829 (SYCL MoE-cache direct I/O — offload family, different
+  backend); DSpine2's eighteenth GGUF-less pass with no in-window move at all; NInferno and
+  Crimson unmoved; both arXiv feeds flaked; the HF papers' re-appearing titles all tallied; DDG's
+  band all below MAD's 310–340 or on APU/NVFP4/8 GB hardware the goal does not count.
+
+**Why no code shipped**: the window's genuinely new facts are the r637 sizing fix (offload family,
+declined on the VRAM-resident rule, no MAD counterpart to apply the transfer to) and #35740's re-read (a
+graph-family item on an axis MAD does not carry, item 253 standing) — neither lands on a MAD axis, and the records'
+rules give no shippable lever without a card-measured gate, so not even a patch status line this
+time. The 600 goal's arithmetic stands as item 162 priced it (≈4.7 committed tokens in the
+7.79 ms round) and the plan stands unchanged (**R3 tree → S5(c)**, with the item-18 occupancy knob
+and the I2 step-3 A/B on the card list behind them). The serving route stayed up and the card was
+not touched; the only build command run was `cargo check --workspace` (green). The pre-existing
+dirty worktree (the Glimmer MG session's) is untouched, and only this session's files were
+committed.
+
 # PROGRESS — 2026-12-25 session: sixtieth web pass — a quiet window: the four in-window llama.cpp items (#29738 session-keyed automatic slot save/restore, #35887 named tool_choice honored in every parser, #35886 a schema-to-grammar pattern class that can match `"` eats the string's closing quote, #35884 gguf-py validates safetensors tensor layout) are all host-side/server families MAD does not carry; NInferno unmoved in-window (newest 12:41 UTC); stew675 unmoved past r636 (newest commit 15:34 UTC); DSpine2's lastModified moves a third time in-window (15:49 → 16:24 UTC) with downloads unmoved at 7,904 and the file list still safetensors-only — the seventeenth GGUF-less pass; arXiv RSS empty on both cs.CL and cs.LG (thirty-seventh/thirty-eighth flakes); Crimson unmoved (26954af); DDG's band all tallied (DrBoria, Sikianri re-surfaces) or below MAD's — docs only, no code, no patch line
 
 The user asked for a fresh survey against the 600 tok/s goal. The sixtieth pass ran on the
