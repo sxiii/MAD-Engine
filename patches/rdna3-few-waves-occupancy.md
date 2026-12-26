@@ -131,3 +131,21 @@ blob to be written on the route's next shutdown. Step (2) — the per-shape occu
 design-only and unchanged: the cache is its prerequisite, not its verdict, and the gates above
 (per-kernel bit-identity, the shaderstats no-spill rule, the round referee, `spec_equals_plain`)
 still govern any cap.
+
+## Status line, 2026-12-26 (seventy-sixth web pass, IDEAS item 398): a third outside price — and the compiler split inside the family
+
+llama.cpp discussion #21043 (the RDNA4 experiments thread, read in full this pass) carries one more
+price for this patch's family: `rm_kq=1` — the Vulkan reduction kernel's default rows-per-workitem 2→1,
+"reduces VGPR pressure, improves RDNA4 occupancy" — is the thread's single most impactful code change,
+**+0.8…+1.1 % on RADV** (MoE 147.8→149.5, dense 29.07→29.30) but **+2 % on AMDVLK MoE and +13 % on
+AMDVLK dense** (28.97→32.73), PPL and VRAM identical across every configuration. That split is the
+patch's opening lesson priced from the inside of one change: the same register-pressure reduction is
+worth ~1 % through ACO and up to 13 % through AMDVLK's LLPC — the gain lives in how *that* compiler
+schedules *that* kernel, which is exactly #636's "the curve is not smooth, every shape is its own
+measurement" and item 369's guided-sweep rationale, now with a driver axis beside the shape axis. Read
+against MAD: the card is gfx1201 (RDNA4), not MAD's gfx1100; MAD carries neither llama.cpp's reduction
+kernel nor its runtime graph (hand-written fixed-shape Vulkan, the 1–4-column decode census at 0
+spills); and the thread's own ceiling (149.5 RADV / 163.7 AMDVLK tok/s, "decode is 100 % memory
+bandwidth bound") is below MAD's band. Nothing here changes the patch's design, gates or card-list
+position — step (1) (the pipeline cache) is built, step (2) (the per-shape knob) stays design-only
+under the same gates.
