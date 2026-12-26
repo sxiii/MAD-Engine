@@ -51,7 +51,7 @@ impl Gpu {
                 .layout(self.layout)];
             let r = self
                 .device
-                .create_compute_pipelines(vk::PipelineCache::null(), &ci, None);
+                .create_compute_pipelines(self.pipeline_cache(), &ci, None);
             self.device.destroy_shader_module(module, None);
             let pipeline = r.map_err(|(_, e)| vk_error("vkCreateComputePipelines", e))?[0];
             Ok(Kernel {

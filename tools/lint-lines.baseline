@@ -14,7 +14,6 @@
 595 crates/fwsp-core/src/apply.rs
 572 crates/fwsp-core/src/bin/fwsp.rs
 486 crates/gguf/src/lib.rs
-404 crates/gpu/src/lib.rs
 436 crates/gpu/src/record.rs
 923 crates/model/src/verify/lfo_layout.rs
 1241 crates/oqe-conv/src/bin/oqe_convert.rs

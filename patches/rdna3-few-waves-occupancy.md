@@ -113,3 +113,21 @@ side, MAD's decode-window mat-vec census runs 1–4 columns, and the launch-fusi
 `pf_*` family MAD already carries; the patch's design, gates and card-list position are unchanged.
 One more external price for the per-shape lesson the patch opens with: the best arm did not carry to
 the next arch either. Nothing here changes the design.
+
+## Status line, 2026-12-26 (seventy-fifth pass, IDEAS item 396): step (1) — the pipeline cache — is built, in the tree
+
+`crates/gpu/src/cache.rs` now owns one `vkCreatePipelineCache` per `Gpu`, seeded from
+`$XDG_CACHE_HOME/mad-engine/pipelines-<fnv1a(cache_identity)>.cache` (then `$HOME/.cache/…`),
+written back on drop through a temp-file rename, keyed by the existing `cache_identity()` (device
+UUID + driver UUID + pipeline-cache UUID + driver version, so a driver change starts cold).
+`Gpu::kernel` passes that handle instead of `vk::PipelineCache::null()`; every failure path
+(no cache dir, no identity, refused create, foreign/truncated/stale blob,
+`MAD_ENGINE_NO_PIPELINE_CACHE=1`) falls back to the old null-cache behaviour — the loader validates
+the blob and recompiles what it does not recognise, so the cache is a hint and cannot change what a
+pipeline computes. Host-side unit tests cover the seed round-trip and the foreign-file rejection;
+`cargo check --workspace`, clippy and fmt green; a `tools/card-cycle.sh` cycle restarted the serving
+route on the rebuilt binary and it serves (:18090, no "pipeline cache unavailable" line), with the
+blob to be written on the route's next shutdown. Step (2) — the per-shape occupancy knob — stays
+design-only and unchanged: the cache is its prerequisite, not its verdict, and the gates above
+(per-kernel bit-identity, the shaderstats no-spill rule, the round referee, `spec_equals_plain`)
+still govern any cap.

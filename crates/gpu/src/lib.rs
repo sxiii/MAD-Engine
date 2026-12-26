@@ -31,6 +31,7 @@ pub use error::{Error, Result, lost};
 use error::{FAULT_EXT, VkCtx, check_lost, vk_error};
 pub use memory::*;
 pub use pick::{DeviceInfo, devices, select_device, validate_device};
+mod cache;
 mod exec;
 mod staging;
 #[cfg(feature = "transfer-profile")]
@@ -115,6 +116,11 @@ pub struct Gpu {
     held: std::cell::Cell<[Held; 3]>,
     /// `VK_EXT_device_fault`, if the device has it: [`Gpu::run`] asks it for page faults of this process.
     fault: Option<ash::ext::device_fault::Device>,
+    /// Process-lifetime pipeline cache ([`cache`]), null when unavailable; every [`Gpu::kernel`]
+    /// compiles through it instead of a null cache.
+    cache: Option<vk::PipelineCache>,
+    /// Cache file the blob is written back to on drop, when [`Gpu::cache`] is open.
+    cache_path: Option<std::path::PathBuf>,
     /// Live buffer allocations (addr, size, heap, label), for attributing a page fault to its
     /// neighbours ([`Gpu::check_fault`] dumps the map when this process faults on the card).
     allocs: std::cell::RefCell<Vec<(u64, u64, Heap, String)>>,
@@ -350,7 +356,7 @@ impl Gpu {
             undo_commands.disarm();
             undo_device.disarm();
             undo_instance.disarm();
-            let gpu = Gpu {
+            let mut gpu = Gpu {
                 _entry: entry,
                 instance,
                 device,
@@ -376,8 +382,11 @@ impl Gpu {
                 held: Default::default(),
                 fault,
                 allocs: Default::default(),
+                cache: None,
+                cache_path: None,
                 _single_thread: PhantomData,
             };
+            gpu.open_cache();
             if std::env::var_os("MAD_ENGINE_GPU_REPORT").is_some() {
                 eprintln!(
                     "Vulkan device={:#x} type={:?} api={:#x}",
@@ -386,19 +395,6 @@ impl Gpu {
                 gpu.report_heaps();
             }
             Ok(gpu)
-        }
-    }
-}
-
-impl Drop for Gpu {
-    fn drop(&mut self) {
-        unsafe {
-            let _ = self.device.device_wait_idle();
-            self.device.destroy_pipeline_layout(self.layout, None);
-            self.device.destroy_query_pool(self.query_pool, None);
-            self.device.destroy_command_pool(self.cmd_pool, None);
-            self.device.destroy_device(None);
-            self.instance.destroy_instance(None);
         }
     }
 }

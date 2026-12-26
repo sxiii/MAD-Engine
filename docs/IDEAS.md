@@ -3083,3 +3083,37 @@ in the 7.79 ms round) and the plan stands unchanged (**R3 tree → S5(c)**, with
 knob and the I2 step-3 A/B on the card list behind them). The serving route stayed up and the card was
 not touched; the only build command run was `cargo check --workspace` (green). The pre-existing dirty
 worktree (the Glimmer MG session's) is untouched, and only this session's files were committed.
+
+## Seventy-fifth pass, 2026-12-26 (window ≈01:00→01:40 UTC 12-26, the pass after the seventy-fourth: a quiet window on the survey axes — the llama.cpp list has one un-tallied update (#34600, the ggml-cpu MUL_MAT_ID counter, the CPU backend MAD does not carry), the arXiv RSS flaked to 0 bytes again (forty-fifth consecutive) but the arXiv API returned the standing band (all tallied families: DraftPort the external-drafter family declined, RAPID and Just-in-Time SD the distribution-changing/online-drafter families the exactness rule declines, the token-expert-affinity and joint expert-count/precision papers the distributed and under-VRAM families), the HF band (50) all re-appearances, Crimson unmoved (26954af) — and the pass shipped the one thing the records had been carrying as a safe host-side step: the engine-side pipeline cache, `patches/rdna3-few-waves-occupancy.md` step (1), now in the tree)
+
+Sources checked in this pass: the llama.cpp issue/PR list updated since the seventy-fourth pass's
+read (**one** un-tallied update — #34600 at 00:28 UTC, the ggml-cpu small-batch MUL_MAT_ID counter,
+the CPU backend; the rest at/after 00:30 UTC is #35917, tallied at the seventy-fourth pass), the
+arXiv RSS on cs.CL and cs.LG (0 bytes on both — the forty-fifth consecutive flake, the standing
+tooling-null note), the arXiv API query for the MoE/speculative-decoding band (25 entries, newest
+12-24, all in families the records price: DraftPort #2612.35758-adjacent is the external-drafter
+family guide p.1 declined and below MAD's band in its own numbers, RAPID #2612.36890 is a KL-budget
+relaxed-acceptance method for TTS — the distribution-changing family the engine's exactness rule
+declines, Just-in-Time SD #2612.35758 is an online kernel-regression drafter — a training-side
+drafter family MAD does not carry, the token-expert-affinity paper #2612.34507 is distributed DLM-MoE
+placement, the joint expert-count/precision paper #2612.31103 is the under-VRAM offloading family the
+VRAM-resident rule declines), the HF daily-papers API (50 entries — The 2KB Token ninth time, ReSink
+and DESA re-appearances, all tallied; the rest agent/benchmark/evaluation/training papers outside
+every MAD family), and `git fetch crimson` (unmoved at `26954af`, item 277's merge queue stands). The
+other standing sources of the pass ledger (the drafter-release source, NInferno, the DSpine2 model
+API) are not re-resolvable from this session's tooling; their standing items stand as written.
+
+| # | Idea (source) | Records / rules say | Verdict |
+| --- | --- | --- | --- |
+| 395 | **The window's survey band.** The one un-tallied llama.cpp update (#34600, CPU), the arXiv API band (five MoE/spec papers, all in declined or non-carried families — see the header), the HF re-appearances, Crimson unmoved. Nothing in the window is a candidate for `patches/`: RAPID's KL-budget acceptance would change the output distribution (the engine rule "speculation never changes the target distribution"), DraftPort and Just-in-Time are drafter-training families, and the two MoE-efficiency papers are the distributed/under-VRAM axes MAD does not carry (all 17.4 GB of routed experts are VRAM-resident on the XTX). | Every family already priced, declined by the exactness/VRAM-resident rules, or on an axis MAD does not carry | **recorded**; no code from the survey |
+| 396 | **The engine-side pipeline cache ships** — the one safe item the records had queued. `patches/rdna3-few-waves-occupancy.md` step (1) named it: `crates/gpu/src/exec.rs` passed `vk::PipelineCache::null()` to every `vkCreateComputePipelines`, so every one of the engine's ~180 kernel compilations started from scratch on every process start; item 276 measured RADV's own on-disk cache alive beside it, so the gap is start-up time (and the missing surface the occupancy cap of step (2) would attach to), not steady-state decode. Built this pass as `crates/gpu/src/cache.rs`: one `vkCreatePipelineCache` per `Gpu`, seeded from `$XDG_CACHE_HOME/mad-engine/pipelines-<fnv1a(adapter-identity)>.cache` (or `$HOME/.cache/…`), written back on drop through a temp-file rename, keyed by the existing `cache_identity()` (device UUID + driver UUID + pipeline-cache UUID + driver version), `MAD_ENGINE_NO_PIPELINE_CACHE=1` returns to the null cache, and every failure path (no cache dir, no identity, refused create, foreign/truncated/stale blob) falls back to the old behaviour — the loader validates the blob and recompiles what it does not recognise, so the cache is a hint and cannot change what a pipeline computes. Host-side unit tests cover the seed round-trip and the foreign-file rejection; `cargo check --workspace`, clippy and fmt green; a card cycle restarted the serving route on the rebuilt binary as the end-to-end check. | The patch's own words: "step (1) alone (the cache) is a safe host-side change"; the compiled code is the same, so no parity gate applies beyond the route coming up and serving. The decode round is untouched by construction (the cache is only read at pipeline creation). | **shipped** (tree code, default on, opt-out env); the occupancy knob of step (2) stays design-only under the same patch |
+
+**Window verdict**: the survey added nothing shippable — one CPU update, a paper band in declined
+families, HF re-appearances, Crimson unmoved — but the pass closed the records' own safe step: the
+engine-side pipeline cache is in the tree (`crates/gpu/src/cache.rs`), which is both a start-up win
+and the surface `patches/rdna3-few-waves-occupancy.md` step (2) needs before any occupancy cap can
+be attached. The 600 goal's arithmetic stands as item 162 priced it (≈4.7 committed tokens in the
+7.79 ms round) and the plan stands unchanged (**R3 tree → S5(c)**, with the item-18 occupancy knob —
+now with its step-(1) prerequisite built — and the I2 step-3 A/B on the card list behind them). The
+card was touched only through `tools/card-cycle.sh`; the pre-existing Glimmer dirty worktree is
+untouched, and only this session's files were committed.
