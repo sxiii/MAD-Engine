@@ -1,0 +1,885 @@
+# card cycle 20261222-193409 | timeout 1700s | cmd: env MAD_ENGINE_GLIMMER=/home/sn/.cache/huggingface/hub/models--meta-models--Muse-Glimmer-1.5-30B-GGUF/snapshots/916bf4e6737f6e99751310a7d4c569f21da516aa/Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf cargo test --locked -p engine --release --test glimmer_step -- --ignored --nocapture
+no mad-engine-server to kill
+VRAM after kill: 1504747520 bytes (bar 3221225472)
+# --- command ---
+   Compiling engine v0.6.0 (/home/sn/ai-models/MAD-Engine/crates/engine)
+    Finished `release` profile [optimized + debuginfo] target(s) in 6.20s
+     Running tests/glimmer_step.rs (target/release/deps/glimmer_step-ec5b2850fc5e05f5)
+
+running 1 test
+mad-engine: AMD Radeon RX 7900 XTX (RADV NAVI31), radv Mesa 27.0.0-devel (git-a2dd41eb6f) (driver 0x6863063), glslang Glslang Version: 11:16.6.0
+mad-engine: OS=linux Vulkan driver=MESA_RADV prefill=cooperative
+gpu fault at 0xffff80027a0c4000; live allocations:
+  0xffff800100080000..00ffff800100086800        26624 Host 
+  0xffff8001000c0000..00ffff8001000c6800        26624 Device 
+  0xffff800100100000..00ffff800100106800        26624 Device 
+  0xffff800100140000..00ffff800100144000        16384 Device 
+  0xffff800100180000..00ffff800100180400         1024 Device 
+  0xffff8001001c0000..00ffff8001001c0400         1024 Device 
+  0xffff800100200000..00ffff80017d9f8000   2105507840 Device   <== CONTAINS FAULT±2^32
+  0xffff800100200000..00ffff80012d36c800    756467712 Device token_embd.weight
+  0xffff80012d36c800..00ffff80015a4d9000    756467712 Device output.weight
+  0xffff80015a4d9000..00ffff80015a4df800        26624 Device output_norm.weight
+  0xffff80015a4df800..00ffff80015b37f800     15335424 Device blk.0.attn_q.weight
+  0xffff80015b37f800..00ffff80015b469800       958464 Device blk.0.attn_k.weight
+  0xffff80015b469800..00ffff80015b553800       958464 Device blk.0.attn_v.weight
+  0xffff80015b553800..00ffff80015c3f3800     15335424 Device blk.0.attn_gate.weight
+  0xffff80015c3f3800..00ffff80015d293800     15335424 Device blk.0.attn_output.weight
+  0xffff80015d293800..00ffff8001619df800     74760192 Device blk.0.ffn_gate.weight
+  0xffff8001619df800..00ffff80016612b800     74760192 Device blk.0.ffn_up.weight
+  0xffff80016612b800..00ffff80016a877800     74760192 Device blk.0.ffn_down.weight
+  0xffff80016a877800..00ffff80016a87e000        26624 Device blk.0.attn_norm.weight
+  0xffff80016a87e000..00ffff80016a884800        26624 Device blk.0.ffn_norm.weight
+  0xffff80016a884800..00ffff80016a88b000        26624 Device blk.0.post_attention_norm.weight
+  0xffff80016a88b000..00ffff80016a891800        26624 Device blk.0.post_ffw_norm.weight
+  0xffff80016a891800..00ffff80016a891a00          512 Device blk.0.attn_q_norm.weight
+  0xffff80016a891a00..00ffff80016a891c00          512 Device blk.0.attn_k_norm.weight
+  0xffff80016a891c00..00ffff80016b731c00     15335424 Device blk.1.attn_q.weight
+  0xffff80016b731c00..00ffff80016b81bc00       958464 Device blk.1.attn_k.weight
+  0xffff80016b81bc00..00ffff80016b905c00       958464 Device blk.1.attn_v.weight
+  0xffff80016b905c00..00ffff80016c7a5c00     15335424 Device blk.1.attn_gate.weight
+  0xffff80016c7a5c00..00ffff80016d645c00     15335424 Device blk.1.attn_output.weight
+  0xffff80016d645c00..00ffff800171d91c00     74760192 Device blk.1.ffn_gate.weight
+  0xffff800171d91c00..00ffff8001764ddc00     74760192 Device blk.1.ffn_up.weight
+  0xffff8001764ddc00..00ffff80017ac29c00     74760192 Device blk.1.ffn_down.weight  <== CONTAINS FAULT±2^32
+  0xffff80017ac29c00..00ffff80017ac30400        26624 Device blk.1.attn_norm.weight
+  0xffff80017ac30400..00ffff80017ac36c00        26624 Device blk.1.ffn_norm.weight
+  0xffff80017ac36c00..00ffff80017ac3d400        26624 Device blk.1.post_attention_norm.weight
+  0xffff80017ac3d400..00ffff80017ac43c00        26624 Device blk.1.post_ffw_norm.weight
+  0xffff80017ac43c00..00ffff80017ac43e00          512 Device blk.1.attn_q_norm.weight
+  0xffff80017ac43e00..00ffff80017ac44000          512 Device blk.1.attn_k_norm.weight
+  0xffff80017ac44000..00ffff80017bae4000     15335424 Device blk.2.attn_q.weight
+  0xffff80017bae4000..00ffff80017bbce000       958464 Device blk.2.attn_k.weight
+  0xffff80017bbce000..00ffff80017bcb8000       958464 Device blk.2.attn_v.weight
+  0xffff80017bcb8000..00ffff80017cb58000     15335424 Device blk.2.attn_gate.weight
+  0xffff80017cb58000..00ffff80017d9f8000     15335424 Device blk.2.attn_output.weight
+  0xffff80017da00000..00ffff8001fd968000   2146861056 Device 
+  0xffff80017da00000..00ffff80018214c000     74760192 Device blk.2.ffn_gate.weight
+  0xffff80018214c000..00ffff800186898000     74760192 Device blk.2.ffn_up.weight
+  0xffff800186898000..00ffff80018afe4000     74760192 Device blk.2.ffn_down.weight
+  0xffff80018afe4000..00ffff80018afea800        26624 Device blk.2.attn_norm.weight
+  0xffff80018afea800..00ffff80018aff1000        26624 Device blk.2.ffn_norm.weight
+  0xffff80018aff1000..00ffff80018aff7800        26624 Device blk.2.post_attention_norm.weight
+  0xffff80018aff7800..00ffff80018affe000        26624 Device blk.2.post_ffw_norm.weight
+  0xffff80018affe000..00ffff80018affe200          512 Device blk.2.attn_q_norm.weight
+  0xffff80018affe200..00ffff80018affe400          512 Device blk.2.attn_k_norm.weight
+  0xffff80018affe400..00ffff80018be9e400     15335424 Device blk.3.attn_q.weight
+  0xffff80018be9e400..00ffff80018bf88400       958464 Device blk.3.attn_k.weight
+  0xffff80018bf88400..00ffff80018c072400       958464 Device blk.3.attn_v.weight
+  0xffff80018c072400..00ffff80018cf12400     15335424 Device blk.3.attn_gate.weight
+  0xffff80018cf12400..00ffff80018ddb2400     15335424 Device blk.3.attn_output.weight
+  0xffff80018ddb2400..00ffff8001924fe400     74760192 Device blk.3.ffn_gate.weight
+  0xffff8001924fe400..00ffff800196c4a400     74760192 Device blk.3.ffn_up.weight
+  0xffff800196c4a400..00ffff80019b396400     74760192 Device blk.3.ffn_down.weight
+  0xffff80019b396400..00ffff80019b39cc00        26624 Device blk.3.attn_norm.weight
+  0xffff80019b39cc00..00ffff80019b3a3400        26624 Device blk.3.ffn_norm.weight
+  0xffff80019b3a3400..00ffff80019b3a9c00        26624 Device blk.3.post_attention_norm.weight
+  0xffff80019b3a9c00..00ffff80019b3b0400        26624 Device blk.3.post_ffw_norm.weight
+  0xffff80019b3b0400..00ffff80019b3b0600          512 Device blk.3.attn_q_norm.weight
+  0xffff80019b3b0600..00ffff80019b3b0800          512 Device blk.3.attn_k_norm.weight
+  0xffff80019b3b0800..00ffff80019c250800     15335424 Device blk.4.attn_q.weight
+  0xffff80019c250800..00ffff80019c33a800       958464 Device blk.4.attn_k.weight
+  0xffff80019c33a800..00ffff80019c424800       958464 Device blk.4.attn_v.weight
+  0xffff80019c424800..00ffff80019d2c4800     15335424 Device blk.4.attn_gate.weight
+  0xffff80019d2c4800..00ffff80019e164800     15335424 Device blk.4.attn_output.weight
+  0xffff80019e164800..00ffff8001a28b0800     74760192 Device blk.4.ffn_gate.weight
+  0xffff8001a28b0800..00ffff8001a6ffc800     74760192 Device blk.4.ffn_up.weight
+  0xffff8001a6ffc800..00ffff8001ab748800     74760192 Device blk.4.ffn_down.weight
+  0xffff8001ab748800..00ffff8001ab74f000        26624 Device blk.4.attn_norm.weight
+  0xffff8001ab74f000..00ffff8001ab755800        26624 Device blk.4.ffn_norm.weight
+  0xffff8001ab755800..00ffff8001ab75c000        26624 Device blk.4.post_attention_norm.weight
+  0xffff8001ab75c000..00ffff8001ab762800        26624 Device blk.4.post_ffw_norm.weight
+  0xffff8001ab762800..00ffff8001ab762a00          512 Device blk.4.attn_q_norm.weight
+  0xffff8001ab762a00..00ffff8001ab762c00          512 Device blk.4.attn_k_norm.weight
+  0xffff8001ab762c00..00ffff8001ac602c00     15335424 Device blk.5.attn_q.weight
+  0xffff8001ac602c00..00ffff8001ac6ecc00       958464 Device blk.5.attn_k.weight
+  0xffff8001ac6ecc00..00ffff8001ac7d6c00       958464 Device blk.5.attn_v.weight
+  0xffff8001ac7d6c00..00ffff8001ad676c00     15335424 Device blk.5.attn_gate.weight
+  0xffff8001ad676c00..00ffff8001ae516c00     15335424 Device blk.5.attn_output.weight
+  0xffff8001ae516c00..00ffff8001b2c62c00     74760192 Device blk.5.ffn_gate.weight
+  0xffff8001b2c62c00..00ffff8001b73aec00     74760192 Device blk.5.ffn_up.weight
+  0xffff8001b73aec00..00ffff8001bbafac00     74760192 Device blk.5.ffn_down.weight
+  0xffff8001bbafac00..00ffff8001bbb01400        26624 Device blk.5.attn_norm.weight
+  0xffff8001bbb01400..00ffff8001bbb07c00        26624 Device blk.5.ffn_norm.weight
+  0xffff8001bbb07c00..00ffff8001bbb0e400        26624 Device blk.5.post_attention_norm.weight
+  0xffff8001bbb0e400..00ffff8001bbb14c00        26624 Device blk.5.post_ffw_norm.weight
+  0xffff8001bbb14c00..00ffff8001bbb14e00          512 Device blk.5.attn_q_norm.weight
+  0xffff8001bbb14e00..00ffff8001bbb15000          512 Device blk.5.attn_k_norm.weight
+  0xffff8001bbb15000..00ffff8001bc9b5000     15335424 Device blk.6.attn_q.weight
+  0xffff8001bc9b5000..00ffff8001bca9f000       958464 Device blk.6.attn_k.weight
+  0xffff8001bca9f000..00ffff8001bcb89000       958464 Device blk.6.attn_v.weight
+  0xffff8001bcb89000..00ffff8001bda29000     15335424 Device blk.6.attn_gate.weight
+  0xffff8001bda29000..00ffff8001be8c9000     15335424 Device blk.6.attn_output.weight
+  0xffff8001be8c9000..00ffff8001c3015000     74760192 Device blk.6.ffn_gate.weight
+  0xffff8001c3015000..00ffff8001c7761000     74760192 Device blk.6.ffn_up.weight
+  0xffff8001c7761000..00ffff8001cbead000     74760192 Device blk.6.ffn_down.weight
+  0xffff8001cbead000..00ffff8001cbeb3800        26624 Device blk.6.attn_norm.weight
+  0xffff8001cbeb3800..00ffff8001cbeba000        26624 Device blk.6.ffn_norm.weight
+  0xffff8001cbeba000..00ffff8001cbec0800        26624 Device blk.6.post_attention_norm.weight
+  0xffff8001cbec0800..00ffff8001cbec7000        26624 Device blk.6.post_ffw_norm.weight
+  0xffff8001cbec7000..00ffff8001cbec7200          512 Device blk.6.attn_q_norm.weight
+  0xffff8001cbec7200..00ffff8001cbec7400          512 Device blk.6.attn_k_norm.weight
+  0xffff8001cbec7400..00ffff8001ccd67400     15335424 Device blk.7.attn_q.weight
+  0xffff8001ccd67400..00ffff8001cce51400       958464 Device blk.7.attn_k.weight
+  0xffff8001cce51400..00ffff8001ccf3b400       958464 Device blk.7.attn_v.weight
+  0xffff8001ccf3b400..00ffff8001cdddb400     15335424 Device blk.7.attn_gate.weight
+  0xffff8001cdddb400..00ffff8001cec7b400     15335424 Device blk.7.attn_output.weight
+  0xffff8001cec7b400..00ffff8001d33c7400     74760192 Device blk.7.ffn_gate.weight
+  0xffff8001d33c7400..00ffff8001d7b13400     74760192 Device blk.7.ffn_up.weight
+  0xffff8001d7b13400..00ffff8001dc25f400     74760192 Device blk.7.ffn_down.weight
+  0xffff8001dc25f400..00ffff8001dc265c00        26624 Device blk.7.attn_norm.weight
+  0xffff8001dc265c00..00ffff8001dc26c400        26624 Device blk.7.ffn_norm.weight
+  0xffff8001dc26c400..00ffff8001dc272c00        26624 Device blk.7.post_attention_norm.weight
+  0xffff8001dc272c00..00ffff8001dc279400        26624 Device blk.7.post_ffw_norm.weight
+  0xffff8001dc279400..00ffff8001dc279600          512 Device blk.7.attn_q_norm.weight
+  0xffff8001dc279600..00ffff8001dc279800          512 Device blk.7.attn_k_norm.weight
+  0xffff8001dc279800..00ffff8001dd119800     15335424 Device blk.8.attn_q.weight
+  0xffff8001dd119800..00ffff8001dd203800       958464 Device blk.8.attn_k.weight
+  0xffff8001dd203800..00ffff8001dd2ed800       958464 Device blk.8.attn_v.weight
+  0xffff8001dd2ed800..00ffff8001de18d800     15335424 Device blk.8.attn_gate.weight
+  0xffff8001de18d800..00ffff8001df02d800     15335424 Device blk.8.attn_output.weight
+  0xffff8001df02d800..00ffff8001e3779800     74760192 Device blk.8.ffn_gate.weight
+  0xffff8001e3779800..00ffff8001e7ec5800     74760192 Device blk.8.ffn_up.weight
+  0xffff8001e7ec5800..00ffff8001ec611800     74760192 Device blk.8.ffn_down.weight
+  0xffff8001ec611800..00ffff8001ec618000        26624 Device blk.8.attn_norm.weight
+  0xffff8001ec618000..00ffff8001ec61e800        26624 Device blk.8.ffn_norm.weight
+  0xffff8001ec61e800..00ffff8001ec625000        26624 Device blk.8.post_attention_norm.weight
+  0xffff8001ec625000..00ffff8001ec62b800        26624 Device blk.8.post_ffw_norm.weight
+  0xffff8001ec62b800..00ffff8001ec62ba00          512 Device blk.8.attn_q_norm.weight
+  0xffff8001ec62ba00..00ffff8001ec62bc00          512 Device blk.8.attn_k_norm.weight
+  0xffff8001ec62bc00..00ffff8001ed4cbc00     15335424 Device blk.9.attn_q.weight
+  0xffff8001ed4cbc00..00ffff8001ed5b5c00       958464 Device blk.9.attn_k.weight
+  0xffff8001ed5b5c00..00ffff8001ed69fc00       958464 Device blk.9.attn_v.weight
+  0xffff8001ed69fc00..00ffff8001ee53fc00     15335424 Device blk.9.attn_gate.weight
+  0xffff8001ee53fc00..00ffff8001ef3dfc00     15335424 Device blk.9.attn_output.weight
+  0xffff8001ef3dfc00..00ffff8001f3b2bc00     74760192 Device blk.9.ffn_gate.weight
+  0xffff8001f3b2bc00..00ffff8001f8277c00     74760192 Device blk.9.ffn_up.weight
+  0xffff8001f8277c00..00ffff8001fc9c3c00     74760192 Device blk.9.ffn_down.weight
+  0xffff8001fc9c3c00..00ffff8001fc9ca400        26624 Device blk.9.attn_norm.weight
+  0xffff8001fc9ca400..00ffff8001fc9d0c00        26624 Device blk.9.ffn_norm.weight
+  0xffff8001fc9d0c00..00ffff8001fc9d7400        26624 Device blk.9.post_attention_norm.weight
+  0xffff8001fc9d7400..00ffff8001fc9ddc00        26624 Device blk.9.post_ffw_norm.weight
+  0xffff8001fc9ddc00..00ffff8001fc9dde00          512 Device blk.9.attn_q_norm.weight
+  0xffff8001fc9dde00..00ffff8001fc9de000          512 Device blk.9.attn_k_norm.weight
+  0xffff8001fc9de000..00ffff8001fd87e000     15335424 Device blk.10.attn_q.weight
+  0xffff8001fd87e000..00ffff8001fd968000       958464 Device blk.10.attn_k.weight
+  0xffff8001fd980000..00ffff8001fd984000        16384 Device 
+  0xffff8001fd9c0000..00ffff8001fd9c4000        16384 Device 
+  0xffff8001fda00000..00ffff80027a0a1c00   2087328768 Device   (neighbour)
+  0xffff8001fda00000..00ffff8001fdaea000       958464 Device blk.10.attn_v.weight
+  0xffff8001fdaea000..00ffff8001fe98a000     15335424 Device blk.10.attn_gate.weight
+  0xffff8001fe98a000..00ffff8001ff82a000     15335424 Device blk.10.attn_output.weight
+  0xffff8001ff82a000..00ffff800203f76000     74760192 Device blk.10.ffn_gate.weight
+  0xffff800203f76000..00ffff8002086c2000     74760192 Device blk.10.ffn_up.weight
+  0xffff8002086c2000..00ffff80020ce0e000     74760192 Device blk.10.ffn_down.weight
+  0xffff80020ce0e000..00ffff80020ce14800        26624 Device blk.10.attn_norm.weight
+  0xffff80020ce14800..00ffff80020ce1b000        26624 Device blk.10.ffn_norm.weight
+  0xffff80020ce1b000..00ffff80020ce21800        26624 Device blk.10.post_attention_norm.weight
+  0xffff80020ce21800..00ffff80020ce28000        26624 Device blk.10.post_ffw_norm.weight
+  0xffff80020ce28000..00ffff80020ce28200          512 Device blk.10.attn_q_norm.weight
+  0xffff80020ce28200..00ffff80020ce28400          512 Device blk.10.attn_k_norm.weight
+  0xffff80020ce28400..00ffff80020dcc8400     15335424 Device blk.11.attn_q.weight
+  0xffff80020dcc8400..00ffff80020ddb2400       958464 Device blk.11.attn_k.weight
+  0xffff80020ddb2400..00ffff80020de9c400       958464 Device blk.11.attn_v.weight
+  0xffff80020de9c400..00ffff80020ed3c400     15335424 Device blk.11.attn_gate.weight
+  0xffff80020ed3c400..00ffff80020fbdc400     15335424 Device blk.11.attn_output.weight
+  0xffff80020fbdc400..00ffff800214328400     74760192 Device blk.11.ffn_gate.weight
+  0xffff800214328400..00ffff800218a74400     74760192 Device blk.11.ffn_up.weight
+  0xffff800218a74400..00ffff80021d1c0400     74760192 Device blk.11.ffn_down.weight
+  0xffff80021d1c0400..00ffff80021d1c6c00        26624 Device blk.11.attn_norm.weight
+  0xffff80021d1c6c00..00ffff80021d1cd400        26624 Device blk.11.ffn_norm.weight
+  0xffff80021d1cd400..00ffff80021d1d3c00        26624 Device blk.11.post_attention_norm.weight
+  0xffff80021d1d3c00..00ffff80021d1da400        26624 Device blk.11.post_ffw_norm.weight
+  0xffff80021d1da400..00ffff80021d1da600          512 Device blk.11.attn_q_norm.weight
+  0xffff80021d1da600..00ffff80021d1da800          512 Device blk.11.attn_k_norm.weight
+  0xffff80021d1da800..00ffff80021e07a800     15335424 Device blk.12.attn_q.weight
+  0xffff80021e07a800..00ffff80021e164800       958464 Device blk.12.attn_k.weight
+  0xffff80021e164800..00ffff80021e24e800       958464 Device blk.12.attn_v.weight
+  0xffff80021e24e800..00ffff80021f0ee800     15335424 Device blk.12.attn_gate.weight
+  0xffff80021f0ee800..00ffff80021ff8e800     15335424 Device blk.12.attn_output.weight
+  0xffff80021ff8e800..00ffff8002246da800     74760192 Device blk.12.ffn_gate.weight
+  0xffff8002246da800..00ffff800228e26800     74760192 Device blk.12.ffn_up.weight
+  0xffff800228e26800..00ffff80022d572800     74760192 Device blk.12.ffn_down.weight
+  0xffff80022d572800..00ffff80022d579000        26624 Device blk.12.attn_norm.weight
+  0xffff80022d579000..00ffff80022d57f800        26624 Device blk.12.ffn_norm.weight
+  0xffff80022d57f800..00ffff80022d586000        26624 Device blk.12.post_attention_norm.weight
+  0xffff80022d586000..00ffff80022d58c800        26624 Device blk.12.post_ffw_norm.weight
+  0xffff80022d58c800..00ffff80022d58ca00          512 Device blk.12.attn_q_norm.weight
+  0xffff80022d58ca00..00ffff80022d58cc00          512 Device blk.12.attn_k_norm.weight
+  0xffff80022d58cc00..00ffff80022e42cc00     15335424 Device blk.13.attn_q.weight
+  0xffff80022e42cc00..00ffff80022e516c00       958464 Device blk.13.attn_k.weight
+  0xffff80022e516c00..00ffff80022e600c00       958464 Device blk.13.attn_v.weight
+  0xffff80022e600c00..00ffff80022f4a0c00     15335424 Device blk.13.attn_gate.weight
+  0xffff80022f4a0c00..00ffff800230340c00     15335424 Device blk.13.attn_output.weight
+  0xffff800230340c00..00ffff800234a8cc00     74760192 Device blk.13.ffn_gate.weight
+  0xffff800234a8cc00..00ffff8002391d8c00     74760192 Device blk.13.ffn_up.weight
+  0xffff8002391d8c00..00ffff80023d924c00     74760192 Device blk.13.ffn_down.weight
+  0xffff80023d924c00..00ffff80023d92b400        26624 Device blk.13.attn_norm.weight
+  0xffff80023d92b400..00ffff80023d931c00        26624 Device blk.13.ffn_norm.weight
+  0xffff80023d931c00..00ffff80023d938400        26624 Device blk.13.post_attention_norm.weight
+  0xffff80023d938400..00ffff80023d93ec00        26624 Device blk.13.post_ffw_norm.weight
+  0xffff80023d93ec00..00ffff80023d93ee00          512 Device blk.13.attn_q_norm.weight
+  0xffff80023d93ee00..00ffff80023d93f000          512 Device blk.13.attn_k_norm.weight
+  0xffff80023d93f000..00ffff80023e7df000     15335424 Device blk.14.attn_q.weight
+  0xffff80023e7df000..00ffff80023e8c9000       958464 Device blk.14.attn_k.weight
+  0xffff80023e8c9000..00ffff80023e9b3000       958464 Device blk.14.attn_v.weight
+  0xffff80023e9b3000..00ffff80023f853000     15335424 Device blk.14.attn_gate.weight
+  0xffff80023f853000..00ffff8002406f3000     15335424 Device blk.14.attn_output.weight
+  0xffff8002406f3000..00ffff800244e3f000     74760192 Device blk.14.ffn_gate.weight
+  0xffff800244e3f000..00ffff80024958b000     74760192 Device blk.14.ffn_up.weight
+  0xffff80024958b000..00ffff80024dcd7000     74760192 Device blk.14.ffn_down.weight
+  0xffff80024dcd7000..00ffff80024dcdd800        26624 Device blk.14.attn_norm.weight
+  0xffff80024dcdd800..00ffff80024dce4000        26624 Device blk.14.ffn_norm.weight
+  0xffff80024dce4000..00ffff80024dcea800        26624 Device blk.14.post_attention_norm.weight
+  0xffff80024dcea800..00ffff80024dcf1000        26624 Device blk.14.post_ffw_norm.weight
+  0xffff80024dcf1000..00ffff80024dcf1200          512 Device blk.14.attn_q_norm.weight
+  0xffff80024dcf1200..00ffff80024dcf1400          512 Device blk.14.attn_k_norm.weight
+  0xffff80024dcf1400..00ffff80024eb91400     15335424 Device blk.15.attn_q.weight
+  0xffff80024eb91400..00ffff80024ec7b400       958464 Device blk.15.attn_k.weight
+  0xffff80024ec7b400..00ffff80024ed65400       958464 Device blk.15.attn_v.weight
+  0xffff80024ed65400..00ffff80024fc05400     15335424 Device blk.15.attn_gate.weight
+  0xffff80024fc05400..00ffff800250aa5400     15335424 Device blk.15.attn_output.weight
+  0xffff800250aa5400..00ffff8002551f1400     74760192 Device blk.15.ffn_gate.weight
+  0xffff8002551f1400..00ffff80025993d400     74760192 Device blk.15.ffn_up.weight
+  0xffff80025993d400..00ffff80025e089400     74760192 Device blk.15.ffn_down.weight
+  0xffff80025e089400..00ffff80025e08fc00        26624 Device blk.15.attn_norm.weight
+  0xffff80025e08fc00..00ffff80025e096400        26624 Device blk.15.ffn_norm.weight
+  0xffff80025e096400..00ffff80025e09cc00        26624 Device blk.15.post_attention_norm.weight
+  0xffff80025e09cc00..00ffff80025e0a3400        26624 Device blk.15.post_ffw_norm.weight
+  0xffff80025e0a3400..00ffff80025e0a3600          512 Device blk.15.attn_q_norm.weight
+  0xffff80025e0a3600..00ffff80025e0a3800          512 Device blk.15.attn_k_norm.weight
+  0xffff80025e0a3800..00ffff80025ef43800     15335424 Device blk.16.attn_q.weight
+  0xffff80025ef43800..00ffff80025f02d800       958464 Device blk.16.attn_k.weight
+  0xffff80025f02d800..00ffff80025f117800       958464 Device blk.16.attn_v.weight
+  0xffff80025f117800..00ffff80025ffb7800     15335424 Device blk.16.attn_gate.weight
+  0xffff80025ffb7800..00ffff800260e57800     15335424 Device blk.16.attn_output.weight
+  0xffff800260e57800..00ffff8002655a3800     74760192 Device blk.16.ffn_gate.weight
+  0xffff8002655a3800..00ffff800269cef800     74760192 Device blk.16.ffn_up.weight
+  0xffff800269cef800..00ffff80026e43b800     74760192 Device blk.16.ffn_down.weight
+  0xffff80026e43b800..00ffff80026e442000        26624 Device blk.16.attn_norm.weight
+  0xffff80026e442000..00ffff80026e448800        26624 Device blk.16.ffn_norm.weight
+  0xffff80026e448800..00ffff80026e44f000        26624 Device blk.16.post_attention_norm.weight
+  0xffff80026e44f000..00ffff80026e455800        26624 Device blk.16.post_ffw_norm.weight
+  0xffff80026e455800..00ffff80026e455a00          512 Device blk.16.attn_q_norm.weight
+  0xffff80026e455a00..00ffff80026e455c00          512 Device blk.16.attn_k_norm.weight
+  0xffff80026e455c00..00ffff80026f2f5c00     15335424 Device blk.17.attn_q.weight
+  0xffff80026f2f5c00..00ffff80026f3dfc00       958464 Device blk.17.attn_k.weight
+  0xffff80026f3dfc00..00ffff80026f4c9c00       958464 Device blk.17.attn_v.weight
+  0xffff80026f4c9c00..00ffff800270369c00     15335424 Device blk.17.attn_gate.weight
+  0xffff800270369c00..00ffff800271209c00     15335424 Device blk.17.attn_output.weight
+  0xffff800271209c00..00ffff800275955c00     74760192 Device blk.17.ffn_gate.weight
+  0xffff800275955c00..00ffff80027a0a1c00     74760192 Device blk.17.ffn_up.weight  (neighbour)
+  0xffff80027a0c0000..00ffff80027a0c4000        16384 Device   (neighbour)
+  0xffff80027a100000..00ffff80027a113800        79872 Device   (neighbour)
+  0xffff80027a140000..00ffff80027a153800        79872 Device   (neighbour)
+  0xffff80027a180000..00ffff80027a193800        79872 Device   (neighbour)
+  0xffff80027a1c0000..00ffff80027a1c6800        26624 Device   (neighbour)
+  0xffff80027a200000..00ffff8002f7846000   2103730176 Device 
+  0xffff80027a200000..00ffff80027e94c000     74760192 Device blk.17.ffn_down.weight
+  0xffff80027e94c000..00ffff80027e952800        26624 Device blk.17.attn_norm.weight
+  0xffff80027e952800..00ffff80027e959000        26624 Device blk.17.ffn_norm.weight
+  0xffff80027e959000..00ffff80027e95f800        26624 Device blk.17.post_attention_norm.weight
+  0xffff80027e95f800..00ffff80027e966000        26624 Device blk.17.post_ffw_norm.weight
+  0xffff80027e966000..00ffff80027e966200          512 Device blk.17.attn_q_norm.weight
+  0xffff80027e966200..00ffff80027e966400          512 Device blk.17.attn_k_norm.weight
+  0xffff80027e966400..00ffff80027f806400     15335424 Device blk.18.attn_q.weight
+  0xffff80027f806400..00ffff80027f8f0400       958464 Device blk.18.attn_k.weight
+  0xffff80027f8f0400..00ffff80027f9da400       958464 Device blk.18.attn_v.weight
+  0xffff80027f9da400..00ffff80028087a400     15335424 Device blk.18.attn_gate.weight
+  0xffff80028087a400..00ffff80028171a400     15335424 Device blk.18.attn_output.weight
+  0xffff80028171a400..00ffff800285e66400     74760192 Device blk.18.ffn_gate.weight
+  0xffff800285e66400..00ffff80028a5b2400     74760192 Device blk.18.ffn_up.weight
+  0xffff80028a5b2400..00ffff80028ecfe400     74760192 Device blk.18.ffn_down.weight
+  0xffff80028ecfe400..00ffff80028ed04c00        26624 Device blk.18.attn_norm.weight
+  0xffff80028ed04c00..00ffff80028ed0b400        26624 Device blk.18.ffn_norm.weight
+  0xffff80028ed0b400..00ffff80028ed11c00        26624 Device blk.18.post_attention_norm.weight
+  0xffff80028ed11c00..00ffff80028ed18400        26624 Device blk.18.post_ffw_norm.weight
+  0xffff80028ed18400..00ffff80028ed18600          512 Device blk.18.attn_q_norm.weight
+  0xffff80028ed18600..00ffff80028ed18800          512 Device blk.18.attn_k_norm.weight
+  0xffff80028ed18800..00ffff80028fbb8800     15335424 Device blk.19.attn_q.weight
+  0xffff80028fbb8800..00ffff80028fca2800       958464 Device blk.19.attn_k.weight
+  0xffff80028fca2800..00ffff80028fd8c800       958464 Device blk.19.attn_v.weight
+  0xffff80028fd8c800..00ffff800290c2c800     15335424 Device blk.19.attn_gate.weight
+  0xffff800290c2c800..00ffff800291acc800     15335424 Device blk.19.attn_output.weight
+  0xffff800291acc800..00ffff800296218800     74760192 Device blk.19.ffn_gate.weight
+  0xffff800296218800..00ffff80029a964800     74760192 Device blk.19.ffn_up.weight
+  0xffff80029a964800..00ffff80029f0b0800     74760192 Device blk.19.ffn_down.weight
+  0xffff80029f0b0800..00ffff80029f0b7000        26624 Device blk.19.attn_norm.weight
+  0xffff80029f0b7000..00ffff80029f0bd800        26624 Device blk.19.ffn_norm.weight
+  0xffff80029f0bd800..00ffff80029f0c4000        26624 Device blk.19.post_attention_norm.weight
+  0xffff80029f0c4000..00ffff80029f0ca800        26624 Device blk.19.post_ffw_norm.weight
+  0xffff80029f0ca800..00ffff80029f0caa00          512 Device blk.19.attn_q_norm.weight
+  0xffff80029f0caa00..00ffff80029f0cac00          512 Device blk.19.attn_k_norm.weight
+  0xffff80029f0cac00..00ffff80029ff6ac00     15335424 Device blk.20.attn_q.weight
+  0xffff80029ff6ac00..00ffff8002a0054c00       958464 Device blk.20.attn_k.weight
+  0xffff8002a0054c00..00ffff8002a013ec00       958464 Device blk.20.attn_v.weight
+  0xffff8002a013ec00..00ffff8002a0fdec00     15335424 Device blk.20.attn_gate.weight
+  0xffff8002a0fdec00..00ffff8002a1e7ec00     15335424 Device blk.20.attn_output.weight
+  0xffff8002a1e7ec00..00ffff8002a65cac00     74760192 Device blk.20.ffn_gate.weight
+  0xffff8002a65cac00..00ffff8002aad16c00     74760192 Device blk.20.ffn_up.weight
+  0xffff8002aad16c00..00ffff8002af462c00     74760192 Device blk.20.ffn_down.weight
+  0xffff8002af462c00..00ffff8002af469400        26624 Device blk.20.attn_norm.weight
+  0xffff8002af469400..00ffff8002af46fc00        26624 Device blk.20.ffn_norm.weight
+  0xffff8002af46fc00..00ffff8002af476400        26624 Device blk.20.post_attention_norm.weight
+  0xffff8002af476400..00ffff8002af47cc00        26624 Device blk.20.post_ffw_norm.weight
+  0xffff8002af47cc00..00ffff8002af47ce00          512 Device blk.20.attn_q_norm.weight
+  0xffff8002af47ce00..00ffff8002af47d000          512 Device blk.20.attn_k_norm.weight
+  0xffff8002af47d000..00ffff8002b031d000     15335424 Device blk.21.attn_q.weight
+  0xffff8002b031d000..00ffff8002b0407000       958464 Device blk.21.attn_k.weight
+  0xffff8002b0407000..00ffff8002b04f1000       958464 Device blk.21.attn_v.weight
+  0xffff8002b04f1000..00ffff8002b1391000     15335424 Device blk.21.attn_gate.weight
+  0xffff8002b1391000..00ffff8002b2231000     15335424 Device blk.21.attn_output.weight
+  0xffff8002b2231000..00ffff8002b697d000     74760192 Device blk.21.ffn_gate.weight
+  0xffff8002b697d000..00ffff8002bb0c9000     74760192 Device blk.21.ffn_up.weight
+  0xffff8002bb0c9000..00ffff8002bf815000     74760192 Device blk.21.ffn_down.weight
+  0xffff8002bf815000..00ffff8002bf81b800        26624 Device blk.21.attn_norm.weight
+  0xffff8002bf81b800..00ffff8002bf822000        26624 Device blk.21.ffn_norm.weight
+  0xffff8002bf822000..00ffff8002bf828800        26624 Device blk.21.post_attention_norm.weight
+  0xffff8002bf828800..00ffff8002bf82f000        26624 Device blk.21.post_ffw_norm.weight
+  0xffff8002bf82f000..00ffff8002bf82f200          512 Device blk.21.attn_q_norm.weight
+  0xffff8002bf82f200..00ffff8002bf82f400          512 Device blk.21.attn_k_norm.weight
+  0xffff8002bf82f400..00ffff8002c06cf400     15335424 Device blk.22.attn_q.weight
+  0xffff8002c06cf400..00ffff8002c07b9400       958464 Device blk.22.attn_k.weight
+  0xffff8002c07b9400..00ffff8002c08a3400       958464 Device blk.22.attn_v.weight
+  0xffff8002c08a3400..00ffff8002c1743400     15335424 Device blk.22.attn_gate.weight
+  0xffff8002c1743400..00ffff8002c25e3400     15335424 Device blk.22.attn_output.weight
+  0xffff8002c25e3400..00ffff8002c6d2f400     74760192 Device blk.22.ffn_gate.weight
+  0xffff8002c6d2f400..00ffff8002cb47b400     74760192 Device blk.22.ffn_up.weight
+  0xffff8002cb47b400..00ffff8002cfbc7400     74760192 Device blk.22.ffn_down.weight
+  0xffff8002cfbc7400..00ffff8002cfbcdc00        26624 Device blk.22.attn_norm.weight
+  0xffff8002cfbcdc00..00ffff8002cfbd4400        26624 Device blk.22.ffn_norm.weight
+  0xffff8002cfbd4400..00ffff8002cfbdac00        26624 Device blk.22.post_attention_norm.weight
+  0xffff8002cfbdac00..00ffff8002cfbe1400        26624 Device blk.22.post_ffw_norm.weight
+  0xffff8002cfbe1400..00ffff8002cfbe1600          512 Device blk.22.attn_q_norm.weight
+  0xffff8002cfbe1600..00ffff8002cfbe1800          512 Device blk.22.attn_k_norm.weight
+  0xffff8002cfbe1800..00ffff8002d0a81800     15335424 Device blk.23.attn_q.weight
+  0xffff8002d0a81800..00ffff8002d0b6b800       958464 Device blk.23.attn_k.weight
+  0xffff8002d0b6b800..00ffff8002d0c55800       958464 Device blk.23.attn_v.weight
+  0xffff8002d0c55800..00ffff8002d1af5800     15335424 Device blk.23.attn_gate.weight
+  0xffff8002d1af5800..00ffff8002d2995800     15335424 Device blk.23.attn_output.weight
+  0xffff8002d2995800..00ffff8002d70e1800     74760192 Device blk.23.ffn_gate.weight
+  0xffff8002d70e1800..00ffff8002db82d800     74760192 Device blk.23.ffn_up.weight
+  0xffff8002db82d800..00ffff8002dff79800     74760192 Device blk.23.ffn_down.weight
+  0xffff8002dff79800..00ffff8002dff80000        26624 Device blk.23.attn_norm.weight
+  0xffff8002dff80000..00ffff8002dff86800        26624 Device blk.23.ffn_norm.weight
+  0xffff8002dff86800..00ffff8002dff8d000        26624 Device blk.23.post_attention_norm.weight
+  0xffff8002dff8d000..00ffff8002dff93800        26624 Device blk.23.post_ffw_norm.weight
+  0xffff8002dff93800..00ffff8002dff93a00          512 Device blk.23.attn_q_norm.weight
+  0xffff8002dff93a00..00ffff8002dff93c00          512 Device blk.23.attn_k_norm.weight
+  0xffff8002dff93c00..00ffff8002e0e33c00     15335424 Device blk.24.attn_q.weight
+  0xffff8002e0e33c00..00ffff8002e0f1dc00       958464 Device blk.24.attn_k.weight
+  0xffff8002e0f1dc00..00ffff8002e1007c00       958464 Device blk.24.attn_v.weight
+  0xffff8002e1007c00..00ffff8002e1ea7c00     15335424 Device blk.24.attn_gate.weight
+  0xffff8002e1ea7c00..00ffff8002e2d47c00     15335424 Device blk.24.attn_output.weight
+  0xffff8002e2d47c00..00ffff8002e7493c00     74760192 Device blk.24.ffn_gate.weight
+  0xffff8002e7493c00..00ffff8002ebbdfc00     74760192 Device blk.24.ffn_up.weight
+  0xffff8002ebbdfc00..00ffff8002f032bc00     74760192 Device blk.24.ffn_down.weight
+  0xffff8002f032bc00..00ffff8002f0332400        26624 Device blk.24.attn_norm.weight
+  0xffff8002f0332400..00ffff8002f0338c00        26624 Device blk.24.ffn_norm.weight
+  0xffff8002f0338c00..00ffff8002f033f400        26624 Device blk.24.post_attention_norm.weight
+  0xffff8002f033f400..00ffff8002f0345c00        26624 Device blk.24.post_ffw_norm.weight
+  0xffff8002f0345c00..00ffff8002f0345e00          512 Device blk.24.attn_q_norm.weight
+  0xffff8002f0345e00..00ffff8002f0346000          512 Device blk.24.attn_k_norm.weight
+  0xffff8002f0346000..00ffff8002f11e6000     15335424 Device blk.25.attn_q.weight
+  0xffff8002f11e6000..00ffff8002f12d0000       958464 Device blk.25.attn_k.weight
+  0xffff8002f12d0000..00ffff8002f13ba000       958464 Device blk.25.attn_v.weight
+  0xffff8002f13ba000..00ffff8002f225a000     15335424 Device blk.25.attn_gate.weight
+  0xffff8002f225a000..00ffff8002f30fa000     15335424 Device blk.25.attn_output.weight
+  0xffff8002f30fa000..00ffff8002f7846000     74760192 Device blk.25.ffn_gate.weight
+  0xffff8002f7880000..00ffff8002f7886800        26624 Device 
+  0xffff8002f78c0000..00ffff8002f7985500       808192 Device 
+  0xffff8002f7a00000..00ffff800375046000   2103730176 Device 
+  0xffff8002f7a00000..00ffff8002fc14c000     74760192 Device blk.25.ffn_up.weight
+  0xffff8002fc14c000..00ffff800300898000     74760192 Device blk.25.ffn_down.weight
+  0xffff800300898000..00ffff80030089e800        26624 Device blk.25.attn_norm.weight
+  0xffff80030089e800..00ffff8003008a5000        26624 Device blk.25.ffn_norm.weight
+  0xffff8003008a5000..00ffff8003008ab800        26624 Device blk.25.post_attention_norm.weight
+  0xffff8003008ab800..00ffff8003008b2000        26624 Device blk.25.post_ffw_norm.weight
+  0xffff8003008b2000..00ffff8003008b2200          512 Device blk.25.attn_q_norm.weight
+  0xffff8003008b2200..00ffff8003008b2400          512 Device blk.25.attn_k_norm.weight
+  0xffff8003008b2400..00ffff800301752400     15335424 Device blk.26.attn_q.weight
+  0xffff800301752400..00ffff80030183c400       958464 Device blk.26.attn_k.weight
+  0xffff80030183c400..00ffff800301926400       958464 Device blk.26.attn_v.weight
+  0xffff800301926400..00ffff8003027c6400     15335424 Device blk.26.attn_gate.weight
+  0xffff8003027c6400..00ffff800303666400     15335424 Device blk.26.attn_output.weight
+  0xffff800303666400..00ffff800307db2400     74760192 Device blk.26.ffn_gate.weight
+  0xffff800307db2400..00ffff80030c4fe400     74760192 Device blk.26.ffn_up.weight
+  0xffff80030c4fe400..00ffff800310c4a400     74760192 Device blk.26.ffn_down.weight
+  0xffff800310c4a400..00ffff800310c50c00        26624 Device blk.26.attn_norm.weight
+  0xffff800310c50c00..00ffff800310c57400        26624 Device blk.26.ffn_norm.weight
+  0xffff800310c57400..00ffff800310c5dc00        26624 Device blk.26.post_attention_norm.weight
+  0xffff800310c5dc00..00ffff800310c64400        26624 Device blk.26.post_ffw_norm.weight
+  0xffff800310c64400..00ffff800310c64600          512 Device blk.26.attn_q_norm.weight
+  0xffff800310c64600..00ffff800310c64800          512 Device blk.26.attn_k_norm.weight
+  0xffff800310c64800..00ffff800311b04800     15335424 Device blk.27.attn_q.weight
+  0xffff800311b04800..00ffff800311bee800       958464 Device blk.27.attn_k.weight
+  0xffff800311bee800..00ffff800311cd8800       958464 Device blk.27.attn_v.weight
+  0xffff800311cd8800..00ffff800312b78800     15335424 Device blk.27.attn_gate.weight
+  0xffff800312b78800..00ffff800313a18800     15335424 Device blk.27.attn_output.weight
+  0xffff800313a18800..00ffff800318164800     74760192 Device blk.27.ffn_gate.weight
+  0xffff800318164800..00ffff80031c8b0800     74760192 Device blk.27.ffn_up.weight
+  0xffff80031c8b0800..00ffff800320ffc800     74760192 Device blk.27.ffn_down.weight
+  0xffff800320ffc800..00ffff800321003000        26624 Device blk.27.attn_norm.weight
+  0xffff800321003000..00ffff800321009800        26624 Device blk.27.ffn_norm.weight
+  0xffff800321009800..00ffff800321010000        26624 Device blk.27.post_attention_norm.weight
+  0xffff800321010000..00ffff800321016800        26624 Device blk.27.post_ffw_norm.weight
+  0xffff800321016800..00ffff800321016a00          512 Device blk.27.attn_q_norm.weight
+  0xffff800321016a00..00ffff800321016c00          512 Device blk.27.attn_k_norm.weight
+  0xffff800321016c00..00ffff800321eb6c00     15335424 Device blk.28.attn_q.weight
+  0xffff800321eb6c00..00ffff800321fa0c00       958464 Device blk.28.attn_k.weight
+  0xffff800321fa0c00..00ffff80032208ac00       958464 Device blk.28.attn_v.weight
+  0xffff80032208ac00..00ffff800322f2ac00     15335424 Device blk.28.attn_gate.weight
+  0xffff800322f2ac00..00ffff800323dcac00     15335424 Device blk.28.attn_output.weight
+  0xffff800323dcac00..00ffff800328516c00     74760192 Device blk.28.ffn_gate.weight
+  0xffff800328516c00..00ffff80032cc62c00     74760192 Device blk.28.ffn_up.weight
+  0xffff80032cc62c00..00ffff8003313aec00     74760192 Device blk.28.ffn_down.weight
+  0xffff8003313aec00..00ffff8003313b5400        26624 Device blk.28.attn_norm.weight
+  0xffff8003313b5400..00ffff8003313bbc00        26624 Device blk.28.ffn_norm.weight
+  0xffff8003313bbc00..00ffff8003313c2400        26624 Device blk.28.post_attention_norm.weight
+  0xffff8003313c2400..00ffff8003313c8c00        26624 Device blk.28.post_ffw_norm.weight
+  0xffff8003313c8c00..00ffff8003313c8e00          512 Device blk.28.attn_q_norm.weight
+  0xffff8003313c8e00..00ffff8003313c9000          512 Device blk.28.attn_k_norm.weight
+  0xffff8003313c9000..00ffff800332269000     15335424 Device blk.29.attn_q.weight
+  0xffff800332269000..00ffff800332353000       958464 Device blk.29.attn_k.weight
+  0xffff800332353000..00ffff80033243d000       958464 Device blk.29.attn_v.weight
+  0xffff80033243d000..00ffff8003332dd000     15335424 Device blk.29.attn_gate.weight
+  0xffff8003332dd000..00ffff80033417d000     15335424 Device blk.29.attn_output.weight
+  0xffff80033417d000..00ffff8003388c9000     74760192 Device blk.29.ffn_gate.weight
+  0xffff8003388c9000..00ffff80033d015000     74760192 Device blk.29.ffn_up.weight
+  0xffff80033d015000..00ffff800341761000     74760192 Device blk.29.ffn_down.weight
+  0xffff800341761000..00ffff800341767800        26624 Device blk.29.attn_norm.weight
+  0xffff800341767800..00ffff80034176e000        26624 Device blk.29.ffn_norm.weight
+  0xffff80034176e000..00ffff800341774800        26624 Device blk.29.post_attention_norm.weight
+  0xffff800341774800..00ffff80034177b000        26624 Device blk.29.post_ffw_norm.weight
+  0xffff80034177b000..00ffff80034177b200          512 Device blk.29.attn_q_norm.weight
+  0xffff80034177b200..00ffff80034177b400          512 Device blk.29.attn_k_norm.weight
+  0xffff80034177b400..00ffff80034261b400     15335424 Device blk.30.attn_q.weight
+  0xffff80034261b400..00ffff800342705400       958464 Device blk.30.attn_k.weight
+  0xffff800342705400..00ffff8003427ef400       958464 Device blk.30.attn_v.weight
+  0xffff8003427ef400..00ffff80034368f400     15335424 Device blk.30.attn_gate.weight
+  0xffff80034368f400..00ffff80034452f400     15335424 Device blk.30.attn_output.weight
+  0xffff80034452f400..00ffff800348c7b400     74760192 Device blk.30.ffn_gate.weight
+  0xffff800348c7b400..00ffff80034d3c7400     74760192 Device blk.30.ffn_up.weight
+  0xffff80034d3c7400..00ffff800351b13400     74760192 Device blk.30.ffn_down.weight
+  0xffff800351b13400..00ffff800351b19c00        26624 Device blk.30.attn_norm.weight
+  0xffff800351b19c00..00ffff800351b20400        26624 Device blk.30.ffn_norm.weight
+  0xffff800351b20400..00ffff800351b26c00        26624 Device blk.30.post_attention_norm.weight
+  0xffff800351b26c00..00ffff800351b2d400        26624 Device blk.30.post_ffw_norm.weight
+  0xffff800351b2d400..00ffff800351b2d600          512 Device blk.30.attn_q_norm.weight
+  0xffff800351b2d600..00ffff800351b2d800          512 Device blk.30.attn_k_norm.weight
+  0xffff800351b2d800..00ffff8003529cd800     15335424 Device blk.31.attn_q.weight
+  0xffff8003529cd800..00ffff800352ab7800       958464 Device blk.31.attn_k.weight
+  0xffff800352ab7800..00ffff800352ba1800       958464 Device blk.31.attn_v.weight
+  0xffff800352ba1800..00ffff800353a41800     15335424 Device blk.31.attn_gate.weight
+  0xffff800353a41800..00ffff8003548e1800     15335424 Device blk.31.attn_output.weight
+  0xffff8003548e1800..00ffff80035902d800     74760192 Device blk.31.ffn_gate.weight
+  0xffff80035902d800..00ffff80035d779800     74760192 Device blk.31.ffn_up.weight
+  0xffff80035d779800..00ffff800361ec5800     74760192 Device blk.31.ffn_down.weight
+  0xffff800361ec5800..00ffff800361ecc000        26624 Device blk.31.attn_norm.weight
+  0xffff800361ecc000..00ffff800361ed2800        26624 Device blk.31.ffn_norm.weight
+  0xffff800361ed2800..00ffff800361ed9000        26624 Device blk.31.post_attention_norm.weight
+  0xffff800361ed9000..00ffff800361edf800        26624 Device blk.31.post_ffw_norm.weight
+  0xffff800361edf800..00ffff800361edfa00          512 Device blk.31.attn_q_norm.weight
+  0xffff800361edfa00..00ffff800361edfc00          512 Device blk.31.attn_k_norm.weight
+  0xffff800361edfc00..00ffff800362d7fc00     15335424 Device blk.32.attn_q.weight
+  0xffff800362d7fc00..00ffff800362e69c00       958464 Device blk.32.attn_k.weight
+  0xffff800362e69c00..00ffff800362f53c00       958464 Device blk.32.attn_v.weight
+  0xffff800362f53c00..00ffff800363df3c00     15335424 Device blk.32.attn_gate.weight
+  0xffff800363df3c00..00ffff800364c93c00     15335424 Device blk.32.attn_output.weight
+  0xffff800364c93c00..00ffff8003693dfc00     74760192 Device blk.32.ffn_gate.weight
+  0xffff8003693dfc00..00ffff80036db2bc00     74760192 Device blk.32.ffn_up.weight
+  0xffff80036db2bc00..00ffff800372277c00     74760192 Device blk.32.ffn_down.weight
+  0xffff800372277c00..00ffff80037227e400        26624 Device blk.32.attn_norm.weight
+  0xffff80037227e400..00ffff800372284c00        26624 Device blk.32.ffn_norm.weight
+  0xffff800372284c00..00ffff80037228b400        26624 Device blk.32.post_attention_norm.weight
+  0xffff80037228b400..00ffff800372291c00        26624 Device blk.32.post_ffw_norm.weight
+  0xffff800372291c00..00ffff800372291e00          512 Device blk.32.attn_q_norm.weight
+  0xffff800372291e00..00ffff800372292000          512 Device blk.32.attn_k_norm.weight
+  0xffff800372292000..00ffff800373132000     15335424 Device blk.33.attn_q.weight
+  0xffff800373132000..00ffff80037321c000       958464 Device blk.33.attn_k.weight
+  0xffff80037321c000..00ffff800373306000       958464 Device blk.33.attn_v.weight
+  0xffff800373306000..00ffff8003741a6000     15335424 Device blk.33.attn_gate.weight
+  0xffff8003741a6000..00ffff800375046000     15335424 Device blk.33.attn_output.weight
+  0xffff800375200000..00ffff8003f5168000   2146861056 Device   <== CONTAINS FAULT±2^32
+  0xffff800375200000..00ffff80037994c000     74760192 Device blk.33.ffn_gate.weight
+  0xffff80037994c000..00ffff80037e098000     74760192 Device blk.33.ffn_up.weight  <== CONTAINS FAULT±2^32
+  0xffff80037e098000..00ffff8003827e4000     74760192 Device blk.33.ffn_down.weight
+  0xffff8003827e4000..00ffff8003827ea800        26624 Device blk.33.attn_norm.weight
+  0xffff8003827ea800..00ffff8003827f1000        26624 Device blk.33.ffn_norm.weight
+  0xffff8003827f1000..00ffff8003827f7800        26624 Device blk.33.post_attention_norm.weight
+  0xffff8003827f7800..00ffff8003827fe000        26624 Device blk.33.post_ffw_norm.weight
+  0xffff8003827fe000..00ffff8003827fe200          512 Device blk.33.attn_q_norm.weight
+  0xffff8003827fe200..00ffff8003827fe400          512 Device blk.33.attn_k_norm.weight
+  0xffff8003827fe400..00ffff80038369e400     15335424 Device blk.34.attn_q.weight
+  0xffff80038369e400..00ffff800383788400       958464 Device blk.34.attn_k.weight
+  0xffff800383788400..00ffff800383872400       958464 Device blk.34.attn_v.weight
+  0xffff800383872400..00ffff800384712400     15335424 Device blk.34.attn_gate.weight
+  0xffff800384712400..00ffff8003855b2400     15335424 Device blk.34.attn_output.weight
+  0xffff8003855b2400..00ffff800389cfe400     74760192 Device blk.34.ffn_gate.weight
+  0xffff800389cfe400..00ffff80038e44a400     74760192 Device blk.34.ffn_up.weight
+  0xffff80038e44a400..00ffff800392b96400     74760192 Device blk.34.ffn_down.weight
+  0xffff800392b96400..00ffff800392b9cc00        26624 Device blk.34.attn_norm.weight
+  0xffff800392b9cc00..00ffff800392ba3400        26624 Device blk.34.ffn_norm.weight
+  0xffff800392ba3400..00ffff800392ba9c00        26624 Device blk.34.post_attention_norm.weight
+  0xffff800392ba9c00..00ffff800392bb0400        26624 Device blk.34.post_ffw_norm.weight
+  0xffff800392bb0400..00ffff800392bb0600          512 Device blk.34.attn_q_norm.weight
+  0xffff800392bb0600..00ffff800392bb0800          512 Device blk.34.attn_k_norm.weight
+  0xffff800392bb0800..00ffff800393a50800     15335424 Device blk.35.attn_q.weight
+  0xffff800393a50800..00ffff800393b3a800       958464 Device blk.35.attn_k.weight
+  0xffff800393b3a800..00ffff800393c24800       958464 Device blk.35.attn_v.weight
+  0xffff800393c24800..00ffff800394ac4800     15335424 Device blk.35.attn_gate.weight
+  0xffff800394ac4800..00ffff800395964800     15335424 Device blk.35.attn_output.weight
+  0xffff800395964800..00ffff80039a0b0800     74760192 Device blk.35.ffn_gate.weight
+  0xffff80039a0b0800..00ffff80039e7fc800     74760192 Device blk.35.ffn_up.weight
+  0xffff80039e7fc800..00ffff8003a2f48800     74760192 Device blk.35.ffn_down.weight
+  0xffff8003a2f48800..00ffff8003a2f4f000        26624 Device blk.35.attn_norm.weight
+  0xffff8003a2f4f000..00ffff8003a2f55800        26624 Device blk.35.ffn_norm.weight
+  0xffff8003a2f55800..00ffff8003a2f5c000        26624 Device blk.35.post_attention_norm.weight
+  0xffff8003a2f5c000..00ffff8003a2f62800        26624 Device blk.35.post_ffw_norm.weight
+  0xffff8003a2f62800..00ffff8003a2f62a00          512 Device blk.35.attn_q_norm.weight
+  0xffff8003a2f62a00..00ffff8003a2f62c00          512 Device blk.35.attn_k_norm.weight
+  0xffff8003a2f62c00..00ffff8003a3e02c00     15335424 Device blk.36.attn_q.weight
+  0xffff8003a3e02c00..00ffff8003a3eecc00       958464 Device blk.36.attn_k.weight
+  0xffff8003a3eecc00..00ffff8003a3fd6c00       958464 Device blk.36.attn_v.weight
+  0xffff8003a3fd6c00..00ffff8003a4e76c00     15335424 Device blk.36.attn_gate.weight
+  0xffff8003a4e76c00..00ffff8003a5d16c00     15335424 Device blk.36.attn_output.weight
+  0xffff8003a5d16c00..00ffff8003aa462c00     74760192 Device blk.36.ffn_gate.weight
+  0xffff8003aa462c00..00ffff8003aebaec00     74760192 Device blk.36.ffn_up.weight
+  0xffff8003aebaec00..00ffff8003b32fac00     74760192 Device blk.36.ffn_down.weight
+  0xffff8003b32fac00..00ffff8003b3301400        26624 Device blk.36.attn_norm.weight
+  0xffff8003b3301400..00ffff8003b3307c00        26624 Device blk.36.ffn_norm.weight
+  0xffff8003b3307c00..00ffff8003b330e400        26624 Device blk.36.post_attention_norm.weight
+  0xffff8003b330e400..00ffff8003b3314c00        26624 Device blk.36.post_ffw_norm.weight
+  0xffff8003b3314c00..00ffff8003b3314e00          512 Device blk.36.attn_q_norm.weight
+  0xffff8003b3314e00..00ffff8003b3315000          512 Device blk.36.attn_k_norm.weight
+  0xffff8003b3315000..00ffff8003b41b5000     15335424 Device blk.37.attn_q.weight
+  0xffff8003b41b5000..00ffff8003b429f000       958464 Device blk.37.attn_k.weight
+  0xffff8003b429f000..00ffff8003b4389000       958464 Device blk.37.attn_v.weight
+  0xffff8003b4389000..00ffff8003b5229000     15335424 Device blk.37.attn_gate.weight
+  0xffff8003b5229000..00ffff8003b60c9000     15335424 Device blk.37.attn_output.weight
+  0xffff8003b60c9000..00ffff8003ba815000     74760192 Device blk.37.ffn_gate.weight
+  0xffff8003ba815000..00ffff8003bef61000     74760192 Device blk.37.ffn_up.weight
+  0xffff8003bef61000..00ffff8003c36ad000     74760192 Device blk.37.ffn_down.weight
+  0xffff8003c36ad000..00ffff8003c36b3800        26624 Device blk.37.attn_norm.weight
+  0xffff8003c36b3800..00ffff8003c36ba000        26624 Device blk.37.ffn_norm.weight
+  0xffff8003c36ba000..00ffff8003c36c0800        26624 Device blk.37.post_attention_norm.weight
+  0xffff8003c36c0800..00ffff8003c36c7000        26624 Device blk.37.post_ffw_norm.weight
+  0xffff8003c36c7000..00ffff8003c36c7200          512 Device blk.37.attn_q_norm.weight
+  0xffff8003c36c7200..00ffff8003c36c7400          512 Device blk.37.attn_k_norm.weight
+  0xffff8003c36c7400..00ffff8003c4567400     15335424 Device blk.38.attn_q.weight
+  0xffff8003c4567400..00ffff8003c4651400       958464 Device blk.38.attn_k.weight
+  0xffff8003c4651400..00ffff8003c473b400       958464 Device blk.38.attn_v.weight
+  0xffff8003c473b400..00ffff8003c55db400     15335424 Device blk.38.attn_gate.weight
+  0xffff8003c55db400..00ffff8003c647b400     15335424 Device blk.38.attn_output.weight
+  0xffff8003c647b400..00ffff8003cabc7400     74760192 Device blk.38.ffn_gate.weight
+  0xffff8003cabc7400..00ffff8003cf313400     74760192 Device blk.38.ffn_up.weight
+  0xffff8003cf313400..00ffff8003d3a5f400     74760192 Device blk.38.ffn_down.weight
+  0xffff8003d3a5f400..00ffff8003d3a65c00        26624 Device blk.38.attn_norm.weight
+  0xffff8003d3a65c00..00ffff8003d3a6c400        26624 Device blk.38.ffn_norm.weight
+  0xffff8003d3a6c400..00ffff8003d3a72c00        26624 Device blk.38.post_attention_norm.weight
+  0xffff8003d3a72c00..00ffff8003d3a79400        26624 Device blk.38.post_ffw_norm.weight
+  0xffff8003d3a79400..00ffff8003d3a79600          512 Device blk.38.attn_q_norm.weight
+  0xffff8003d3a79600..00ffff8003d3a79800          512 Device blk.38.attn_k_norm.weight
+  0xffff8003d3a79800..00ffff8003d4919800     15335424 Device blk.39.attn_q.weight
+  0xffff8003d4919800..00ffff8003d4a03800       958464 Device blk.39.attn_k.weight
+  0xffff8003d4a03800..00ffff8003d4aed800       958464 Device blk.39.attn_v.weight
+  0xffff8003d4aed800..00ffff8003d598d800     15335424 Device blk.39.attn_gate.weight
+  0xffff8003d598d800..00ffff8003d682d800     15335424 Device blk.39.attn_output.weight
+  0xffff8003d682d800..00ffff8003daf79800     74760192 Device blk.39.ffn_gate.weight
+  0xffff8003daf79800..00ffff8003df6c5800     74760192 Device blk.39.ffn_up.weight
+  0xffff8003df6c5800..00ffff8003e3e11800     74760192 Device blk.39.ffn_down.weight
+  0xffff8003e3e11800..00ffff8003e3e18000        26624 Device blk.39.attn_norm.weight
+  0xffff8003e3e18000..00ffff8003e3e1e800        26624 Device blk.39.ffn_norm.weight
+  0xffff8003e3e1e800..00ffff8003e3e25000        26624 Device blk.39.post_attention_norm.weight
+  0xffff8003e3e25000..00ffff8003e3e2b800        26624 Device blk.39.post_ffw_norm.weight
+  0xffff8003e3e2b800..00ffff8003e3e2ba00          512 Device blk.39.attn_q_norm.weight
+  0xffff8003e3e2ba00..00ffff8003e3e2bc00          512 Device blk.39.attn_k_norm.weight
+  0xffff8003e3e2bc00..00ffff8003e4ccbc00     15335424 Device blk.40.attn_q.weight
+  0xffff8003e4ccbc00..00ffff8003e4db5c00       958464 Device blk.40.attn_k.weight
+  0xffff8003e4db5c00..00ffff8003e4e9fc00       958464 Device blk.40.attn_v.weight
+  0xffff8003e4e9fc00..00ffff8003e5d3fc00     15335424 Device blk.40.attn_gate.weight
+  0xffff8003e5d3fc00..00ffff8003e6bdfc00     15335424 Device blk.40.attn_output.weight
+  0xffff8003e6bdfc00..00ffff8003eb32bc00     74760192 Device blk.40.ffn_gate.weight
+  0xffff8003eb32bc00..00ffff8003efa77c00     74760192 Device blk.40.ffn_up.weight
+  0xffff8003efa77c00..00ffff8003f41c3c00     74760192 Device blk.40.ffn_down.weight
+  0xffff8003f41c3c00..00ffff8003f41ca400        26624 Device blk.40.attn_norm.weight
+  0xffff8003f41ca400..00ffff8003f41d0c00        26624 Device blk.40.ffn_norm.weight
+  0xffff8003f41d0c00..00ffff8003f41d7400        26624 Device blk.40.post_attention_norm.weight
+  0xffff8003f41d7400..00ffff8003f41ddc00        26624 Device blk.40.post_ffw_norm.weight
+  0xffff8003f41ddc00..00ffff8003f41dde00          512 Device blk.40.attn_q_norm.weight
+  0xffff8003f41dde00..00ffff8003f41de000          512 Device blk.40.attn_k_norm.weight
+  0xffff8003f41de000..00ffff8003f507e000     15335424 Device blk.41.attn_q.weight
+  0xffff8003f507e000..00ffff8003f5168000       958464 Device blk.41.attn_k.weight
+  0xffff8003f5200000..00ffff8004718a1c00   2087328768 Device 
+  0xffff8003f5200000..00ffff8003f52ea000       958464 Device blk.41.attn_v.weight
+  0xffff8003f52ea000..00ffff8003f618a000     15335424 Device blk.41.attn_gate.weight
+  0xffff8003f618a000..00ffff8003f702a000     15335424 Device blk.41.attn_output.weight
+  0xffff8003f702a000..00ffff8003fb776000     74760192 Device blk.41.ffn_gate.weight
+  0xffff8003fb776000..00ffff8003ffec2000     74760192 Device blk.41.ffn_up.weight
+  0xffff8003ffec2000..00ffff80040460e000     74760192 Device blk.41.ffn_down.weight
+  0xffff80040460e000..00ffff800404614800        26624 Device blk.41.attn_norm.weight
+  0xffff800404614800..00ffff80040461b000        26624 Device blk.41.ffn_norm.weight
+  0xffff80040461b000..00ffff800404621800        26624 Device blk.41.post_attention_norm.weight
+  0xffff800404621800..00ffff800404628000        26624 Device blk.41.post_ffw_norm.weight
+  0xffff800404628000..00ffff800404628200          512 Device blk.41.attn_q_norm.weight
+  0xffff800404628200..00ffff800404628400          512 Device blk.41.attn_k_norm.weight
+  0xffff800404628400..00ffff8004054c8400     15335424 Device blk.42.attn_q.weight
+  0xffff8004054c8400..00ffff8004055b2400       958464 Device blk.42.attn_k.weight
+  0xffff8004055b2400..00ffff80040569c400       958464 Device blk.42.attn_v.weight
+  0xffff80040569c400..00ffff80040653c400     15335424 Device blk.42.attn_gate.weight
+  0xffff80040653c400..00ffff8004073dc400     15335424 Device blk.42.attn_output.weight
+  0xffff8004073dc400..00ffff80040bb28400     74760192 Device blk.42.ffn_gate.weight
+  0xffff80040bb28400..00ffff800410274400     74760192 Device blk.42.ffn_up.weight
+  0xffff800410274400..00ffff8004149c0400     74760192 Device blk.42.ffn_down.weight
+  0xffff8004149c0400..00ffff8004149c6c00        26624 Device blk.42.attn_norm.weight
+  0xffff8004149c6c00..00ffff8004149cd400        26624 Device blk.42.ffn_norm.weight
+  0xffff8004149cd400..00ffff8004149d3c00        26624 Device blk.42.post_attention_norm.weight
+  0xffff8004149d3c00..00ffff8004149da400        26624 Device blk.42.post_ffw_norm.weight
+  0xffff8004149da400..00ffff8004149da600          512 Device blk.42.attn_q_norm.weight
+  0xffff8004149da600..00ffff8004149da800          512 Device blk.42.attn_k_norm.weight
+  0xffff8004149da800..00ffff80041587a800     15335424 Device blk.43.attn_q.weight
+  0xffff80041587a800..00ffff800415964800       958464 Device blk.43.attn_k.weight
+  0xffff800415964800..00ffff800415a4e800       958464 Device blk.43.attn_v.weight
+  0xffff800415a4e800..00ffff8004168ee800     15335424 Device blk.43.attn_gate.weight
+  0xffff8004168ee800..00ffff80041778e800     15335424 Device blk.43.attn_output.weight
+  0xffff80041778e800..00ffff80041beda800     74760192 Device blk.43.ffn_gate.weight
+  0xffff80041beda800..00ffff800420626800     74760192 Device blk.43.ffn_up.weight
+  0xffff800420626800..00ffff800424d72800     74760192 Device blk.43.ffn_down.weight
+  0xffff800424d72800..00ffff800424d79000        26624 Device blk.43.attn_norm.weight
+  0xffff800424d79000..00ffff800424d7f800        26624 Device blk.43.ffn_norm.weight
+  0xffff800424d7f800..00ffff800424d86000        26624 Device blk.43.post_attention_norm.weight
+  0xffff800424d86000..00ffff800424d8c800        26624 Device blk.43.post_ffw_norm.weight
+  0xffff800424d8c800..00ffff800424d8ca00          512 Device blk.43.attn_q_norm.weight
+  0xffff800424d8ca00..00ffff800424d8cc00          512 Device blk.43.attn_k_norm.weight
+  0xffff800424d8cc00..00ffff800425c2cc00     15335424 Device blk.44.attn_q.weight
+  0xffff800425c2cc00..00ffff800425d16c00       958464 Device blk.44.attn_k.weight
+  0xffff800425d16c00..00ffff800425e00c00       958464 Device blk.44.attn_v.weight
+  0xffff800425e00c00..00ffff800426ca0c00     15335424 Device blk.44.attn_gate.weight
+  0xffff800426ca0c00..00ffff800427b40c00     15335424 Device blk.44.attn_output.weight
+  0xffff800427b40c00..00ffff80042c28cc00     74760192 Device blk.44.ffn_gate.weight
+  0xffff80042c28cc00..00ffff8004309d8c00     74760192 Device blk.44.ffn_up.weight
+  0xffff8004309d8c00..00ffff800435124c00     74760192 Device blk.44.ffn_down.weight
+  0xffff800435124c00..00ffff80043512b400        26624 Device blk.44.attn_norm.weight
+  0xffff80043512b400..00ffff800435131c00        26624 Device blk.44.ffn_norm.weight
+  0xffff800435131c00..00ffff800435138400        26624 Device blk.44.post_attention_norm.weight
+  0xffff800435138400..00ffff80043513ec00        26624 Device blk.44.post_ffw_norm.weight
+  0xffff80043513ec00..00ffff80043513ee00          512 Device blk.44.attn_q_norm.weight
+  0xffff80043513ee00..00ffff80043513f000          512 Device blk.44.attn_k_norm.weight
+  0xffff80043513f000..00ffff800435fdf000     15335424 Device blk.45.attn_q.weight
+  0xffff800435fdf000..00ffff8004360c9000       958464 Device blk.45.attn_k.weight
+  0xffff8004360c9000..00ffff8004361b3000       958464 Device blk.45.attn_v.weight
+  0xffff8004361b3000..00ffff800437053000     15335424 Device blk.45.attn_gate.weight
+  0xffff800437053000..00ffff800437ef3000     15335424 Device blk.45.attn_output.weight
+  0xffff800437ef3000..00ffff80043c63f000     74760192 Device blk.45.ffn_gate.weight
+  0xffff80043c63f000..00ffff800440d8b000     74760192 Device blk.45.ffn_up.weight
+  0xffff800440d8b000..00ffff8004454d7000     74760192 Device blk.45.ffn_down.weight
+  0xffff8004454d7000..00ffff8004454dd800        26624 Device blk.45.attn_norm.weight
+  0xffff8004454dd800..00ffff8004454e4000        26624 Device blk.45.ffn_norm.weight
+  0xffff8004454e4000..00ffff8004454ea800        26624 Device blk.45.post_attention_norm.weight
+  0xffff8004454ea800..00ffff8004454f1000        26624 Device blk.45.post_ffw_norm.weight
+  0xffff8004454f1000..00ffff8004454f1200          512 Device blk.45.attn_q_norm.weight
+  0xffff8004454f1200..00ffff8004454f1400          512 Device blk.45.attn_k_norm.weight
+  0xffff8004454f1400..00ffff800446391400     15335424 Device blk.46.attn_q.weight
+  0xffff800446391400..00ffff80044647b400       958464 Device blk.46.attn_k.weight
+  0xffff80044647b400..00ffff800446565400       958464 Device blk.46.attn_v.weight
+  0xffff800446565400..00ffff800447405400     15335424 Device blk.46.attn_gate.weight
+  0xffff800447405400..00ffff8004482a5400     15335424 Device blk.46.attn_output.weight
+  0xffff8004482a5400..00ffff80044c9f1400     74760192 Device blk.46.ffn_gate.weight
+  0xffff80044c9f1400..00ffff80045113d400     74760192 Device blk.46.ffn_up.weight
+  0xffff80045113d400..00ffff800455889400     74760192 Device blk.46.ffn_down.weight
+  0xffff800455889400..00ffff80045588fc00        26624 Device blk.46.attn_norm.weight
+  0xffff80045588fc00..00ffff800455896400        26624 Device blk.46.ffn_norm.weight
+  0xffff800455896400..00ffff80045589cc00        26624 Device blk.46.post_attention_norm.weight
+  0xffff80045589cc00..00ffff8004558a3400        26624 Device blk.46.post_ffw_norm.weight
+  0xffff8004558a3400..00ffff8004558a3600          512 Device blk.46.attn_q_norm.weight
+  0xffff8004558a3600..00ffff8004558a3800          512 Device blk.46.attn_k_norm.weight
+  0xffff8004558a3800..00ffff800456743800     15335424 Device blk.47.attn_q.weight
+  0xffff800456743800..00ffff80045682d800       958464 Device blk.47.attn_k.weight
+  0xffff80045682d800..00ffff800456917800       958464 Device blk.47.attn_v.weight
+  0xffff800456917800..00ffff8004577b7800     15335424 Device blk.47.attn_gate.weight
+  0xffff8004577b7800..00ffff800458657800     15335424 Device blk.47.attn_output.weight
+  0xffff800458657800..00ffff80045cda3800     74760192 Device blk.47.ffn_gate.weight
+  0xffff80045cda3800..00ffff8004614ef800     74760192 Device blk.47.ffn_up.weight
+  0xffff8004614ef800..00ffff800465c3b800     74760192 Device blk.47.ffn_down.weight
+  0xffff800465c3b800..00ffff800465c42000        26624 Device blk.47.attn_norm.weight
+  0xffff800465c42000..00ffff800465c48800        26624 Device blk.47.ffn_norm.weight
+  0xffff800465c48800..00ffff800465c4f000        26624 Device blk.47.post_attention_norm.weight
+  0xffff800465c4f000..00ffff800465c55800        26624 Device blk.47.post_ffw_norm.weight
+  0xffff800465c55800..00ffff800465c55a00          512 Device blk.47.attn_q_norm.weight
+  0xffff800465c55a00..00ffff800465c55c00          512 Device blk.47.attn_k_norm.weight
+  0xffff800465c55c00..00ffff800466af5c00     15335424 Device blk.48.attn_q.weight
+  0xffff800466af5c00..00ffff800466bdfc00       958464 Device blk.48.attn_k.weight
+  0xffff800466bdfc00..00ffff800466cc9c00       958464 Device blk.48.attn_v.weight
+  0xffff800466cc9c00..00ffff800467b69c00     15335424 Device blk.48.attn_gate.weight
+  0xffff800467b69c00..00ffff800468a09c00     15335424 Device blk.48.attn_output.weight
+  0xffff800468a09c00..00ffff80046d155c00     74760192 Device blk.48.ffn_gate.weight
+  0xffff80046d155c00..00ffff8004718a1c00     74760192 Device blk.48.ffn_up.weight
+  0xffff800471a00000..00ffff8004a6c7d000    891801600 Device 
+  0xffff800471a00000..00ffff80047614c000     74760192 Device blk.48.ffn_down.weight
+  0xffff80047614c000..00ffff800476152800        26624 Device blk.48.attn_norm.weight
+  0xffff800476152800..00ffff800476159000        26624 Device blk.48.ffn_norm.weight
+  0xffff800476159000..00ffff80047615f800        26624 Device blk.48.post_attention_norm.weight
+  0xffff80047615f800..00ffff800476166000        26624 Device blk.48.post_ffw_norm.weight
+  0xffff800476166000..00ffff800476166200          512 Device blk.48.attn_q_norm.weight
+  0xffff800476166200..00ffff800476166400          512 Device blk.48.attn_k_norm.weight
+  0xffff800476166400..00ffff800477006400     15335424 Device blk.49.attn_q.weight
+  0xffff800477006400..00ffff8004770f0400       958464 Device blk.49.attn_k.weight
+  0xffff8004770f0400..00ffff8004771da400       958464 Device blk.49.attn_v.weight
+  0xffff8004771da400..00ffff80047807a400     15335424 Device blk.49.attn_gate.weight
+  0xffff80047807a400..00ffff800478f1a400     15335424 Device blk.49.attn_output.weight
+  0xffff800478f1a400..00ffff80047d666400     74760192 Device blk.49.ffn_gate.weight
+  0xffff80047d666400..00ffff800481db2400     74760192 Device blk.49.ffn_up.weight
+  0xffff800481db2400..00ffff8004864fe400     74760192 Device blk.49.ffn_down.weight
+  0xffff8004864fe400..00ffff800486504c00        26624 Device blk.49.attn_norm.weight
+  0xffff800486504c00..00ffff80048650b400        26624 Device blk.49.ffn_norm.weight
+  0xffff80048650b400..00ffff800486511c00        26624 Device blk.49.post_attention_norm.weight
+  0xffff800486511c00..00ffff800486518400        26624 Device blk.49.post_ffw_norm.weight
+  0xffff800486518400..00ffff800486518600          512 Device blk.49.attn_q_norm.weight
+  0xffff800486518600..00ffff800486518800          512 Device blk.49.attn_k_norm.weight
+  0xffff800486518800..00ffff8004873b8800     15335424 Device blk.50.attn_q.weight
+  0xffff8004873b8800..00ffff8004874a2800       958464 Device blk.50.attn_k.weight
+  0xffff8004874a2800..00ffff80048758c800       958464 Device blk.50.attn_v.weight
+  0xffff80048758c800..00ffff80048842c800     15335424 Device blk.50.attn_gate.weight
+  0xffff80048842c800..00ffff8004892cc800     15335424 Device blk.50.attn_output.weight
+  0xffff8004892cc800..00ffff80048da18800     74760192 Device blk.50.ffn_gate.weight
+  0xffff80048da18800..00ffff800492164800     74760192 Device blk.50.ffn_up.weight
+  0xffff800492164800..00ffff8004968b0800     74760192 Device blk.50.ffn_down.weight
+  0xffff8004968b0800..00ffff8004968b7000        26624 Device blk.50.attn_norm.weight
+  0xffff8004968b7000..00ffff8004968bd800        26624 Device blk.50.ffn_norm.weight
+  0xffff8004968bd800..00ffff8004968c4000        26624 Device blk.50.post_attention_norm.weight
+  0xffff8004968c4000..00ffff8004968ca800        26624 Device blk.50.post_ffw_norm.weight
+  0xffff8004968ca800..00ffff8004968caa00          512 Device blk.50.attn_q_norm.weight
+  0xffff8004968caa00..00ffff8004968cac00          512 Device blk.50.attn_k_norm.weight
+  0xffff8004968cac00..00ffff80049776ac00     15335424 Device blk.51.attn_q.weight
+  0xffff80049776ac00..00ffff800497854c00       958464 Device blk.51.attn_k.weight
+  0xffff800497854c00..00ffff80049793ec00       958464 Device blk.51.attn_v.weight
+  0xffff80049793ec00..00ffff8004987dec00     15335424 Device blk.51.attn_gate.weight
+  0xffff8004987dec00..00ffff80049967ec00     15335424 Device blk.51.attn_output.weight
+  0xffff80049967ec00..00ffff80049ddcac00     74760192 Device blk.51.ffn_gate.weight
+  0xffff80049ddcac00..00ffff8004a2516c00     74760192 Device blk.51.ffn_up.weight
+  0xffff8004a2516c00..00ffff8004a6c62c00     74760192 Device blk.51.ffn_down.weight
+  0xffff8004a6c62c00..00ffff8004a6c69400        26624 Device blk.51.attn_norm.weight
+  0xffff8004a6c69400..00ffff8004a6c6fc00        26624 Device blk.51.ffn_norm.weight
+  0xffff8004a6c6fc00..00ffff8004a6c76400        26624 Device blk.51.post_attention_norm.weight
+  0xffff8004a6c76400..00ffff8004a6c7cc00        26624 Device blk.51.post_ffw_norm.weight
+  0xffff8004a6c7cc00..00ffff8004a6c7ce00          512 Device blk.51.attn_q_norm.weight
+  0xffff8004a6c7ce00..00ffff8004a6c7d000          512 Device blk.51.attn_k_norm.weight
+  0xffff8004a6e00000..00ffff8004a7200000      4194304 Device 
+  0xffff8004a7200000..00ffff8004a7600000      4194304 Device 
+  0xffff8004a7600000..00ffff8004a7a00000      4194304 Device 
+  0xffff8004a7a00000..00ffff8004a7e00000      4194304 Device 
+  0xffff8004a7e00000..00ffff8004a8200000      4194304 Device 
+  0xffff8004a8200000..00ffff8004a8600000      4194304 Device 
+  0xffff8004a8600000..00ffff8004a8a00000      4194304 Device 
+  0xffff8004a8a00000..00ffff8004a8e00000      4194304 Device 
+  0xffff8004a8e00000..00ffff8004a9200000      4194304 Device 
+  0xffff8004a9200000..00ffff8004a9600000      4194304 Device 
+  0xffff8004a9600000..00ffff8004a9a00000      4194304 Device 
+  0xffff8004a9a00000..00ffff8004a9e00000      4194304 Device 
+  0xffff8004a9e00000..00ffff8004aa200000      4194304 Device 
+  0xffff8004aa200000..00ffff8004aa600000      4194304 Device 
+  0xffff8004aa600000..00ffff8004aaa00000      4194304 Device 
+  0xffff8004aaa00000..00ffff8004aae00000      4194304 Device 
+  0xffff8004aae00000..00ffff8004ab200000      4194304 Device 
+  0xffff8004ab200000..00ffff8004ab600000      4194304 Device 
+  0xffff8004ab600000..00ffff8004aba00000      4194304 Device 
+  0xffff8004aba00000..00ffff8004abe00000      4194304 Device 
+  0xffff8004abe00000..00ffff8004ac200000      4194304 Device 
+  0xffff8004ac200000..00ffff8004ac600000      4194304 Device 
+  0xffff8004ac600000..00ffff8004aca00000      4194304 Device 
+  0xffff8004aca00000..00ffff8004ace00000      4194304 Device 
+  0xffff8004ace00000..00ffff8004ad200000      4194304 Device 
+  0xffff8004ad200000..00ffff8004ad600000      4194304 Device 
+  0xffff8004ad600000..00ffff8004ada00000      4194304 Device 
+  0xffff8004ada00000..00ffff8004ade00000      4194304 Device 
+  0xffff8004ade00000..00ffff8004ae200000      4194304 Device 
+  0xffff8004ae200000..00ffff8004ae600000      4194304 Device 
+  0xffff8004ae600000..00ffff8004aea00000      4194304 Device 
+  0xffff8004aea00000..00ffff8004aee00000      4194304 Device 
+  0xffff8004aee00000..00ffff8004af200000      4194304 Device 
+  0xffff8004af200000..00ffff8004af600000      4194304 Device 
+  0xffff8004af600000..00ffff8004afa00000      4194304 Device 
+  0xffff8004afa00000..00ffff8004afe00000      4194304 Device 
+  0xffff8004afe00000..00ffff8004b0200000      4194304 Device 
+  0xffff8004b0200000..00ffff8004b0600000      4194304 Device 
+  0xffff8004b0600000..00ffff8004b0a00000      4194304 Device 
+  0xffff8004b0a00000..00ffff8004b0e00000      4194304 Device 
+  0xffff8004b0e00000..00ffff8004b1200000      4194304 Device 
+  0xffff8004b1200000..00ffff8004b1600000      4194304 Device 
+  0xffff8004b1600000..00ffff8004b1a00000      4194304 Device 
+  0xffff8004b1a00000..00ffff8004b1e00000      4194304 Device 
+  0xffff8004b1e00000..00ffff8004b2200000      4194304 Device 
+  0xffff8004b2200000..00ffff8004b2600000      4194304 Device 
+  0xffff8004b2600000..00ffff8004b2a00000      4194304 Device 
+  0xffff8004b2a00000..00ffff8004b2e00000      4194304 Device 
+  0xffff8004b2e00000..00ffff8004b3200000      4194304 Device 
+  0xffff8004b3200000..00ffff8004b3600000      4194304 Device 
+  0xffff8004b3600000..00ffff8004b3a00000      4194304 Device 
+  0xffff8004b3a00000..00ffff8004b3e00000      4194304 Device 
+  0xffff8004b3e00000..00ffff8004b4200000      4194304 Device 
+  0xffff8004b4200000..00ffff8004b4600000      4194304 Device 
+  0xffff8004b4600000..00ffff8004b4a00000      4194304 Device 
+  0xffff8004b4a00000..00ffff8004b4e00000      4194304 Device 
+  0xffff8004b4e00000..00ffff8004b5200000      4194304 Device 
+  0xffff8004b5200000..00ffff8004b5600000      4194304 Device 
+  0xffff8004b5600000..00ffff8004b5a00000      4194304 Device 
+  0xffff8004b5a00000..00ffff8004b5e00000      4194304 Device 
+  0xffff8004b5e00000..00ffff8004b6200000      4194304 Device 
+  0xffff8004b6200000..00ffff8004b6600000      4194304 Device 
+  0xffff8004b6600000..00ffff8004b6a00000      4194304 Device 
+  0xffff8004b6a00000..00ffff8004b6e00000      4194304 Device 
+  0xffff8004b6e00000..00ffff8004b7200000      4194304 Device 
+  0xffff8004b7200000..00ffff8004b7600000      4194304 Device 
+  0xffff8004b7600000..00ffff8004b7a00000      4194304 Device 
+  0xffff8004b7a00000..00ffff8004b7e00000      4194304 Device 
+  0xffff8004b7e00000..00ffff8004b8200000      4194304 Device 
+  0xffff8004b8200000..00ffff8004b8600000      4194304 Device 
+  0xffff8004b8600000..00ffff8004b8a00000      4194304 Device 
+  0xffff8004b8a00000..00ffff8004b8e00000      4194304 Device 
+  0xffff8004b8e00000..00ffff8004b9200000      4194304 Device 
+  0xffff8004b9200000..00ffff8004b9600000      4194304 Device 
+  0xffff8004b9600000..00ffff8004b9a00000      4194304 Device 
+  0xffff8004b9a00000..00ffff8004b9e00000      4194304 Device 
+  0xffff8004b9e00000..00ffff8004ba200000      4194304 Device 
+  0xffff8004ba200000..00ffff8004ba600000      4194304 Device 
+  0xffff8004ba600000..00ffff8004baa00000      4194304 Device 
+  0xffff8004baa00000..00ffff8004bae00000      4194304 Device 
+  0xffff8004bae00000..00ffff8004bb200000      4194304 Device 
+  0xffff8004bb200000..00ffff8004bb600000      4194304 Device 
+  0xffff8004bb600000..00ffff8004bba00000      4194304 Device 
+  0xffff8004bba00000..00ffff8004bbe00000      4194304 Device 
+  0xffff8004bbe00000..00ffff8004bc200000      4194304 Device 
+  0xffff8004bc200000..00ffff8004bc600000      4194304 Device 
+  0xffff8004bc600000..00ffff8004bca00000      4194304 Device 
+  0xffff8004bca00000..00ffff8004bce00000      4194304 Device 
+  0xffff8004bce00000..00ffff8004bd200000      4194304 Device 
+  0xffff8004bd200000..00ffff8004bd600000      4194304 Device 
+  0xffff8004bd600000..00ffff8004bda00000      4194304 Device 
+  0xffff8004bda00000..00ffff8004bde00000      4194304 Device 
+  0xffff8004bde00000..00ffff8004be200000      4194304 Device 
+  0xffff8004be200000..00ffff8004be600000      4194304 Device 
+  0xffff8004be600000..00ffff8004bea00000      4194304 Device 
+  0xffff8004bea00000..00ffff8004bee00000      4194304 Device 
+  0xffff8004bee00000..00ffff8004bf200000      4194304 Device 
+  0xffff8004bf200000..00ffff8004bf600000      4194304 Device 
+  0xffff8004bf600000..00ffff8004bfa00000      4194304 Device 
+  0xffff8004bfa00000..00ffff8004bfe00000      4194304 Device 
+  0xffff8004bfe00000..00ffff8004c0200000      4194304 Device 
+  0xffff8004c0200000..00ffff8004c0600000      4194304 Device 
+  0xffff8004c0600000..00ffff8004c0a00000      4194304 Device 
+  0xffff8004c0a00000..00ffff8004c0e00000      4194304 Device 
+
+thread 'glimmer_plain_step_matches_reference' (1879772) panicked at crates/engine/tests/glimmer_step.rs:82:26:
+called `Result::unwrap()` on an `Err` value: DeviceLost("this process page-faulted on the card at address 0xffff80027a0c4000 (READ_INVALID, ± 4096 B): a kernel or a transfer addressed memory outside its buffers (the kernel log names the thread)")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test glimmer_plain_step_matches_reference ... FAILED
+
+failures:
+
+failures:
+    glimmer_plain_step_matches_reference
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.72s
+
+error: test failed, to rerun pass `-p engine --test glimmer_step`
+# --- command rc=101 ---

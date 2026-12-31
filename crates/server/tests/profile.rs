@@ -46,6 +46,10 @@ impl Folder {
             "PF_MAX_TOK",
             "PF_BATCH_TOK",
             "PF_XTX_PREFILL",
+            "PF_KV_SWEEP",
+            "PF_KV_SWEEP_PAGES",
+            "PF_C102_OVERLAY",
+            "PF_PLE_READAHEAD",
             "KV_HOT",
             "KV_SLOTS",
         ] {
@@ -357,6 +361,73 @@ fn routed_batch_respects_heap_ring_format_and_chunk_limits() {
 }
 
 #[test]
+fn tight_host_heap_admits_prompt_checkpoints_only_for_a_complete_set() {
+    let Some(source) = locate::model().and_then(|p| std::path::absolute(p).ok()) else {
+        return;
+    };
+    let dir = Folder::new("mirror-plan");
+    dir.pair("model", &source);
+    let mib = 1u64 << 20;
+    let heap = dir.0.join("heap.json");
+    let plan = |ctx: &str, slots: &str, host: u64, ram: u64| {
+        let local = serde_json::json!({"index":0,"size":24576*mib,"budget":24576*mib,"usage":0});
+        let snapshot = serde_json::json!({
+            "name":"AMD Radeon RX 7900 XTX (RADV NAVI31)",
+            "device":local, "bar":local, "ram":ram*mib,
+            "host":{"index":1,"size":host*mib,"budget":host*mib,"usage":0}
+        });
+        fs::write(&heap, snapshot.to_string()).unwrap();
+        let mut cmd = dir.command();
+        cmd.args(["--offline", "--print-plan", "--heap-snapshot"])
+            .arg(&heap)
+            .args([
+                "--ctx",
+                ctx,
+                "--seqs",
+                slots,
+                "--kv",
+                "q8",
+                "--kv-hot",
+                "65536",
+                "--experimental-context",
+                "--host-cache-budget",
+                "13",
+                "--park",
+                "0",
+            ]);
+        if ctx == "1048576" {
+            cmd.args(["--confirm-context", ctx]);
+        }
+        cmd
+    };
+    for (ctx, slots) in [("524288", "2"), ("1048576", "1")] {
+        let tight = config(&mut plan(ctx, slots, 15950, 30720));
+        let b = &tight["buffers"];
+        assert_eq!(b["fixed_mirror"], true);
+        assert_eq!(b["host_kv"], 11968 * mib);
+        let n = slots.parse::<usize>().unwrap();
+        let points = engine::decode::checkpoint_capacity(n) / engine::decode::CKPT_SLOTS as u64;
+        assert_eq!(b["prompt_checkpoints"], n);
+        assert_eq!(b["cache_target"], 11968 * mib + points);
+        assert_eq!(b["system_keep"], 4096 * mib);
+        assert_eq!(b["host_heap_keep"], 2048 * mib);
+        assert_eq!(b["checkpoints"], points);
+        assert_eq!(b["park_target"], 0);
+        assert_eq!(tight["need"]["host"], 14016 * mib + points);
+        let bare = config(&mut plan(ctx, slots, 14016, 30720));
+        assert_eq!(bare["need"]["host"], 14016 * mib);
+        assert_eq!(bare["buffers"]["checkpoints"], 0);
+        assert_eq!(bare["buffers"]["prompt_checkpoints"], 0);
+        assert_eq!(bare["buffers"]["cache_target"], 11968 * mib);
+        assert!(error(&mut plan(ctx, slots, 14015, 30720)).contains("host"));
+        assert!(error(&mut plan(ctx, slots, 15950, 24576)).contains("system RAM"));
+        let roomy = config(&mut plan(ctx, slots, 24576, 49152));
+        assert!(roomy["buffers"].get("fixed_mirror").is_none());
+        assert!(roomy["buffers"]["checkpoints"].as_u64().unwrap() > 0);
+    }
+}
+
+#[test]
 fn experimental_context_admission_precedes_device_access() {
     let Some(source) = locate::model().and_then(|p| std::path::absolute(p).ok()) else {
         return;
@@ -396,7 +467,19 @@ fn experimental_context_admission_precedes_device_access() {
         assert!(
             error(dir.server().args(["--ctx", &n.to_string()])).contains("--experimental-context")
         );
-        assert!(error(start().args(["--seqs", "2"])).contains("--seqs 1"));
+        if n == 524288 {
+            let pair = config(start().args(["--seqs", "2", "--kv-hot", "65536"]));
+            assert_eq!(pair["seq_ctx"], n);
+            assert_eq!(pair["total_ctx"], 2 * n);
+            assert_eq!(pair["kv_hot"], 65536);
+            assert_eq!(pair["resident_host_kv_bytes"], (2 * mib as u64) << 20);
+            assert!(
+                error(start().args(["--seqs", "2", "--host-cache-budget", "11"]))
+                    .contains("resident KV")
+            );
+        } else {
+            assert!(error(start().args(["--seqs", "2"])).contains("--seqs 1"));
+        }
         assert!(error(start().args(["--kv", "f16"])).contains("--kv q8"));
         assert!(error(start().env("KV_HOT", n.to_string())).contains("KV_HOT"));
         assert_eq!(
@@ -407,7 +490,7 @@ fn experimental_context_admission_precedes_device_access() {
 }
 
 #[test]
-fn xtx_prefill_is_the_device_default_and_can_be_disabled() {
+fn v7_prefill_is_the_device_default_and_can_be_disabled() {
     let Some(source) = locate::model().and_then(|p| std::path::absolute(p).ok()) else {
         return;
     };
@@ -415,8 +498,8 @@ fn xtx_prefill_is_the_device_default_and_can_be_disabled() {
     dir.pair("model", &source);
     let heap = dir.0.join("heap.json");
     let gib = 1u64 << 30;
-    let run = |device: &str, overrides: &[(&str, &str)]| {
-        let local = serde_json::json!({"index":0,"size":24*gib,"budget":24*gib,"usage":0});
+    let plan = |device: &str, overrides: &[(&str, &str)], budget: u64| {
+        let local = serde_json::json!({"index":0,"size":24*gib,"budget":budget,"usage":0});
         fs::write(
             &heap,
             serde_json::json!({"name":device,"device":local,"bar":local,"ram":64*gib,
@@ -440,6 +523,7 @@ fn xtx_prefill_is_the_device_default_and_can_be_disabled() {
                 .envs(overrides.iter().copied()),
         )
     };
+    let run = |device: &str, overrides: &[(&str, &str)]| plan(device, overrides, 24 * gib);
     let xtx = "AMD Radeon RX 7900 XTX (RADV NAVI31)";
     let fast = run(xtx, &[]);
     assert_eq!(fast["chunk"], 2048);
@@ -454,7 +538,42 @@ fn xtx_prefill_is_the_device_default_and_can_be_disabled() {
     assert!(
         fast["buffers"]["prefill"].as_u64().unwrap() > off["buffers"]["prefill"].as_u64().unwrap()
     );
-    for model in ["AMD Radeon RX 7900 XT", "AMD Radeon AI PRO R9700"] {
+    let pro = "AMD Radeon AI PRO R9700 (RADV GFX1201)";
+    let automatic = run(pro, &[]);
+    for field in ["chunk", "batch", "xtx_prefill"] {
+        assert_eq!(automatic[field], fast[field], "{field}");
+    }
+    assert_eq!(automatic["buffers"]["prefill"], fast["buffers"]["prefill"]);
+    // A one-byte shortage at each boundary must select a smaller layout
+    // and recompute staging. Retain the requested context and hot ring.
+    let mut previous = automatic;
+    for (chunk, batch) in [(2048, 4096), (2048, 2048), (1024, 1024)] {
+        let need = previous["need"]["device"].as_u64().unwrap();
+        let fallback = plan(pro, &[], need - 1);
+        assert_eq!(fallback["chunk"], chunk);
+        assert_eq!(fallback["batch"], batch);
+        assert_eq!(fallback["xtx_prefill"], chunk == 2048);
+        assert_eq!(fallback["ctx"], 262144);
+        assert_eq!(fallback["hot"], 65536);
+        previous = fallback;
+    }
+    let batch_only = run(pro, &[("PF_BATCH_TOK", "8192"), ("PF_XTX_PREFILL", "0")]);
+    assert_eq!(batch_only["buffers"]["prefill"], off["buffers"]["prefill"]);
+    assert_eq!(batch_only["xtx_prefill"], false);
+    let compat = run(pro, &[("PF_MAX_TOK", "1024")]);
+    assert_eq!(compat["chunk"], 1024);
+    assert_eq!(compat["batch"], 1024);
+    assert_eq!(compat["xtx_prefill"], false);
+    let plain = run(pro, &[("PF_XTX_PREFILL", "0")]);
+    assert_eq!(plain["chunk"], 2048);
+    assert_eq!(plain["batch"], 2048);
+    assert_eq!(plain["xtx_prefill"], false);
+    for model in [
+        "AMD Radeon RX 7900 XT",
+        "AMD Radeon AI PRO R9700",
+        "AMD Radeon RX 9070 XT (RADV GFX1201)",
+        "AMD Radeon AI PRO R9700 (RADV GFX1200)",
+    ] {
         let ordinary = run(model, &[]);
         assert_eq!(ordinary["batch"], ordinary["chunk"]);
         assert_eq!(ordinary["xtx_prefill"], false);
@@ -469,16 +588,32 @@ fn xtx_prefill_is_the_device_default_and_can_be_disabled() {
         assert_eq!(explicit["xtx_prefill"], false);
         assert_eq!(explicit["buffers"]["prefill"], off["buffers"]["prefill"]);
     }
+    for (setting, width) in [("0", 2048), ("4096", 4096)] {
+        let small = run(pro, &[("PF_BATCH_TOK", setting)]);
+        assert_eq!(small["batch"], width);
+        assert_eq!(small["xtx_prefill"], true);
+        let control = run(pro, &[("PF_BATCH_TOK", setting), ("PF_XTX_PREFILL", "0")]);
+        assert_eq!(control["batch"], width);
+        assert_eq!(control["xtx_prefill"], false);
+        assert_eq!(run(xtx, &[("PF_BATCH_TOK", setting)])["xtx_prefill"], false);
+    }
     for (key, value) in [
-        ("PF_BATCH_TOK", "0"),
-        ("PF_BATCH_TOK", "4096"),
         ("PF_MAX_TOK", "1024"),
         ("PF_F16", "dense"),
         ("PF_HC_FUSE", "0"),
     ] {
-        assert_eq!(run(xtx, &[(key, value)])["xtx_prefill"], false);
+        for name in [xtx, pro] {
+            assert_eq!(run(name, &[(key, value)])["xtx_prefill"], false);
+        }
     }
-    assert!(error(dir.server().env("PF_XTX_PREFILL", "no")).contains("PF_XTX_PREFILL"));
+    for setting in ["0", "1"] {
+        let hinted = run(pro, &[("PF_PLE_READAHEAD", setting)]);
+        assert_eq!(hinted["buffers"]["prefill"], fast["buffers"]["prefill"]);
+        assert_eq!(hinted["xtx_prefill"], fast["xtx_prefill"]);
+    }
+    for key in ["PF_XTX_PREFILL", "PF_PLE_READAHEAD"] {
+        assert!(error(dir.server().env(key, "no")).contains(key));
+    }
 }
 
 #[test]
@@ -506,6 +641,13 @@ fn automatic_solo_is_only_a_candidate_until_load_and_respects_pins() {
     let custom = config(dir.server().args(["--margins", "0.25,0.75"]));
     assert!(custom.get("solo_policy").is_none());
     assert_eq!(custom["margins"], serde_json::json!([0.25, 0.75]));
+    if let Some(path) = locate::mmproj().and_then(|p| std::path::absolute(p).ok()) {
+        let mut vision = dir.server();
+        vision.arg("--mmproj").arg(path);
+        assert_eq!(config(&mut vision)["solo_policy"], "auto");
+        let pinned = config(vision.env("CRIMSON_W12", "0"));
+        assert!(pinned.get("solo_policy").is_none());
+    }
     let disabled = config(dir.server().env("CRIMSON_W12", "0"));
     assert!(disabled.get("solo_policy").is_none());
     assert_eq!(disabled["spec_depth"], 2);

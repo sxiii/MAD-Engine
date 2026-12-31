@@ -1,0 +1,50 @@
+# card cycle 20261222-034408 | timeout 2400s | cmd: sh tools/arex2-long-debug19.sh
+killed mad-engine-server
+VRAM after kill: 1418711040 bytes (bar 3221225472)
+# --- command ---
+=== 1. KL gates: arex2_prefill (flush must not change math) ===
+chunk  512 (1 chunks, prompt in 1.14 s vs 0.37 s for steps): argmax equal 16/16, near-ties 0, wrong 0; mean KL 3.6e-7, worst KL 4.4e-6, rel-L2 6.3e-4
+test prefill_vs_steps ... ok
+
+failures:
+
+failures:
+    prefill_layers35d
+    prefill_vs_reference
+
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 27.15s
+
+error: test failed, to rerun pass `-p engine --test arex2_prefill`
+rc=0
+=== 2. repro, hanging shape (PF_CTX=131072 chunk 2048, 64-token tail chunk) ===
+chunk 1: pos=2048 nr=64 — start
+chunk 1: pos=2048 nr=64 — done in 0.18 s
+prefill of 2112 tokens in 2 chunks of 2048 took 2.26 s
+tail step: token 369, logits finite: true
+test long_prefill_repro ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.25s
+
+rc=0
+=== 3. control: same shape with PF_FLUSH_K=0 (expected to HANG; timeout 240 kills it) ===
+    long_prefill_repro
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.98s
+
+error: test failed, to rerun pass `-p engine --test arex2_long_repro`
+rc=0 (124 = hung as expected)
+=== 4. whole-file prompt, default flush (the real AR4 shape) ===
+chunk 9: pos=18432 nr=1051 — start
+chunk 9: pos=18432 nr=1051 — done in 3.67 s
+prefill of 19483 tokens in 10 chunks of 2048 took 49.94 s
+tail step: token 369, logits finite: true
+test long_prefill_repro ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 51.92s
+
+rc=0
+=== done ===
+# --- command rc=0 ---
+# --- restore ---
+No screen session found.
+restore served on :18090

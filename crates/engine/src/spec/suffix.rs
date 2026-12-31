@@ -114,6 +114,14 @@ impl SuffixIndex {
         (shared >= k).then_some(shared)
     }
 
+    /// On a long prompt, common punctuation can complete eight tokens without
+    /// identifying the right continuation. Verify the preceding tokens from
+    /// the very same occurrence, keeping the index, marks and proposal intact.
+    pub(super) fn confirm_answer_match(&self, k: usize) -> bool {
+        const LIMIT: usize = 2 * KMAX;
+        self.matched_left(k, LIMIT) == Some(LIMIT)
+    }
+
     /// Appends tokens that are part of the sequence (prompt or committed).
     pub fn feed(&mut self, toks: &[u32]) {
         self.toks.extend_from_slice(toks);
@@ -208,7 +216,7 @@ impl Region {
 /// When a suffix proposal replaces the MTP drafts of a round (TODO C4).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SuffixPolicy {
-    /// Shortest match that is used, per [`Region`] (thinking, answer, tool call); `None` = never.
+    /// Shortest match considered, per [`Region`] (thinking, answer, tool call); `None` = never.
     pub min_k: [Option<usize>; 3],
     /// Token ids of `<think>`, `</think>`, `<tool_call>`, `</tool_call>`; without them every position is
     /// [`Region::Answer`].
@@ -275,34 +283,66 @@ impl SuffixPolicy {
     }
 }
 
+// Both the sequence and the index append generated tokens. Reserve space
+// for the same bounded prefix at initial allocation to avoid resizing
+// either vector in the first two verification rounds.
+pub(super) fn with_room(prompt: &[u32], reserve: usize) -> Vec<u32> {
+    if reserve == 0 {
+        return prompt.to_vec();
+    }
+    let mut v = Vec::with_capacity(prompt.len() + reserve);
+    v.extend_from_slice(prompt);
+    v
+}
+
+pub(super) type IndexJob = std::thread::JoinHandle<(SuffixIndex, Option<Vec<u32>>)>;
+
 impl super::Session {
     /// The suffix index of `prompt`, made on a host thread beside the prompt's GPU work (TODO C7): the
     /// last prompt's index when that prompt is a prefix of this one, fed only the new tokens (TODO
     /// DC11: at 250K a rebuild kept a resent turn waiting 30 ms); otherwise a new one.
-    pub(super) fn index_for(&mut self, prompt: &[u32]) -> std::thread::JoinHandle<SuffixIndex> {
-        let p = prompt.to_vec();
+    pub(super) fn index_for(&mut self, prompt: &[u32], reserve: usize) -> IndexJob {
+        let p = with_room(prompt, reserve);
         let kept = self.index.take();
         std::thread::spawn(move || {
-            let Some(mut ix) = kept else {
-                return SuffixIndex::over(p);
-            };
-            // a resent or rewritten turn: back to the prompt before the last one (its mark)
-            if !p.starts_with(ix.tokens())
-                && ix
-                    .marked()
-                    .is_some_and(|n| p.starts_with(&ix.tokens()[..n]))
-            {
-                ix.rollback();
+            // The input is immutable. Build the generation's independent
+            // copy here while prompt kernels run. Do not retain it on
+            // cancellation or allocate it for the original schedule.
+            let seq = (reserve != 0).then(|| {
+                static ACTIVE: std::sync::Once = std::sync::Once::new();
+                ACTIVE.call_once(|| eprintln!("engine: sequence prepared with suffix index"));
+                with_room(&p, reserve)
+            });
+            let mut index = Self::resume_index(kept, p);
+            // An index retained from the last turn can have a different
+            // amount of spare room. Fresh vectors already have enough.
+            if reserve != 0 {
+                index.toks.reserve_exact(reserve);
             }
-            if !p.starts_with(ix.tokens()) {
-                return SuffixIndex::over(p);
-            }
-            // this state is the one a rewrite of this prompt's turn goes back to
-            ix.unmark();
-            ix.mark();
-            ix.extend(&p[ix.len()..]);
-            ix
+            (index, seq)
         })
+    }
+
+    fn resume_index(kept: Option<SuffixIndex>, p: Vec<u32>) -> SuffixIndex {
+        let Some(mut ix) = kept else {
+            return SuffixIndex::over(p);
+        };
+        // a resent or rewritten turn: back to the prompt before the last one (its mark)
+        if !p.starts_with(ix.tokens())
+            && ix
+                .marked()
+                .is_some_and(|n| p.starts_with(&ix.tokens()[..n]))
+        {
+            ix.rollback();
+        }
+        if !p.starts_with(ix.tokens()) {
+            return SuffixIndex::over(p);
+        }
+        // this state is the one a rewrite of this prompt's turn goes back to
+        ix.unmark();
+        ix.mark();
+        ix.extend(&p[ix.len()..]);
+        ix
     }
 
     /// Keeps a request's suffix index for the next one, back at the state of its prompt.

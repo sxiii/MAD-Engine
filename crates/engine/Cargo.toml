@@ -9,12 +9,14 @@ publish.workspace = true
 [features]
 # Validation only. Counts actual prefill commands recorded on the worker thread.
 disk-validation = []
+multi-gpu = ["gpu/multi-gpu"]
 # Exclusive diagnostic only. No listener or agent action.
 probe4 = []
 # Record selected matrix pipelines in the standalone column diagnostic.
 moe-trace = []
 # Opt-in cold K/V placement. The page replay uses the same serial queue.
 kv-sweep = ["gpu/kv-sweep"]
+kv-overlap = ["kv-sweep", "gpu/kv-overlap"]
 kv-replay = ["kv-sweep"]
 # LQ3 readbacks for the standalone forced-token diagnostic only.
 qsa-trace = []
@@ -30,6 +32,10 @@ causal-prefill = []
 [[example]]
 name = "lq3_trace"
 required-features = ["qsa-trace"]
+
+[[example]]
+name = "multi"
+required-features = ["multi-gpu"]
 
 [dependencies]
 stdio = { path = "../stdio" }

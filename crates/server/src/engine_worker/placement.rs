@@ -8,6 +8,8 @@ use gpu::{Gpu, Heap, HeapBudget};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
+mod expert;
+mod host;
 mod limits;
 
 pub type Report = Arc<Mutex<Value>>;
@@ -53,7 +55,7 @@ pub(crate) fn configure(
     {
         return Err("--heap-snapshot needs --print-plan, which excludes --print-config".into());
     }
-    if (gpu::paged_ple() || validation_mode()) && opt.placement.report.is_none() {
+    if (gpu::paged_ple() || limits::validation_mode()) && opt.placement.report.is_none() {
         opt.placement.report = Some(Default::default());
     }
     if opt.host_expert_layers > 0 {
@@ -252,6 +254,7 @@ pub(crate) fn replay(
 }
 
 pub(super) struct Setup {
+    pub mirror: Option<engine::budget::MirrorBudget>,
     pub hot: u32,
     pub chunk: Option<u32>,
     pub batch: Option<u32>,
@@ -296,7 +299,8 @@ pub(super) fn load(
     cancelled: &dyn Fn() -> bool,
 ) -> Result<(DeviceWeights, Setup), Failure> {
     g.set_device_keep(opt.placement.keep);
-    if opt.seqs <= 2 && !opt.placement.enabled() && !gpu::paged_ple() && !validation_mode() {
+    if opt.seqs <= 2 && !opt.placement.enabled() && !gpu::paged_ple() && !limits::validation_mode()
+    {
         let reserves = limits::reserves(g, w, opt, special)?;
         let (dw, _) = engine::weights::load_reserved(
             g,
@@ -310,6 +314,7 @@ pub(super) fn load(
         return Ok((
             dw,
             Setup {
+                mirror: None,
                 hot: opt.hot,
                 chunk: None,
                 batch: None,
@@ -325,7 +330,7 @@ pub(super) fn load(
         );
     }
     let snapshot = |phase| {
-        let cap = validation_cap(opt.placement.cap, phase)?;
+        let cap = limits::validation_cap(opt.placement.cap, phase)?;
         Snapshot::read(g, cap).map_err(Failure::Unavailable)
     };
     let s = snapshot("select")?;
@@ -353,6 +358,9 @@ pub(super) fn load(
                 Failure::Unavailable(why)
             }
         })?;
+    if expert::requested(opt) {
+        expert::describe(&mut report, &a, &now).map_err(Failure::Unavailable)?;
+    }
     describe_cost(&mut report, &a, &now, park, opt.host_cache_budget);
     let cache = if opt.disk_requested {
         select::describe_disk(&mut report, &a, &now, opt.host_cache_budget)
@@ -363,6 +371,7 @@ pub(super) fn load(
     eprintln!("engine: placement {report}");
     g.enable_placement_checks(now.cap);
     let setup = Setup {
+        mirror: a.fixed_mirror(),
         hot: report["hot"].as_u64().unwrap() as u32,
         batch: Some(report["batch"].as_u64().unwrap() as u32),
         chunk: Some(report["chunk"].as_u64().unwrap() as u32),
@@ -382,18 +391,3 @@ pub(super) fn load(
 
 #[cfg(test)]
 mod tests;
-
-fn validation_mode() -> bool {
-    cfg!(all(target_os = "linux", feature = "disk-validation"))
-        && std::env::var_os("CRIMSON_VALIDATION_DIR").is_some()
-}
-
-fn validation_cap(cap: Option<u64>, phase: &str) -> Result<Option<u64>, Failure> {
-    #[cfg(all(target_os = "linux", feature = "disk-validation"))]
-    if validation_mode() {
-        return super::run::validation::budget(cap, phase)
-            .map_err(|_| Failure::Unavailable("invalid validation pressure".into()));
-    }
-    let _ = phase;
-    Ok(cap)
-}

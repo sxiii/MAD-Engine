@@ -17,7 +17,9 @@ fn supported(ctx: u32, q8: bool, seqs: usize) -> bool {
     match ctx {
         1..=131072 | 262144 => matches!(seqs, 1 | 2),
         // 307200: this fork's TODO LW long-window step (the 300K context, Q8 and one seat)
-        307200 | 393216 | 524288 | 786432 | 1048576 => q8 && seqs == 1,
+        307200 | 393216 | 786432 | 1048576 => q8 && seqs == 1,
+        // 524288: Crimson's experimental dual 512K Q8 contexts (#33) — two seats at half a million
+        524288 => q8 && matches!(seqs, 1 | 2),
         _ => false,
     }
 }

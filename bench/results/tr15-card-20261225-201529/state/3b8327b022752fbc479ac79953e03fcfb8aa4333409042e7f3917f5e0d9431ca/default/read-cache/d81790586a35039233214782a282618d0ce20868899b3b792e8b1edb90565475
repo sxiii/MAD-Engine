@@ -1,0 +1,1 @@
+{"snapshot":"83c7e62d023d81913561fdd4c52e7b73d374649bd35704a755f73749dd57343e","path":"calc.py","version":"e1a894022d1a082987b87adecb623438c9e386d86b2b621cff4a5fe7fdf7edc8","start":1,"artifact":"1ff569944e12b3475ec767fb3e53ee550eaedc1450bbc9e818633c804e242f0c","truncated":false,"preview":"1: def add(a, b):\n2:     return a - b"}

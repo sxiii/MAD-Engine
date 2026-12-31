@@ -15,6 +15,8 @@ use std::sync::mpsc::Receiver;
 use std::time::Instant;
 
 mod marks;
+#[cfg(feature = "multi-gpu")]
+pub(crate) mod multi;
 mod options;
 pub mod placement;
 pub use options::Options;
@@ -25,21 +27,15 @@ pub(crate) mod disk;
 pub(crate) mod disk;
 mod held;
 mod jobs;
+mod ple;
 mod request;
+use request::failure;
 pub mod resources;
 mod run;
 pub mod run35;
 mod run35spec;
 pub(crate) mod snapshot;
 mod uma;
-
-fn failure(e: gpu::Error) -> Failure {
-    match e {
-        gpu::Error::Cancelled => Failure::Unavailable(e.to_string()),
-        gpu::Error::OutOfBudget { .. } => Failure::Unavailable(format!("cannot load: {e}")),
-        e => Failure::Internal(e.to_string()),
-    }
-}
 
 /// Also clear the health flag if the worker unwinds during generation.
 struct Unload<'a>(&'a AtomicBool);
@@ -59,6 +55,15 @@ impl Drop for WorkerLifetime {
     }
 }
 
+#[cfg(target_os = "linux")]
+fn release_pages(weights: &mut Arc<model::Weights>) {
+    if let Some(w) = Arc::get_mut(weights)
+        && let Err(e) = w.model.discard_resident_pages()
+    {
+        eprintln!("engine: cannot discard mapped pages: {e}");
+    }
+}
+
 /// Serves `rx` until every sender is gone. `eog` = the end-of-generation tokens, `special` = the
 /// control tokens for the draft shortlist, `loaded` mirrors whether the model sits in VRAM.
 pub fn run(
@@ -74,6 +79,13 @@ pub fn run(
     let mut weights = w;
     #[cfg(not(target_os = "linux"))]
     let weights = w;
+    // Disk identity touched every mapped page before the worker started.
+    // Drop those process mappings before allocating the host histories.
+    // The same read-only files stay open and the uploader uses read_at.
+    #[cfg(target_os = "linux")]
+    if opt.disk.is_some() {
+        release_pages(&mut weights);
+    }
     run_loop(&rx, opt.preload, stopped, opt.hud.clone(), |next| {
         let _unload = Unload(&loaded);
         let result = serve(&rx, next, &weights, &eog, &special, &opt, &loaded);
@@ -82,11 +94,7 @@ pub fn run(
             opt.load_refused.store(true, Ordering::Release);
         }
         #[cfg(target_os = "linux")]
-        if let Some(w) = Arc::get_mut(&mut weights)
-            && let Err(e) = w.model.discard_resident_pages()
-        {
-            eprintln!("engine: cannot discard mapped pages: {e}");
-        }
+        release_pages(&mut weights);
         result
     });
 }
@@ -275,7 +283,7 @@ fn session(
             }
         }
     }
-    let mut dec = match Decoder::with_seqs(
+    let mut dec = match Decoder::with_seqs_budget(
         g,
         &dw,
         opt.ctx,
@@ -286,6 +294,7 @@ fn session(
         setup.hot,
         opt.vision.is_some(),
         opt.seqs,
+        setup.mirror,
     ) {
         Ok(d) => d,
         Err(e) => {
@@ -312,21 +321,6 @@ fn session(
     if bulk {
         result = dec.prefill_alloc().map_err(failure);
     }
-    if result.is_ok() && (opt.auto_solo || std::env::var("CRIMSON_W12").as_deref() == Ok("1")) {
-        // Never expand a fixed admission plan after it has passed.
-        if bulk && opt.allow_wide() {
-            result = dec.try_wide_verify(private).map_err(failure);
-        }
-        eprintln!("engine: solo verify width {}", dec.verify_cols());
-    }
-    if result.is_ok()
-        && bulk
-        && !opt.side_enabled()
-        && opt.vision.is_none()
-        && opt.depth.drafts() == 2
-    {
-        result = dec.configure_expert_replica(&dw).map_err(failure);
-    }
     // the tower's scratch is the prefill scratch: after it exists
     let mut tower: Option<Tower> = None;
     if let (Ok(()), Some(v)) = (&result, &opt.vision) {
@@ -334,6 +328,33 @@ fn session(
             Ok(t) => tower = Some(t),
             Err(e) => result = Err(e),
         }
+    }
+    if result.is_ok() && (opt.auto_solo || std::env::var("CRIMSON_W12").as_deref() == Ok("1")) {
+        // Never expand a fixed admission plan after it has passed.
+        if bulk && opt.allow_wide() {
+            // The projector has first claim on VRAM. Keep its reserve intact
+            // even when all its weights fit and there is room left for W12.
+            let reserve = opt.vision.as_ref().map_or(0, |v| v.reserve);
+            let extra = private.max(reserve.saturating_sub(g.device_keep()));
+            result = dec.try_wide_verify(extra).map_err(failure);
+        }
+        eprintln!("engine: solo verify width {}", dec.verify_cols());
+    }
+    if result.is_ok()
+        && bulk
+        && !opt.side_enabled()
+        && opt.vision.is_none()
+        && (opt.depth.drafts() == 2 || (Decoder::xtx_code() && opt.code_layout()))
+    {
+        result = dec
+            .configure_expert_replica(&dw)
+            .and_then(|_| dec.prepare_verification())
+            .map_err(failure);
+    }
+    if result.is_ok()
+        && let Some(mirror) = setup.mirror
+    {
+        result = mirror.check_before_pin(g).map_err(failure);
     }
     let mut sess = Session::for_decoder(&dec);
     sess.set_park_budget(setup.park);
@@ -382,41 +403,7 @@ fn session(
             hud::event(s, format!("model loaded in {load_s:.2} s"));
         });
         let w = w.clone();
-        let hud_pin = opt.hud.clone();
-        pin = Some(std::thread::spawn(move || {
-            let t = Instant::now();
-            if w.ngram.owned {
-                // MAD-FWSP: plegg table is already resident heap memory.
-                eprintln!("engine: n-gram table is an owned plegg mirror, no mlock needed");
-                return true;
-            }
-            if gpu::paged_ple() {
-                return false;
-            }
-            let bytes = w.model.files[w.ple_table.t.shard].mmap.len() as u64;
-            if gpu::available_ram().is_some_and(|free| free < bytes.saturating_add(1 << 30)) {
-                eprintln!(
-                    "engine: n-gram table not locked (insufficient available RAM for the shard and 1 GiB reserve)"
-                );
-                return false;
-            }
-            let r = w.model.lock(&w.ple_table.t);
-            let msg = match &r {
-                Ok(()) => {
-                    let secs = t.elapsed().as_secs_f64();
-                    eprintln!("engine: n-gram table locked in RAM after {secs:.1} s");
-                    format!("n-gram table locked in RAM after {secs:.1} s")
-                }
-                Err(e) => {
-                    eprintln!(
-                        "engine: n-gram table not locked ({e}); raise LimitMEMLOCK for this service"
-                    );
-                    format!("n-gram table not locked ({e})")
-                }
-            };
-            hud::update(&hud_pin, |s| hud::event(s, msg));
-            r.is_ok()
-        }));
+        pin = Some(ple::pin(w, opt.hud.clone()));
     }
     if result.is_ok() {
         let heat = opt.expert_heat.is_some();

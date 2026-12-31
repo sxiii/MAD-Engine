@@ -118,6 +118,39 @@ impl Options {
         out["total_ctx"] = json!(u64::from(self.ctx) * self.seqs as u64);
         out["max_decode_width"] = json!(self.seqs.min(2));
         out["experimental_seqs"] = json!(self.seqs > 2);
+        if engine::decode::Decoder::xtx_code() {
+            out["xtx_code"] = json!(true);
+        }
+        if engine::decode::Decoder::xtx_daily() {
+            out["xtx_daily"] = json!(true);
+        }
+    }
+
+    /// Automatic solo serving with all experts resident. A projector
+    /// keeps its usual VRAM priority over wider text verification.
+    pub(super) fn daily_layout(&self) -> bool {
+        self.auto_solo
+            && self.solo_candidate()
+            && !self.disk_requested
+            && self.shortlist == 40960
+            && matches!(
+                (self.ctx, self.hot),
+                (65536, 65536) | (131072, 131072) | (262144, 106496)
+            )
+    }
+
+    /// The depth and placement for the opt-in code profile. The live plan
+    /// checks the actual GPU, KV allocation and expert budget separately.
+    pub(super) fn code_layout(&self) -> bool {
+        self.ctx == 1048576
+            && self.hot == 16384
+            && self.seqs == 1
+            && self.kv_q8
+            && self.placement.auto
+            && self.vision.is_none()
+            && !self.disk_requested
+            && !self.side_enabled()
+            && self.depth == spec::Depth::Margins3([0.5, 1.0, 2.0])
     }
 
     pub(crate) fn side_enabled(&self) -> bool {
@@ -127,7 +160,7 @@ impl Options {
             && std::env::var("AMD_H20_SIDE").as_deref() == Ok("1")
     }
 
-    // Explicit W12 may use a second seat or a loaded projector. A manual
+    // Explicit W12 may also use a second seat. A manual
     // expert split is fixed even when the automatic planner is disabled.
     pub(super) fn allow_wide(&self) -> bool {
         matches!(self.seqs, 1 | 2)
@@ -139,12 +172,9 @@ impl Options {
     }
 
     pub(crate) fn solo_candidate(&self) -> bool {
-        self.seqs == 1
-            && self.kv_q8
+        self.allow_wide()
+            && self.seqs == 1
             && self.ctx <= 262144
-            && self.host_expert_layers == 0
-            && !self.placement.enabled()
-            && self.vision.is_none()
             && !self.side_enabled()
             && self.depth == spec::Depth::SERVING
             && self.suffix.is_some_and(|s| s.marks.is_some())
@@ -233,6 +263,73 @@ mod tests {
     }
 
     #[test]
+    fn daily_requires_the_automatic_resident_solver() {
+        let options = || {
+            let mut opt = Options::serving();
+            opt.suffix = Some(spec::suffix::SuffixPolicy::auto([1, 2, 3, 4]));
+            opt.auto_solo = true;
+            opt
+        };
+        for (ctx, hot) in [(65536, 65536), (131072, 131072), (262144, 106496)] {
+            let mut opt = options();
+            opt.ctx = ctx;
+            opt.hot = hot;
+            assert!(opt.daily_layout());
+            opt.vision = Some(crate::tower::VisionOptions {
+                mmproj: "projector.gguf".into(),
+                max_tokens: 1024,
+                reserve: 256 << 20,
+            });
+            assert!(opt.daily_layout());
+        }
+        for change in [
+            |o: &mut Options| o.ctx = 1048576,
+            |o: &mut Options| o.hot = 61440,
+            |o: &mut Options| o.seqs = 2,
+            |o: &mut Options| o.kv_q8 = false,
+            |o: &mut Options| o.auto_solo = false,
+            |o: &mut Options| o.disk_requested = true,
+            |o: &mut Options| o.host_expert_layers = 1,
+            |o: &mut Options| o.placement.auto = true,
+            |o: &mut Options| o.depth = Depth::XTX_SOLO,
+            |o: &mut Options| o.suffix = None,
+            |o: &mut Options| o.shortlist = 32768,
+        ] {
+            let mut opt = options();
+            change(&mut opt);
+            assert!(!opt.daily_layout());
+        }
+    }
+
+    #[test]
+    fn code_layout_requires_exact_depth_and_placement() {
+        let options = || {
+            let mut opt = Options::serving();
+            opt.ctx = 1048576;
+            opt.hot = 16384;
+            opt.placement.auto = true;
+            opt.depth = Depth::Margins3([0.5, 1.0, 2.0]);
+            opt
+        };
+        assert!(options().code_layout());
+        for change in [
+            |o: &mut Options| o.ctx = 524288,
+            |o: &mut Options| o.hot = 32768,
+            |o: &mut Options| o.seqs = 2,
+            |o: &mut Options| o.kv_q8 = false,
+            |o: &mut Options| o.placement.auto = false,
+            |o: &mut Options| o.disk_requested = true,
+            |o: &mut Options| o.depth = Depth::SERVING,
+            |o: &mut Options| o.depth = Depth::Fixed(3),
+            |o: &mut Options| o.depth = Depth::Margins3([0.5, 1.0, 1.0]),
+        ] {
+            let mut opt = options();
+            change(&mut opt);
+            assert!(!opt.code_layout());
+        }
+    }
+
+    #[test]
     fn wide_requires_unpinned_q8_speculation() {
         let mut opt = Options::serving();
         assert!(!opt.allow_wide());
@@ -253,6 +350,23 @@ mod tests {
         opt.kv_q8 = true;
         opt.depth = Depth::Off;
         assert!(!opt.allow_wide());
+    }
+
+    #[test]
+    fn projector_allows_auto_solo_only_for_eligible_profiles() {
+        let mut opt = Options::serving();
+        opt.vision = Some(crate::tower::VisionOptions {
+            mmproj: "projector.gguf".into(),
+            max_tokens: 1024,
+            reserve: 4000 << 20,
+        });
+        opt.suffix = Some(spec::suffix::SuffixPolicy::auto([1, 2, 3, 4]));
+        assert!(opt.solo_candidate());
+        opt.seqs = 2;
+        assert!(!opt.solo_candidate());
+        opt.seqs = 1;
+        opt.placement.cap = Some(1024);
+        assert!(!opt.solo_candidate());
     }
 
     #[test]

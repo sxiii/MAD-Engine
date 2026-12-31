@@ -1,3 +1,5 @@
+#[cfg(feature = "multi-gpu")]
+mod multi;
 mod options;
 use options::Flags;
 mod report;
@@ -92,6 +94,8 @@ fn start_app(
     let flag = |k: &str| flags.flag(k);
     let addr = flags.address();
     let mut opt = engine_worker::Options::serving();
+    #[cfg(feature = "multi-gpu")]
+    let split = multi::parse(&flags, checkpoint.is_some()).unwrap_or_else(|e| die(e));
     if let Some(d) = arg("--device") {
         gpu::select_device(&d);
     }
@@ -107,6 +111,18 @@ fn start_app(
         return None;
     }
     let vision = flags.images(&mut opt);
+    // Keep --print-plan's structured refusal. A lazy server must surface the
+    // same configuration error before accepting its first HTTP request.
+    if !flag("--print-plan") {
+        engine::decode::Decoder::check_sweep_layout(
+            opt.ctx,
+            opt.hot,
+            opt.kv_q8,
+            opt.seqs,
+            opt.vision.is_some(),
+        )
+        .unwrap_or_else(|e| die(e.to_string()));
+    }
     if shutdown.load(Ordering::Acquire) {
         return None;
     }
@@ -202,6 +218,20 @@ fn start_app(
         }
         app.fwsp = Some(o);
     }
+    #[cfg(feature = "multi-gpu")]
+    let split = split.map(|config| {
+        let w = w
+            .as_ref()
+            .unwrap_or_else(|| die("--devices needs a loadable q4 model".into()))
+            .clone();
+        let mut cfg = config.resolve(&w, &opt).unwrap_or_else(|e| die(e));
+        if let Some(speeds) = &cfg.speeds
+            && (!flag("--print-config") || flag("--print-plan"))
+        {
+            cfg.plan.fit(&w, speeds).unwrap_or_else(|e| die(e));
+        }
+        cfg
+    });
     let (n, shortlist) = (spec.n, spec.shortlist);
     app.vision = vision;
     // the control center shows the model it reports and whether the vision projector is on
@@ -224,6 +254,13 @@ fn start_app(
                 Some(reason) => eprintln!("engine: disk cache: off, {reason}"),
                 None => opt.disk_requested = true,
             }
+        }
+        #[cfg(feature = "multi-gpu")]
+        if let Some(config) = &split
+            && flag("--print-plan")
+        {
+            config.probe(w).unwrap_or_else(|e| die(e));
+            return None;
         }
         if flag("--print-plan") {
             engine_worker::placement::print(w, &opt, &special, arg("--heap-snapshot"))
@@ -251,6 +288,11 @@ fn start_app(
             effective,
             mtp: mtp.unwrap_or(model::verify::MtpRevision::Unknown),
         };
+        #[cfg(feature = "multi-gpu")]
+        if let Some(config) = &split {
+            app.config["parallel"] = config.describe();
+            app.config["parallel"]["preview"] = serde_json::json!(flag("--print-config"));
+        }
         if !report.configure(&flags, &addr, w, &opt, &mut app) {
             return None;
         }
@@ -308,13 +350,28 @@ fn start_app(
             return None;
         }
     }
-    opt.disk = w.as_ref().and_then(|w| flags.disk(&opt, w, &app.config));
+    opt.disk = w.as_ref().and_then(|w| flags.disk(&opt, w));
     opt.disk_requested = opt.disk.is_some();
     if flag("--disk-cache") {
         app.config["disk_cache_enabled"] = serde_json::json!(opt.disk_requested);
     }
     if shutdown.load(Ordering::Acquire) {
         return None;
+    }
+    #[cfg(feature = "multi-gpu")]
+    if let Some(config) = split {
+        let w = w
+            .as_ref()
+            .unwrap_or_else(|| die("--devices needs a loadable q4 model".into()))
+            .clone();
+        config.probe(&w).unwrap_or_else(|e| die(e));
+        let stopped = app.stopped.clone();
+        let eog = app.eog.clone();
+        let worker = std::thread::Builder::new()
+            .name("parallel-engine".into())
+            .spawn(move || engine_worker::multi::run(rx, w, config, eog, opt, loaded, stopped))
+            .unwrap_or_else(|e| die(format!("cannot start multi-GPU worker: {e}")));
+        return Some((addr, Arc::new(app), worker, hud_state, web_port));
     }
     gpu::validate_device().unwrap_or_else(|e| die(e.to_string()));
     let stopped = app.stopped.clone();

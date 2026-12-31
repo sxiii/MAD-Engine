@@ -222,12 +222,37 @@ Images from earlier turns still count toward the context and the request body li
 
 Linux servers can save eligible conversations when releasing the GPU. This is
 **off by default**. Give a single trusted server its own local directory.
-For example, start the server with one sequence and speculative decoding.
+Use one or two slots with speculative decoding. This example starts a single slot.
 
 ```sh
 crimson server --offline --seqs 1 --spec 2 \
   --disk-cache "$HOME/.local/state/crimson/conversations" --disk-cache-gib 40
 ```
+
+With `--seqs 2`, each resident history has its own file. The server saves
+both eligible histories and any eligible parked ones on an orderly shutdown.
+After restart, either slot can accept either history. The server checks
+both resident prefixes and the parked ones before reading a file. It
+prefers an empty slot and never evicts a running request. Replacing an
+idle history with a disk entry requires enough room to park it. Without
+room, the normal request path can still compute the prompt.
+
+The host cache and disk quota have separate limits. Both slots share
+each limit. With Q8 and 523,775 saved tokens per slot, the two files
+use about 12.49 GiB with one checkpoint each and 13.11 GiB with six.
+A 13 GiB **disk** quota can evict the older history. Allow 16 GiB for
+the pair and extra free space for temporary files. These estimates use
+the [file format and index test](../crates/server/src/engine_worker/disk/tests.rs)
+with sparse payloads. Inspect the [two-slot memory plan](#planning-for-512k-and-1m-on-smaller-hosts)
+first. Switch off parking with `--park 0` if the two slots are sufficient.
+On a constrained heap, the fixed mirror can stream one saved prompt
+checkpoint per slot through a shared 4 MiB buffer.
+
+For two 512K slots, add `--disk-cache "$cache" --disk-cache-gib 16` to
+the [memory planning command](#planning-for-512k-and-1m-on-smaller-hosts)
+with a private directory as shown in the [restart check](#reproduce-a-two-slot-restart).
+Verify `disk_cache.mode` is `stream` and check disk space before removing
+`--print-plan`.
 
 Keep sending the full conversation after a restart. On a matching request the
 server compares the available RAM prefix with compatible disk checkpoints. It
@@ -255,14 +280,16 @@ additional reuse. An identical prompt still needs a final input token.
   space beyond that quota. A long Q8 conversation costs about 12.7 kB per
   token plus up to six checkpoints of about 66 MB each. F16 needs more.
   Plan free space for both old and new files and the rest of the system.
-* A cold start checks full model and active table contents, which can add
-  substantial startup time. The executable, physical Vulkan adapter and driver,
+* Each start hashes all mapped model and table bytes in parallel. This changes
+  the cache key, so conversations saved with the previous serial hash are skipped.
+  With `--hash-weights`, a reporting cache miss can cause a second read.
+  The executable, physical Vulkan adapter and driver,
   projector, actual kernel selection, placement and cache layout determine
   compatibility. A different profile can coexist until quota eviction. Old
   versions are skipped. A SHA-256 checksum covers each 4 MiB block and its
   position. Use a trusted directory even with these integrity checks.
-* This mode requires a single sequence, MTP and the Linux file backend.
-  `--seqs 2`, `--spec 0`, a native checkpoint owner and H20 side mode
+* This mode requires MTP, one or two sequences and the Linux file backend.
+  Three or more slots, `--spec 0`, a native checkpoint owner and H20 side mode
   disable it. Strict prefill, private native checkpoint and side requests have
   separate policies. Text requests with active tools at temperature zero use
   strict prefill to match an empty session. They bypass disk restore and
@@ -285,6 +312,54 @@ A measured hit has `source=disk`, `reason=hit`, a positive `point` equal to
 file and a successful admission plan each measure something different.
 Cold prefill may round differently from a continued conversation. Compare
 restored output against the same uninterrupted continuation.
+
+#### Reproduce a two-slot restart
+
+Use a source build, the same local weights and an empty private directory
+on each new test. Select an unused loopback port. Start this server from
+the repository root and keep the same directory for all three launches.
+
+```sh
+cache=$(mktemp -d "$HOME/.crimson-pair.XXXXXXXX")
+target/release/crimson-server --offline --host 127.0.0.1 --port 8090 --preload \
+  --ctx 65536 --seqs 2 --kv q8 --spec 2 --margins 0.5,1 --park 0 \
+  --host-cache-budget 1 --disk-cache "$cache" --disk-cache-gib 1
+```
+
+In a second terminal, wait for the model to load before each step. Use
+a fresh path for `reference` outside the cache directory. Between steps,
+send SIGTERM to the test server, wait for it to exit, then rerun the
+server command above with the original `"$cache"`. Keep the executable
+unchanged.
+
+```sh
+reference="$(mktemp -d "$HOME/.crimson-reference.XXXXXXXX")/pair.json"
+python3 -IB tools/check_disk_pair.py prime "$reference"
+# Restart the server, then request the two histories in reverse order.
+python3 -IB tools/check_disk_pair.py restore "$reference"
+# Restart it again, then request both together.
+python3 -IB tools/check_disk_pair.py pair "$reference"
+```
+
+On an RX 7900 XTX with UD-IQ4_XS, each restart reused 9,152 of 9,153
+tokens in one conversation and 9,439 of 9,440 in the other. The check compares
+response digests, confirms distinct slots and verifies that the next identical
+requests use RAM. The concurrent step also requires paired decode rounds.
+We repeated the check with `--ctx 262144 --kv-hot 4096 --host-cache-budget 7`
+in place of the corresponding options above. The small GPU ring forces both
+prompts to use host KV. Both restarts returned the same output token IDs.
+
+A separate test build let these two 256K slots use the fixed mirror and
+capped the reported host heap at 9,472 MiB. Both slots used the same
+4 MiB transfer buffer. Across the regular and constrained 256K checks,
+all 3,072 output IDs from 24 responses matched the reference for their
+prompt. Production builds restrict the fixed mirror to two 512K slots
+or one 1M slot.
+
+The [engine test](../crates/engine/src/spec/session/disk/tests/pair.rs)
+uses two 32K slots with 4K Q8 rings and checks the first logits and
+generated IDs after a failed transfer in one slot. These short tests
+exercise the restore path. They do not measure two full 512K histories.
 
 ### Optional components
 
@@ -321,7 +396,7 @@ up to three MTP drafts, a draft bridge and longer source matches. The fallback u
 four columns and two drafts. Explicit speculation flags or environment settings retain
 manual control. See [solo decoding and file edits](solo-edits.md) for the selection rules,
 the pre-load report and the effective settings after load.
-Vision stays opt-in with `--mmproj`.
+With `--mmproj`, text requests still qualify after loading the projector. Image requests use four columns.
 
 Each flag overrides one setting. For example, `--ctx 65536` selects F16 K/V and F16
 prefill automatically. Adding `--kv q8` keeps F16 prefill.
@@ -342,7 +417,8 @@ Conflicting on/off switches and duplicate flags are errors.
 The automatic prefill chunk size stays null until the server can check available VRAM.
 A running server reports its profile and settings under `meta.engine` in `GET /v1/models`.
 After load, `prefill_batch_tokens` gives the effective upper limit for routed experts.
-The `xtx_prefill` field identifies the V7 path in the placement plan and on the loaded server.
+The `xtx_prefill` field identifies the V7 kernel family in the placement plan and on the loaded server.
+The same field applies on the Radeon AI PRO R9700. See `resources.hardware` for the device name.
 A batch width equal to `prefill_chunk_tokens` means one chunk per call. See the [batch checks](../bench/PROTOCOL.md#expert-batches).
 
 For thinking mode, valid GGUF `general.sampling.temp`, `top_p` and `top_k` hints override
@@ -363,7 +439,7 @@ most often needed:
 | `--hash-weights` | Report SHA-256 values of the effective weights at startup for benchmarks. Off by default. Benchmark digests are cached by path and file identity in `~/.cache/amd-engine/sha256.json`, shared with `benchrun`. A changed file is hashed again. With conversation persistence enabled, the server always hashes the current mappings directly. |
 | `--print-config` | preview the selected model and settings without loading the GPU |
 | `--ctx 65536 \| 98304 \| 131072 \| 262144` | context size (default 131072). `16384` and `32768` also leave more VRAM to the desktop. |
-| `--experimental-context` | Allow 393,216, 524,288, 786,432 or 1,048,576 positions with Q8, one sequence and a successful memory check. See [capacity and retrieval](context-compression-report.md) and the [guarded XTX launcher](xtx-context-checks.md). |
+| `--experimental-context` | Allow 393,216, 524,288, 786,432 or 1,048,576 positions with Q8 and a successful memory check. Only 524,288 also accepts two sequences. See [capacity and retrieval](context-compression-report.md) and the [guarded XTX launcher](xtx-context-checks.md). |
 | `--confirm-context N` | Required to serve 786,432 or 1,048,576 positions in this experimental build. Supply the exact `--ctx` value without separators. Planning with `--print-plan` needs no confirmation. |
 | `--kv q8 \| f16` | Defaults to F16 through 65,536 tokens and Q8 above that, before dividing the context between sequences. Pin the same format for comparisons. |
 | `--kv-hot N` | With a tiered context of 262,144 or more or with `--experimental-seqs`, set the GPU ring positions **per sequence**. Accepts multiples of 1,024 from 4,096 to context minus 1,024. Omit for automatic placement. |
@@ -395,8 +471,9 @@ most often needed:
 | `--temp`, `--top-p`, `--top-k`, `--presence-penalty` | override the profile for requests that leave the field out |
 | `--prefill f16\|dense\|split` | If unset, use `PF_F16` when provided, otherwise `f16` with either cache format. |
 | `PF_MAX_TOK` (environment) | override the automatic prefill chunk size with a multiple of 64 from 64 to 2,048 in the standard build |
-| `PF_XTX_PREFILL` (environment) | V7 defaults to on for the RX 7900 XTX with 2,048-token F16 chunks and an admitted 8,192-token batch. `0` disables the kernels and restores the one-chunk default. An explicit batch setting takes precedence over that default. `1` still respects device, format, ring, tuning and memory checks. |
-| `PF_BATCH_TOK` (environment) | Compatible RX 7900 XTX loads default to `auto` with 2,048-token F16 chunks. The planner tries 8,192, then 4,096 and finally one chunk. `0` keeps one chunk. `4096` and `8192` set explicit limits. Cancellation takes effect at the next batch boundary. |
+| `PF_PLE_READAHEAD` (environment) | Off by default. On Linux x86-64, set `1` to check the bundled IQ4_NL table for missing pages and request them ahead of CPU reads. Measure both the first request and later requests before enabling it. |
+| `PF_XTX_PREFILL` (environment) | V7 uses 2,048-token F16 chunks. It defaults to on for 8,192-token batches on the RX 7900 XTX and for 2,048, 4,096 and 8,192 on the Radeon AI PRO R9700 (RADV GFX1201). `0` disables the kernels and restores the one-chunk default. An explicit batch setting takes precedence over that default. `1` still respects device, format, ring, tuning and memory checks. |
+| `PF_BATCH_TOK` (environment) | Compatible RX 7900 XTX and Radeon AI PRO R9700 (RADV GFX1201) loads default to `auto` with 2,048-token F16 chunks. The planner tries 8,192, then 4,096 and finally one chunk. `0` keeps one chunk. `4096` and `8192` set explicit limits. Cancellation takes effect at the next batch boundary. |
 | `--mmproj FILE` | Enables `image_url` parts with base64 data URIs. The server keeps as many projector weights as fit on the card while leaving `--vision-reserve` MiB (default 256) free. It streams the rest from host memory. |
 | `--image-min-tokens N`, `--image-max-tokens N` | Per-image resize targets from 8 to 4,096. Both default to 1,024. The default llama.cpp rounding can cross either target. |
 | `--image-strict-max` | Enforce the upper target on each image. Off by default. See [image token counts](#image-token-counts). |
@@ -443,25 +520,163 @@ over the host planes. The server can fail to load if the extra buffers
 exceed the GPU budget. Do not combine `--kv-hot` with the test variable
 `KV_HOT`.
 
+#### Planning for 512K and 1M on smaller hosts
+
+Two 524,288-token slots and one 1,048,576-token slot each require a
+total of **11,968 MiB** of host KV in Q8. Reducing `--kv-hot` saves VRAM.
+The host copy still covers the full window.
+Start with `--kv-hot 65536` per slot. The 261,120-position ring
+reported for a different 1M setup exceeded the simulated device
+budget here with the BF16 projector. Plan larger rings on your own GPU.
+
+Run `--print-plan` with the same model, projector, device, slots and
+cache options as the server. Compare `need.host` with `snapshot.host.free`
+(the Vulkan host heap) and `need.ram` with `snapshot.ram` (available
+physical memory subject to cgroup limits). A machine can have room in
+one budget and fail the other. The plan includes reserves and peak
+scratch space. Driver usage varies, so the worker checks again at load.
+
+For example, to check a two-slot text configuration, use the following
+command with your local weights.
+
+```sh
+crimson server --offline --experimental-context --ctx 524288 --seqs 2 \
+  --kv q8 --kv-hot 65536 --spec 3 --shortlist 24576 --margins 0.5,1,2 \
+  --park 0 --host-cache-budget 13 --print-plan
+```
+
+For one 1M slot, replace `--ctx 524288 --seqs 2` with
+`--ctx 1048576 --seqs 1`. Include `--confirm-context 1048576` when
+serving. To check a projector, add `--mmproj /path/to/mmproj-BF16.gguf`
+and the same `--vision-reserve` you plan to use. To replay a budget
+without opening Vulkan, pass a [heap snapshot](rdna3-placement.md)
+to `--print-plan`.
+
+With manual placement, all experts in VRAM and `--park 0`, the planner
+can select `buffers.fixed_mirror` on a tight host heap.
+This path keeps at least **2 GiB** free on the separate Vulkan host heap
+and still allows **4 GiB** of physical RAM beyond the n-gram mapping,
+projector, KV and scratch requirements. Check `buffers.host_heap_keep`
+and `buffers.system_keep`. The worker checks both limits before allocating
+the mirror and before pinning the n-gram table. A 32 GB machine can still
+have insufficient free RAM.
+
+When both budgets allow, the fixed mirror reserves **one prompt checkpoint
+per slot** at load time. Check `buffers.prompt_checkpoints`. If the full
+set does not fit, the worker can still serve without checkpoints. Expect
+repeated or edited prompts to require more prefill in that case.
+
+We replayed the [small-host report in #33](https://github.com/Maggus407/Crimson/issues/33#issuecomment-8163767478)
+with an offline snapshot of 15,950 MiB free on the host heap and 30 GiB
+of available RAM. These figures use UD-IQ4_XS with its bundled n-gram table,
+a 65,536-position GPU ring per slot, the settings above and a 2,048-token
+prefill chunk with an 8,192-token expert batch. Vision uses the BF16
+projector and a 1,024 MiB device reserve. Values are rounded up to MiB.
+The last two columns include a prompt checkpoint for each slot. This
+table assumes disk persistence is off.
+
+| Window × slots | Projector | Original heap | Minimum heap | Heap with checkpoints | System RAM with checkpoints |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 524,288 × 2 | Off | 16,064 | 14,016 | 14,143 | 27,433 |
+| 524,288 × 2 | On | 17,144 | 15,096 | 15,222 | 28,896 |
+| 1,048,576 × 1 | Off | 16,064 | 14,016 | 14,080 | 27,242 |
+| 1,048,576 × 1 | On | 17,144 | 15,096 | 15,159 | 28,705 |
+
+With [disk persistence](#conversations-on-disk), the fixed mirror needs
+an additional **4 MiB** of both heap and system RAM in the last two
+columns. The buffer is shared between slots. With the BF16 projector
+and two 512K slots, the offline plan needs **15,226 MiB** of host heap
+and **28,900 MiB** of system RAM. Include the disk flags in the plan.
+Check for `disk_cache.mode=stream`, one point and 4,194,304 bytes of
+staging. If the full checkpoint set and the transfer block cannot fit,
+`miss_budget` means inference can still run without disk reuse.
+
+On an XTX with a larger host, a test build limited the reported heap
+to exercise the fixed mirror. Both full-size text layouts without
+checkpoints matched all 640 output tokens per layout against v0.4.0
+on short requests. We also exercised the checkpoint path at reduced
+capacity with text and BF16 images. Both the single- and dual-slot
+checks matched all 648 output IDs per layout, including repeated
+prompts. These tests cover allocation and reuse. Stability on a
+physical 32 GB machine still needs verification.
+
+A larger n-gram table increases RAM use. Check `buffers.host_warning`
+and `buffers.park_target` when requesting parking. Parked KV, checkpoints
+and active KV share `--host-cache-budget`. The n-gram table and projector
+use additional memory. A 20 GiB budget cannot provide a full 16 GiB
+shelf alongside an 11,968 MiB mirror. Start with `--park 0` if the
+resident slots are sufficient.
+
+For two slots or a projector, start with plain tiered prefill in a clean
+environment. The explicit KV sweep profiles in [the XTX guide](c102.md)
+require one text slot. In builds with KV sweep support, incompatible
+explicit page counts or slot settings now fail during startup, including
+lazy loading. A pinned sweep with no explicit page count or overlay can
+still fall back.
+
 ### Prefill chunk size
 
-On the RX 7900 XTX the server selects **2,048 tokens** for F16 prefill when the
-remaining VRAM budget allows it. After loading the decoder and draft shortlist,
-it checks the device and BAR heaps and keeps the configured device reserve.
+For a Radeon AI PRO R9700, run `crimson server --list-devices` and select
+the card with `--device INDEX`. Automatic device selection still looks for
+RDNA3. A warning about an unverified card is expected on the R9700.
+The automatic choice below concerns the prefill layout after device selection.
+
+On the RX 7900 XTX and the Radeon AI PRO R9700 reported as
+`AMD Radeon AI PRO R9700 (RADV GFX1201)`, the server selects **2,048 tokens**
+for F16 prefill when the remaining memory budget allows it. After loading
+the decoder and draft shortlist, it checks the device and BAR heaps and
+keeps the configured device reserve. The default is **1,024 tokens** when
+space is tight, on other cards or with split or dense prefill. An explicit
+`PF_MAX_TOK` takes precedence. The allocation checks still apply.
 
 `MAD_ENGINE_DEVICE_KEEP_MIB` sets the allocator headroom in MiB for this server
 (default 256, range 64–262144). A smaller margin increases the risk of eviction
 or a GPU hang when other applications allocate memory. Keep the default on a
 shared desktop. The separate `--vision-reserve` can require more headroom.
 `--print-config` reports `device_keep_bytes` and any `vram_cap_bytes`.
-It uses **1,024** when space is tight, on other cards or with split or dense prefill.
-An explicit `PF_MAX_TOK` takes precedence. The allocation checks still apply.
+
+Use `PF_BATCH_TOK=4096` for shorter waits after a client disconnects or
+`PF_BATCH_TOK=0` to stop at the next single chunk. On the R9700, both settings
+keep V7 enabled when the other requirements are met. On the RX 7900 XTX,
+the smaller widths continue to use the original kernels. The compact
+16,384-token configuration remains XTX-only. To keep larger chunks while
+disabling V7 and automatic batching, set `PF_XTX_PREFILL=0`. On the R9700,
+`PF_MAX_TOK=1024 PF_BATCH_TOK=0` restores the previous chunk and batch sizes.
+
+On Linux x86-64, `PF_PLE_READAHEAD=1` enables optional page checks for the
+bundled IQ4_NL per-layer embedding table. This can reduce the first request's
+latency when the table is missing from RAM. It can also slow down subsequent
+requests while the table is partly cached. The default skips checks and hints.
+
+For a full 8,192-token prompt gather, the reader samples 64 pages.
+When at least eight samples miss, it asks the OS to read the required page
+ranges ahead of the parallel gather. The following verification windows can need different
+pages. The reader probes one head per group of the first token and requests
+the window's pages if either probe misses. After four warm windows it checks
+every 32nd window. A miss restores checks on every window for the rest
+of the generation. Each new generation starts with its own counter.
+
+Both paths reuse the gather buffer to sort page numbers. They still read
+and decode every required row as usual, including if the OS declines a hint.
+Replacement tables bypass these checks. Startup prefetch, locking and
+memory budgets are unchanged. Any value other than `1` disables both paths.
 
 The server reassesses the budget on each load, including after an idle unload.
 While unloaded, `/v1/models` reports
 `prefill_chunk_tokens` and `prefill_scratch_bytes` as `null` for automatic selection.
-After loading, check both fields under `data[0].meta.engine`. To reproduce the
-older 1,024-token runs, use `PF_MAX_TOK=1024 target/release/mad-engine server`.
+After loading, check both fields and `prefill_batch_tokens` under
+`data[0].meta.engine`. For a comparison with the previous R9700 settings,
+use these overrides with the same model and options. Set `--device` to the
+R9700 index shown by `--list-devices`. This example uses index 0.
+
+```sh
+PF_MAX_TOK=1024 PF_BATCH_TOK=0 PF_XTX_PREFILL=0 PF_PLE_READAHEAD=0 \
+  target/release/mad-engine server --device 0
+```
+
+Remove the four overrides and restart to restore automatic selection.
+See [R9700 timings](benchmarks.md#radeon-ai-pro-r9700-prefill) for the
+trade-off between throughput and the time to free a slot after a disconnect.
 
 ### Rotating resident sequences
 

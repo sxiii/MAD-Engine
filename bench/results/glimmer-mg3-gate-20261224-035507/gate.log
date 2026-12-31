@@ -1,0 +1,7 @@
+2026-12-24 03:55:07 +0100 MG3 gate detached runner: repo=/home/sn/ai-models/MAD-Engine glimmer=/home/sn/.cache/huggingface/hub/models--meta-models--Muse-Glimmer-1.5-30B-GGUF/snapshots/916bf4e6737f6e99751310a7d4c569f21da516aa/Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf outdir=/home/sn/ai-models/MAD-Engine/bench/results/glimmer-mg3-gate-20261224-035507
+2026-12-24 03:55:07 +0100 VRAM bar=3221225472 grace=600s poll=10s max_wait=3600s
+2026-12-24 03:55:07 +0100 no citri process; VRAM 24101740544 bytes — card-cycle will free whatever holds it
+2026-12-24 03:55:07 +0100 launching card-cycle: MAD_ENGINE_GLIMMER=/home/sn/.cache/huggingface/hub/models--meta-models--Muse-Glimmer-1.5-30B-GGUF/snapshots/916bf4e6737f6e99751310a7d4c569f21da516aa/Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf cargo test --locked -p engine --release --test glimmer_step -- --ignored --nocapture glimmer_prefill_matches_step
+captured route: /home/sn/ai-models/MAD-Engine/target/release/mad-engine-server --host 0.0.0.0 --port 18090 --ctx 524288 --kv q8 --spec 2 --margins 0.5,1 --experimental-context --web 
+card cycle done: rc=101, log /home/sn/ai-models/MAD-Engine/bench/results/card-cycle-20261224-035507/cycle.log
+2026-12-24 03:59:25 +0100 card-cycle inner exit code: 101

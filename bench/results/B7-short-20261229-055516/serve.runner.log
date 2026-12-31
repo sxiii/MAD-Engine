@@ -1,0 +1,37 @@
+mad-engine: router tensors repacked F32 → BF16 in memory (82 tensors, lossless)
+warm-up: 2.91 s
+copy seed 1: 1307 + 0 cached prompt tokens, 512 tokens at 312.4 tok/s inside · 272.7 outside (length), drafts 298/372, wall 1.88 s
+copy seed 2: 1307 + 0 cached prompt tokens, 512 tokens at 292.3 tok/s inside · 258.7 outside (length), drafts 280/378, wall 1.98 s
+copy seed 3: 1307 + 0 cached prompt tokens, 512 tokens at 313.8 tok/s inside · 275.5 outside (length), drafts 300/370, wall 1.86 s
+copy seed 4: 1307 + 0 cached prompt tokens, 512 tokens at 297.9 tok/s inside · 263.1 outside (length), drafts 287/391, wall 1.95 s
+copy seed 5: 1307 + 0 cached prompt tokens, 512 tokens at 280.7 tok/s inside · 249.7 outside (length), drafts 272/399, wall 2.05 s
+long seed 1: 19505 + 0 cached prompt tokens, 512 tokens at 282.9 tok/s inside · 108.7 outside (length), drafts 281/385, wall 4.71 s
+long seed 2: 19505 + 0 cached prompt tokens, 512 tokens at 309.6 tok/s inside · 113.1 outside (length), drafts 303/367, wall 4.53 s
+long seed 3: 19505 + 0 cached prompt tokens, 512 tokens at 317.8 tok/s inside · 113.8 outside (length), drafts 310/362, wall 4.50 s
+long seed 4: 19505 + 0 cached prompt tokens, 512 tokens at 302.9 tok/s inside · 112.0 outside (length), drafts 298/368, wall 4.57 s
+long seed 5: 19505 + 0 cached prompt tokens, 512 tokens at 311.3 tok/s inside · 113.3 outside (length), drafts 306/375, wall 4.52 s
+reason seed 1: 407 + 0 cached prompt tokens, 512 tokens at 323.5 tok/s inside · 303.4 outside (length), drafts 306/364, wall 1.69 s
+reason seed 2: 407 + 0 cached prompt tokens, 512 tokens at 309.2 tok/s inside · 290.8 outside (length), drafts 295/376, wall 1.76 s
+reason seed 3: 407 + 0 cached prompt tokens, 512 tokens at 289.1 tok/s inside · 273.0 outside (length), drafts 278/393, wall 1.88 s
+reason seed 4: 407 + 0 cached prompt tokens, 512 tokens at 313.9 tok/s inside · 294.9 outside (length), drafts 299/375, wall 1.74 s
+reason seed 5: 407 + 0 cached prompt tokens, 512 tokens at 274.5 tok/s inside · 260.0 outside (length), drafts 264/406, wall 1.97 s
+long80k seed 1: 65291 + 0 cached prompt tokens, 512 tokens at 292.5 tok/s inside · 44.7 outside (length), drafts 294/371, wall 11.44 s
+long80k seed 2: 65291 + 0 cached prompt tokens, 512 tokens at 291.3 tok/s inside · 44.7 outside (length), drafts 294/381, wall 11.46 s
+long80k seed 3: 65291 + 0 cached prompt tokens, 512 tokens at 274.2 tok/s inside · 44.3 outside (length), drafts 279/399, wall 11.56 s
+long80k seed 4: 65291 + 0 cached prompt tokens, 512 tokens at 271.2 tok/s inside · 44.1 outside (length), drafts 275/395, wall 11.61 s
+long80k seed 5: 65291 + 0 cached prompt tokens, 512 tokens at 288.1 tok/s inside · 44.6 outside (length), drafts 290/380, wall 11.49 s
+
+decode tok/s inside (the engine) / outside (wall over tokens), min / p10 / median / p90 / max over 5 seeds; round ms p10 / median / p90:
+  copy               280.7 / 285.3 / 297.9 / 313.3 / 313.8   outside 249.7 / 253.3 / 263.1 / 274.4 / 275.5   rounds 6.95 / 7.71 / 8.09 ms
+  copy               prefill tok/s 5514.6 / 5619.0 / 5785.9 / 5802.5 / 5811.4   TTFT ms 232.2 / 232.7 / 233.6 / 240.0 / 244.3   cached 0.0
+                     host µs per round: ple 4.2 · params 0.3 · write 1.3 · sync 0.4 · draft_submit 6.5 · draft_wait 717.4 · draft_host 0.7 · trunk_submit 7.1 · trunk_wait 6872.1 · trunk_host 0.6 · readback 14.4 · compare 0.3 · commit 0.2 · stream 2.1 · ckpt 0.0 · stamps 0.0 · other 0.8 · round 7628.4
+  long               282.9 / 290.9 / 309.6 / 315.2 / 317.8   outside 108.7 / 110.0 / 113.1 / 113.6 / 113.8   rounds 7.27 / 8.01 / 8.38 ms
+  long               prefill tok/s 6735.1 / 6747.4 / 6784.4 / 6799.4 / 6800.9   TTFT ms 2875.7 / 2876.4 / 2882.8 / 2898.6 / 2903.9   cached 0.0
+                     host µs per round: ple 4.2 · params 0.3 · write 1.3 · sync 0.2 · draft_submit 6.7 · draft_wait 757.3 · draft_host 0.6 · trunk_submit 7.2 · trunk_wait 7124.0 · trunk_host 0.7 · readback 14.6 · compare 0.3 · commit 0.2 · stream 2.3 · ckpt 0.0 · stamps 0.0 · other 0.9 · round 7920.9
+  reason             274.5 / 280.4 / 309.2 / 319.7 / 323.5   outside 260.0 / 265.2 / 290.8 / 300.0 / 303.4   rounds 7.00 / 7.72 / 8.05 ms
+  reason             prefill tok/s 3915.6 / 3918.7 / 3929.4 / 3932.2 / 3932.7   TTFT ms 110.8 / 110.9 / 111.1 / 111.2 / 111.2   cached 0.0
+                     host µs per round: ple 4.4 · params 0.3 · write 1.4 · sync 0.3 · draft_submit 7.8 · draft_wait 716.0 · draft_host 0.7 · trunk_submit 7.5 · trunk_wait 6854.3 · trunk_host 0.8 · readback 14.6 · compare 0.3 · commit 0.2 · stream 2.5 · ckpt 0.0 · stamps 0.0 · other 1.1 · round 7612.1
+  long80k            271.2 / 272.4 / 288.1 / 292.1 / 292.5   outside 44.1 / 44.2 / 44.6 / 44.7 / 44.7   rounds 7.33 / 8.13 / 8.50 ms
+  long80k            prefill tok/s 6724.0 / 6726.9 / 6742.9 / 6747.3 / 6747.7   TTFT ms 9684.0 / 9684.5 / 9690.9 / 9714.0 / 9718.2   cached 0.0
+                     host µs per round: ple 4.5 · params 0.4 · write 1.4 · sync 0.2 · draft_submit 9.6 · draft_wait 767.1 · draft_host 0.9 · trunk_submit 8.3 · trunk_wait 7201.8 · trunk_host 1.0 · readback 14.7 · compare 0.4 · commit 0.2 · stream 2.9 · ckpt 0.0 · stamps 0.0 · other 1.4 · round 8014.9
+wrote bench/results/B7-short-20261229-055516/serve.jsonl

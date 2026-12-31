@@ -16,7 +16,7 @@ impl Pool {
         let Some((_pinned, pages, bounded)) = config else {
             return Ok(None);
         };
-        let strict = std::env::var_os("PF_KV_SWEEP_PAGES").is_some();
+        let strict = overlay::requested() || std::env::var_os("PF_KV_SWEEP_PAGES").is_some();
         let fallback = |e| {
             if strict {
                 Err(e)
@@ -25,20 +25,13 @@ impl Pool {
                 Ok(None)
             }
         };
-        if (!bounded && ctx != 524288)
-            || !q8
-            || seqs != 1
-            || vision
-            || !g.name.contains("RX 7900 XTX")
-            || cfg!(feature = "causal-prefill")
-        {
-            return fallback(gpu::Error::Missing("unsupported sweep profile".into()));
+        if let Err(e) = layout::check_profile(q8, seqs, vision) {
+            return fallback(e);
         }
-        let layout = if bounded {
-            Layout::for_mode(ctx, hot, pages, true)
-        } else {
-            Layout::new(ctx, hot, pages)
-        };
+        if !g.name.contains("RX 7900 XTX") {
+            return fallback(gpu::Error::Missing("KV sweep requires RX 7900 XTX".into()));
+        }
+        let layout = overlay::plan(ctx, hot, pages, bounded);
         let plan = match layout {
             Ok(plan) => plan,
             Err(e) => return fallback(e),
@@ -52,9 +45,16 @@ impl Pool {
             g.free(buf);
             return Err(e);
         }
+        let copy = "serial";
+        #[cfg(feature = "kv-overlap")]
+        let copy = if g.has_copy_queue() {
+            "queue-eligible"
+        } else {
+            copy
+        };
         let heaps = [Heap::Device, Heap::Bar, Heap::Host].map(|h| g.heap_index(h).ok());
         eprintln!(
-            "sweep layout requested_pages={pages} effective_pages={pages} pool_bytes={} owner={} k=0..{} v={}..{} indexer={} ring={hot} copy=serial heaps={heaps:?}",
+            "sweep layout requested_pages={pages} effective_pages={pages} pool_bytes={} owner={} k=0..{} v={}..{} indexer={} ring={hot} copy={copy} heaps={heaps:?}",
             2 * plan.plane,
             buf.size,
             plan.plane,
@@ -68,6 +68,8 @@ impl Pool {
             pinned: _pinned,
             active: None,
             compact: false,
+            #[cfg(feature = "kv-overlap")]
+            joined: Default::default(),
             layout: plan,
         }))
     }

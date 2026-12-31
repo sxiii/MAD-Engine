@@ -1,0 +1,21 @@
+# card cycle 20261224-024909 | timeout 1700s | cmd: env MAD_ENGINE_GLIMMER=/home/sn/.cache/huggingface/hub/models--meta-models--Muse-Glimmer-1.5-30B-GGUF/snapshots/916bf4e6737f6e99751310a7d4c569f21da516aa/Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf cargo test --locked -p engine --release --test glimmer_step -- --ignored --nocapture glimmer_plain_step_matches_reference
+killed mad-engine-server
+VRAM after kill: 742387712 bytes (bar 3221225472)
+# --- command ---
+   Compiling gpu v0.6.0 (/home/sn/ai-models/MAD-Engine/crates/gpu)
+   Compiling engine v0.6.0 (/home/sn/ai-models/MAD-Engine/crates/engine)
+    Finished `release` profile [optimized + debuginfo] target(s) in 7.21s
+     Running tests/glimmer_step.rs (target/release/deps/glimmer_step-ec5b2850fc5e05f5)
+
+running 1 test
+mad-engine: AMD Radeon RX 7900 XTX (RADV NAVI31), radv Mesa 27.0.0-devel (git-a2dd41eb6f) (driver 0x6863063), glslang Glslang Version: 11:16.6.0
+mad-engine: OS=linux Vulkan driver=MESA_RADV prefill=cooperative
+test glimmer_plain_step_matches_reference has been running for over 60 seconds
+hello: 3 prompt + 8 gen in 0.3 s (25.6 ms/token): argmax equal 9, near-ties 0, wrong 0; worst KL 2.6e-12, rel-L2 7.7e-7
+capital: 6 prompt + 8 gen in 0.4 s (25.6 ms/token): argmax equal 9, near-ties 0, wrong 0; worst KL 2.0e-12, rel-L2 8.4e-7
+code: 6 prompt + 8 gen in 0.4 s (25.6 ms/token): argmax equal 9, near-ties 0, wrong 0; worst KL 2.2e-12, rel-L2 1.3e-6
+test glimmer_plain_step_matches_reference ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 466.29s
+
+# --- command rc=0 ---

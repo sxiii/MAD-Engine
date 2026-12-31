@@ -19,7 +19,8 @@ pub fn checkpoint_capacity(seqs: usize) -> u64 {
     seqs as u64 * CKPT_SLOTS as u64 * slot
 }
 
-/// Host memory left free by checkpoints, parked sequences and the host blocks of a tiered cache.
+/// Physical RAM floor, also the host heap reserve for checkpoints and parking.
+/// A fixed mirror can use a separate Vulkan heap floor after admission.
 pub const HOST_KEEP: u64 = 4 << 30;
 
 /// One checkpoint: the copies of [`Decoder::ckpt_parts`] and the bookkeeping that goes with them.
@@ -88,7 +89,12 @@ impl<'g> Decoder<'g> {
     /// All checkpoint buffers on this decoder have the same size, including parked ones.
     pub(crate) fn checkpoint_bytes(&self) -> u64 {
         let bytes = self.ckpt_parts().iter().map(|p| p.2).sum::<u64>();
-        debug_assert_eq!(bytes * CKPT_SLOTS as u64, checkpoint_capacity(1));
+        // Each split decoder stores rings for its own attention layers.
+        let missing = N_LAYER / 4 + 1 - self.caches.len();
+        debug_assert_eq!(
+            (bytes + missing as u64 * 8 * 128 * 2) * CKPT_SLOTS as u64,
+            checkpoint_capacity(1)
+        );
         bytes
     }
 

@@ -24,6 +24,8 @@ pub mod lora;
 pub mod matvec;
 pub mod moe;
 pub mod mtp35;
+#[cfg(feature = "multi-gpu")]
+pub mod parallel;
 mod pending;
 pub mod plain;
 pub mod ple;

@@ -1,0 +1,9 @@
+# card cycle 20261226-013705 | timeout 60s | cmd: sh -c echo "pipeline-cache verification cycle: no GPU command, route restore is the test"
+killed mad-engine-server
+VRAM after kill: 1688059904 bytes (bar 3221225472)
+# --- command ---
+
+# --- command rc=0 ---
+# --- restore ---
+No screen session found.
+restore served on :18090

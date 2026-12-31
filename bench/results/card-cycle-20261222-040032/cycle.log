@@ -1,0 +1,63 @@
+# card cycle 20261222-040032 | timeout 14400s | cmd: sh tools/arex2-bench.sh
+killed mad-engine-server
+VRAM after kill: 1268178944 bytes (bar 3221225472)
+# --- command ---
+=== plain: starting engine server () ===
+=== plain: ready, running the sweep ===
+warm-up: 1.84 s
+copy seed 1: 1336 + 0 cached prompt tokens, 512 tokens at 39.4 tok/s inside · 35.4 outside (length), drafts 0/0, wall 14.48 s
+copy seed 2: 1336 + 0 cached prompt tokens, 512 tokens at 39.4 tok/s inside · 35.4 outside (length), drafts 0/0, wall 14.44 s
+copy seed 3: 1336 + 0 cached prompt tokens, 512 tokens at 39.4 tok/s inside · 35.4 outside (length), drafts 0/0, wall 14.45 s
+copy seed 4: 1336 + 0 cached prompt tokens, 512 tokens at 39.4 tok/s inside · 35.4 outside (length), drafts 0/0, wall 14.45 s
+copy seed 5: 1336 + 0 cached prompt tokens, 512 tokens at 39.4 tok/s inside · 35.5 outside (length), drafts 0/0, wall 14.44 s
+long seed 1: 19534 + 0 cached prompt tokens, 512 tokens at 38.6 tok/s inside · 11.9 outside (length), drafts 0/0, wall 43.04 s
+long seed 2: 19534 + 0 cached prompt tokens, 512 tokens at 38.6 tok/s inside · 11.9 outside (length), drafts 0/0, wall 43.10 s
+long seed 3: 19534 + 0 cached prompt tokens, 512 tokens at 38.6 tok/s inside · 11.9 outside (length), drafts 0/0, wall 43.15 s
+long seed 4: 19534 + 0 cached prompt tokens, 512 tokens at 38.5 tok/s inside · 11.8 outside (length), drafts 0/0, wall 43.23 s
+long seed 5: 19534 + 0 cached prompt tokens, 512 tokens at 38.5 tok/s inside · 11.8 outside (length), drafts 0/0, wall 43.24 s
+reason seed 1: 436 + 0 cached prompt tokens, 512 tokens at 39.3 tok/s inside · 37.9 outside (length), drafts 0/0, wall 13.53 s
+reason seed 2: 436 + 0 cached prompt tokens, 512 tokens at 39.5 tok/s inside · 38.1 outside (length), drafts 0/0, wall 13.44 s
+reason seed 3: 436 + 0 cached prompt tokens, 512 tokens at 38.8 tok/s inside · 37.4 outside (length), drafts 0/0, wall 13.69 s
+reason seed 4: 436 + 0 cached prompt tokens, 512 tokens at 39.2 tok/s inside · 37.7 outside (length), drafts 0/0, wall 13.57 s
+reason seed 5: 436 + 0 cached prompt tokens, 512 tokens at 39.5 tok/s inside · 38.0 outside (length), drafts 0/0, wall 13.46 s
+
+decode tok/s inside (the engine) / outside (wall over tokens), min / p10 / median / p90 / max over 5 seeds; round ms p10 / median / p90:
+  copy               39.4 / 39.4 / 39.4 / 39.4 / 39.4   outside 35.4 / 35.4 / 35.4 / 35.5 / 35.5   rounds 25.21 / 25.38 / 25.56 ms
+  copy               prefill tok/s 906.2 / 912.4 / 922.1 / 923.9 / 924.2   TTFT ms 1445.5 / 1446.0 / 1448.9 / 1464.3 / 1474.3   cached 0.0
+  long               38.5 / 38.5 / 38.6 / 38.6 / 38.6   outside 11.8 / 11.8 / 11.9 / 11.9 / 11.9   rounds 25.76 / 25.94 / 26.11 ms
+  long               prefill tok/s 652.7 / 652.7 / 654.0 / 655.8 / 656.3   TTFT ms 29764.4 / 29785.0 / 29867.2 / 29925.9 / 29926.3   cached 0.0
+  reason             38.8 / 39.0 / 39.3 / 39.5 / 39.5   outside 37.4 / 37.5 / 37.9 / 38.1 / 38.1   rounds 25.17 / 25.44 / 25.69 ms
+  reason             prefill tok/s 875.8 / 879.1 / 885.8 / 887.4 / 887.5   TTFT ms 491.3 / 491.3 / 492.2 / 496.0 / 497.8   cached 0.0
+wrote /home/sn/ai-models/MAD-Engine/bench/results/arex2-bench-20261222-040033/plain.jsonl
+=== mtp: starting engine server (--spec 2 --mtp-sidecar /home/sn/ai-models/arex2/mtp-BAAI_AREX-2-teacher-Q4_0.gguf) ===
+=== mtp: ready, running the sweep ===
+warm-up: 1.25 s
+copy seed 1: 1336 + 0 cached prompt tokens, 512 tokens at 67.2 tok/s inside · 55.6 outside (length), drafts 315/392, wall 9.21 s
+copy seed 2: 1336 + 0 cached prompt tokens, 512 tokens at 54.4 tok/s inside · 46.6 outside (length), drafts 269/484, wall 10.99 s
+copy seed 3: 1336 + 0 cached prompt tokens, 512 tokens at 59.1 tok/s inside · 50.0 outside (length), drafts 290/444, wall 10.25 s
+copy seed 4: 1336 + 0 cached prompt tokens, 512 tokens at 69.8 tok/s inside · 57.3 outside (length), drafts 325/376, wall 8.93 s
+copy seed 5: 1336 + 0 cached prompt tokens, 512 tokens at 62.8 tok/s inside · 52.6 outside (length), drafts 303/418, wall 9.74 s
+long seed 1: 19534 + 0 cached prompt tokens, 512 tokens at 62.3 tok/s inside · 12.9 outside (length), drafts 310/402, wall 39.55 s
+long seed 2: 19534 + 0 cached prompt tokens, 512 tokens at 62.6 tok/s inside · 12.9 outside (length), drafts 313/400, wall 39.59 s
+long seed 3: 19534 + 0 cached prompt tokens, 512 tokens at 61.3 tok/s inside · 12.9 outside (length), drafts 308/408, wall 39.76 s
+long seed 4: 19534 + 0 cached prompt tokens, 512 tokens at 62.5 tok/s inside · 12.9 outside (length), drafts 312/400, wall 39.60 s
+long seed 5: 19534 + 0 cached prompt tokens, 512 tokens at 62.8 tok/s inside · 12.9 outside (length), drafts 313/398, wall 39.57 s
+reason seed 1: 436 + 0 cached prompt tokens, 512 tokens at 58.3 tok/s inside · 54.8 outside (length), drafts 286/450, wall 9.34 s
+reason seed 2: 436 + 0 cached prompt tokens, 512 tokens at 56.8 tok/s inside · 53.5 outside (length), drafts 280/462, wall 9.57 s
+reason seed 3: 436 + 0 cached prompt tokens, 512 tokens at 61.8 tok/s inside · 57.9 outside (length), drafts 299/424, wall 8.84 s
+reason seed 4: 436 + 0 cached prompt tokens, 512 tokens at 63.9 tok/s inside · 59.7 outside (length), drafts 307/410, wall 8.58 s
+reason seed 5: 436 + 0 cached prompt tokens, 512 tokens at 60.3 tok/s inside · 56.6 outside (length), drafts 295/434, wall 9.04 s
+
+decode tok/s inside (the engine) / outside (wall over tokens), min / p10 / median / p90 / max over 5 seeds; round ms p10 / median / p90:
+  copy               54.4 / 56.3 / 62.8 / 68.7 / 69.8   outside 46.6 / 48.0 / 52.6 / 56.6 / 57.3   rounds 38.69 / 38.99 / 39.25 ms
+  copy               prefill tok/s 837.8 / 838.7 / 842.7 / 847.7 / 850.4   TTFT ms 1570.9 / 1576.1 / 1585.4 / 1593.0 / 1594.6   cached 0.0
+  long               61.3 / 61.7 / 62.5 / 62.7 / 62.8   outside 12.9 / 12.9 / 12.9 / 12.9 / 12.9   rounds 40.66 / 40.94 / 41.22 ms
+  long               prefill tok/s 621.8 / 621.9 / 622.0 / 623.1 / 623.6   TTFT ms 31322.6 / 31350.4 / 31407.1 / 31411.2 / 31413.9   cached 0.0
+  reason             56.8 / 57.4 / 60.3 / 63.0 / 63.9   outside 53.5 / 54.0 / 56.6 / 59.0 / 59.7   rounds 38.81 / 39.09 / 39.31 ms
+  reason             prefill tok/s 781.7 / 782.6 / 784.7 / 785.1 / 785.2   TTFT ms 555.3 / 555.4 / 555.6 / 557.1 / 557.7   cached 0.0
+wrote /home/sn/ai-models/MAD-Engine/bench/results/arex2-bench-20261222-040033/mtp.jsonl
+=== arex2-bench done: /home/sn/ai-models/MAD-Engine/bench/results/arex2-bench-20261222-040033 ===
+# --- command rc=0 ---
+# --- restore ---
+No screen session found.
+restore served on :18090

@@ -1,0 +1,36 @@
+# HELP mad_engine_requests_total Chat requests accepted.
+# TYPE mad_engine_requests_total counter
+mad_engine_requests_total 0
+# HELP mad_engine_request_failures_total Requests that ended in an engine error.
+# TYPE mad_engine_request_failures_total counter
+mad_engine_request_failures_total 0
+# HELP mad_engine_requests_disconnected_total Clients gone at job completion, excluding engine failures.
+# TYPE mad_engine_requests_disconnected_total counter
+mad_engine_requests_disconnected_total 0
+# HELP mad_engine_requests_pending Requests queued or running.
+# TYPE mad_engine_requests_pending gauge
+mad_engine_requests_pending 0
+# HELP mad_engine_prompt_tokens_total Prompt tokens decoded.
+# TYPE mad_engine_prompt_tokens_total counter
+mad_engine_prompt_tokens_total 0
+# HELP mad_engine_prompt_tokens_cached_total Prompt tokens taken from kept state.
+# TYPE mad_engine_prompt_tokens_cached_total counter
+mad_engine_prompt_tokens_cached_total 0
+# HELP mad_engine_prompt_seconds_total Prompt processing time.
+# TYPE mad_engine_prompt_seconds_total counter
+mad_engine_prompt_seconds_total 0
+# HELP mad_engine_tokens_predicted_total Generated tokens.
+# TYPE mad_engine_tokens_predicted_total counter
+mad_engine_tokens_predicted_total 0
+# HELP mad_engine_tokens_predicted_seconds_total Generation time.
+# TYPE mad_engine_tokens_predicted_seconds_total counter
+mad_engine_tokens_predicted_seconds_total 0
+# HELP mad_engine_draft_tokens_total MTP drafts offered to the trunk.
+# TYPE mad_engine_draft_tokens_total counter
+mad_engine_draft_tokens_total 0
+# HELP mad_engine_draft_tokens_accepted_total MTP drafts the trunk confirmed.
+# TYPE mad_engine_draft_tokens_accepted_total counter
+mad_engine_draft_tokens_accepted_total 0
+# HELP mad_engine_model_loaded 1 while the model sits in VRAM.
+# TYPE mad_engine_model_loaded gauge
+mad_engine_model_loaded 0

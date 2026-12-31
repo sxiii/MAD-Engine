@@ -1,0 +1,46 @@
+# card cycle 20261223-050707 | timeout 1700s | cmd: env MAD_ENGINE_GLIMMER=/home/sn/.cache/huggingface/hub/models--meta-models--Muse-Glimmer-1.5-30B-GGUF/snapshots/916bf4e6737f6e99751310a7d4c569f21da516aa/Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf cargo test --locked -p engine --release --test glimmer_step -- --ignored --nocapture glimmer_layer0_stages
+no mad-engine-server to kill
+VRAM after kill: 1218347008 bytes (bar 3221225472)
+# --- command ---
+   Compiling engine v0.6.0 (/home/sn/ai-models/MAD-Engine/crates/engine)
+    Finished `release` profile [optimized + debuginfo] target(s) in 0.73s
+     Running tests/glimmer_step.rs (target/release/deps/glimmer_step-ec5b2850fc5e05f5)
+
+running 1 test
+mad-engine: AMD Radeon RX 7900 XTX (RADV NAVI31), radv Mesa 27.0.0-devel (git-a2dd41eb6f) (driver 0x6863063), glslang Glslang Version: 11:16.6.0
+mad-engine: OS=linux Vulkan driver=MESA_RADV prefill=cooperative
+  res: finite true max_abs 25.843651 first4 [0.07348627, 0.07348627, 0.07348627, 0.07348627]
+  fin: finite true max_abs 84.229485 first4 [-0.1712725, -0.24483922, 0.22644754, -0.14138603]
+stage 0: head logits finite true argmax 188053 n_nonfinite 0 first_bad None first8 [-0.15062143, 1.457159, -0.1574825, 1.3141816, -0.75519913, 0.006367564, -0.20797738, 0.5018162]
+  xn: finite true max_abs 32.708370 first4 [0.043345418, 0.039039582, 0.0576982, 0.1148223]
+  q_raw: finite true max_abs 6.676149 first4 [-0.48916924, 1.9505395, -1.0750899, 1.0969443]
+  k_raw: finite true max_abs 7.094395 first4 [-1.6360604, -0.2834981, -0.8307581, -0.7873145]
+  v_raw: finite true max_abs 8.958388 first4 [0.29449067, -0.057940826, -0.6094454, 0.585279]
+  gate: finite true max_abs 4.829867 first4 [-0.15162015, -0.6078037, -0.4094169, -1.419517]
+  fin: finite true max_abs 84.229485 first4 [-0.1712725, -0.24483922, 0.22644754, -0.14138603]
+stage 1: head logits finite true argmax 3439 n_nonfinite 0 first_bad None first8 [0.29355758, 1.5627766, -0.08570533, 1.1894486, -1.0378675, -0.25533321, -0.0710012, 0.52191]
+  q: finite true max_abs 29.921785 first4 [-0.36605456, -6.6327915, 1.1688235, -0.27575013]
+  k_cache[0]: finite true max_abs 8.298208 first4 [0.52366203, -0.2537194, 0.10720685, -0.07810195]
+  v_cache[0]: finite true max_abs 11.083180 first4 [-0.009280831, -0.2654203, 0.13259184, 0.56291807]
+  fin: finite true max_abs 84.229485 first4 [-0.1712725, -0.24483922, 0.22644754, -0.14138603]
+stage 2: head logits finite true argmax 201471 n_nonfinite 0 first_bad None first8 [0.29355758, 1.5627766, -0.08570533, 1.1894486, -1.0378675, -0.25533321, -0.0710012, 0.52191]
+  o: finite true max_abs 8.840625 first4 [-0.00075292145, -0.030083401, 0.0096336, 0.028387446]
+  fin: finite true max_abs 84.229485 first4 [-0.1712725, -0.24483922, 0.22644754, -0.14138603]
+stage 3: head logits finite true argmax 3439 n_nonfinite 0 first_bad None first8 [0.29355758, 1.5627766, -0.08570533, 1.1894486, -1.0378675, -0.25533321, -0.0710012, 0.52191]
+  xn: finite true max_abs 8.814545 first4 [0.030549645, -0.033018287, -0.008806318, 0.20529382]
+  fin: finite true max_abs 84.229485 first4 [-0.1712725, -0.24483922, 0.22644754, -0.14138603]
+stage 4: head logits finite true argmax 3439 n_nonfinite 0 first_bad None first8 [0.29355758, 1.5627766, -0.08570533, 1.1894486, -1.0378675, -0.25533321, -0.0710012, 0.52191]
+  res: finite true max_abs 25.594334 first4 [0.05329978, 0.089454964, 0.07555492, 0.2508546]
+  fin: finite true max_abs 81.590523 first4 [-0.121378, -0.29121405, 0.22748736, -0.4715801]
+stage 5: head logits finite true argmax 3439 n_nonfinite 0 first_bad None first8 [0.29355758, 1.5627766, -0.08570533, 1.1894486, -1.0378675, -0.25533321, -0.0710012, 0.52191]
+  ffn_out: finite true max_abs 7.573623 first4 [0.061355837, 0.022652999, -0.3117637, 0.2353585]
+  fin: finite true max_abs 77.192986 first4 [-0.34185895, 0.1056897, 0.13986886, -0.334482]
+stage 6: head logits finite true argmax 3439 n_nonfinite 0 first_bad None first8 [0.01424491, 1.2716095, -0.12839529, 0.9804832, -1.1824113, -0.37282008, -0.18849787, 0.4172716]
+  res: finite true max_abs 31.735868 first4 [0.3410978, 0.0389502, 0.19829383, 0.4188672]
+  fin: finite true max_abs 64.709106 first4 [-0.64313054, -0.10498404, 0.49432135, -0.6519517]
+stage 7: head logits finite true argmax 202030 n_nonfinite 0 first_bad None first8 [0.0019931793, 1.3581762, -0.20660132, 1.0633376, -1.0146096, -0.34170526, -0.02897796, 0.5181302]
+test glimmer_layer0_stages ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 2.10s
+
+# --- command rc=0 ---

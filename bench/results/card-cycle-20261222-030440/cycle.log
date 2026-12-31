@@ -1,0 +1,10 @@
+# card cycle 20261222-030440 | timeout 300s | cmd: sh -c for i in 1 2; do echo "=== control $i ==="; cargo test -p engine --release --test arex2_long_repro -- --ignored --nocapture --test-threads=1 2>&1 | tail -4; done; echo "=== k512 ==="; MAD_SYNC_K=512 cargo test -p engine --release --test arex2_long_repro -- --ignored --nocapture --test-threads=1 2>&1 | tail -4
+killed mad-engine-server
+VRAM after kill: 1388183552 bytes (bar 3221225472)
+# --- command ---
+sh: -c: line 1: syntax error near unexpected token `do'
+sh: -c: line 1: `sh -c for i in 1 2; do echo "=== control $i ==="; cargo test -p engine --release --test arex2_long_repro -- --ignored --nocapture --test-threads=1 2>&1 | tail -4; done; echo "=== k512 ==="; MAD_SYNC_K=512 cargo test -p engine --release --test arex2_long_repro -- --ignored --nocapture --test-threads=1 2>&1 | tail -4'
+# --- command rc=2 ---
+# --- restore ---
+No screen session found.
+restore served on :18090

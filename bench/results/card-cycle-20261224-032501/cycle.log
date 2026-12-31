@@ -1,0 +1,46 @@
+# card cycle 20261224-032501 | timeout 1700s | cmd: env MAD_ENGINE_GLIMMER=/home/sn/.cache/huggingface/hub/models--meta-models--Muse-Glimmer-1.5-30B-GGUF/snapshots/916bf4e6737f6e99751310a7d4c569f21da516aa/Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf cargo test --locked -p engine --release --test glimmer_step -- --ignored --nocapture glimmer_prefill_debug
+killed mad-engine-server
+VRAM after kill: 745689088 bytes (bar 3221225472)
+# --- command ---
+   Compiling engine v0.6.0 (/home/sn/ai-models/MAD-Engine/crates/engine)
+    Finished `release` profile [optimized + debuginfo] target(s) in 7.13s
+     Running tests/glimmer_step.rs (target/release/deps/glimmer_step-ec5b2850fc5e05f5)
+
+running 1 test
+mad-engine: AMD Radeon RX 7900 XTX (RADV NAVI31), radv Mesa 27.0.0-devel (git-a2dd41eb6f) (driver 0x6863063), glslang Glslang Version: 11:16.6.0
+mad-engine: OS=linux Vulkan driver=MESA_RADV prefill=cooperative
+== 1 token(s) ==
+  embed+norm res: max_abs_diff 1.934e0 finite true step[:4] [0.4852696, -0.05433859, 0.20464107, 2.0072796] prefill[:4] [0.07348627, 0.07348627, 0.07348627, 0.07348627]
+  embed+norm res: max_abs_diff 1.934e0 finite true step[:4] [0.4852696, -0.05433859, 0.20464107, 2.0072796] prefill[:4] [0.07348627, 0.07348627, 0.07348627, 0.07348627]
+  layer0 q: max_abs_diff 3.558e0 finite true step[:4] [-0.36605352, -6.6327915, 1.1688226, -0.27575105] prefill[:4] [-1.9419388, -4.860804, -0.70163345, 1.8584403]
+  layer0 k row: max_abs_diff 5.895e0 finite true step[:4] [0.9433478, -0.45706177, 0.19312695, -0.14069676] prefill[:4] [-4.952132, 1.0916811, -0.6331955, 0.07504423]
+  layer0 v row: max_abs_diff 2.850e-1 finite true step[:4] [-0.009290174, -0.26571053, 0.13273712, 0.5635351] prefill[:4] [0.14104655, -0.29953486, 0.058078323, 0.74096024]
+  layer0 o: max_abs_diff 9.950e-2 finite true step[:4] [-0.0007518411, -0.030056225, 0.009619256, 0.028331984] prefill[:4] [0.030388493, -0.06256096, 0.007976937, 0.12783498]
+  layer0 res: max_abs_diff 1.877e-1 finite true step[:4] [0.4852696, -0.05433859, 0.20464107, 2.0072796] prefill[:4] [0.53249675, -0.06342318, 0.082993865, 1.9060496]
+  layer0 xn: max_abs_diff 5.530e-2 finite true step[:4] [0.35934114, -0.050455272, 0.14784777, 1.1059729] prefill[:4] [0.3233065, -0.06873476, 0.09254777, 1.1399133]
+  layer0 ffn_out: max_abs_diff 9.710e-2 finite true step[:4] [0.699488, -0.12530938, 0.24908848, 1.4958907] prefill[:4] [0.61347854, -0.16640449, 0.1519905, 1.5029302]
+== 2 token(s) ==
+  embed+norm res: max_abs_diff 8.448e-1 finite true step[:4] [-1.9046293, -2.026535, 0.20883572, -1.9853061] prefill[:4] [-2.1595325, -1.7289723, 0.85438925, -2.1595325]
+  embed+norm res: max_abs_diff 8.448e-1 finite true step[:4] [-1.9046293, -2.026535, 0.20883572, -1.9853061] prefill[:4] [-2.1595325, -1.7289723, 0.85438925, -2.1595325]
+  layer0 q: max_abs_diff 2.489e0 finite true step[:4] [5.664953, -1.8040918, 2.325836, -1.643004] prefill[:4] [5.9340916, -2.2012606, 1.2358918, -2.3823023]
+  layer0 k row: max_abs_diff 8.388e0 finite true step[:4] [14.991559, -4.2889185, 3.0648186, -0.44174787] prefill[:4] [6.6036363, -2.017303, 1.6208206, -0.016990632]
+  layer0 v row: max_abs_diff 8.935e-1 finite true step[:4] [-0.62193775, -2.0510259, -0.677829, -0.722146] prefill[:4] [-0.22992554, -1.875751, -0.96689224, -0.3077716]
+  layer0 o: max_abs_diff 1.879e-1 finite true step[:4] [-0.01074895, -0.047061123, -0.0616019, -0.009060226] prefill[:4] [-0.03194401, -0.21667272, -0.24946202, -0.029195435]
+  layer0 res: max_abs_diff 2.910e-1 finite true step[:4] [-1.9046293, -2.026535, 0.20883572, -1.9853061] prefill[:4] [-1.9653149, -1.8600514, 0.1508671, -2.2763197]
+  layer0 xn: max_abs_diff 3.309e-1 finite true step[:4] [-0.029617574, -0.08970997, -0.48173773, -0.3627976] prefill[:4] [-0.092425555, 0.062333345, -0.6765368, -0.5382913]
+  layer0 ffn_out: max_abs_diff 2.590e-1 finite true step[:4] [-0.023805752, -0.091997676, -0.33512646, -0.20261842] prefill[:4] [-0.062022544, 0.053368088, -0.39292943, -0.25099033]
+== 3 token(s) ==
+  embed+norm res: max_abs_diff 2.136e0 finite true step[:4] [-1.647296, -0.28535515, -0.009110451, -0.28307068] prefill[:4] [-1.6987058, -0.29357108, -0.99613845, -0.99613845]
+  embed+norm res: max_abs_diff 2.136e0 finite true step[:4] [-1.647296, -0.28535515, -0.009110451, -0.28307068] prefill[:4] [-1.6987058, -0.29357108, -0.99613845, -0.99613845]
+  layer0 q: max_abs_diff 1.668e0 finite true step[:4] [5.0457544, 3.277823, 5.0211706, 0.21315789] prefill[:4] [5.906107, 3.7927969, 6.595895, 1.0185084]
+  layer0 k row: max_abs_diff 7.819e0 finite true step[:4] [16.939045, -5.8117666, 3.5046902, -2.5704122] prefill[:4] [9.119963, -3.546929, 2.1914222, -1.0680969]
+  layer0 v row: max_abs_diff 1.019e0 finite true step[:4] [-0.16818033, -1.1775666, 1.2676046, 1.3534671] prefill[:4] [-0.34849027, -0.69671345, 1.1877618, 1.3174744]
+  layer0 o: max_abs_diff 5.087e-1 finite true step[:4] [-0.013121797, -0.22035088, -0.034040783, -0.00481882] prefill[:4] [-0.015186103, -0.72905433, -0.17680715, -0.020581057]
+  layer0 res: max_abs_diff 1.014e0 finite true step[:4] [-1.647296, -0.28535515, -0.009110451, -0.28307068] prefill[:4] [-1.441328, -0.5372253, 0.029330373, -0.6922246]
+  layer0 xn: max_abs_diff 1.096e0 finite true step[:4] [-0.23539922, 0.2821564, 0.72517395, 0.8973454] prefill[:4] [-9.937766e-5, 0.23452955, 0.737583, 0.529039]
+  layer0 ffn_out: max_abs_diff 2.855e-1 finite true step[:4] [-0.16521561, 0.25266188, 0.4405081, 0.43761063] prefill[:4] [-7.9385936e-5, 0.23903203, 0.50995433, 0.29364634]
+test glimmer_prefill_debug ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 3.11s
+
+# --- command rc=0 ---

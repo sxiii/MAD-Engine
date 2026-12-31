@@ -1,0 +1,69 @@
+mad-engine: router tensors repacked F32 → BF16 in memory (82 tensors, lossless)
+warm-up: 3.67 s
+copy seed 1: 1307 + 0 cached prompt tokens, 512 tokens at 226.8 tok/s inside · 197.6 outside (length), drafts 298/372, wall 2.59 s
+copy seed 2: 1307 + 0 cached prompt tokens, 512 tokens at 211.2 tok/s inside · 186.8 outside (length), drafts 280/378, wall 2.74 s
+copy seed 3: 1307 + 0 cached prompt tokens, 512 tokens at 228.8 tok/s inside · 200.8 outside (length), drafts 300/370, wall 2.55 s
+copy seed 4: 1307 + 0 cached prompt tokens, 512 tokens at 214.9 tok/s inside · 189.4 outside (length), drafts 287/391, wall 2.70 s
+copy seed 5: 1307 + 0 cached prompt tokens, 512 tokens at 205.4 tok/s inside · 181.9 outside (length), drafts 272/399, wall 2.81 s
+long seed 1: 19505 + 0 cached prompt tokens, 512 tokens at 208.1 tok/s inside · 79.2 outside (length), drafts 281/385, wall 6.47 s
+long seed 2: 19505 + 0 cached prompt tokens, 512 tokens at 227.1 tok/s inside · 82.3 outside (length), drafts 303/367, wall 6.22 s
+long seed 3: 19505 + 0 cached prompt tokens, 512 tokens at 232.4 tok/s inside · 82.6 outside (length), drafts 310/362, wall 6.20 s
+long seed 4: 19505 + 0 cached prompt tokens, 512 tokens at 223.6 tok/s inside · 81.6 outside (length), drafts 298/368, wall 6.28 s
+long seed 5: 19505 + 0 cached prompt tokens, 512 tokens at 228.3 tok/s inside · 82.2 outside (length), drafts 306/375, wall 6.23 s
+reason seed 1: 407 + 0 cached prompt tokens, 512 tokens at 236.9 tok/s inside · 222.3 outside (length), drafts 306/364, wall 2.30 s
+reason seed 2: 407 + 0 cached prompt tokens, 512 tokens at 226.9 tok/s inside · 213.2 outside (length), drafts 295/376, wall 2.40 s
+reason seed 3: 407 + 0 cached prompt tokens, 512 tokens at 214.5 tok/s inside · 202.1 outside (length), drafts 278/393, wall 2.53 s
+reason seed 4: 407 + 0 cached prompt tokens, 512 tokens at 232.2 tok/s inside · 217.2 outside (length), drafts 299/375, wall 2.36 s
+reason seed 5: 407 + 0 cached prompt tokens, 512 tokens at 201.4 tok/s inside · 190.6 outside (length), drafts 264/406, wall 2.69 s
+long80k seed 1: 65291 + 0 cached prompt tokens, 512 tokens at 215.5 tok/s inside · 32.6 outside (length), drafts 294/371, wall 15.73 s
+long80k seed 2: 65291 + 0 cached prompt tokens, 512 tokens at 212.5 tok/s inside · 32.5 outside (length), drafts 294/381, wall 15.76 s
+long80k seed 3: 65291 + 0 cached prompt tokens, 512 tokens at 201.3 tok/s inside · 32.2 outside (length), drafts 279/399, wall 15.92 s
+long80k seed 4: 65291 + 0 cached prompt tokens, 512 tokens at 199.0 tok/s inside · 32.2 outside (length), drafts 275/395, wall 15.91 s
+long80k seed 5: 65291 + 0 cached prompt tokens, 512 tokens at 209.8 tok/s inside · 32.4 outside (length), drafts 290/380, wall 15.83 s
+long128k seed 1: 127998 + 0 cached prompt tokens, 512 tokens at 216.5 tok/s inside · 17.6 outside (length), drafts 306/370, wall 29.07 s
+long128k seed 2: 127998 + 0 cached prompt tokens, 512 tokens at 203.8 tok/s inside · 17.5 outside (length), drafts 289/370, wall 29.26 s
+long128k seed 3: 127998 + 0 cached prompt tokens, 512 tokens at 215.4 tok/s inside · 17.6 outside (length), drafts 306/368, wall 29.11 s
+long128k seed 4: 127998 + 0 cached prompt tokens, 512 tokens at 197.1 tok/s inside · 17.4 outside (length), drafts 280/384, wall 29.41 s
+long128k seed 5: 127998 + 0 cached prompt tokens, 512 tokens at 202.7 tok/s inside · 17.5 outside (length), drafts 290/377, wall 29.24 s
+qwen-toolcall seed 1: 10534 + 0 cached prompt tokens, 126 tokens at 276.2 tok/s inside · 48.1 outside (tool_calls), drafts 90/99, wall 2.62 s
+qwen-toolcall seed 2: 10534 + 0 cached prompt tokens, 237 tokens at 280.3 tok/s inside · 78.3 outside (tool_calls), drafts 169/185, wall 3.03 s
+qwen-toolcall seed 3: 10534 + 0 cached prompt tokens, 142 tokens at 259.6 tok/s inside · 52.5 outside (tool_calls), drafts 97/115, wall 2.71 s
+qwen-toolcall seed 4: 10534 + 0 cached prompt tokens, 126 tokens at 276.9 tok/s inside · 48.0 outside (tool_calls), drafts 90/99, wall 2.63 s
+qwen-toolcall seed 5: 10534 + 0 cached prompt tokens, 142 tokens at 267.4 tok/s inside · 52.6 outside (tool_calls), drafts 99/112, wall 2.70 s
+qwen-patch seed 1: 12549 + 0 cached prompt tokens, 512 tokens at 210.9 tok/s inside · 102.9 outside (length), drafts 282/372, wall 4.97 s
+qwen-patch seed 2: 12549 + 0 cached prompt tokens, 301 tokens at 238.7 tok/s inside · 78.7 outside (tool_calls), drafts 191/233, wall 3.82 s
+qwen-patch seed 3: 12549 + 0 cached prompt tokens, 221 tokens at 231.6 tok/s inside · 63.2 outside (tool_calls), drafts 135/168, wall 3.50 s
+qwen-patch seed 4: 12549 + 0 cached prompt tokens, 168 tokens at 206.2 tok/s inside · 49.8 outside (tool_calls), drafts 92/133, wall 3.38 s
+qwen-patch seed 5: 12549 + 0 cached prompt tokens, 152 tokens at 227.5 tok/s inside · 46.9 outside (tool_calls), drafts 93/118, wall 3.24 s
+qwen-memory seed 1: 8405 + 0 cached prompt tokens, 135 tokens at 198.2 tok/s inside · 55.8 outside (stop), drafts 71/105, wall 2.42 s
+qwen-memory seed 2: 8405 + 0 cached prompt tokens, 185 tokens at 195.1 tok/s inside · 68.3 outside (stop), drafts 97/141, wall 2.71 s
+qwen-memory seed 3: 8405 + 0 cached prompt tokens, 102 tokens at 197.5 tok/s inside · 44.8 outside (stop), drafts 53/80, wall 2.28 s
+qwen-memory seed 4: 8405 + 0 cached prompt tokens, 112 tokens at 210.0 tok/s inside · 49.3 outside (stop), drafts 63/86, wall 2.27 s
+qwen-memory seed 5: 8405 + 0 cached prompt tokens, 121 tokens at 189.5 tok/s inside · 50.9 outside (stop), drafts 59/103, wall 2.38 s
+
+decode tok/s inside (the engine) / outside (wall over tokens), min / p10 / median / p90 / max over 5 seeds; round ms p10 / median / p90:
+  copy               205.4 / 207.7 / 214.9 / 228.0 / 228.8   outside 181.9 / 183.9 / 189.4 / 199.5 / 200.8   rounds 7.12 / 8.22 / 13.70 ms
+  copy               prefill tok/s 3964.1 / 4011.2 / 4110.2 / 4197.4 / 4212.6   TTFT ms 324.0 / 324.8 / 327.6 / 338.7 / 343.0   cached 0.0
+                     host µs per round: ple 13.8 · params 1.6 · write 2.6 · sync 1.1 · draft_submit 32.2 · draft_wait 1048.9 · draft_host 3.3 · trunk_submit 26.3 · trunk_wait 9335.9 · trunk_host 3.7 · readback 13.5 · compare 2.1 · commit 1.1 · stream 12.6 · ckpt 0.0 · stamps 0.0 · other 7.0 · round 10505.7
+  long               208.1 / 214.3 / 227.1 / 230.7 / 232.4   outside 79.2 / 80.1 / 82.2 / 82.5 / 82.6   rounds 7.33 / 9.36 / 13.97 ms
+  long               prefill tok/s 4877.1 / 4883.9 / 4900.3 / 4917.2 / 4924.1   TTFT ms 3968.7 / 3976.6 / 3994.4 / 4006.9 / 4012.4   cached 0.0
+                     host µs per round: ple 11.1 · params 1.3 · write 2.3 · sync 0.4 · draft_submit 21.9 · draft_wait 1056.6 · draft_host 2.2 · trunk_submit 19.0 · trunk_wait 9638.9 · trunk_host 2.4 · readback 13.3 · compare 1.4 · commit 0.8 · stream 9.4 · ckpt 0.0 · stamps 0.0 · other 5.1 · round 10786.2
+  reason             201.4 / 206.6 / 226.9 / 235.0 / 236.9   outside 190.6 / 195.2 / 213.2 / 220.3 / 222.3   rounds 7.06 / 8.03 / 13.62 ms
+  reason             prefill tok/s 2704.0 / 2742.6 / 2833.1 / 2887.0 / 2894.3   TTFT ms 153.9 / 154.2 / 156.6 / 162.4 / 164.5   cached 0.0
+                     host µs per round: ple 10.5 · params 1.2 · write 2.2 · sync 0.5 · draft_submit 20.2 · draft_wait 977.7 · draft_host 1.9 · trunk_submit 17.8 · trunk_wait 9277.3 · trunk_host 2.3 · readback 13.1 · compare 1.3 · commit 0.7 · stream 8.4 · ckpt 0.0 · stamps 0.0 · other 4.4 · round 10339.4
+  long80k            199.0 / 199.9 / 209.8 / 214.3 / 215.5   outside 32.2 / 32.2 / 32.4 / 32.5 / 32.6   rounds 7.44 / 12.20 / 14.06 ms
+  long80k            prefill tok/s 4885.8 / 4886.8 / 4897.5 / 4901.5 / 4903.7   TTFT ms 13328.2 / 13332.7 / 13343.6 / 13372.3 / 13377.3   cached 0.0
+                     host µs per round: ple 10.4 · params 1.2 · write 2.2 · sync 0.8 · draft_submit 19.9 · draft_wait 1019.0 · draft_host 2.0 · trunk_submit 17.6 · trunk_wait 9838.6 · trunk_host 2.2 · readback 13.2 · compare 1.3 · commit 0.8 · stream 8.6 · ckpt 0.0 · stamps 0.0 · other 4.9 · round 10942.7
+  long128k           197.1 / 199.3 / 203.8 / 216.0 / 216.5   outside 17.4 / 17.4 / 17.5 / 17.6 / 17.6   rounds 7.71 / 13.28 / 14.38 ms
+  long128k           prefill tok/s 4780.4 / 4785.0 / 4793.7 / 4798.9 / 4799.7   TTFT ms 26681.4 / 26686.2 / 26715.5 / 26760.3 / 26783.9   cached 0.0
+                     host µs per round: ple 11.6 · params 1.3 · write 2.1 · sync 0.5 · draft_submit 26.2 · draft_wait 1183.6 · draft_host 2.6 · trunk_submit 21.9 · trunk_wait 10086.7 · trunk_host 2.9 · readback 13.4 · compare 1.6 · commit 1.0 · stream 11.2 · ckpt 0.0 · stamps 0.0 · other 6.0 · round 11372.6
+  qwen-toolcall      259.6 / 262.7 / 276.2 / 278.9 / 280.3   outside 48.0 / 48.0 / 52.5 / 68.0 / 78.3   rounds 8.30 / 13.78 / 15.67 ms
+  qwen-toolcall      prefill tok/s 4862.0 / 4869.8 / 4884.1 / 4898.5 / 4905.9   TTFT ms 2160.4 / 2161.4 / 2169.8 / 2177.0 / 2180.9   cached 0.0
+                     host µs per round: ple 15.1 · params 1.7 · write 3.1 · sync 1.0 · draft_submit 28.0 · draft_wait 902.9 · draft_host 4.9 · trunk_submit 21.4 · trunk_wait 11416.8 · trunk_host 11.9 · readback 14.4 · compare 1.7 · commit 1.5 · stream 10.3 · ckpt 0.0 · stamps 0.0 · other 15.2 · round 12450.0
+  qwen-patch         206.2 / 208.1 / 227.5 / 235.8 / 238.7   outside 46.9 / 48.0 / 63.2 / 93.2 / 102.9   rounds 7.32 / 12.76 / 14.71 ms
+  qwen-patch         prefill tok/s 4895.6 / 4903.4 / 4918.6 / 4952.0 / 4954.8   TTFT ms 2545.6 / 2546.7 / 2558.1 / 2566.2 / 2570.3   cached 0.0
+                     host µs per round: ple 11.5 · params 1.3 · write 2.3 · sync 1.1 · draft_submit 23.4 · draft_wait 1026.6 · draft_host 2.2 · trunk_submit 19.3 · trunk_wait 9908.1 · trunk_host 2.6 · readback 13.0 · compare 1.4 · commit 0.8 · stream 9.5 · ckpt 0.0 · stamps 0.0 · other 8.3 · round 11031.2
+  qwen-memory        189.5 / 191.8 / 197.5 / 205.3 / 210.0   outside 44.8 / 46.6 / 50.9 / 63.3 / 68.3   rounds 7.17 / 11.73 / 13.72 ms
+  qwen-memory        prefill tok/s 4790.8 / 4796.4 / 4855.3 / 4859.7 / 4861.4   TTFT ms 1738.0 / 1739.6 / 1743.9 / 1762.5 / 1762.7   cached 0.0
+                     host µs per round: ple 9.9 · params 1.0 · write 1.9 · sync 0.3 · draft_submit 17.0 · draft_wait 999.3 · draft_host 1.7 · trunk_submit 16.0 · trunk_wait 9549.0 · trunk_host 1.8 · readback 12.8 · compare 1.1 · commit 0.7 · stream 7.8 · ckpt 0.0 · stamps 0.0 · other 7.4 · round 10627.7
+wrote bench/results/B7-20261228-150958/serve.jsonl

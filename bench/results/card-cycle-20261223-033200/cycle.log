@@ -1,0 +1,53 @@
+# card cycle 20261223-033200 | timeout 1700s | cmd: env MAD_ENGINE_GLIMMER=/home/sn/.cache/huggingface/hub/models--meta-models--Muse-Glimmer-1.5-30B-GGUF/snapshots/916bf4e6737f6e99751310a7d4c569f21da516aa/Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf cargo test --locked -p engine --release --test glimmer_step -- --ignored --nocapture glimmer_embed_debug
+no mad-engine-server to kill
+VRAM after kill: 1265577984 bytes (bar 3221225472)
+# --- command ---
+   Compiling engine v0.6.0 (/home/sn/ai-models/MAD-Engine/crates/engine)
+    Finished `release` profile [optimized + debuginfo] target(s) in 6.44s
+     Running tests/glimmer_step.rs (target/release/deps/glimmer_step-ec5b2850fc5e05f5)
+
+running 1 test
+mad-engine: AMD Radeon RX 7900 XTX (RADV NAVI31), radv Mesa 27.0.0-devel (git-a2dd41eb6f) (driver 0x6863063), glslang Glslang Version: 11:16.6.0
+mad-engine: OS=linux Vulkan driver=MESA_RADV prefill=cooperative
+raw embed vs CPU: max_abs_diff 0.000e0, first 4 gpu [0.0049591064, 0.0049591064, 0.0049591064, 0.0049591064] cpu [0.0049591064, 0.0049591064, 0.0049591064, 0.0049591064]
+ones first 16: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+fin: finite true max_abs 84.13738 first 4 [-0.17108522, -0.24457149, 0.22619992, -0.14123142]
+pre-head logits: finite true n_bad 0 max_abs 78.616325
+gpu_res len 6656 finite true max_abs 25.84365
+embed vs CPU: max_abs_diff 1.907e-6 (raw max_abs 1.7440186)
+first 8 gpu: [0.07348627, 0.07348627, 0.07348627, 0.07348627, 0.07348627, -0.2747256, 0.42169812, 0.42169812]
+first 8 expect: [0.07348627, 0.07348627, 0.07348627, 0.07348627, 0.07348627, -0.2747256, 0.42169815, 0.42169815]
+mean_sq raw[0..2048] 0.002189 raw full 0.004544 ratio 0.4816 sqrt 0.6940
+at 2048: gpu 0.278004 raw 0.018761 expect 0.278004; at 2049: gpu 0.278004 raw 0.018761 expect 0.278004
+gpu[2048..] vs raw: max_abs_diff 2.410e1 (0 => only first 2048 normalised)
+block 0: max_abs_diff 4.768e-7
+block 1: max_abs_diff 9.537e-7
+block 2: max_abs_diff 4.768e-7
+block 3: max_abs_diff 1.192e-7
+block 4: max_abs_diff 1.907e-6
+block 5: max_abs_diff 5.960e-8
+block 6: max_abs_diff 1.192e-7
+block 7: max_abs_diff 5.960e-8
+block 8: max_abs_diff 9.537e-7
+block 9: max_abs_diff 9.537e-7
+block 10: max_abs_diff 5.960e-8
+block 11: max_abs_diff 1.907e-6
+block 12: max_abs_diff 1.907e-6
+block 13: max_abs_diff 5.960e-8
+block 14: max_abs_diff 4.768e-7
+block 15: max_abs_diff 5.960e-8
+block 16: max_abs_diff 9.537e-7
+block 17: max_abs_diff 9.537e-7
+block 18: max_abs_diff 5.960e-8
+block 19: max_abs_diff 4.768e-7
+block 20: max_abs_diff 4.768e-7
+block 21: max_abs_diff 4.768e-7
+block 22: max_abs_diff 5.960e-8
+block 23: max_abs_diff 1.907e-6
+block 24: max_abs_diff 1.907e-6
+block 25: max_abs_diff 2.384e-7
+test glimmer_embed_debug ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 2.09s
+
+# --- command rc=0 ---

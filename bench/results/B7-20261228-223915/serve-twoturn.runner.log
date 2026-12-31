@@ -1,0 +1,16 @@
+mad-engine: router tensors repacked F32 → BF16 in memory (82 tensors, lossless)
+warm-up: 0.32 s
+reason turn 1 seed 1: 407 + 0 cached prompt tokens, 8192 tokens at 288.9 tok/s inside · 287.8 outside (length), drafts 4545/6268, wall 28.46 s
+reason turn 2 seed 1: 28 + 8598 cached prompt tokens, 512 tokens at 283.6 tok/s inside · 276.8 outside (length), drafts 279/391, wall 1.85 s
+reason turn 1 seed 2: 407 + 0 cached prompt tokens, 8192 tokens at 293.2 tok/s inside · 292.1 outside (length), drafts 4598/6192, wall 28.05 s
+reason turn 2 seed 2: 28 + 8598 cached prompt tokens, 512 tokens at 255.6 tok/s inside · 250.0 outside (length), drafts 250/422, wall 2.05 s
+reason turn 1 seed 3: 407 + 0 cached prompt tokens, 8192 tokens at 270.9 tok/s inside · 269.9 outside (length), drafts 4263/6501, wall 30.36 s
+reason turn 2 seed 3: 28 + 8598 cached prompt tokens, 512 tokens at 292.4 tok/s inside · 284.5 outside (length), drafts 286/383, wall 1.80 s
+reason turn 1 seed 4: 407 + 0 cached prompt tokens, 8192 tokens at 293.8 tok/s inside · 292.6 outside (length), drafts 4620/6218, wall 28.00 s
+reason turn 2 seed 4: 28 + 8598 cached prompt tokens, 512 tokens at 260.9 tok/s inside · 255.1 outside (length), drafts 256/410, wall 2.01 s
+reason turn 1 seed 5: 407 + 0 cached prompt tokens, 8192 tokens at 270.5 tok/s inside · 269.5 outside (length), drafts 4244/6526, wall 30.39 s
+reason turn 2 seed 5: 28 + 8598 cached prompt tokens, 512 tokens at 269.3 tok/s inside · 262.6 outside (length), drafts 272/402, wall 1.95 s
+qwen-toolcall turn 1 seed 1: 10534 + 0 cached prompt tokens, 126 tokens at 388.8 tok/s inside · 66.2 outside (tool_calls), drafts 90/99, wall 1.90 s
+qwen-toolcall turn 2 seed 1: 902 + 10659 cached prompt tokens, 256 tokens at 285.8 tok/s inside · 233.1 outside (tool_calls), drafts 143/197, wall 1.10 s
+qwen-toolcall turn 1 seed 2: 1 + 10533 cached prompt tokens, 237 tokens at 385.5 tok/s inside · 371.4 outside (tool_calls), drafts 169/185, wall 0.64 s
+bench-endpoint: qwen-toolcall: turn 1 seed 2: expected Some(10534) uncached prompt tokens, got prompt_n=1 cache_n=10533

@@ -1,0 +1,36 @@
+# card cycle 20261224-031814 | timeout 1700s | cmd: env MAD_ENGINE_GLIMMER=/home/sn/.cache/huggingface/hub/models--meta-models--Muse-Glimmer-1.5-30B-GGUF/snapshots/916bf4e6737f6e99751310a7d4c569f21da516aa/Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf cargo test --locked -p engine --release --test glimmer_step -- --ignored --nocapture glimmer_prefill_debug
+killed mad-engine-server
+VRAM after kill: 716816384 bytes (bar 3221225472)
+# --- command ---
+   Compiling engine v0.6.0 (/home/sn/ai-models/MAD-Engine/crates/engine)
+    Finished `release` profile [optimized + debuginfo] target(s) in 6.96s
+     Running tests/glimmer_step.rs (target/release/deps/glimmer_step-ec5b2850fc5e05f5)
+
+running 1 test
+mad-engine: AMD Radeon RX 7900 XTX (RADV NAVI31), radv Mesa 27.0.0-devel (git-a2dd41eb6f) (driver 0x6863063), glslang Glslang Version: 11:16.6.0
+mad-engine: OS=linux Vulkan driver=MESA_RADV prefill=cooperative
+== prefill 1 token(s) ==
+  logits: argmax step 15 prefill 15 kl 1.045e-1
+  res: max_abs_diff 1.201e1 finite true a[:4] [-9.154349, -13.29107, -1.4315515, 11.431286] b[:4] [-21.167343, -14.248961, -0.3537935, 8.3981495]
+  xn: max_abs_diff 3.066e0 finite true a[:4] [1.6414444, -2.065361, 0.5961928, 2.7374637] b[:4] [0.18241473, -0.74669194, -1.2402072, 4.338095]
+  q: max_abs_diff 3.913e0 finite true a[:4] [0.7009359, -3.1731951, -2.4335198, -1.3769767] b[:4] [2.9225888, -5.0146966, -0.15206674, 1.6987073]
+  o: max_abs_diff 9.654e0 finite true a[:4] [-0.021447863, 0.06458681, -0.034994125, -0.014107361] b[:4] [0.06570441, 0.10774894, -1.9896383, -7.5029697]
+  k row blk.0: max_abs_diff 4.798e1 finite true a[:4] [1.40627, 1.0695581, -2.6041896, 0.9554479] b[:4] [25.274769, 18.52655, -50.579987, 15.094452]
+  v row blk.0: max_abs_diff 7.542e1 finite true a[:4] [-0.07522251, 0.22576788, -0.12045371, -0.041067988] b[:4] [0.17023706, 3.3920236, -2.074236, -7.544784]
+== prefill 2 token(s) ==
+  logits: argmax step 24 prefill 610 kl 3.134e0
+
+thread 'glimmer_prefill_debug' (35673) panicked at crates/engine/tests/glimmer_step.rs:750:11:
+download out of bounds: 64 B at offset 0x6800 of a buffer of 26624 B
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test glimmer_prefill_debug ... FAILED
+
+failures:
+
+failures:
+    glimmer_prefill_debug
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 6 filtered out; finished in 3.17s
+
+error: test failed, to rerun pass `-p engine --test glimmer_step`
+# --- command rc=101 ---

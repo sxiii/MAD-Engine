@@ -3,7 +3,19 @@
 //! move with the usage text's contract — every entry must appear in `args::USAGE` and vice versa.
 
 /// Options that take a value.
-pub(crate) const VALUES: [&str; 50] = [
+pub(crate) const VALUES: &[&str] = &[
+    #[cfg(feature = "multi-gpu")]
+    "--devices",
+    #[cfg(feature = "multi-gpu")]
+    "--parallel-mode",
+    #[cfg(feature = "multi-gpu")]
+    "--layer-cut",
+    #[cfg(feature = "multi-gpu")]
+    "--device-speeds",
+    #[cfg(feature = "multi-gpu")]
+    "--device-caps-mib",
+    #[cfg(feature = "multi-gpu")]
+    "--gpu-transport",
     "--confirm-context",
     "--disk-cache",
     "--disk-cache-gib",
@@ -56,7 +68,8 @@ pub(crate) const VALUES: [&str; 50] = [
     "--presence-penalty",
 ];
 /// Options without one.
-pub(crate) const FLAGS: [&str; 22] = [
+pub(crate) const FLAGS: &[&str] = &[
+    "--test-schedule",
     "--experimental-context",
     "--experimental-seqs",
     "--web",

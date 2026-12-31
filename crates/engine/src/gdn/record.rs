@@ -38,6 +38,8 @@ pub struct GdnKernels {
     /// `GDN_CONV_BA` is on (the GDN fusion set's piece 2, [`conv::fuse_ba`]).
     pub(crate) conv_ba: Vec<Kernel>,
     pub(crate) lora: crate::lora::LoraKernels,
+    /// Rows per wave of the delta-window kernel: 4 for the baseline, 32 for the XTX two-row window.
+    delta_groups: u32,
     #[cfg(feature = "kernel-tuning")]
     trials: Vec<(String, Kernel, Grid)>,
     #[cfg(feature = "kernel-tuning")]
@@ -53,6 +55,30 @@ impl GdnKernels {
                 conv_ba.push(gpu.kernel("gdn_conv_ba", kernels::GDN_CONV_BA, 32, &[cols])?);
             }
         }
+        // The layout and the wave reduction are unchanged. Keep tuning
+        // builds on the original baseline and its explicit grid.
+        let verify = !cfg!(feature = "kernel-tuning")
+            && gpu.name.contains("RX 7900 XTX")
+            && std::env::var("CRIMSON_GDN_WINDOW").as_deref() == Ok("1");
+        let (name, code, delta_groups) = if verify {
+            eprintln!("engine: XTX two-row GDN window enabled");
+            ("xtx_gdn_verify", kernels::XTX_GDN_VERIFY, 32)
+        } else {
+            ("gdn_delta_win", kernels::GDN_DELTA_WIN, 4)
+        };
+        let stages = verify && std::env::var("CRIMSON_GDN_EDGES").as_deref() == Ok("1");
+        let (conv, norm) = if stages {
+            eprintln!("engine: XTX GDN window convolution and normalization enabled");
+            (
+                ("xtx_gdn_conv_win", kernels::XTX_GDN_CONV_WIN),
+                ("xtx_gdn_norm", kernels::XTX_GDN_NORM),
+            )
+        } else {
+            (
+                ("gdn_conv_win", kernels::GDN_CONV_WIN),
+                ("gdn_gnorm", kernels::GDN_GNORM),
+            )
+        };
         let kernels = GdnKernels {
             #[cfg(feature = "kernel-tuning")]
             trials: Vec::new(),
@@ -60,12 +86,13 @@ impl GdnKernels {
             active: None,
             conv: gpu.kernel("gdn_conv", kernels::GDN_CONV, 32, &[])?,
             delta: gpu.kernel("gdn_delta", kernels::GDN_DELTA, 32, &[])?,
-            norm: gpu.kernel("gdn_gnorm", kernels::GDN_GNORM, 32, &[])?,
+            norm: gpu.kernel(norm.0, norm.1, 32, &[])?,
             // the same with the `silu(z)` output gate of `qwen35moe` (TODO QM3): the spec list maps
             // constant ids in order, and `SILU` is declared with id 1, so id 0 has to be filled
             norm_silu: gpu.kernel("gdn_gnorm", kernels::GDN_GNORM, 32, &[0, 1])?,
-            conv_win: gpu.kernel("gdn_conv_win", kernels::GDN_CONV_WIN, 32, &[])?,
-            delta_win: gpu.kernel("gdn_delta_win", kernels::GDN_DELTA_WIN, 32, &[])?,
+            conv_win: gpu.kernel(conv.0, conv.1, 32, &[])?,
+            delta_win: gpu.kernel(name, code, 32, &[])?,
+            delta_groups,
             conv_win35: gpu.kernel("gdn_conv_win35", kernels::GDN_CONV_WIN35, 32, &[])?,
             delta_win35: gpu.kernel("gdn_delta_win35", kernels::GDN_DELTA_WIN35, 32, &[])?,
             store_win35: gpu.kernel("gdn_store_win35", kernels::GDN_STORE_WIN35, 32, &[])?,
@@ -104,7 +131,7 @@ impl GdnKernels {
         if let Some((_, kernel, Grid::Delta(groups))) = self.active.map(|i| &self.trials[i]) {
             return (kernel, [*groups, 32, 1]);
         }
-        (&self.delta_win, [4, 32, 1])
+        (&self.delta_win, [self.delta_groups, 32, 1])
     }
 
     #[inline]

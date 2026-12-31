@@ -1,0 +1,2 @@
+epoch_ms,sclk_mhz,mclk_mhz,dpm_sclk_active,dpm_mclk_active,dpm_sclk_max_idx,dpm_mclk_max_idx,busy_pct,vram_used_mib,power_uw,power_cap_uw,power_cap_max_uw,power_cap_min_uw,temp_edge_c,temp_junction_c,temp_mem_c,temp_edge_crit_c,temp_junction_crit_c,temp_mem_crit_c,fan_rpm,fan_enable,force_level
+1798483249614,2510,1249,1,3,2,3,100,23686,201000000,385000000,402000000,294000000,36,58,64,100,110,108,0,0,profile_peak

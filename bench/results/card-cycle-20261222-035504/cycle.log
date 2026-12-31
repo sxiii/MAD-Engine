@@ -1,0 +1,16 @@
+# card cycle 20261222-035504 | timeout 3600s | cmd: sh tools/arex2-long-debug20.sh
+killed mad-engine-server
+VRAM after kill: 1155305472 bytes (bar 3221225472)
+# --- command ---
+server ready after ~3 s
+long1: http=200 ok
+long2: http=200 ok
+long3: http=200 ok
+long4: http=200 ok
+ladder1: http=200 ok
+ladder2: http=200 ok
+6 of 6 probes ok
+# --- command rc=0 ---
+# --- restore ---
+No screen session found.
+restore served on :18090

@@ -205,6 +205,7 @@ const ZERO_ADDRS: Addrs = Addrs {
     mixed16_lo: 0,
     hc: 0,
     dsum: 0,
+    directory: None,
     stage: None,
     step: 0,
     rounds: 0,

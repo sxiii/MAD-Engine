@@ -1,0 +1,6 @@
+mad-engine-server: --ctx 131072, KV q8 (auto), 1 sequence(s), 131072 tokens each, 131072 on GPU per sequence
+mad-engine-server: listening on http://127.0.0.1:18092
+mad-engine: AMD Radeon RX 7900 XTX (RADV NAVI31), radv Mesa 27.0.0-devel (git-a2dd41eb6f) (driver 0x6863063), glslang Glslang Version: 11:16.6.0
+mad-engine: OS=linux Vulkan driver=MESA_RADV prefill=cooperative
+engine: MTP sidecar /home/sn/ai-models/arex2/mtp-BAAI_AREX-2-teacher-Q4_0.gguf (18 tensors in 1.2 s)
+engine: q35 loaded

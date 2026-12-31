@@ -1,0 +1,7 @@
+server ready after ~3 s
+long1: http=200 ok
+long2: http=200 ok
+long3: http=200 ok
+long4: http=200 ok
+ladder1: http=200 ok
+ladder2: http=200 ok

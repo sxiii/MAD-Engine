@@ -1,0 +1,7 @@
+1: import unittest
+2: from calc import add
+3: 
+4: 
+5: class Calc(unittest.TestCase):
+6:     def test_add(self):
+7:         self.assertEqual(add(2, 3), 5)

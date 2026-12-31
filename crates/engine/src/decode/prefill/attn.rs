@@ -19,6 +19,7 @@ impl<'g> Decoder<'g> {
         nr: u32,
         pos0: u32,
         ia: usize,
+        history_loaded: bool,
     ) -> bool {
         r.section("dc3_layer");
         let a = &pf.a;
@@ -118,7 +119,9 @@ impl<'g> Decoder<'g> {
             tkv: 0, // TODO R3: prefill never runs the tree; the prep grid keeps 23 workgroups
         };
         if let Some(l) = local {
-            self.sweep_copy(r, ia, pos0, true);
+            if !history_loaded {
+                self.sweep_copy(r, ia, pos0, true);
+            }
             r.phase("attn_prep");
             args!(MappedPrep {
                 base: PrepArgs,

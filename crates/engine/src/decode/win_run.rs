@@ -147,7 +147,7 @@ impl<'g> Decoder<'g> {
             self.ktrace_window(cols, pos, quiet, res);
         }
         if log {
-            self.elog_read(cols);
+            self.elog_read_window(cols);
         }
         self.win_last = (cols as u32, res);
         self.win_pos = pos;

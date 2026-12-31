@@ -1,7 +1,14 @@
 //! The server's command line: usage text, `--help` / `--version`, and the check that every argument
 //! is one the server knows. The values themselves are read in `main`.
 
-pub const USAGE: &str = "\
+#[cfg(feature = "multi-gpu")]
+pub const USAGE: &str = usage!(
+    "\nExperimental multi-gpu build: --devices UUID,UUID[,UUID...] --parallel-mode layer|pipeline|handoff|replica --spec 0 --park 0\n  [--layer-cut auto|END[,END...]] [--device-speeds W,W,...] [--gpu-transport host|auto] [--device-caps-mib MIB,MIB,...]\n"
+);
+#[cfg(not(feature = "multi-gpu"))]
+pub const USAGE: &str = usage!("");
+macro_rules! usage {
+    ($extra:literal)=>{concat!("\
 mad-engine server: Qwen4-35B-A3B (UD-IQ4_XS) on a Radeon RX 7900 XTX behind an OpenAI-compatible endpoint
 
   mad-engine-server [--model FILE|DIR] [--model-id NAME] [--host 127.0.0.1] [--port 8090] [--ctx 131072]
@@ -42,10 +49,10 @@ Model and endpoint
                        model name is still accepted). Default: the GGUF's general.name, else mad-engine
   --host ADDR          address to listen on (127.0.0.1)
   --port N             port to listen on (8090)
-  --ctx N              context in tokens: 65536, 131072, 262144, 307200, 524288 or 1048576
+  --ctx N              context in tokens: 65536, 98304, 131072, 262144, 307200, 524288 or 1048576
                        (131072); 16384 and 32768 leave more VRAM to the desktop and have not been
                        measured yet; above 262144 the K/V history grows in host RAM (TODO LW).
-                       307200, 524288 and 1048576 need --kv q8 and --seqs 1.
+                       307200, 524288 and 1048576 need --kv q8 and one sequence; 524288 also two.
   --experimental-context  allow 393216, 786432 with Q8 and one sequence.
   --confirm-context N  required for 786432 and 1048576 unless planning. Must match --ctx.
                        Validate 524288 before 786432 and 786432 before 1048576.
@@ -53,9 +60,9 @@ Model and endpoint
                        require --experimental-seqs. With 2 a request that continues either of
                        them starts without a copy, and two requests are
                        served at once (a long answer and the request behind it share the card;
-                       a third request waits). They share the card memory of one: at --ctx 262144
-                       each keeps 262144 tokens with a smaller part of them on the card, below
-                       that each has half of --ctx
+                       a third request waits). They share the card memory of one: at 262144 and 524288
+                       each keeps the full context with a smaller GPU ring. Below 262144
+                       each has half of --ctx
   --test-schedule      add schedule and first-logit checksums to --test-token-log (offline tests only)
   --experimental-seqs  enable --seqs 3 to 5 on the RX 7900 XTX for cached text only.
                        Set --ctx 32768 or 65536 PER sequence and --kv q8. At most two
@@ -154,7 +161,8 @@ Environment
   MAD_ENGINE_DEVICE_KEEP_MIB  allocator headroom in MiB (default 256, minimum 64)
   PF_F16               prefill format when --prefill is omitted
   PF_MAX_TOK           prompt tokens per prefill chunk, a multiple of 64 up to 2048.
-                       Default 2048 on RX 7900 XTX with f16 and enough VRAM, otherwise 1024.
+                       Defaults to 2048 on RX 7900 XTX or R9700 (RADV GFX1201) with F16 and enough
+                       VRAM, otherwise 1024.
   --prefill-chunk N    PF_MAX_TOK as a command line option; both with different values is an error
   --expert-heat FILE   write the expert-heat profile at shutdown: per layer and expert, how often
                        the router picked it (every 8th window is sampled) — for expert caches and
@@ -169,11 +177,14 @@ Environment
   CRIMSON_DRAFT_BRIDGE  1 extends verified-by-target MTP proposals from unambiguous suffixes.
   CRIMSON_ADAPTIVE_MTP  1 shortens repeated unsuccessful solo MTP rounds outside tool calls.
   PF_BATCH_TOK         routed expert batch limit (auto, 0, 4096 or 8192). Auto on compatible XTX F16 loads.
-  PF_XTX_PREFILL       V7 on the RX 7900 XTX (default 1). Set 0 to disable and restore the old batch default.
-                       Auto tries 8192, then 4096 on RX 7900 XTX with 2048-token f16 chunks.
+  PF_XTX_PREFILL       V7 on the RX 7900 XTX or R9700 (RADV GFX1201) (default 1). Set 0 to disable and restore the old batch default.
+                       Auto tries 8192, then 4096 on RX 7900 XTX or R9700 with 2048-token f16 chunks.
+  PF_PLE_READAHEAD     1 hints cold PLE pages for 8192-token batches and decode windows on Linux x86-64 (default 0).
 
 The model is opened at start and loaded into VRAM by the first chat request (--preload: at start).
-";
+",$extra)};
+}
+use usage;
 
 use crate::known_options::{FLAGS, VALUES};
 
@@ -276,10 +287,12 @@ pub fn address(host: &str, port: &str) -> String {
 /// Check the prefill and cache overrides before decoder construction to report errors at
 /// start and not a panic at the first request.
 pub fn check_prefill_chunk() -> Result<(), String> {
-    if let Ok(v) = std::env::var("PF_XTX_PREFILL")
-        && !matches!(v.as_str(), "0" | "1")
-    {
-        return Err(format!("PF_XTX_PREFILL = {v}: expected 0 or 1"));
+    for key in ["PF_XTX_PREFILL", "PF_PLE_READAHEAD"] {
+        if let Ok(v) = std::env::var(key)
+            && !matches!(v.as_str(), "0" | "1")
+        {
+            return Err(format!("{key} = {v}: expected 0 or 1"));
+        }
     }
     if let Ok(v) = std::env::var("PF_BATCH_TOK")
         && !matches!(v.as_str(), "auto" | "0" | "4096" | "8192")
@@ -327,7 +340,10 @@ pub fn check_context(
         // this fork's TODO LW long-window step (the 300K context): Q8 and one seat, no experiment flag
         307200 if !q8 || seqs != 1 => Err(format!("--ctx {ctx} requires --kv q8 and --seqs 1")),
         307200 => Ok(()),
-        393216 | 524288 | 786432 | 1048576 if !q8 || seqs != 1 => {
+        524288 if !q8 || !matches!(seqs, 1 | 2) => {
+            Err("--ctx 524288 requires --kv q8 and --seqs 1 or 2".into())
+        }
+        393216 | 786432 | 1048576 if !q8 || seqs != 1 => {
             Err(format!("--ctx {ctx} requires --kv q8 and --seqs 1"))
         }
         393216 | 524288 | 786432 | 1048576 if !experiment => {

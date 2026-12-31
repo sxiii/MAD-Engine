@@ -191,10 +191,11 @@ impl<'w> Run<'w> {
             s.prompt_total += req.prompt.len() as u64;
         });
         let hud = shop.opt.hud.clone();
-        let (checkpoint, disk_cache) = match snapshot::restore_any(shop, &req, &rows) {
-            Ok(status) => status,
-            Err(e) => return Start::fatal(sink, failure(e)),
-        };
+        let (checkpoint, disk_cache) =
+            match snapshot::restore_any(shop, &req, &rows, beside.first().copied()) {
+                Ok(status) => status,
+                Err(e) => return Start::fatal(sink, failure(e)),
+            };
         let inputs = Held::new(Inputs { req, cancel, rows });
         // SAFETY: `inputs` goes into the `Run` below, behind everything that borrows from it
         let inp: &'w Inputs = unsafe { inputs.get() };
@@ -279,7 +280,8 @@ impl<'w> Run<'w> {
         // the side seat (a private tool answer) runs plain: no drafts, no suffix proposals
         let side = inp.req.side().is_some();
         let stops = self.sink.as_ref().unwrap().has_stop_strings();
-        let wide = opt.auto_solo && shop.dec.verify_cols() == engine::decode::MAX_VERIFY_COLS;
+        let wide = opt.auto_solo
+            && shop.dec.prompt_verify_cols(!cells.is_empty()) == engine::decode::MAX_VERIFY_COLS;
         let cfg = Settings {
             n,
             depth: opt.request_depth(side, wide, stops, prompt.len()),

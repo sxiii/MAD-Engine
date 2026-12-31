@@ -3,7 +3,92 @@
 Measurements and the history of every subsystem are in `TODO.md` and `TODO-history.md`; this file lists
 what changes for someone who uses the engine.
 
-## Unreleased
+## 0.5.0
+
+- The new [daily profile](docs/c102.md#daily-profile) supports one
+  sequence at 64K, 128K and 256K on the RX 7900 XTX. It keeps expert
+  weights on the GPU and uses automatic drafts. Try `--daily` with
+  the profile helper included in both Linux XTX bundles.
+- The [1M coding profile](docs/c102.md#1m-coding-profile) is experimental.
+  Use `xtx_profiles.py --ctx 1048576 --code` to inspect it. The helper
+  prints commands with `--command plan` or `--command serve`.
+- The profile verifies up to three MTP drafts, checks longer answer
+  matches before copying text and budgets an extra 156 MiB for expert
+  weights. The 128K default and the other profile commands are unchanged.
+- In development tests at 1,048,064 input tokens, median Python decode
+  went from 222.6 to 261.2 tok/s. English prose went from 198.6 to
+  220.9 tok/s. See [measurements and limitations](docs/c102.md#near-capacity-checks).
+- For [#33](https://github.com/Maggus407/Crimson/issues/33), the
+  [memory plan](docs/server.md#planning-for-512k-and-1m-on-smaller-hosts)
+  can admit a fixed Q8 history on tighter Vulkan host heaps. The system
+  RAM reserve stays at 4 GiB. This applies to two 512K slots or one
+  1M slot without parking. When there is room for a prompt checkpoint
+  per slot, the worker reserves the set before serving. With disk caching
+  enabled, both slots can share a single 4 MiB transfer buffer on a tight
+  heap. Both long windows remain experimental.
+  Incompatible explicit KV sweep layouts now fail before the server
+  listens. The plan also warns when it reduces parking capacity.
+- The Linux [disk cache](docs/server.md#conversations-on-disk) now supports
+  two slots. An orderly shutdown saves eligible histories separately.
+  A restore can run alongside a request on the other slot.
+- The README now links to the [experimental multi-GPU setup](research/multi-gpu/README.md)
+  for source builds. The standard XTX profiles use one GPU.
+
+## 0.4.0
+
+- The Linux RX 7900 XTX bundles include [opt-in profiles](docs/c102.md)
+  for 64K, 128K, 512K and 1M text contexts. Use `xtx_profiles.py` to
+  inspect the memory plan and server commands. The default window stays
+  at 128K. Source builds can enable the profiles with `engine/kv-overlap`.
+- The long profiles overlap KV transfers with independent GPU work,
+  reuse device memory for expert weights during decode and choose the
+  number of host layers within the available memory budget. At one million
+  input tokens, the measured cold prose request took 184.55 s including
+  512 generated tokens, down from 261.90 s.
+- A separate [experimental two-sequence configuration](docs/server.md)
+  can keep two 512K Q8 conversations. The sequences share checkpoint
+  capacity under tight host memory budgets. Thanks to @JinDongLi2002 for
+  [requesting this](https://github.com/Maggus407/Crimson/issues/33).
+- Explicit KV sweep layouts now go through the same checks during
+  memory planning and load.
+
+## 0.3.1
+
+- On Linux, `--disk-cache` now hashes model shards in parallel at startup.
+  The new cache key skips conversations saved with the previous hash.
+  When combined with `--hash-weights`, a reporting cache miss can cause
+  a second read of the weights. Thanks to @yzxzyz for #30.
+- Fixed intermittent checkpoint and disk-cache test failures when the
+  crash test started a child process. Thanks to @yzxzyz for #32.
+
+- Select the Radeon AI PRO R9700 on RADV GFX1201 with `--device` to
+  use V7 prefill automatically. When memory permits, the server uses
+  2,048-token F16 chunks. It tries expert batches of 8,192 tokens, then
+  4,096, then a single chunk. Smaller batches shorten the wait after
+  cancellation. See the
+  [measurements and controls](docs/benchmarks.md#radeon-ai-pro-r9700-prefill).
+- On Linux x86-64, set `PF_PLE_READAHEAD=1` to request missing pages of
+  the bundled IQ4_NL n-gram table ahead of CPU reads. This can help the
+  first request when the table is cold and slow down later requests.
+  It is off by default.
+
+## 0.3.0
+
+- Experimental long contexts now include 384K, 512K, 768K and 1M tokens.
+  Use Q8 KV, one sequence and `--experimental-context`. Check memory with
+  `--print-plan` first. Serving 768K or 1M also requires `--confirm-context`
+  with the exact token count. [Capacity and validation](docs/context-compression-report.md)
+  describes the limits, including what has been tested for retrieval.
+- Source builds can enable experimental multi-GPU inference with
+  `cargo build --release --locked -p server --features multi-gpu`.
+  [Multi-GPU setup](research/multi-gpu/README.md) covers layer splits,
+  pipelines, handoff and replicas. This mode does not support `--disk-cache`.
+- The server supports Q8_0 host n-gram tables and reports reasoning token
+  usage in chat completions.
+
+- On the RX 7900 XTX, eligible text requests now use twelve-column verification
+  automatically with `--mmproj`. Image requests and loads with insufficient free VRAM
+  keep four columns. Thanks to [yzxzyz for reporting this](https://github.com/Maggus407/Crimson/issues/31).
 
 - Linux servers can keep conversations across restarts and unloads with `--disk-cache DIR`.
   This opt-in feature is based on [PR #25 by yzxzyz](https://github.com/Maggus407/Crimson/pull/25).

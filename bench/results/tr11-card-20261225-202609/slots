@@ -1,0 +1,1 @@
+[{"id":0,"n_ctx":131072,"is_processing":false,"id_task":0,"decode_width":0,"is_decoding":false,"n_prompt_tokens":0,"n_prompt_tokens_processed":0,"n_prompt_tokens_cache":0,"next_token":[{"n_decoded":0}],"capacity":1,"active":0,"queued":0,"pending":0}]

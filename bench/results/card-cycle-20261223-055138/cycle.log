@@ -1,0 +1,38 @@
+# card cycle 20261223-055138 | timeout 1700s | cmd: env MAD_ENGINE_GLIMMER=/home/sn/.cache/huggingface/hub/models--meta-models--Muse-Glimmer-1.5-30B-GGUF/snapshots/916bf4e6737f6e99751310a7d4c569f21da516aa/Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf cargo test --locked -p engine --release --test glimmer_step -- --ignored --nocapture glimmer_plain_step_matches_reference
+no mad-engine-server to kill
+VRAM after kill: 1269157888 bytes (bar 3221225472)
+# --- command ---
+    Finished `release` profile [optimized + debuginfo] target(s) in 0.04s
+     Running tests/glimmer_step.rs (target/release/deps/glimmer_step-ec5b2850fc5e05f5)
+
+running 1 test
+mad-engine: AMD Radeon RX 7900 XTX (RADV NAVI31), radv Mesa 27.0.0-devel (git-a2dd41eb6f) (driver 0x6863063), glslang Glslang Version: 11:16.6.0
+mad-engine: OS=linux Vulkan driver=MESA_RADV prefill=cooperative
+  hello step 1: GPU 442, oracle 1394, margin 0.9119
+test glimmer_plain_step_matches_reference has been running for over 60 seconds
+  hello step 3: GPU 2490, oracle 94162, margin 0.1845
+hello: 3 prompt + 8 gen in 0.3 s (25.7 ms/token): argmax equal 7, near-ties 1, wrong 1; worst KL 6.7e-2, rel-L2 1.4e-1
+  capital step 2: GPU 6451, oracle 589, margin 0.4100
+  capital step 5: GPU 43, oracle 17285, margin 0.1041
+  capital step 7: GPU 368, oracle 7440, margin 1.6114
+capital: 6 prompt + 8 gen in 0.4 s (25.9 ms/token): argmax equal 6, near-ties 2, wrong 2; worst KL 7.7e-1, rel-L2 2.6e-1
+  code step 2: GPU 198, oracle 368, margin 0.0258
+  code step 3: GPU 405, oracle 66269, margin 1.0630
+code: 6 prompt + 8 gen in 0.4 s (25.9 ms/token): argmax equal 7, near-ties 1, wrong 3; worst KL 3.8e-1, rel-L2 5.7e-1
+
+thread 'glimmer_plain_step_matches_reference' (2012495) panicked at crates/engine/tests/glimmer_step.rs:401:5:
+assertion `left == right` failed: GPU plain step diverged from the MG2 reference
+  left: 3
+ right: 0
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test glimmer_plain_step_matches_reference ... FAILED
+
+failures:
+
+failures:
+    glimmer_plain_step_matches_reference
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 438.98s
+
+error: test failed, to rerun pass `-p engine --test glimmer_step`
+# --- command rc=101 ---

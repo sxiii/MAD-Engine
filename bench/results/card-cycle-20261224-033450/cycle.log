@@ -1,0 +1,166 @@
+# card cycle 20261224-033450 | timeout 1700s | cmd: env MAD_ENGINE_GLIMMER=/home/sn/.cache/huggingface/hub/models--meta-models--Muse-Glimmer-1.5-30B-GGUF/snapshots/916bf4e6737f6e99751310a7d4c569f21da516aa/Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf cargo test --locked -p engine --release --test glimmer_step -- --ignored --nocapture glimmer_prefill_debug
+killed mad-engine-server
+VRAM after kill: 914128896 bytes (bar 3221225472)
+# --- command ---
+   Compiling engine v0.6.0 (/home/sn/ai-models/MAD-Engine/crates/engine)
+error[E0596]: cannot borrow `prefill` as mutable, as it is not declared as mutable
+   --> crates/engine/tests/glimmer_step.rs:772:9
+    |
+772 |     let prefill = |stop: u32, n: usize| {
+    |         ^^^^^^^ not mutable
+773 |         let mut rec = g.record_span().unwrap();
+774 |         step.record_prefill_stop(&mut rec, &mut pf, &ids[..n], 0, stop).unwrap();
+    |                                                 -- calling `prefill` requires mutable binding due to mutable borrow of `pf`
+...
+790 |         prefill(1, n);
+    |         ------- cannot borrow as mutable
+...
+806 |         prefill(2, n);
+    |         ------- cannot borrow as mutable
+...
+812 |         prefill(3, n);
+    |         ------- cannot borrow as mutable
+    |
+help: consider changing this to be mutable
+    |
+772 |     let mut prefill = |stop: u32, n: usize| {
+    |         +++
+
+error[E0502]: cannot borrow `pf` as immutable because it is also borrowed as mutable
+   --> crates/engine/tests/glimmer_step.rs:791:41
+    |
+772 |     let prefill = |stop: u32, n: usize| {
+    |                   --------------------- mutable borrow occurs here
+773 |         let mut rec = g.record_span().unwrap();
+774 |         step.record_prefill_stop(&mut rec, &mut pf, &ids[..n], 0, stop).unwrap();
+    |                                                 -- first borrow occurs due to use of `pf` in closure
+...
+791 |         show("embed+norm", &s_emb, &col(pf.res_buffer(), c, d, 16));
+    |                                         ^^ immutable borrow occurs here
+...
+806 |         prefill(2, n);
+    |         ------- mutable borrow later used here
+
+error[E0502]: cannot borrow `pf` as immutable because it is also borrowed as mutable
+   --> crates/engine/tests/glimmer_step.rs:807:51
+    |
+772 |     let prefill = |stop: u32, n: usize| {
+    |                   --------------------- mutable borrow occurs here
+773 |         let mut rec = g.record_span().unwrap();
+774 |         step.record_prefill_stop(&mut rec, &mut pf, &ids[..n], 0, stop).unwrap();
+    |                                                 -- first borrow occurs due to use of `pf` in closure
+...
+807 |         show("embed again (stop 2)", &s_emb, &col(pf.res_buffer(), c, d, 16));
+    |                                                   ^^ immutable borrow occurs here
+...
+812 |         prefill(3, n);
+    |         ------- mutable borrow later used here
+
+error[E0502]: cannot borrow `pf` as immutable because it is also borrowed as mutable
+   --> crates/engine/tests/glimmer_step.rs:808:37
+    |
+772 |     let prefill = |stop: u32, n: usize| {
+    |                   --------------------- mutable borrow occurs here
+773 |         let mut rec = g.record_span().unwrap();
+774 |         step.record_prefill_stop(&mut rec, &mut pf, &ids[..n], 0, stop).unwrap();
+    |                                                 -- first borrow occurs due to use of `pf` in closure
+...
+808 |         show("layer0 q", &s_q, &col(pf.q_buffer(), c, qd, 16));
+    |                                     ^^ immutable borrow occurs here
+...
+812 |         prefill(3, n);
+    |         ------- mutable borrow later used here
+
+error[E0502]: cannot borrow `pf` as immutable because it is also borrowed as mutable
+   --> crates/engine/tests/glimmer_step.rs:809:41
+    |
+772 |     let prefill = |stop: u32, n: usize| {
+    |                   --------------------- mutable borrow occurs here
+773 |         let mut rec = g.record_span().unwrap();
+774 |         step.record_prefill_stop(&mut rec, &mut pf, &ids[..n], 0, stop).unwrap();
+    |                                                 -- first borrow occurs due to use of `pf` in closure
+...
+809 |         show("layer0 k row", &s_k, &col(pf.k_buffer(), c, kd, 16));
+    |                                         ^^ immutable borrow occurs here
+...
+812 |         prefill(3, n);
+    |         ------- mutable borrow later used here
+
+error[E0502]: cannot borrow `pf` as immutable because it is also borrowed as mutable
+   --> crates/engine/tests/glimmer_step.rs:810:41
+    |
+772 |     let prefill = |stop: u32, n: usize| {
+    |                   --------------------- mutable borrow occurs here
+773 |         let mut rec = g.record_span().unwrap();
+774 |         step.record_prefill_stop(&mut rec, &mut pf, &ids[..n], 0, stop).unwrap();
+    |                                                 -- first borrow occurs due to use of `pf` in closure
+...
+810 |         show("layer0 v row", &s_v, &col(pf.v_buffer(), c, kd, 16));
+    |                                         ^^ immutable borrow occurs here
+811 |         show("layer0 o", &s_o, &col(pf.o_buffer(), c, qd, 16));
+812 |         prefill(3, n);
+    |         ------- mutable borrow later used here
+
+error[E0502]: cannot borrow `pf` as immutable because it is also borrowed as mutable
+   --> crates/engine/tests/glimmer_step.rs:811:37
+    |
+772 |     let prefill = |stop: u32, n: usize| {
+    |                   --------------------- mutable borrow occurs here
+773 |         let mut rec = g.record_span().unwrap();
+774 |         step.record_prefill_stop(&mut rec, &mut pf, &ids[..n], 0, stop).unwrap();
+    |                                                 -- first borrow occurs due to use of `pf` in closure
+...
+811 |         show("layer0 o", &s_o, &col(pf.o_buffer(), c, qd, 16));
+    |                                     ^^ immutable borrow occurs here
+812 |         prefill(3, n);
+    |         ------- mutable borrow later used here
+
+error[E0502]: cannot borrow `pf` as immutable because it is also borrowed as mutable
+   --> crates/engine/tests/glimmer_step.rs:813:41
+    |
+772 |     let prefill = |stop: u32, n: usize| {
+    |                   --------------------- mutable borrow occurs here
+773 |         let mut rec = g.record_span().unwrap();
+774 |         step.record_prefill_stop(&mut rec, &mut pf, &ids[..n], 0, stop).unwrap();
+    |                                                 -- first borrow occurs due to use of `pf` in closure
+...
+790 |         prefill(1, n);
+    |         ------- mutable borrow later used here
+...
+813 |         show("layer0 res", &s_res, &col(pf.res_buffer(), c, d, 16));
+    |                                         ^^ immutable borrow occurs here
+
+error[E0502]: cannot borrow `pf` as immutable because it is also borrowed as mutable
+   --> crates/engine/tests/glimmer_step.rs:814:39
+    |
+772 |     let prefill = |stop: u32, n: usize| {
+    |                   --------------------- mutable borrow occurs here
+773 |         let mut rec = g.record_span().unwrap();
+774 |         step.record_prefill_stop(&mut rec, &mut pf, &ids[..n], 0, stop).unwrap();
+    |                                                 -- first borrow occurs due to use of `pf` in closure
+...
+790 |         prefill(1, n);
+    |         ------- mutable borrow later used here
+...
+814 |         show("layer0 xn", &s_xn, &col(pf.xn_buffer(), c, d, 16));
+    |                                       ^^ immutable borrow occurs here
+
+error[E0502]: cannot borrow `pf` as immutable because it is also borrowed as mutable
+   --> crates/engine/tests/glimmer_step.rs:815:45
+    |
+772 |     let prefill = |stop: u32, n: usize| {
+    |                   --------------------- mutable borrow occurs here
+773 |         let mut rec = g.record_span().unwrap();
+774 |         step.record_prefill_stop(&mut rec, &mut pf, &ids[..n], 0, stop).unwrap();
+    |                                                 -- first borrow occurs due to use of `pf` in closure
+...
+790 |         prefill(1, n);
+    |         ------- mutable borrow later used here
+...
+815 |         show("layer0 ffn_out", &s_ffn, &col(pf.ffn_out_buffer(), c, d, 16));
+    |                                             ^^ immutable borrow occurs here
+
+Some errors have detailed explanations: E0502, E0596.
+For more information about an error, try `rustc --explain E0502`.
+error: could not compile `engine` (test "glimmer_step") due to 10 previous errors
+# --- command rc=101 ---

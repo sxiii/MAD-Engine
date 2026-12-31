@@ -1,0 +1,64 @@
+# card cycle 20261223-014840 | timeout 1700s | cmd: env MAD_ENGINE_GLIMMER=/home/sn/.cache/huggingface/hub/models--meta-models--Muse-Glimmer-1.5-30B-GGUF/snapshots/916bf4e6737f6e99751310a7d4c569f21da516aa/Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf cargo test --locked -p engine --release --test glimmer_step -- --ignored --nocapture glimmer_embed_debug
+no mad-engine-server to kill
+VRAM after kill: 1205903360 bytes (bar 3221225472)
+# --- command ---
+   Compiling engine v0.6.0 (/home/sn/ai-models/MAD-Engine/crates/engine)
+    Finished `release` profile [optimized + debuginfo] target(s) in 0.50s
+     Running tests/glimmer_step.rs (target/release/deps/glimmer_step-ec5b2850fc5e05f5)
+
+running 1 test
+mad-engine: AMD Radeon RX 7900 XTX (RADV NAVI31), radv Mesa 27.0.0-devel (git-a2dd41eb6f) (driver 0x6863063), glslang Glslang Version: 11:16.6.0
+mad-engine: OS=linux Vulkan driver=MESA_RADV prefill=cooperative
+raw embed vs CPU: max_abs_diff 9.878e-1, first 4 gpu [0.0049591064, 0.0049591064, 0.0049591064, 0.0049591064] cpu [0.0049591064, 0.0049591064, 0.0049591064, 0.0049591064]
+ones first 16: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+raw block 1: bad sub4:0.452 sub5:0.452 sub6:0.452 sub7:0.452
+raw block 2: bad sub4:0.425 sub5:0.425 sub6:0.425 sub7:0.425
+raw block 4: bad sub4:0.892 sub5:0.892 sub6:0.892 sub7:0.892
+raw block 5: bad sub4:0.041 sub5:0.041 sub6:0.041 sub7:0.041
+raw block 6: bad sub4:0.057 sub5:0.057 sub6:0.057 sub7:0.057
+raw block 8: bad sub4:0.061 sub5:0.061 sub6:0.061 sub7:0.061
+raw block 10: bad sub4:0.056 sub5:0.056 sub6:0.056 sub7:0.056
+raw block 13: bad sub4:0.053 sub5:0.053 sub6:0.053 sub7:0.053
+raw block 14: bad sub4:0.052 sub5:0.052 sub6:0.052 sub7:0.052
+raw block 16: bad sub4:0.042 sub5:0.042 sub6:0.042 sub7:0.042
+raw block 19: bad sub4:0.042 sub5:0.042 sub6:0.042 sub7:0.042
+raw block 21: bad sub4:0.307 sub5:0.307 sub6:0.307 sub7:0.307
+raw block 23: bad sub4:0.988 sub5:0.988 sub6:0.988 sub7:0.988
+gpu_res len 6656 finite true max_abs 8.000899
+embed vs CPU: max_abs_diff 2.159e1 (raw max_abs 1.7440186)
+first 8 gpu: [0.02275051, 0.02275051, 0.02275051, 0.02275051, 0.02275051, -0.0850519, 0.13055292, 0.13055292]
+first 8 expect: [0.07348627, 0.07348627, 0.07348627, 0.07348627, 0.07348627, -0.2747256, 0.42169815, 0.42169815]
+mean_sq raw[0..2048] 0.002189 raw full 0.004544 ratio 0.4816 sqrt 0.6940
+at 2048: gpu 0.086067 raw 0.018761 expect 0.278004; at 2049: gpu 0.086067 raw 0.018761 expect 0.278004
+gpu[2048..] vs raw: max_abs_diff 6.336e0 (0 => only first 2048 normalised)
+block 0: max_abs_diff 3.075e0
+block 1: max_abs_diff 6.068e0
+block 2: max_abs_diff 5.303e0
+block 3: max_abs_diff 1.210e0
+block 4: max_abs_diff 1.539e1
+block 5: max_abs_diff 7.582e-1
+block 6: max_abs_diff 1.135e0
+block 7: max_abs_diff 7.123e-1
+block 8: max_abs_diff 6.158e0
+block 9: max_abs_diff 6.430e0
+block 10: max_abs_diff 1.529e0
+block 11: max_abs_diff 1.703e1
+block 12: max_abs_diff 1.538e1
+block 13: max_abs_diff 9.251e-1
+block 14: max_abs_diff 2.727e0
+block 15: max_abs_diff 1.554e0
+block 16: max_abs_diff 7.022e0
+block 17: max_abs_diff 1.784e1
+block 18: max_abs_diff 7.489e-1
+block 19: max_abs_diff 5.435e0
+block 20: max_abs_diff 3.349e0
+block 21: max_abs_diff 4.751e0
+block 22: max_abs_diff 2.903e0
+block 23: max_abs_diff 2.159e1
+block 24: max_abs_diff 1.587e1
+block 25: max_abs_diff 1.728e1
+test glimmer_embed_debug ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 2.10s
+
+# --- command rc=0 ---

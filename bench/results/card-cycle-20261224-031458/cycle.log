@@ -1,0 +1,30 @@
+# card cycle 20261224-031458 | timeout 1700s | cmd: env MAD_ENGINE_GLIMMER=/home/sn/.cache/huggingface/hub/models--meta-models--Muse-Glimmer-1.5-30B-GGUF/snapshots/916bf4e6737f6e99751310a7d4c569f21da516aa/Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf cargo test --locked -p engine --release --test glimmer_step -- --ignored --nocapture glimmer_prefill_matches_step
+killed mad-engine-server
+VRAM after kill: 786620416 bytes (bar 3221225472)
+# --- command ---
+   Compiling gpu v0.6.0 (/home/sn/ai-models/MAD-Engine/crates/gpu)
+   Compiling engine v0.6.0 (/home/sn/ai-models/MAD-Engine/crates/engine)
+    Finished `release` profile [optimized + debuginfo] target(s) in 7.22s
+     Running tests/glimmer_step.rs (target/release/deps/glimmer_step-ec5b2850fc5e05f5)
+
+running 1 test
+mad-engine: AMD Radeon RX 7900 XTX (RADV NAVI31), radv Mesa 27.0.0-devel (git-a2dd41eb6f) (driver 0x6863063), glslang Glslang Version: 11:16.6.0
+mad-engine: OS=linux Vulkan driver=MESA_RADV prefill=cooperative
+  hello prefill one chunk: vs step kl 1.917e0 rel-L2 1.186e0 (argmax 24 / 13), vs ref kl 1.917e0 rel-L2 1.186e0 (argmax 13 / 13), 3 tok in 0.084 s
+
+thread 'glimmer_prefill_matches_step' (34826) panicked at crates/engine/tests/glimmer_step.rs:679:13:
+assertion `left == right` failed: hello one chunk: prefill and plain step disagree on the greedy pick
+  left: 24
+ right: 13
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test glimmer_prefill_matches_step ... FAILED
+
+failures:
+
+failures:
+    glimmer_prefill_matches_step
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 24.65s
+
+error: test failed, to rerun pass `-p engine --test glimmer_step`
+# --- command rc=101 ---

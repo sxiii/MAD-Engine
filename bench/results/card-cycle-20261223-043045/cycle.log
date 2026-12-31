@@ -1,0 +1,17 @@
+# card cycle 20261223-043045 | timeout 1700s | cmd: env MAD_ENGINE_GLIMMER=/home/sn/.cache/huggingface/hub/models--meta-models--Muse-Glimmer-1.5-30B-GGUF/snapshots/916bf4e6737f6e99751310a7d4c569f21da516aa/Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf cargo test --locked -p engine --release --test glimmer_step -- --ignored --nocapture glimmer_step_bisect_layers
+no mad-engine-server to kill
+VRAM after kill: 1233784832 bytes (bar 3221225472)
+# --- command ---
+    Finished `release` profile [optimized + debuginfo] target(s) in 0.06s
+     Running tests/glimmer_step.rs (target/release/deps/glimmer_step-ec5b2850fc5e05f5)
+
+running 1 test
+mad-engine: AMD Radeon RX 7900 XTX (RADV NAVI31), radv Mesa 27.0.0-devel (git-a2dd41eb6f) (driver 0x6863063), glslang Glslang Version: 11:16.6.0
+mad-engine: OS=linux Vulkan driver=MESA_RADV prefill=cooperative
+layers=0: kl 1.699e0 rel-L2 5.792e-1 argmax_gpu 87990 argmax_ref 3439
+layers=0: FIRST KL ABOVE GATE
+test glimmer_step_bisect_layers ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 2.17s
+
+# --- command rc=0 ---

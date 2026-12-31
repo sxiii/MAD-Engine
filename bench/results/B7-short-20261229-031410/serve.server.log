@@ -1,0 +1,4 @@
+mad-engine-server: --ctx 131072, KV q8 (explicit), 1 sequence(s), 131072 tokens each, 131072 on GPU per sequence
+mad-engine: router tensors repacked F32 → BF16 in memory (82 tensors, lossless)
+mad-engine-server: n-gram bundled IQ4_NL, 72 bytes per row, 10.73 GiB on host
+mad-engine-server: listening on http://127.0.0.1:18090

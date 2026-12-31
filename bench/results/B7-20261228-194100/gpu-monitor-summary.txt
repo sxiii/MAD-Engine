@@ -1,0 +1,175 @@
+GPU monitor summary: /home/sn/ai-models/MAD-Engine/bench/results/B7-20261228-194100/gpu-monitor.csv
+  span 406 s, 775 samples (~0.52s interval), under load (busy>=20%) 775 samples (100% of wall)
+
+== under load ==
+  sclk MHz : min 2274 · mean 2409.06 · med 2447 · p95 2460 · max 2511
+  mclk MHz : min 1249 · mean 1249 · med 1249 · p95 1249 · max 1249
+  power W  : min 200 · mean 364.188 · med 354 · p95 390 · max 404
+  cap W    : med 385 (min 385 · max 385)
+  edge C   : min 36 · mean 47.2361 · med 48 · p95 49 · max 50
+  junction : min 58 · mean 82.5626 · med 80 · p95 90 · max 92
+  mem C    : min 62 · mean 73.8 · med 74 · p95 78 · max 78
+  fan rpm  : min 0 · mean 0 · med 0 · p95 0 · max 0
+  force level(s) during run: profile_peak
+
+== throttling ==
+  POWER-limit samples : 345 (44.5% of run)
+  THERMAL samples    : 49 (6.3% of run)
+  LOWCLK samples     : 0 (0.0% of run)
+  verdict: THROTTLING detected
+  18 throttling window(s):
+       14.7s ->    17.3s (  2.6s)  POWER
+       19.4s ->    21.0s (  1.6s)  POWER
+       24.1s ->    26.2s (  2.1s)  POWER
+       28.9s ->    31.0s (  2.1s)  POWER
+       33.1s ->    35.7s (  2.6s)  POWER
+       46.7s ->    56.1s (  9.4s)  POWER
+       58.2s ->    67.6s (  9.4s)  POWER
+       69.7s ->    78.7s (  8.9s)  POWER
+       81.8s ->    90.7s (  8.9s)  POWER
+       93.3s ->   102.8s (  9.4s)  POWER
+      105.4s ->   124.2s ( 18.9s)  POWER
+      126.9s ->   145.7s ( 18.9s)  POWER+THERMAL
+      148.4s ->   167.7s ( 19.4s)  POWER+THERMAL
+      169.8s ->   189.2s ( 19.4s)  POWER+THERMAL
+      191.9s ->   211.3s ( 19.4s)  POWER+THERMAL
+      213.4s ->   224.9s ( 11.5s)  POWER+THERMAL
+      227.5s ->   245.3s ( 17.8s)  POWER+THERMAL
+      402.5s ->   403.0s (  0.5s)  POWER+THERMAL
+
+== busy sclk distribution (MHz: samples, %) ==
+   2274 MHz :      1  (0.1%)
+   2291 MHz :      2  (0.3%)
+   2297 MHz :      2  (0.3%)
+   2299 MHz :      1  (0.1%)
+   2301 MHz :      1  (0.1%)
+   2302 MHz :      1  (0.1%)
+   2304 MHz :      2  (0.3%)
+   2305 MHz :      1  (0.1%)
+   2309 MHz :      1  (0.1%)
+   2316 MHz :      1  (0.1%)
+   2318 MHz :      1  (0.1%)
+   2319 MHz :      1  (0.1%)
+   2321 MHz :      1  (0.1%)
+   2322 MHz :      1  (0.1%)
+   2323 MHz :      1  (0.1%)
+   2324 MHz :      2  (0.3%)
+   2326 MHz :      1  (0.1%)
+   2328 MHz :      1  (0.1%)
+   2329 MHz :      2  (0.3%)
+   2330 MHz :      2  (0.3%)
+   2331 MHz :      1  (0.1%)
+   2332 MHz :      3  (0.4%)
+   2333 MHz :      1  (0.1%)
+   2334 MHz :      4  (0.5%)
+   2335 MHz :      2  (0.3%)
+   2336 MHz :      7  (0.9%)
+   2337 MHz :      6  (0.8%)
+   2338 MHz :      3  (0.4%)
+   2339 MHz :      7  (0.9%)
+   2340 MHz :     16  (2.1%)
+   2341 MHz :     13  (1.7%)
+   2342 MHz :      8  (1.0%)
+   2343 MHz :      8  (1.0%)
+   2344 MHz :     12  (1.5%)
+   2345 MHz :      8  (1.0%)
+   2346 MHz :      8  (1.0%)
+   2347 MHz :      6  (0.8%)
+   2348 MHz :     11  (1.4%)
+   2349 MHz :      6  (0.8%)
+   2350 MHz :     11  (1.4%)
+   2351 MHz :      8  (1.0%)
+   2352 MHz :     11  (1.4%)
+   2353 MHz :      5  (0.6%)
+   2354 MHz :      8  (1.0%)
+   2355 MHz :      7  (0.9%)
+   2356 MHz :      6  (0.8%)
+   2357 MHz :      7  (0.9%)
+   2358 MHz :     14  (1.8%)
+   2359 MHz :     10  (1.3%)
+   2360 MHz :      3  (0.4%)
+   2361 MHz :      3  (0.4%)
+   2362 MHz :      7  (0.9%)
+   2363 MHz :      4  (0.5%)
+   2364 MHz :      4  (0.5%)
+   2365 MHz :      3  (0.4%)
+   2366 MHz :      5  (0.6%)
+   2367 MHz :      4  (0.5%)
+   2368 MHz :      2  (0.3%)
+   2369 MHz :      2  (0.3%)
+   2370 MHz :      3  (0.4%)
+   2372 MHz :      4  (0.5%)
+   2373 MHz :      1  (0.1%)
+   2374 MHz :      4  (0.5%)
+   2375 MHz :      2  (0.3%)
+   2377 MHz :      3  (0.4%)
+   2379 MHz :      4  (0.5%)
+   2380 MHz :      2  (0.3%)
+   2381 MHz :      1  (0.1%)
+   2382 MHz :      1  (0.1%)
+   2383 MHz :      1  (0.1%)
+   2384 MHz :      3  (0.4%)
+   2385 MHz :      3  (0.4%)
+   2386 MHz :      2  (0.3%)
+   2387 MHz :      3  (0.4%)
+   2388 MHz :      3  (0.4%)
+   2389 MHz :      4  (0.5%)
+   2390 MHz :      4  (0.5%)
+   2391 MHz :      4  (0.5%)
+   2392 MHz :      8  (1.0%)
+   2393 MHz :      1  (0.1%)
+   2394 MHz :      5  (0.6%)
+   2395 MHz :      3  (0.4%)
+   2396 MHz :      1  (0.1%)
+   2397 MHz :      2  (0.3%)
+   2399 MHz :      1  (0.1%)
+   2401 MHz :      2  (0.3%)
+   2404 MHz :      1  (0.1%)
+   2406 MHz :      1  (0.1%)
+   2408 MHz :      1  (0.1%)
+   2411 MHz :      1  (0.1%)
+   2413 MHz :      1  (0.1%)
+   2418 MHz :      1  (0.1%)
+   2419 MHz :      2  (0.3%)
+   2421 MHz :      1  (0.1%)
+   2422 MHz :      1  (0.1%)
+   2425 MHz :      1  (0.1%)
+   2427 MHz :      1  (0.1%)
+   2428 MHz :      1  (0.1%)
+   2436 MHz :      1  (0.1%)
+   2438 MHz :      1  (0.1%)
+   2439 MHz :      1  (0.1%)
+   2441 MHz :      2  (0.3%)
+   2442 MHz :      1  (0.1%)
+   2443 MHz :      2  (0.3%)
+   2444 MHz :      3  (0.4%)
+   2445 MHz :      4  (0.5%)
+   2446 MHz :      3  (0.4%)
+   2447 MHz :      2  (0.3%)
+   2448 MHz :      2  (0.3%)
+   2449 MHz :     10  (1.3%)
+   2450 MHz :      7  (0.9%)
+   2451 MHz :      9  (1.2%)
+   2452 MHz :     17  (2.2%)
+   2453 MHz :     29  (3.7%)
+   2454 MHz :     40  (5.2%)
+   2455 MHz :     64  (8.3%)
+   2456 MHz :     52  (6.7%)
+   2457 MHz :     60  (7.7%)
+   2458 MHz :     35  (4.5%)
+   2459 MHz :     20  (2.6%)
+   2460 MHz :     11  (1.4%)
+   2461 MHz :      5  (0.6%)
+   2462 MHz :      6  (0.8%)
+   2463 MHz :      2  (0.3%)
+   2465 MHz :      2  (0.3%)
+   2466 MHz :      1  (0.1%)
+   2467 MHz :      1  (0.1%)
+   2469 MHz :      1  (0.1%)
+   2471 MHz :      1  (0.1%)
+   2473 MHz :      1  (0.1%)
+   2480 MHz :      1  (0.1%)
+   2486 MHz :      1  (0.1%)
+   2509 MHz :      2  (0.3%)
+   2510 MHz :      6  (0.8%)
+   2511 MHz :      1  (0.1%)

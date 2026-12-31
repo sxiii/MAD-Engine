@@ -25,7 +25,7 @@ fn replay_slots() {
     rec.fill(&z, 0, CAP as u64 * 4, 0x7fc0_0000);
     rec.fill(&y, 0, t.n_rows() * 4, 0x7fc0_0000);
     rec.barrier();
-    mv.record(&mut rec, t.ty, w.addr, 2048, N_VOCAB, x.addr, y.addr);
+    mv.record(&mut rec, t.ty, w.addr, 2048, t.row_byte_len(), N_VOCAB, x.addr, y.addr);
     rec.barrier();
     indexed_logits(&mut rec, &indexed, w.addr, map.addr, x.addr, z.addr, CAP);
     rec.barrier_host();

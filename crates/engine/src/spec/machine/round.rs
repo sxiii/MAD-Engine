@@ -118,7 +118,14 @@ impl<'a> Gen<'a> {
             self.region = pol.track(self.region, &self.seq[self.index.len()..]);
             self.index.feed(&self.seq[self.index.len()..]);
             let kmin = pol.min_k[self.region as usize]?;
-            self.index.propose(r.bridge_cap).filter(|p| p.k >= kmin)
+            self.index
+                .propose(r.bridge_cap)
+                .filter(|p| p.k >= kmin)
+                .filter(|p| {
+                    !self.long_answers
+                        || self.region != suffix::Region::Answer
+                        || self.index.confirm_answer_match(p.k)
+                })
         });
         r.dpol = cfg
             .suffix
@@ -249,7 +256,8 @@ impl<'a> Gen<'a> {
         if r.tree {
             gather::window_tree(self.w, &self.seq, r.pos0, &toks, &mut ples);
         } else {
-            gather::window(self.w, &self.seq[..r.pos0], &toks, &mut ples);
+            self.hints
+                .window(self.w, &self.seq[..r.pos0], &toks, &mut ples);
         }
         let dp = lap(&mut t);
         self.st.ple_s += dp;
@@ -395,6 +403,7 @@ impl<'a> Gen<'a> {
             dec.shortlist_add(t);
         }
         self.seq.extend(&taken);
+        dec.observe_experts(experts.as_ref(), n_cols, self.produced())?;
         self.pos0 += n_cols;
         self.tl.commit_s += lap(&mut t);
         if let Some(f) = hooks.on_tokens.as_mut() {

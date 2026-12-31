@@ -106,6 +106,8 @@ pub struct Cost {
     /// Includes both ring planes, pooled keys and the eight raw indexer keys.
     pub kv: u64,
     pub ring_planes: u64,
+    /// Included in decoder, beyond the logical cache views.
+    pub sweep_tail: u64,
     pub pooled_keys: u64,
     pub slot_bytes: u64,
     pub host_kv: u64,
@@ -118,6 +120,10 @@ pub struct Cost {
     pub vision_host: u64,
     pub vision_ram: u64,
     pub host_keep: u64,
+    /// Number of seats in a capped long-context mirror, or zero for normal admission.
+    pub mirror_seats: usize,
+    /// Dedicated disk transfer block shared by all fixed prompt checkpoints.
+    pub mirror_staging: u64,
     pub reserve: u64,
     pub ple: u64,
 }
@@ -178,7 +184,8 @@ impl Runtime {
             return Err("compact prefill requires the pinned 512K XTX text profile".into());
         }
         #[cfg(feature = "kv-sweep")]
-        decode::Decoder::check_sweep_layout(self).map_err(|e| e.to_string())?;
+        decode::Decoder::check_sweep_layout(ctx, hot, q8, seqs, self.vision.is_some())
+            .map_err(|e| e.to_string())?;
         let host_kv = decode::resident_host_bytes(ctx, hot, q8, seqs);
         let mut decoder = decode::text_buffers(ctx, hot, q8, seqs).map_err(|e| e.to_string())?
             - host_kv
@@ -237,6 +244,8 @@ impl Runtime {
             slots,
             kv,
             ring_planes: count * attn::AttnCache::host_bytes(hot, q8),
+            sweep_tail: decode::Decoder::sweep_extra(ctx, hot, q8, seqs)
+                .map_err(|e| e.to_string())?,
             pooled_keys: count * u64::from(ctx / 4) * 256,
             slot_bytes,
             host_kv,
@@ -249,6 +258,8 @@ impl Runtime {
             vision_host,
             vision_ram,
             host_keep: decode::HOST_KEEP,
+            mirror_seats: 0,
+            mirror_staging: 0,
             reserve: self.reserve,
             ple: self.ple,
         })
@@ -311,24 +322,19 @@ impl Admission {
         {
             crate::decode::Decoder::check_sweep_options()?;
             // price() includes DEVICE_KEEP and charges a shared BAR only once.
-            gpu.sweep_budget(self.need[0] - self.cost.keep.bytes() + self.need[1], true)?;
+            gpu.sweep_budget(self.sweep_growth().map_err(gpu::Error::Missing)?, true)?;
         }
         weights::upload_plan(gpu, model, self.plan, cancelled)
     }
 }
 
 impl Cost {
-    /// Device bytes beyond the weights. BAR shares the heap only with full ReBAR.
-    pub fn device_reserve(&self, shared: bool) -> Result<u64, String> {
-        let local = self.decoder + self.prefill + self.vision_device + self.keep.bytes();
-        local
-            .max(self.reserve)
-            .checked_add(if shared { self.bar } else { 0 })
-            .and_then(|v| v.checked_add(DRIVER_SLACK))
-            .ok_or("device size overflow".into())
-    }
-
-    fn price(&self, p: Plan, layers: Vec<usize>, s: &Snapshot) -> Result<Admission, String> {
+    pub(crate) fn price(
+        &self,
+        p: Plan,
+        layers: Vec<usize>,
+        s: &Snapshot,
+    ) -> Result<Admission, String> {
         let shared = s.indices[0] == s.indices[1];
         let bar = p.bytes(Heap::Bar) + self.bar;
         let reserve = self.device_reserve(shared)?;
@@ -344,33 +350,8 @@ impl Cost {
             .ok_or("staging size overflow")?;
         let live = self.host_kv + self.vision_host;
         let tower = if self.vision_host > 0 { staging } else { 0 };
-        // The decoder checks HOST_KEEP even for untiered optional buffers.
-        // Price whole checkpoint slots first, then use spare room for parking.
-        let heap_room = s
-            .effective(2)
-            .free()
-            .saturating_sub(host_weights + live + self.host_keep);
-        let ram_room = s
-            .ram
-            .saturating_sub(self.ple)
-            .saturating_sub(self.gather_ram)
-            .saturating_sub(host_weights + live + self.vision_ram + self.host_keep);
-        let room = heap_room.min(ram_room);
-        let slot = decode::checkpoint_capacity(1) / decode::CKPT_SLOTS as u64;
-        let mut cost = *self;
-        cost.checkpoints = room.min(self.checkpoints) / slot * slot;
-        cost.park_target = self.park_target.min(room - cost.checkpoints);
-        if cost.park_target < slot {
-            cost.park_target = 0;
-        }
-        let cache = cost.checkpoints + cost.park_target;
-        let keep = if self.host_kv > 0 || cache > 0 {
-            self.host_keep
-        } else {
-            0
-        };
-        let tower_keep = if self.host_kv > 0 { self.host_keep } else { 0 };
-        let serving = live + (tower + tower_keep).max(cache + keep);
+        let (cost, serving, tower) = self.host_layout(s, host_weights, live, tower);
+        let cache = cost.checkpoints + cost.park_target + cost.mirror_staging;
         let host = host_weights
             .checked_add(upload.max(serving))
             .ok_or("host size overflow")?;
@@ -390,6 +371,9 @@ impl Cost {
 }
 
 mod disk;
+mod mirror;
 pub use disk::DiskPlan;
+pub use mirror::MirrorBudget;
 mod select;
 pub use select::Plans;
+mod sweep;

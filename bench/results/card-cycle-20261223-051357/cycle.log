@@ -1,0 +1,52 @@
+# card cycle 20261223-051357 | timeout 1700s | cmd: env MAD_ENGINE_GLIMMER=/home/sn/.cache/huggingface/hub/models--meta-models--Muse-Glimmer-1.5-30B-GGUF/snapshots/916bf4e6737f6e99751310a7d4c569f21da516aa/Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf cargo test --locked -p engine --release --test glimmer_step -- --ignored --nocapture glimmer_layer0_stages
+no mad-engine-server to kill
+VRAM after kill: 1206407168 bytes (bar 3221225472)
+# --- command ---
+   Compiling engine v0.6.0 (/home/sn/ai-models/MAD-Engine/crates/engine)
+warning: function cannot return without recursing
+   --> crates/engine/src/glimmer.rs:273:5
+    |
+273 |     fn norm(&self, r: &mut Recorder<'_>, x: u64, gamma: u64, y: u64, eps: f32) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ cannot return without recursing
+274 |         self.norm(r, x, gamma, y, eps);
+    |         ------------------------------ recursive call site
+    |
+    = help: a `loop` may express intention better if this is on purpose
+    = note: `#[warn(unconditional_recursion)]` on by default
+
+warning: function cannot return without recursing
+   --> crates/engine/src/glimmer.rs:278:5
+    |
+278 |     fn add(&self, r: &mut Recorder<'_>, a: u64, b: u64, y: u64) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ cannot return without recursing
+279 |         self.add(r, a, b, y);
+    |         -------------------- recursive call site
+    |
+    = help: a `loop` may express intention better if this is on purpose
+
+warning: field `plain` is never read
+   --> crates/engine/src/glimmer.rs:117:5
+    |
+115 | pub struct GlimmerStep {
+    |            ----------- field in this struct
+116 |     mv: MatVec,
+117 |     plain: Plain,
+    |     ^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `engine` (lib) generated 3 warnings
+    Finished `release` profile [optimized + debuginfo] target(s) in 6.66s
+     Running tests/glimmer_step.rs (target/release/deps/glimmer_step-ec5b2850fc5e05f5)
+
+running 1 test
+mad-engine: AMD Radeon RX 7900 XTX (RADV NAVI31), radv Mesa 27.0.0-devel (git-a2dd41eb6f) (driver 0x6863063), glslang Glslang Version: 11:16.6.0
+mad-engine: OS=linux Vulkan driver=MESA_RADV prefill=cooperative
+
+thread 'glimmer_layer0_stages' (2003112) has overflowed its stack
+fatal runtime error: stack overflow, aborting
+error: test failed, to rerun pass `-p engine --test glimmer_step`
+
+Caused by:
+  process didn't exit successfully: `/home/sn/ai-models/MAD-Engine/target/release/deps/glimmer_step-ec5b2850fc5e05f5 --ignored --nocapture glimmer_layer0_stages` (signal: 6, SIGABRT: process abort signal)
+# --- command rc=101 ---

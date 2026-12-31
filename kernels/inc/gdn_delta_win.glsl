@@ -9,39 +9,19 @@
 // word 3 = 1 makes the commit walk the commit path (step words 8..11) instead of columns 0..n, and
 // word 13 = 1 makes the window columns a tree [id, d1, d1', d2]: each column continues from its
 // parent's snapshot (d1 and the alt from column 0, d2 from column 1), not from the previous column.
-#include "common.glsl"
-#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+// Window arguments and gate arithmetic live in gdn_window.glsl, shared with kernels/xtx_gdn_verify.comp.
+#include "gdn_window.glsl"
 #ifdef TUNE_DELTA
 layout(local_size_x_id = 0) in;
 layout(constant_id = 1) const uint ROWS = 8u;
 #else
 layout(local_size_x = 128) in;
 #endif
-layout(buffer_reference, scalar, buffer_reference_align = 16) buffer V4Buf { vec4 v[]; };
-layout(push_constant, scalar) uniform P {
-    V4Buf s;        // f32[32 × 128 × 128]
-    U32Buf step;    // u32[2] = columns of the previous window to commit (0..4)
-    V4Buf qkv;      // f32[cols][8192] conv output of this window: q | k | v
-    F32Buf ba;      // f32[cols][64]
-    V4Buf st_qkv;   // f32[4][8192] conv output of the previous window
-    F32Buf st_ba;   // f32[4][64]
-    F32Buf dt_bias; // f32[32]
-    F32Buf a;       // f32[32]
-    F32Buf o;       // out f32[cols][4096]
-    uint cols;
-    uint pad;
-} p;
 #ifdef TREE_WIN
 // The tree window [id, d1, d1', d2]'s parent map: column i (i >= 1) continues from the state column
 // 0, 0 or 1 produced (d1 and the alt sit at the same position behind id; d2 behind d1).
 const uint TREE_PAR[3] = uint[3](0u, 0u, 1u);
 #endif
-void gate(F32Buf ba, uint col, uint j, out float beta, out float decay) {
-    beta = 1.0 / (1.0 + exp(-ba.v[64u * col + j]));
-    precise float sx = ba.v[64u * col + 32u + j] + p.dt_bias.v[j];
-    precise float sp = sx > 20.0 ? sx : log(1.0 + exp(sx));
-    decay = exp(sp * p.a.v[j]);
-}
 void main() {
     uint j = gl_WorkGroupID.y, h = j % 16u, lane = gl_SubgroupInvocationID;
     uint n = min(p.step.v[2], 4u);
