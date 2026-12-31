@@ -10,7 +10,7 @@ Use the first shard of the two-file Qwen4 model. Check that the selected GPU is 
 
 ```sh
 cargo build --offline --locked --release -p server
-server="${CARGO_TARGET_DIR:-target}/release/crimson-server"
+server="${CARGO_TARGET_DIR:-target}/release/mad-engine-server"
 "$server" --offline --device '7900 XTX' --ctx 524288 --experimental-context \
   --kv q8 --seqs 1 --spec 2 --print-plan
 ```

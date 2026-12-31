@@ -15,7 +15,7 @@ def stream(policy, overlap, *, inject=None, omit=None):
             features.extend(("kv-overlap", "kv-sweep"))
         if inject and name == inject[0]:
             features.append(inject[1])
-        binary = {"cli": "crimson", "server": "crimson-server"}.get(name)
+        binary = {"cli": "mad-engine", "server": "mad-engine-server"}.get(name)
         yield json.dumps({
             "reason": "compiler-artifact",
             "manifest_path": str(release.CRATES / name / "Cargo.toml"),

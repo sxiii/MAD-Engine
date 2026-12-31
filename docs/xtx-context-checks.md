@@ -16,7 +16,7 @@ umask 077
 cargo build --release --locked --offline -p server --features engine/kv-sweep
 mkdir -p target
 OUT=$(mktemp -d target/xtx-checks.XXXXXX)
-cp target/release/crimson-server "$OUT/server"
+cp target/release/mad-engine-server "$OUT/server"
 launcher=(python3 -IB tools/roofline/xtx_context.py --build "$OUT/server" --model "$MODEL")
 "${launcher[@]}" --action serve --out "$OUT/live" --port 18349 --timeout 3600
 ```

@@ -12,7 +12,7 @@ from pr25_io import digest, private, read, strict, write
 from pr25_profiles import GIB, NAMES, raw_snapshot, require
 
 REASONS = ("verified_restore", "heap_shortage", "optional_cache_declined")
-DEFAULT = Path("target/release/crimson-server")
+DEFAULT = Path("target/release/mad-engine-server")
 
 
 def fixture(device):

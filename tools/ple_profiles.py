@@ -95,7 +95,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("profile", choices=["fetch", *PROFILES])
     p.add_argument("--table", type=Path)
-    p.add_argument("--binary", default="target/release/crimson")
+    p.add_argument("--binary", default="target/release/mad-engine")
     a = p.parse_args()
     if a.profile == "fetch":
         cache = Path(os.getenv("HF_HOME", Path.home() / ".cache/huggingface"))

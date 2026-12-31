@@ -93,7 +93,7 @@ directory ending in `-PAIR-WORK-ARM` for each process. Run the server
 on a free loopback port with these options, substituting the log paths.
 
 ```sh
-target/release/crimson-server --host 127.0.0.1 --offline --device '7900 XTX' \
+target/release/mad-engine-server --host 127.0.0.1 --offline --device '7900 XTX' \
   --port 18248 --ctx 524288 --experimental-context --kv q8 --kv-hot 90112 \
   --seqs 1 --spec 2 --preload --round-log "$out/rounds.jsonl" \
   --test-token-log "$out/tokens.jsonl" >"$out/server.log" 2>&1

@@ -49,7 +49,7 @@ def main():
     parser.add_argument(
         "--planner", type=Path, help="Offline planner. Pass explicitly for measured heap replay during review"
     )
-    parser.add_argument("--server", type=Path, default=Path("target/release/crimson-server"))
+    parser.add_argument("--server", type=Path, default=Path("target/release/mad-engine-server"))
     a = parser.parse_args()
     planner = (a.planner or Path("target/release/examples/pr25_plan")).resolve()
     if a.action == "manifest":

@@ -225,8 +225,8 @@ Linux servers can save eligible conversations when releasing the GPU. This is
 Use one or two slots with speculative decoding. This example starts a single slot.
 
 ```sh
-crimson server --offline --seqs 1 --spec 2 \
-  --disk-cache "$HOME/.local/state/crimson/conversations" --disk-cache-gib 40
+mad-engine server --offline --seqs 1 --spec 2 \
+  --disk-cache "$HOME/.local/state/mad-engine/conversations" --disk-cache-gib 40
 ```
 
 With `--seqs 2`, each resident history has its own file. The server saves
@@ -320,8 +320,8 @@ on each new test. Select an unused loopback port. Start this server from
 the repository root and keep the same directory for all three launches.
 
 ```sh
-cache=$(mktemp -d "$HOME/.crimson-pair.XXXXXXXX")
-target/release/crimson-server --offline --host 127.0.0.1 --port 8090 --preload \
+cache=$(mktemp -d "$HOME/.mad-pair.XXXXXXXX")
+target/release/mad-engine-server --offline --host 127.0.0.1 --port 8090 --preload \
   --ctx 65536 --seqs 2 --kv q8 --spec 2 --margins 0.5,1 --park 0 \
   --host-cache-budget 1 --disk-cache "$cache" --disk-cache-gib 1
 ```
@@ -333,7 +333,7 @@ server command above with the original `"$cache"`. Keep the executable
 unchanged.
 
 ```sh
-reference="$(mktemp -d "$HOME/.crimson-reference.XXXXXXXX")/pair.json"
+reference="$(mktemp -d "$HOME/.mad-reference.XXXXXXXX")/pair.json"
 python3 -IB tools/check_disk_pair.py prime "$reference"
 # Restart the server, then request the two histories in reverse order.
 python3 -IB tools/check_disk_pair.py restore "$reference"
@@ -540,7 +540,7 @@ For example, to check a two-slot text configuration, use the following
 command with your local weights.
 
 ```sh
-crimson server --offline --experimental-context --ctx 524288 --seqs 2 \
+mad-engine server --offline --experimental-context --ctx 524288 --seqs 2 \
   --kv q8 --kv-hot 65536 --spec 3 --shortlist 24576 --margins 0.5,1,2 \
   --park 0 --host-cache-budget 13 --print-plan
 ```
@@ -616,7 +616,7 @@ still fall back.
 
 ### Prefill chunk size
 
-For a Radeon AI PRO R9700, run `crimson server --list-devices` and select
+For a Radeon AI PRO R9700, run `mad-engine server --list-devices` and select
 the card with `--device INDEX`. Automatic device selection still looks for
 RDNA3. A warning about an unverified card is expected on the R9700.
 The automatic choice below concerns the prefill layout after device selection.
@@ -684,7 +684,7 @@ On a Radeon RX 7900 XTX, first check whether three independent text
 conversations fit. Use the same model and device for both commands.
 
 ```sh
-target/release/crimson server --device '7900 XTX' --experimental-seqs --seqs 3 \
+target/release/mad-engine-server --device '7900 XTX' --experimental-seqs --seqs 3 \
     --ctx 32768 --kv q8 --kv-hot 16384 --print-plan
 ```
 

@@ -2,7 +2,7 @@
 # Run from the repository root. One guarded, private CLI process per case.
 set -euo pipefail
 umask 077
-export HARNESS_CLI=$(realpath "${HARNESS_CLI:-target/release/crimson}")
+export HARNESS_CLI=$(realpath "${HARNESS_CLI:-target/release/mad-engine}")
 root=$(realpath -m "${1:?private output directory}")
 shift
 mkdir -p "$root" target
