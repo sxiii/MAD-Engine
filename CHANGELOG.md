@@ -3,6 +3,16 @@
 Measurements and the history of every subsystem are in `TODO.md` and `TODO-history.md`; this file lists
 what changes for someone who uses the engine.
 
+## 0.7.1 (2026-12-31)
+
+- Post-merge fix pack: the release-features harness self-test streams the
+  renamed `mad-engine` / `mad-engine-server` binaries again (the merged
+  `verify()` requires them, so CI's opt-in XTX job would have failed on the
+  0.7.0 tag); the server, KV-sweep, XTX context-check and context-compression
+  docs use the renamed binaries and state paths in their examples; the
+  `restart_long`, `pr25` and `ple_profiles` tool defaults point at the renamed
+  binaries. No engine, kernel or serving behaviour changed.
+
 ## 0.7.0 (2026-12-31)
 
 - Upstream merge: the 10 Crimson commits since the 0.6.0 fork point are merged in
